@@ -2,7 +2,7 @@
 
 > 状态：IN_PROGRESS / Batch 1 implementation
 > Owner：Remote/UI；Integration 单写执行台账与 Fork License inventory
-> Baseline：master `cf3308f86e8b4d560efd0697c6f6a06e77297871`
+> Baseline：master `08141fd9882a7047e42a96e442646f99f095330e`
 > 依据：完整模型开发方案 §10、§14、§14.1、§14.2；Stage 1 配置合同与 Stage 2 Gateway 已合并。
 
 ## 1. 任务目标
@@ -40,6 +40,7 @@ Architecture DTO、数据库 schema、Credential Vault、Gateway/transport 与 N
 - Provider/API Key 测试证明 secret 仅进入 Vault，SQLite 仅保存 credentialRef。
 - 五类 TaskSelection 约束测试：图片/音频继承文本；Embedding/Reranker 无继承选项并保留 deterministic fallback。
 - 页面无网络探测；模型配置静态有效不代表服务连通。
+- 当模型绑定的 Provider 后续被停用，编辑表单仍必须显示当前 Provider（标记“已停用”且不可选）；用户必须改绑到启用 Provider 才能保存。Widget 行为测试覆盖保存模型、停用原 Provider、打开编辑、改绑另一 Provider 并确认 Repository 持久化。
 - 删除/取消选择时保留 Repository 约束，引用中的 Provider/Model 不得误删。
 - 最终 PR HEAD 五项门禁全部 SUCCESS：Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License；合并后单独验证 master Push CI。
 
