@@ -105,7 +105,7 @@ Batch 2B must start from the latest master only after the Cloud/Native Gate corr
 - Cloud-specific prompt assembly, runtime-aware idempotent persistence, token-budget preflight and revocation-safe commit boundary
 - this task card only if new evidence requires an update; ledger remains Integration-owned.
 
-Batch 2 requirements:
+Batch 2B requirements:
 1. Call `AiModelGateway.invoke(taskKind: textReasoning, ...)` for the user's explicitly selected cloud text model; do not call adapter/transport directly from UI.
 2. The Gateway must dispatch by the saved ProviderConfig's `protocolAdapterId` and ModelConfig's `apiProtocolId`, using the provider-neutral protocol adapter from Batch 2A. Never encode TokenRouter as the only registered/allowed provider or as a default selection.
 3. Providers with non-OpenAI-compatible protocols may be selected only when their corresponding adapter and authentication contract are implemented and registered. Do not claim universal protocol support from one adapter.
