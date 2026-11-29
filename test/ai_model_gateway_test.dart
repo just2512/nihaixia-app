@@ -49,12 +49,13 @@ class _FakeNativeAccessPlatform implements AiModelAccessPlatform {
   final List<bool> requests = [];
   bool enabled = false;
   bool failEnable = false;
+  bool failDisable = false;
 
   @override
   Future<void> setEnabled(bool value) async {
     requests.add(value);
-    if (value && failEnable) {
-      throw StateError('injected native enable failure');
+    if (value ? failEnable : failDisable) {
+      throw StateError('injected native acknowledgement failure');
     }
     enabled = value;
   }
@@ -287,7 +288,9 @@ void main() {
 
   test('Native Gate acknowledgement failure does not block selected Cloud dispatch', () async {
     await saveCloudTextConfiguration();
-    final failedNative = _FakeNativeAccessPlatform()..failEnable = true;
+    final failedNative = _FakeNativeAccessPlatform()
+      ..failEnable = true
+      ..failDisable = true;
     final failedCoordinator = AiRuntimeAccessCoordinator(
       entitlementListenable: entitlement,
       readEntitlement: () => entitlement.value,
@@ -307,6 +310,7 @@ void main() {
 
     expect(failedCoordinator.canUseAi, isFalse);
     expect(failedCoordinator.canUseCloudAi, isTrue);
+    expect(failedCoordinator.snapshot.nativeEnabled, isNull);
     expect(
       await failedGateway.invoke(
         taskKind: AiTaskKind.textReasoning,
