@@ -1419,9 +1419,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       } catch (error, stackTrace) {
         if (nativeFinalizeConfirmed && validatedAnswer != null) {
           // Native committed the validated turn. Retry only the durable SQLite
-          // acknowledgement; never invoke inference again.
+          // acknowledgement; never invoke inference again. When the retry
+          // records the turn, the committed answer is safe to surface —
+          // rethrowing would discard a turn Native already appended to
+          // its history (mirrors sendStructuredTools).
+          var durableWrite =
+              AssistantReasoningTurnTerminalWriteStatus.missingRequest;
           try {
-            await reasoningLedger.recordTerminal(
+            durableWrite = await reasoningLedger.recordTerminal(
               conversationId: conversationId,
               requestId: requestId,
               status: AssistantReasoningTurnStatus.finalized,
@@ -1431,6 +1436,15 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           } catch (_) {
             // The pending durable claim will be reconciled conservatively on
             // the next history restore if SQLite remains unavailable.
+          }
+          if (durableWrite == AssistantReasoningTurnTerminalWriteStatus.recorded ||
+              durableWrite == AssistantReasoningTurnTerminalWriteStatus.alreadyRecorded) {
+            return _AssistantTurnResponse(
+              text: validatedAnswer,
+              sourceIds: validatedSourceIds,
+              knowledgeStatus: knowledge.statusLabel,
+              reasoningRequestId: requestId,
+            );
           }
         } else if (nativeRequestMayBePending) {
           try {
@@ -10068,7 +10082,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         );
       }
       persistenceRecorded = true;
-      await _deleteCachedAttachments([imagePath, audioPath]);
+      // A protocol rejection is a normal structured-protocol outcome: the
+      // user's text stays in the composer for resending, and the attachments
+      // must stay too. Error paths keep them as well; only a validated turn
+      // consumes its attachments.
+      if (turnResponse.protocolValidated) {
+        await _deleteCachedAttachments([imagePath, audioPath]);
+      }
       final refreshedStatus = await _readNativeStatus();
       if (!mounted) {
         await _traceRecorder.record(
@@ -10113,8 +10133,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           ));
         }
         _sending = false;
-        _imagePath = null;
-        _audioPath = null;
+        // Keep attachment chips on protocol rejection so the user can resend
+        // the same photo/audio. A validated turn consumes them.
+        if (turnResponse.protocolValidated) {
+          _imagePath = null;
+          _audioPath = null;
+        }
         _error = refreshedStatus == null
             ? '本轮回复已生成，但无法确认本地模型状态。请重新检查后继续。'
             : turnResponse.protocolValidated
