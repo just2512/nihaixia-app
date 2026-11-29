@@ -5378,7 +5378,7 @@ PR HEAD 门禁证据：
 
 ### 155.2 Stage 3 Batch 1 实现与 CI（PR #648）
 
-- PR：[#648](https://github.com/just2512/nihaixia-app/pull/648)，分支 work/ai-cloud-tokenrouter-chat-20261129，最新 HEAD：4b1ed8f521c7a9ad3aa0412a8f653caf6afee6d3，base：master@08141fd9882a7047e42a96e442646f99f095330e。PR 已 Ready for review，尚未合并。
+- PR：[#648](https://github.com/just2512/nihaixia-app/pull/648)，分支 work/ai-cloud-tokenrouter-chat-20261129，最终 HEAD：4b1ed8f521c7a9ad3aa0412a8f653caf6afee6d3，base：master@08141fd9882a7047e42a96e442646f99f095330e。五项必需门禁全部 SUCCESS 后，已于 2026-11-29 squash 合并，合并提交即当前 master 6b48ec73ca9310c500cc497dcc8d8616fb26f348。
 - Batch 1 变更：lib/services/ai_http_transport.dart 有界流式 POST；lib/services/ai_openai_sse_parser.dart SSE framing；lib/services/ai_tokenrouter_chat_adapter.dart 测试 fixture 专用 adapter；lib/models/ai_cloud_text_request.dart 类型化 Cloud 文本消息；四组对应回归测试。
 - **重要限制：** 当前 AiTokenRouterChatAdapter 仍固定 TokenRouter 主机和 fixture model ID。该代码只能作为本轮 fixture 验证切片，不得注册成唯一/默认产品供应商，也不能视为用户已拥有多供应商网络调用能力。通用协议 Adapter 是 Batch 2 的交付要求。
 - 精确 HEAD 4b1ed8f 的五项必需门禁全部 SUCCESS：
@@ -5403,20 +5403,26 @@ PR HEAD 门禁证据：
 
 ### 155.4 当前阻塞与剩余证据
 
-1. #648 五门禁已在精确 HEAD 4b1ed8f 全部 SUCCESS，并标记 Ready；尚待最终审阅/集成和合并后 master Push CI。
-2. Stage 2 发现 Cloud Gateway 错误依赖 Native Gate ack，已登记独立修正任务 #156；Batch 2 依赖该修正合并后的最新 master，不与 Stage 2 分支并发改 Gateway/Coordinator。
-3. Stage 8 PR #645 仍 Draft。当前 HEAD 8419f904 的 task dropdown 仍允许选择 disabled Model 或缺失/disabled Provider 的 Model；图片/音频继承也未验证 text Model/Provider 可用。已在 #645 留言要求加禁选/当前失效项可见/改选或清除的 Widget regression；Resolver/Repository 继续 fail-closed，不放松校验。
+1. #648 已在精确 HEAD `4b1ed8f521c7a9ad3aa0412a8f653caf6afee6d3` 五项必需门禁全 SUCCESS 后合并，master=`6b48ec73ca9310c500cc497dcc8d8616fb26f348`。
+   - 合并后 Push Fork License：run `46262348500` SUCCESS。
+   - 合并后 Push Flutter regression：run `46262348484` 当时仍 IN_PROGRESS；必须等终态，不能用 PR 门禁代替 master Push CI。
+2. Stage 2 Cloud Gateway 与 Native Gate 耦合修正已建立独立分支，最新任务卡和代码见 §156；Batch 2 依赖其独立 PR 通过五项门禁并合并后的最新 master，不得并发改 Coordinator/Gateway。
+3. Stage 8 PR #645 分支 `work/stage8-ai-model-settings-ui-20261129` 最新 HEAD `ba049626e57eda11156bcf6876821b77048c7a16`：
+   - 已修复 disabled Model、disabled/missing Provider、invalid Local Asset 候选禁选，以及图片/音频 stale inheritance 保留但禁用的问题；旧失效选择不静默清理，Repository/Resolver fail-closed 未放松。
+   - Fork License PR run `46261748562` SUCCESS；Branch validation changed tests job `141342819519` 与 Flutter full regression job `141342819837` 当时均 IN_PROGRESS；PR 仍 Draft，未通过五门禁，尚未 rebase 到含 #648 的最新 master。
+   - #645 与 #648 曾共同修改 DEP5/库存 JSON/Markdown；后续必须在最新 master 上按 Integration 单写者顺序保留 Stage 3 与 Stage 8 两批路径，不得用旧分支三个 metadata 文件直接覆盖。
 4. API Key 仅能通过 App Credential Vault 写入。真实 provider/account 请求、计费/额度、SSE 兼容性、准确 tokenizer/context window 仍 UNKNOWN。
 5. Find N2 本地 Embedding/Reranker、Native 行为和相关设备场景仍按 PR #626/设备 handoff 标 MISSING/UNKNOWN/LOCAL ONLY；云端 CI 不得改成设备 PASS。
 
 ## 156. 2026-11-29 Cloud 访问与 Native Gate 解耦修正（Stage 2 correction）
 
-- 发现原因：主线 AiRuntimeAccessSnapshot.canUseAi 与 AiModelGateway._requireCurrentAccess() 把 nativeEnabled == true 作为所有模型请求的统一条件。规范 §10.2 / §18.2 规定的共同条件实际是有效 ai_access + 用户 AI 总开关 + 当前 entitlement；Native Gate 是 Native LiteRT 的额外门禁，不应成为 Cloud HTTP 的前置条件。
-- 独立任务卡：docs/tasks/AI-CLOUD-GATE-NATIVE-INDEPENDENCE-20261129.md。
-- 分支：fix/ai-cloud-gate-native-independence-20261129，由 master@08141fd9882a7047e42a96e442646f99f095330e 建立；最新已知 HEAD：2db4a3b70e2911db320ae2a1c19144e10c154a92；尚未建 PR，尚无该分支 CI 证据，状态 IN_PROGRESS / NOT_VERIFIED。
-- 允许文件仅为 Coordinator、Gateway、对应两组测试和任务卡；目前没有修改 Token、DB schema、Credential Vault、Native bridge 或 Settings UI。
-- 实施方向：现有 Coordinator 新增 canUseCloudAi，只检查 AI 开关、active entitlement、ai_access 和 entitlement refresh 未失败；继续保留 canUseAi 的 Native Gate 必须确认。Gateway 每次先检查共同授权，再解析用户任务配置；只有解析结果为 Local 时要求 Native Gate，Cloud 不依赖其 acknowledgement；Vault 之后仍按所选运行时再次检查。
-- 回归已添加但尚未运行：Native enable/disable acknowledgement 均失败且 Native 状态 UNKNOWN 时，选中的 Cloud adapter 仍应成功 dispatch；同一状态下 Local legacy E4B 仍应以 AI_NATIVE_GATE_NOT_CONFIRMED 拒绝；AI 开关关闭、entitlement checking/temporarilyUnavailable/refresh failure、ai_access=false 必须拒绝 Cloud 和 Local；Vault 等待期间权限被撤销不得 dispatch。
-- 此修正不得绕过授权；不得另建 Coordinator；不得自动回退。必须先在该独立 PR 的最终 HEAD 通过五项门禁并合并，Batch 2 才能依赖其 Gateway 语义。
-- Integration 尚未把该新 task card 和代码路径登记进 Fork License inventory；待 PR #648 license metadata 集成完成后，再由 Integration 按单写者顺序更新该分支登记，避免两个分支并发修改清单。
+- 发现原因：主线 `AiRuntimeAccessSnapshot.canUseAi` 与 `AiModelGateway._requireCurrentAccess()` 把 `nativeEnabled == true` 作为所有模型请求的统一条件。规范 §10.2 / §18.2 规定的共同条件实际是有效 `ai_access` + 用户 AI 总开关 + 当前 entitlement；Native Gate 是 Native LiteRT 的额外门禁，不应成为 Cloud HTTP 的前置条件。
+- 独立任务卡：`docs/tasks/AI-CLOUD-GATE-NATIVE-INDEPENDENCE-20261129.md`。
+- 分支：`fix/ai-cloud-gate-native-independence-20261129`，起始基线 `master@08141fd9882a7047e42a96e442646f99f095330e`；最新 HEAD：`4bbefc3bf2213ce09ccfdcc667d5d20d0a45def0`。当前仍未建 PR；本分支尚无 CI 证据，状态 IN_PROGRESS / NOT_VERIFIED。
+- 已改文件仅 Coordinator、Gateway、对应两组测试和任务卡；目前没有修改 Token、DB schema、Credential Vault、Native bridge 或 Settings UI。
+- 实施：现有 Coordinator 新增 `canUseCloudAi`，检查 AI 开关、active entitlement、`ai_access` 和 entitlement refresh 未失败；继续保留 `canUseAi` 的 Native Gate 必须确认。Gateway 先检查共同授权，再解析用户任务配置；只有 Local 请求才要求 Native Gate；Cloud 不依赖其 acknowledgement；Vault 之后按所选运行时再次检查。
+- 修复了错误优先级：如果 entitlement refresh 失败与 Native Gate close acknowledgement 同时失败，保留 `ENTITLEMENT_REFRESH_FAILED`，不能让 `NATIVE_GATE_SYNC_FAILED` 覆盖 entitlement 失败，从而误放行 Cloud。
+- 已添加但未运行 CI 的关键回归：Native enable/disable acknowledgement 均失败且 Native 状态 UNKNOWN 时，选中 Cloud 可 dispatch、Local 必须以 `AI_NATIVE_GATE_NOT_CONFIRMED` 拒绝；AI 开关关闭、entitlement checking/temporarilyUnavailable/refresh failure、`ai_access=false` 均拒绝 Cloud/Local；refresh failure 与 Native close ack failure 并发时 Cloud 仍拒绝；显式 retry 成功后才清除 UNKNOWN；Vault 等待期间权限被撤销不得 dispatch。
+- 此修正不得绕过授权；不得另建 Coordinator；不得自动回退。必须先在独立 PR 的最终 HEAD 通过五项门禁并合并，Batch 2 才能依赖其 Gateway 语义。
+- Fork License inventory/DEP5 尚未登记该分支新增 task card/Coordinator/Gateway/tests；待 Stage 8 metadata 顺序整合后，由 Integration 单写者增量添加，再建立 Draft PR，避免与其他分支并发修改共享清单。
 
