@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart';
 import 'package:nihaisha_app/licensing/ai_model_access_platform.dart';
 import 'package:nihaisha_app/services/ai_runtime_access_coordinator.dart';
 import 'package:nihaisha_app/services/entitlement_service.dart';

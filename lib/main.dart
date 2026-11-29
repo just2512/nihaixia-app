@@ -214,6 +214,7 @@ void main() async {
     settingsListenable: SettingsRepository.instance,
     readAiEnabled: () => SettingsRepository.instance.aiEnabled,
     nativeAccessPlatform: nativeAccessPlatform,
+    refreshEntitlement: entitlementService.refresh,
   );
   // Confirm the process-local Native gate state before a verified entitlement
   // can reopen it. Entitlement verification still does not block the free shell.
