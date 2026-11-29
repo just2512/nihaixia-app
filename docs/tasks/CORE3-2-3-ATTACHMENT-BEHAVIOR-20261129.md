@@ -45,7 +45,9 @@ Assertions:
 5. The second response finalizes successfully; only then does the app remove the chip and delete the file.
 6. No Flutter exception occurs.
 
-The test is a Widget/service behavior test. Do not replace it with source-string scans, comments inspection, or brittle file-content assertions.
+A separate real Widget regression must also inject the first `REASONING_TURN_FINALIZED` SQLite write failure after Native finalize has confirmed. The idempotent terminal persistence retry must succeed, the original validated answer must be returned and persisted, and inference plus Native finalize counts must each remain exactly one. If retry remains unconfirmed, keep UNKNOWN and do not display it as a durable success.
+
+The tests are Widget/service behavior tests. Do not replace them with source-string scans, comments inspection, or brittle file-content assertions.
 
 ## 5. Allowed paths
 
