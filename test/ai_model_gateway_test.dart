@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
@@ -61,30 +60,21 @@ class _FakeNativeAccessPlatform implements AiModelAccessPlatform {
 }
 
 class _RecordingAdapter implements AiModelTaskAdapter {
-  _RecordingAdapter({
-    this.adapter = 'provider-chat-v1',
-    this.protocol = 'chat-completions-v1',
-    this.tasks = const {AiTaskKind.textReasoning},
-    this.response = 'adapter-result',
-  });
-
-  final String adapter;
-  final String protocol;
-  final Set<AiTaskKind> tasks;
-  final Object? response;
+  final String response = 'adapter-result';
   int calls = 0;
   Object? lastRequest;
   String? lastCredential;
   AiResolvedTaskModel? lastModel;
 
   @override
-  String get adapterId => adapter;
+  String get adapterId => 'provider-chat-v1';
 
   @override
-  String get protocolId => protocol;
+  String get protocolId => 'chat-completions-v1';
 
   @override
-  Set<AiTaskKind> get supportedTasks => tasks;
+  Set<AiTaskKind> get supportedTasks =>
+      const {AiTaskKind.textReasoning};
 
   @override
   Future<Object?> invoke({

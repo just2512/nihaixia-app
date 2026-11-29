@@ -10,7 +10,6 @@ import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_credential_vault.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
-import 'package:sqflite/sqflite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 class _MemoryCredentialStorage implements AiCredentialVaultStorage {
