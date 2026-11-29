@@ -449,6 +449,32 @@ class LocalAiConversationHistoryPolicyTest {
     }
 
     @Test
+    fun releaseInterruptTerminalStateRemainsQueryableForRetry() {
+        val ledger = LocalAiReasoningTurnCompletionLedger()
+        val requestId = "0123456789abcdef0123456789abcdef"
+        val conversationId = 42L
+
+        // A model release interrupts a turn the user never finalized/rejected.
+        // Marking the terminal state must let a later completion call observe
+        // an explicit already-* result instead of a missing pending turn.
+        ledger.markCompleted(
+            requestId,
+            conversationId,
+            LocalAiReasoningTurnCompletionStatus.REJECTED
+        )
+        assertEquals(
+            LocalAiReasoningTurnCompletionStatus.REJECTED,
+            ledger.status(requestId, conversationId)
+        )
+        // Idempotent for the same terminal state (retry-safe).
+        ledger.markCompleted(
+            requestId,
+            conversationId,
+            LocalAiReasoningTurnCompletionStatus.REJECTED
+        )
+    }
+
+    @Test
     fun keepsReasoningProtocolMetadataInItsOwnUntruncatedInputSection() {
         val metadata = "x".repeat(LocalAiReasoningTurnPolicy.maxSupplementalContextCharacters)
         val prepared = LocalAiMessageInputPolicy.prepare(
