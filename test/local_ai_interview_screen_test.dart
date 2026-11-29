@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7572,6 +7573,95 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('协议拒绝后保留录音附件与输入文字，重发复用同一文件路径',
+      (tester) async {
+    final tempDirectory =
+        await Directory.systemTemp.createTemp('local-ai-attachment-retry-');
+    addTearDown(() => tempDirectory.delete(recursive: true));
+    final recorder = _FailOnceStopRecorder(failFirstStop: false);
+    final attachmentStore = _FakeRecordingAttachmentStore(
+      tempDirectory.path + '/recording.wav',
+    );
+    final recordingPath = await attachmentStore.createRecordingPath();
+    await File(recordingPath).writeAsBytes([1, 2, 3, 4]);
+    final service = _ProtocolRejectFirstAttachmentService();
+    final store = _MemoryConversationStore();
+    const userText = '请结合这段录音，保留我补充的主诉文字。';
+
+    await tester.pumpWidget(MaterialApp(
+      home: LocalAiInterviewScreen(
+        conversationStore: store,
+        service: service,
+        audioRecorder: recorder,
+        recordingFileInspector: _ValidRecordingFileInspector(),
+        attachmentStore: attachmentStore,
+        imagePicker: _EmptyLocalAiImagePicker(),
+        initialMode: AssistantMode.automatic,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('录制语音（最长 30 秒）'));
+    await _pumpUntilFound(tester, find.byTooltip('停止录音'));
+    await tester.tap(find.byTooltip('停止录音'));
+    await _pumpUntilFound(
+      tester,
+      find.text('语音已录制（最长 30 秒），发送前可移除。'),
+    );
+    expect(await File(recordingPath).exists(), isTrue);
+
+    await tester.enterText(find.byType(TextField).first, userText);
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(service.sentTexts, [userText]);
+    expect(service.sentAttachmentTypes, ['audio']);
+    expect(service.sentAttachmentPaths, [recordingPath]);
+    expect(service.rejectedReasoningRequestIds, hasLength(1));
+    expect(service.finalizedReasoningAnswers, isEmpty);
+    expect(
+      tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+      userText,
+      reason: '协议拒绝后输入文字必须继续留在编辑框',
+    );
+    expect(
+      find.text('语音已录制（最长 30 秒），发送前可移除。'),
+      findsOneWidget,
+      reason: '协议拒绝后录音附件 chip 必须保留',
+    );
+    expect(
+      await File(recordingPath).exists(),
+      isTrue,
+      reason: '协议拒绝不能删除仍可重发的附件文件',
+    );
+
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(service.sentTexts, [userText, userText]);
+    expect(service.sentAttachmentTypes, ['audio', 'audio']);
+    expect(
+      service.sentAttachmentPaths,
+      [recordingPath, recordingPath],
+      reason: '重发必须把同一附件文件路径再次送入 Native service',
+    );
+    expect(service.rejectedReasoningRequestIds, hasLength(1));
+    expect(service.finalizedReasoningAnswers, hasLength(1));
+    expect(find.text('已收到你的描述：$userText'), findsOneWidget);
+    expect(
+      find.text('语音已录制（最长 30 秒），发送前可移除。'),
+      findsNothing,
+      reason: '只有验证成功后才消费附件 chip',
+    );
+    expect(
+      await File(recordingPath).exists(),
+      isFalse,
+      reason: '验证成功后附件文件应被清理',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Native finalize 回执未知时不持久化结构化学习答案也不重放', (tester) async {
     final store = _MemoryConversationStore();
     final service = _TextSendService()
@@ -7616,5 +7706,42 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     expect(tester.takeException(), isNull);
   });
 
+}
+
+class _ProtocolRejectFirstAttachmentService extends _TextSendService {
+  var _rejectFirstResponse = true;
+
+  @override
+  Future<LocalAiReasoningPendingReply> _sendReasoningReply(
+    String text, {
+    required int conversationId,
+    required String requestId,
+    required String context,
+    required String reasoningContext,
+    String? traceId,
+    String? attachmentType,
+  }) async {
+    final pending = await super._sendReasoningReply(
+      text,
+      conversationId: conversationId,
+      requestId: requestId,
+      context: context,
+      reasoningContext: reasoningContext,
+      traceId: traceId,
+      attachmentType: attachmentType,
+    );
+    if (!_rejectFirstResponse) return pending;
+    _rejectFirstResponse = false;
+
+    final payload =
+        Map<String, dynamic>.from(jsonDecode(pending.reply) as Map);
+    payload['requestId'] = 'deliberately-mismatched-request-id';
+    return LocalAiReasoningPendingReply(
+      requestId: pending.requestId,
+      reply: jsonEncode(payload),
+      backend: pending.backend,
+      traceId: pending.traceId,
+    );
+  }
 }
 
