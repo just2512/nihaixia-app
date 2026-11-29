@@ -124,9 +124,61 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
   AiTaskModelSelection? _selection(AiTaskKind task) =>
       _first(_selections.where((entry) => entry.taskKind == task));
 
-  bool get _hasTextSelection =>
-      _selection(AiTaskKind.textReasoning)?.selectionMode ==
-      AiTaskModelSelectionMode.explicit;
+  AiModelConfig? _modelById(String? modelConfigId) {
+    if (modelConfigId == null) return null;
+    return _first(_models.where((model) => model.modelConfigId == modelConfigId));
+  }
+
+  AiProviderConfig? _providerById(String? providerId) {
+    if (providerId == null) return null;
+    return _first(_providers.where((provider) => provider.providerId == providerId));
+  }
+
+  AiLocalModelAsset? _assetById(String? localAssetId) {
+    if (localAssetId == null) return null;
+    return _first(_assets.where((asset) => asset.localAssetId == localAssetId));
+  }
+
+  String? _modelUnavailableReason(AiModelConfig model) {
+    if (!model.enabled) return '模型已停用';
+    if (model.runtimeKind == AiRuntimeKind.cloud) {
+      final providerId = model.providerId;
+      if (providerId == null || providerId.trim().isEmpty) {
+        return '供应商关联缺失';
+      }
+      final provider = _providerById(providerId);
+      if (provider == null) return '供应商配置缺失';
+      if (!provider.enabled) return '供应商已停用';
+      return null;
+    }
+
+    final assetId = model.localAssetId;
+    if (assetId == null || assetId.trim().isEmpty) {
+      return '本地模型资产关联缺失';
+    }
+    final asset = _assetById(assetId);
+    if (asset == null) return '本地模型资产缺失';
+    if (asset.installStatus != 'installed') {
+      return '本地模型资产状态：${asset.installStatus}';
+    }
+    return null;
+  }
+
+  String? get _textModelUnavailableReason {
+    final selection = _selection(AiTaskKind.textReasoning);
+    if (selection == null ||
+        selection.selectionMode != AiTaskModelSelectionMode.explicit) {
+      return '默认文本模型未显式配置';
+    }
+    final model = _modelById(selection.modelConfigId);
+    if (model == null) return '默认文本模型配置缺失';
+    if (model.taskKind != AiTaskKind.textReasoning) {
+      return '默认文本模型任务类型不匹配';
+    }
+    return _modelUnavailableReason(model);
+  }
+
+  bool get _hasTextSelection => _textModelUnavailableReason == null;
 
   String _taskLabel(AiTaskKind task) {
     switch (task) {
@@ -392,17 +444,26 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
           value: _deterministic,
           child: Text('保持确定性处理（不调用模型）'),
         ),
-      ...models.map(
-        (model) => DropdownMenuItem(
+      ...models.map((model) {
+        final unavailableReason = _modelUnavailableReason(model);
+        return DropdownMenuItem(
           value: model.modelConfigId,
-          child: Text(model.displayName + (model.enabled ? '' : '（已停用）')),
-        ),
-      ),
+          enabled: unavailableReason == null,
+          child: Text(
+            model.displayName +
+                (unavailableReason == null ? '' : '（$unavailableReason）'),
+          ),
+        );
+      }),
     ];
     if (!items.any((item) => item.value == current)) {
+      final currentLabel = current == _inherit
+          ? '当前继承配置不可用（${_textModelUnavailableReason ?? '默认文本模型不可用'}）'
+          : '当前配置引用无效（模型配置不存在）';
       items.add(DropdownMenuItem(
         value: current,
-        child: const Text('当前配置引用无效'),
+        enabled: false,
+        child: Text(currentLabel),
       ));
     }
     final help = switch (task) {
