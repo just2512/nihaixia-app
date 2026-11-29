@@ -23,6 +23,8 @@
 - 用户手动填写模型 ID 与协议标识；用户明确选择 Provider 和 Model；新建 Model 不可隐式选中第一条 enabled Provider。多个 Provider 只按用户选择绑定，不提供自动路由、能力探针、模型推荐、助手级模型覆盖或失败后切换。
 - Provider/Model 候选不能因当前配置顺序而被隐式默认；当前 adapter 未实现/未知时，不将其显示为在线或 Ready，实际 dispatch 仍由 Gateway 对未注册 Adapter fail closed。
 - API Key 不回显、不进入 DTO/SQLite/日志；编辑时空输入保持现有凭证，新凭证写入失败必须失败关闭。
+- 新建任何生成/Embedding/Reranker 模型时，context/output/input token 上限、Embedding dimension/batch、Reranker candidate 数量/token 上限等模型专属限制必须从该 Model 的官方规格或可追溯资料由用户明确填写。不得预填通用猜测值；未知时留空并阻止保存为可调用配置。Tokenizer ID/revision 等未取得证据的元数据继续为 null/UNKNOWN。编辑已有配置必须保留已保存值，不因打开表单重置。
+- Embedding normalization 必须由用户显式选择；不默认替用户推断模型/索引契约。
 - Provider 删除前检查引用 Model；Model 删除由 Repository 检查 TaskSelection 引用；取消文本默认模型前不能遗留图片/音频继承关系。
 - 禁止把 E4B 文本模型用作 Embedding 或 Reranker；本地资产导入 UI 等待 Stage 5 的运行时/manifest/设备证据。
 
@@ -44,6 +46,7 @@ Architecture DTO、数据库 schema、Credential Vault、Gateway/transport 与 N
 - 当模型绑定的 Provider 后续被停用或其记录缺失，编辑表单仍必须显示失效的当前 Provider（标记原因且不可选）；用户必须改绑到启用 Provider 才能保存。TaskSelection 禁止选择 disabled Model、disabled/missing Provider 或不可用 Local Asset；已有失效引用保留为禁用当前项，不自动改写数据库。图片/音频只有在文本 Model 与其 Provider 有效时才提供新的文本继承入口；已保存的失效继承保留但禁用，允许用户改选/清除。
 - Widget 行为测试覆盖多个 Provider、无默认 Provider、新建必须明确选择、停用/缺失 Provider 的 TaskSelection 与编辑表单、改绑其他 Provider 并确认 Repository 持久化。
 - 删除/取消选择时保留 Repository 约束，引用中的 Provider/Model 不得误删。
+- Widget regression 必须证明新建三类模型时不会预填任何未有来源的模型限制；未填写必需值不能保存，用户输入明确规格后写入对应字段；编辑已有模型保持原始值。未知 tokenizer 继续 UNKNOWN/null。
 - 最终 PR HEAD 五项门禁全部 SUCCESS：Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License；合并后单独验证 master Push CI。
 
 ## 6. 未包含/后续缺口
