@@ -144,18 +144,29 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier with WidgetsBindingObser
     final inFlight = _entitlementRefreshInFlight;
     if (inFlight != null) return inFlight;
 
-    // App resume and an explicit retry can arrive together. Share one
-    // re-verification Future so one caller cannot clear the in-progress
-    // fail-closed snapshot while another refresh is still outstanding.
-    final refresh = _performRefreshAndReconcile();
-    late final Future<void> shared;
-    shared = refresh.whenComplete(() {
+    // Register the shared Future before publishing the in-progress snapshot.
+    // Listener callbacks are synchronous and may re-enter retrySynchronization.
+    final completer = Completer<void>();
+    final shared = completer.future;
+    _entitlementRefreshInFlight = shared;
+    unawaited(_completeSharedRefresh(completer, shared));
+    return shared;
+  }
+
+  Future<void> _completeSharedRefresh(
+    Completer<void> completer,
+    Future<void> shared,
+  ) async {
+    try {
+      await _performRefreshAndReconcile();
+      completer.complete();
+    } on Object catch (error, stackTrace) {
+      completer.completeError(error, stackTrace);
+    } finally {
       if (identical(_entitlementRefreshInFlight, shared)) {
         _entitlementRefreshInFlight = null;
       }
-    });
-    _entitlementRefreshInFlight = shared;
-    return shared;
+    }
   }
 
   Future<void> _performRefreshAndReconcile() async {
