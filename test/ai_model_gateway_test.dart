@@ -288,6 +288,7 @@ void main() {
 
   test('explicit entitlement refresh in progress denies Cloud dispatch until verified', () async {
     await saveCloudTextConfiguration();
+    final readsBeforeRequest = storage.readCount;
     final refreshStarted = Completer<void>();
     final finishRefresh = Completer<void>();
     final retryCoordinator = AiRuntimeAccessCoordinator(
@@ -330,7 +331,7 @@ void main() {
       ),
     );
     expect(adapter.calls, 0);
-    expect(storage.readCount, 0);
+    expect(storage.readCount, readsBeforeRequest);
 
     finishRefresh.complete();
     await retry;
@@ -348,6 +349,7 @@ void main() {
 
   test('temporarily unavailable entitlement prevents Cloud dispatch', () async {
     await saveCloudTextConfiguration();
+    final readsBeforeRequest = storage.readCount;
     entitlement.value = EntitlementSnapshot(
       status: EntitlementServiceStatus.temporarilyUnavailable,
       aiAccess: true,
@@ -369,11 +371,12 @@ void main() {
       ),
     );
     expect(adapter.calls, 0);
-    expect(storage.readCount, 0);
+    expect(storage.readCount, readsBeforeRequest);
   });
 
   test('verified entitlement without ai_access prevents Cloud dispatch', () async {
     await saveCloudTextConfiguration();
+    final readsBeforeRequest = storage.readCount;
     entitlement.value = EntitlementSnapshot(
       status: EntitlementServiceStatus.active,
       aiAccess: false,
@@ -395,11 +398,12 @@ void main() {
       ),
     );
     expect(adapter.calls, 0);
-    expect(storage.readCount, 0);
+    expect(storage.readCount, readsBeforeRequest);
   });
 
   test('failed entitlement refresh plus Native close failure keeps Cloud denied', () async {
     await saveCloudTextConfiguration();
+    final readsBeforeRequest = storage.readCount;
     final failedNative = _FakeNativeAccessPlatform();
     final failedCoordinator = AiRuntimeAccessCoordinator(
       entitlementListenable: entitlement,
@@ -443,12 +447,13 @@ void main() {
       ),
     );
     expect(adapter.calls, 0);
-    expect(storage.readCount, 0);
+    expect(storage.readCount, readsBeforeRequest);
     failedCoordinator.dispose();
   });
 
   test('Native Gate acknowledgement failure does not block selected Cloud dispatch', () async {
     await saveCloudTextConfiguration();
+    final readsBeforeRequest = storage.readCount;
     final failedNative = _FakeNativeAccessPlatform()
       ..failEnable = true
       ..failDisable = true;
@@ -481,8 +486,9 @@ void main() {
     );
     expect(adapter.calls, 1);
     expect(failedNative.enabled, isFalse);
-    // Resolver checks Vault existence; Gateway reads the call-scoped secret.
-    expect(storage.readCount, 2);
+    // Configuration creation already performed one collision check. This
+    // request adds one existence check plus one call-scoped secret read.
+    expect(storage.readCount, readsBeforeRequest + 2);
     failedCoordinator.dispose();
   });
 
