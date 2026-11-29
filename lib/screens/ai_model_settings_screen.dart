@@ -799,8 +799,33 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         TextEditingController(text: existing?.outputProtocolId ?? '');
     final formKey = GlobalKey<FormState>();
     var task = existing?.taskKind ?? AiTaskKind.textReasoning;
-    var providerId = existing?.providerId ??
-        _first(_providers.where((provider) => provider.enabled))?.providerId;
+    // A new model must be explicitly bound by the user. Do not silently pick
+    // the first configured provider when multiple connections may exist.
+    var providerId = existing?.providerId;
+    final providerItems = _providers
+        .where((provider) =>
+            provider.enabled || provider.providerId == existing?.providerId)
+        .map((provider) => DropdownMenuItem(
+              value: provider.providerId,
+              enabled: provider.enabled,
+              child: Text(
+                provider.displayName +
+                    (provider.enabled ? '' : '（已停用）'),
+              ),
+            ))
+        .toList(growable: true);
+    if (existing?.providerId != null &&
+        !_providers.any(
+          (provider) => provider.providerId == existing!.providerId,
+        )) {
+      // Preserve a broken historical reference as a disabled current value
+      // so Flutter Dropdown never receives a value without a matching item.
+      providerItems.add(DropdownMenuItem(
+        value: existing!.providerId,
+        enabled: false,
+        child: const Text('当前供应商配置缺失'),
+      ));
+    }
     var enabled = existing?.enabled ?? true;
     var normalization = existing?.embeddingNormalization ?? 'l2';
 
@@ -844,24 +869,9 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                     DropdownButtonFormField<String>(
                       key: const ValueKey('model-provider'),
                       value: providerId,
+                      hint: const Text('请选择供应商'),
                       decoration: const InputDecoration(labelText: '供应商'),
-                      // Keep an existing disabled provider visible while editing
-                      // so DropdownButtonFormField always has exactly one item for
-                      // its current value. The disabled entry cannot be reselected;
-                      // the user must bind the model to an enabled provider.
-                      items: _providers
-                          .where((provider) =>
-                              provider.enabled ||
-                              provider.providerId == existing?.providerId)
-                          .map((provider) => DropdownMenuItem(
-                                value: provider.providerId,
-                                enabled: provider.enabled,
-                                child: Text(
-                                  provider.displayName +
-                                      (provider.enabled ? '' : '（已停用）'),
-                                ),
-                              ))
-                          .toList(growable: false),
+                      items: providerItems,
                       onChanged: (value) =>
                           setDialogState(() => providerId = value),
                       validator: (value) {
@@ -869,7 +879,10 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                         final selected = _first(_providers.where(
                           (provider) => provider.providerId == value,
                         ));
-                        return selected == null || !selected.enabled
+                        if (selected == null) {
+                          return '当前供应商配置缺失，请改绑至已启用的供应商';
+                        }
+                        return !selected.enabled
                             ? '当前供应商已停用，请改绑至已启用的供应商'
                             : null;
                       },
