@@ -50,7 +50,8 @@ class AiRuntimeAccessSnapshot {
       aiEnabled &&
       entitlementStatus == EntitlementServiceStatus.active &&
       aiAccessGranted &&
-      failureCode != 'ENTITLEMENT_REFRESH_FAILED';
+      failureCode != 'ENTITLEMENT_REFRESH_FAILED' &&
+      failureCode != 'ENTITLEMENT_REFRESH_IN_PROGRESS';
 }
 
 /// The only Dart owner that synchronizes effective AI access to Native.
@@ -141,6 +142,18 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier with WidgetsBindingObser
   Future<void> _refreshAndReconcile() async {
     _resumeRefreshFailed = false;
     _refreshingEntitlement = true;
+    // Revoke Cloud access synchronously while re-verification is in flight.
+    // Explicit retries are not necessarily represented by _lifecycleRefresh,
+    // so Gateway.synchronize() alone cannot be relied on to wait for them.
+    final input = _readInputs();
+    _publish(
+      _snapshotFor(
+        input,
+        status: AiRuntimeAccessStatus.temporarilyUnavailable,
+        nativeEnabled: _nativeEnabled,
+        failureCode: 'ENTITLEMENT_REFRESH_IN_PROGRESS',
+      ),
+    );
     try {
       await _refreshEntitlement();
     } on Object {
