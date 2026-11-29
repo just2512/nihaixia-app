@@ -12,7 +12,7 @@
 ## 2. 本批交付范围
 
 - Provider：新增/编辑/删除名称、协议适配器标识、HTTPS base URL、启用状态；API Key 只存 Credential Vault，SQLite 只保存 opaque credentialRef。
-- Model：按五种 taskKind 手工配置云端 ModelConfig；生成类模型配置 context/max output，Embedding 配置 max input/dimension/normalization/batch，Reranker 配置 max input/candidate count/candidate token/output protocol。
+- Model：按五种 taskKind 手工配置云端 ModelConfig；新建模型必须由用户显式选择 Provider，不默认第一条或任何推荐供应商；生成类模型配置 context/max output，Embedding 配置 max input/dimension/normalization/batch，Reranker 配置 max input/candidate count/candidate token/output protocol。
 - TaskSelection：展示五个全局任务槽；文本推理必须显式选择；图片/音频可显式选择或继承文本推理；Embedding/Reranker 只允许显式选择或 deterministic_unconfigured，绝不继承聊天模型。
 - 现有本地资产只读展示；本批不实现模型文件导入、Tokenizer、Native runtime 或 Reranker runtime。
 
@@ -20,7 +20,8 @@
 
 - 页面打开、保存 Provider/Model、切换 Tab/分配任务都不发网络请求，不拉取模型列表、不执行供应商探测。
 - `READY_BY_CONFIG` 不能解释为在线或能力已验证；界面明确显示未进行连通性探测。
-- 用户手动填写模型 ID 与协议标识；不提供自动路由、能力探针、模型推荐、助手级模型覆盖或失败后切换。
+- 用户手动填写模型 ID 与协议标识；用户明确选择 Provider 和 Model；新建 Model 不可隐式选中第一条 enabled Provider。多个 Provider 只按用户选择绑定，不提供自动路由、能力探针、模型推荐、助手级模型覆盖或失败后切换。
+- Provider/Model 候选不能因当前配置顺序而被隐式默认；当前 adapter 未实现/未知时，不将其显示为在线或 Ready，实际 dispatch 仍由 Gateway 对未注册 Adapter fail closed。
 - API Key 不回显、不进入 DTO/SQLite/日志；编辑时空输入保持现有凭证，新凭证写入失败必须失败关闭。
 - Provider 删除前检查引用 Model；Model 删除由 Repository 检查 TaskSelection 引用；取消文本默认模型前不能遗留图片/音频继承关系。
 - 禁止把 E4B 文本模型用作 Embedding 或 Reranker；本地资产导入 UI 等待 Stage 5 的运行时/manifest/设备证据。
@@ -39,8 +40,9 @@ Architecture DTO、数据库 schema、Credential Vault、Gateway/transport 与 N
 
 - Provider/API Key 测试证明 secret 仅进入 Vault，SQLite 仅保存 credentialRef。
 - 五类 TaskSelection 约束测试：图片/音频继承文本；Embedding/Reranker 无继承选项并保留 deterministic fallback。
-- 页面无网络探测；模型配置静态有效不代表服务连通。
-- 当模型绑定的 Provider 后续被停用，编辑表单仍必须显示当前 Provider（标记“已停用”且不可选）；用户必须改绑到启用 Provider 才能保存。Widget 行为测试覆盖保存模型、停用原 Provider、打开编辑、改绑另一 Provider 并确认 Repository 持久化。
+- 页面无网络探测；模型配置静态有效不代表服务连通。选择不同 Provider 不得引入隐式供应商偏好或默认。
+- 当模型绑定的 Provider 后续被停用或其记录缺失，编辑表单仍必须显示失效的当前 Provider（标记原因且不可选）；用户必须改绑到启用 Provider 才能保存。TaskSelection 禁止选择 disabled Model、disabled/missing Provider 或不可用 Local Asset；已有失效引用保留为禁用当前项，不自动改写数据库。图片/音频只有在文本 Model 与其 Provider 有效时才提供新的文本继承入口；已保存的失效继承保留但禁用，允许用户改选/清除。
+- Widget 行为测试覆盖多个 Provider、无默认 Provider、新建必须明确选择、停用/缺失 Provider 的 TaskSelection 与编辑表单、改绑其他 Provider 并确认 Repository 持久化。
 - 删除/取消选择时保留 Repository 约束，引用中的 Provider/Model 不得误删。
 - 最终 PR HEAD 五项门禁全部 SUCCESS：Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License；合并后单独验证 master Push CI。
 
