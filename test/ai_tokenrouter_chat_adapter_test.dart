@@ -329,8 +329,8 @@ void main() {
         (
           bytes: utf8.encode(_event({
             'choices': [
-              _chunk({'content': 'one'})['choices']!.single,
-              _chunk({'content': 'two'})['choices']!.single,
+              (_chunk({'content': 'one'})['choices'] as List).single,
+              (_chunk({'content': 'two'})['choices'] as List).single,
             ],
           }) + _event('[DONE]')),
           code: 'AI_TOKENROUTER_STREAM_CHOICE_COUNT_INVALID',
