@@ -8,7 +8,7 @@
 
 ## 1. 已证实问题
 
-当前主线 `AiRuntimeAccessSnapshot.canUseAi` 要求 `nativeEnabled == true`；`AiModelGateway._requireCurrentAccess()` 又无条件拒绝 `nativeEnabled != true`。Gateway 同时服务本地和云端任务，因此云端 HTTP 请求也被 Native LiteRT Gate 确认状态绑住。
+当前主线 `AiRuntimeAccessSnapshot.canUseAi` 要求 `nativeEnabled == true`；`AiModelGateway._requireCurrentAccess()` 又无条件拒绝 `nativeEnabled != true`。该 Gateway 同时承担 Cloud 与 Local dispatch，形成了跨运行时的错误耦合。Gateway 同时服务本地和云端任务，因此云端 HTTP 请求也被 Native LiteRT Gate 确认状态绑住。
 
 这与当前规范的职责边界冲突：
 
@@ -43,7 +43,7 @@
 - Active entitlement + AI 开关开启 + Native Gate 明确关闭/确认失败：Cloud adapter 可调用；Local adapter 必须拒绝。
 - Active entitlement + Native Gate acknowledgement UNKNOWN：Cloud adapter 可调用；Local adapter 必须拒绝。
 - entitlement checking、temporarilyUnavailable、刷新异常：Cloud 与 Local 均拒绝。
-- `ai_access=false) 或 AI 总开关关闭：Cloud 与 Local 均拒绝。
+- `ai_access=false` 或 AI 总开关关闭：Cloud 与 Local 均拒绝。
 - Vault 读取期间 AI 开关关闭或 entitlement 被撤销：请求不得 dispatch。
 - Native gate failure 仅影响 Local，不得被映射为 entitlement failure。
 - 不读出/记录凭证，不做重试，不做 provider/local fallback。
