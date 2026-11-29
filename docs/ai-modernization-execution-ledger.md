@@ -5315,16 +5315,12 @@ PR HEAD 门禁证据：
 - **Find N2：** Local Embedding、Local Reranker、E4B 全量行为、折叠屏、Activity/process restart、相机/录音、Keystore/备份恢复和 APK 覆盖升级等继续按各自证据保持 MISSING / UNKNOWN / LOCAL ONLY。CI、模拟器、桌面或云端 Mock 均不得替代真机 TRACE。
 - **统一交付策略：** 先完成云端代码、自动化测试、文档与适用 CI；设备项不阻断云端收尾，但在实际设备 TRACE 到达前不能标 PASS。所有设备验收最终由 Local 通过唯一 handoff 文档统一接收。
 
-### 154.5 下一项自动执行顺序
+### 154.5 历史执行顺序（状态已由 §155–§158 更新）
 
-1. 监测 #637/#645 当前精确 HEAD 的 Branch validation 与 Flutter regression；失败先看 job/step/log，禁止盲目 rerun。
-2. #637 行为测试通过后，重基到 `08141fd`，重跑精确 HEAD 五项门禁；未全绿不合并。
-3. #630 先解决 10,000/12,000 字符契约冲突，再重基到最新 master 和重跑五项门禁；成功集成后复查合并后 Push CI。
-4. #640 从集成后的最新 master 重放，确保不恢复 #630 旧断言，再跑五项门禁。
-5. #645 修复无效 Model/Provider 的 TaskSelection 可选状态并补 Widget 行为测试；Draft 状态不变，直到精确 HEAD 五项全 SUCCESS。
-6. Stage 3 Batch 1 由 PR #648 承担 SSE/TokenRouter Adapter 合同；Batch 2 待 Batch 1 合并后从最新 master 独立建立，负责唯一 Gateway 装配与显式 Cloud Text 助手请求接线。必须无自动回退、无 Native finalize/reject 误用；真实 E2E 等应用内 Vault 凭证输入后验证。Find N2 真机验收继续放在云端收尾之后统一进行。
-
-> 本节状态仅截至上述 Actions/PR 查询时刻；本对话结束后不会后台持续监测。下一轮必须按协议重新读取最新 master、PR HEAD 和 Actions 终态。
+- 本节保留 2026-11-29 较早时点的执行记录。原先针对 #645/#648 的 Draft、CI 运行中和旧 master 基线状态已过期。
+- 当前权威状态以本台账 §155（Stage 3）、§156（Stage 2 Cloud/Native Gate correction）、§157（Stage 8 UI）及 §158（并行 Native/Local PR）为准。
+- 后续任务必须先读取最新 `master` SHA、PR HEAD 和 Actions 精确终态；不从旧基线直接合并，不继承旧 HEAD CI，不将 SKIPPED / UNKNOWN 记为 PASS。
+- 所有设备验收继续由 Local 在唯一 Find N2 handoff 中提交真实 TRACE；云端完成不自动改变设备状态。
 
 ## 155. 2026-11-29 Stage 3 产品输入确认与 TokenRouter Batch 1 进度
 
@@ -5334,95 +5330,79 @@ PR HEAD 门禁证据：
 - 协议：OpenAI-compatible Chat Completions（不混用 Responses API）。
 - Base URL：https://api.tokenrouter.com/v1。
 - Route：POST /chat/completions。
-- Model ID：deepseek/deepseek-v4.1-flash-1017-free（完全匹配用户指定值）。
-- Provider ID / Adapter ID：tokenrouter。
-- Protocol ID：openai-chat-completions-v1。
-- 初始能力：只注册 text_reasoning。本模型目录标注为 Text；不推导 image/audio 能力。
-- Credential：只通过现有 AiCredentialVault 保存 opaque reference；API Key 不得进入聊天、源码、测试夹具、日志、TRACE 或 PR 内容。
+- Model ID：deepseek/deepseek-v4.1-flash-1017-fr## 155. 2026-11-29 Stage 3 Cloud Text / OpenAI Chat Completions SSE
 
-官方模型目录列出 Chat Completions 与文本能力，但并未在当前证据中确认账号实际可调用、稳定额度、context window/tokenizer 和全部 SSE 边界。页面的免费模型后缀不能替代账户可用性和计费检查；这些值保留 UNKNOWN，不猜测。
+### 155.1 用户供应商选择原则（产品级）
 
-### 155.2 Stage 3 Batch 1 当前实现
+- TokenRouter 是用户提供的**测试供应商样例**，仅用于验证 OpenAI-compatible Chat Completions + SSE 路径；它不是产品默认、首选、绑定或未来必须使用的供应商。
+- 产品供应商和模型由用户决定：用户可配置多条 Provider 连接、各自 Base URL、协议适配器标识、Vault credentialRef 和模型 ID，并按 taskKind 选择 ModelConfig。新建模型必须显式选择 Provider，不得自动取第一条启用项。
+- `providerId` 仅标识用户保存的连接；`protocolAdapterId` / `apiProtocolId` 标识协议实现及版本，不能混为一谈。
+- 多个 Provider 符合同一受支持协议时可共用协议级 Adapter，由 Adapter 使用该用户 ProviderConfig 的 Base URL 和 ModelConfig 的 modelIdentifier。不同协议必须有匹配 Adapter；一个 OpenAI-compatible Adapter 不等于任何厂商 API 通用。
+- 禁止默认供应商、隐藏推荐、自动模型发现/能力探针、自动选择、自动切换、自动重试和本地/云端 fallback。用户显式选择失败时返回该配置对应的错误或 UNKNOWN。
 
-- PR：#648（Draft），分支 work/ai-cloud-tokenrouter-chat-20261129。
-- 原始开发基线：08141fd9882a7047e42a96e442646f99f095330e；最终合并前仍需核对最新 master，并重新验证最终 SHA。
-- Batch 1 文件：lib/services/ai_http_transport.dart（新增有界 SSE 流式 POST，保留现有 buffered POST）、lib/services/ai_openai_sse_parser.dart、lib/services/ai_tokenrouter_chat_adapter.dart、lib/models/ai_cloud_text_request.dart，以及四组 parser/transport/request/adapter 测试。
-- Transport/SSE 边界：HTTPS、固定 TokenRouter 主机与 Base URL、无重定向、请求/响应字节上限、总截止时间、取消底层 stream、UTF-8 分块、CR/LF/CRLF、多行 data、终止空行、终端 [DONE]。
-- Provider contract：exact provider/model/protocol/task 检查；仅一个 choice；仅 text delta；拒绝 tool/function calls、malformed JSON、empty output、finish reason length、missing finish stop 或缺少终端 [DONE]；不重试、不切换 Provider、不回退 Native E4B。
-- Gateway 状态：Batch 1 只定义 adapter 实现，尚未注册到 App；当前 main.dart 没有装配 AiModelGateway，现有助手 text path 未调用 Gateway。Batch 2 明确负责单一 Gateway 装配与 selected-cloud-text request wiring，不允许 UI 直接调用 adapter/HTTP。
-- 真实 E2E：未执行。用户没有在 App Credential Vault 中录入 TokenRouter API Key；不要求用户将密钥粘贴到聊天。Mock 合同测试通过也不能将真实账号调用标为 PASS。
+### 155.2 Batch 1 已合并：TokenRouter fixture adapter / SSE contract
 
-### 155.3 Fork License 文件登记与失败归因
+- PR [#648](https://github.com/just2512/nihaixia-app/pull/648) 已 squash merge。分支 `work/ai-cloud-tokenrouter-chat-20261129`，最终 PR HEAD `4b1ed8f521c7a9ad3aa0412a8f653caf6afee6d3`，基线 `master@08141fd9882a7047e42a96e442646f99f095330e`，合并提交 `6b48ec73ca9310c500cc497dcc8d8616fb26f348`。
+- 实现范围：有界 streaming POST、SSE framing/parser、typed Cloud text message 和 TokenRouter fixture 专用 adapter；覆盖 chunk/UTF-8 分裂、CR/LF/CRLF、response cap、deadline/cancel、完整/截断/空/中断流、HTTP errors、无重试与凭证脱敏。
+- 当前 `AiTokenRouterChatAdapter` 仍硬编码 fixture host/model，仅可用于本轮兼容性验证；不得注册成唯一/默认产品 Provider，也不能据此宣称多供应商调用链已接通。
+- 最终 PR HEAD 五项门禁全部 SUCCESS：Branch validation job `141338015106`、Flutter regression job `141338015373`、Android arm64/JVM job `141339992325`、PR required gate job `141341221089`、Fork License run `46260166867`。
+- 合并后 master Push 已复核成功：Flutter regression run `46262348484` / job `141344647542` SUCCESS；Android arm64/JVM job `141346782288` SUCCESS；Fork License run `46262348500` / job `141344647565` SUCCESS。Push 事件中的 PR-only Branch validation / required gate 若 SKIPPED，不计为成功门禁，也不影响上述已成功的 Push 项。
+- 本批没有装配 App 的 Gateway、没有把 Cloud text 请求接入助手 UI、没有真实账户请求。API Key 未由用户录入 App Credential Vault；账户权限、账单/额度、准确 context window/tokenizer 与 TokenRouter 真实 SSE 兼容性仍 UNKNOWN。
 
-- Stage 3 新增 8 个路径已由 Integration 同步到 docs/fork-license-file-inventory.json、docs/fork-license-file-inventory.md 和 .reuse/dep5，分类均为 FORK_COMMERCIAL，权属状态均为 OWNERSHIP_EVIDENCE_REQUIRED。
-- 首次尝试独立 metadata PR #647 被 Fork License checker 判定为 stale：该 PR 的分支没有包含清单预声明的 8 个新增源码/测试文件。由此确认 checker 比较的是 PR HEAD 的实际 changed paths；不能提前单独合并路径登记。
-- #647 已关闭并记录原因。Integration 随后把三份 license metadata 作为独立 Integration-owned commits 同步到代码 PR #648 分支，使代码与登记出现在同一 PR HEAD。
-- 当前 #648 新 HEAD f24b18211acdbc7e21d457d888c820c9fd6834c7 的 Fork License Push/PR checks 重新运行中；上一 HEAD ac740436 的 Fork License SUCCESS，但其后静态分析失败已修复，不能把旧 HEAD 状态继承为新 HEAD PASS。
+### 155.3 Batch 2 准入与验收范围
 
-### 155. 2026-11-29 Stage 3 OpenAI Chat Completions 测试适配器进度（TokenRouter 仅为 fixture）
+- Batch 2 只能在 §156 Stage 2 Cloud/Native Gate 修正通过五项门禁、合并并核对 Push CI 后，从当时最新 master 新建独立分支。
+- Batch 2 必须装配且只装配一套现有 Repository、Credential Vault、Task Resolver、Adapter Registry、AiModelGateway 与 scoped runtime access；不得另建第二 Coordinator / Repository / Vault / Gateway / turn ledger。
+- 接入协议级 `openai-chat-completions-v1` Adapter：Adapter ID 按协议实现定义，不以 TokenRouter/providerId 固定；Endpoint 来自所选 ProviderConfig HTTPS Base URL，model 来自所选 ModelConfig modelIdentifier。最少两个不同 providerId、host/Base URL、model ID 的 fixture 使用同一 Chat Completions Adapter 成功与失败测试。
+- 实际 Cloud request 必须从用户已保存的 text_reasoning TaskSelection 每次解析；携带原始用户文本、当前 mode、经验证的 SessionState snapshot、有界 App knowledge/evidence 和现有结构化 response schema。Cloud 必须使用 Cloud-specific prompt assembly，不能伪称拥有 Native-only `session_state_context` channel。
+- 返回值必须经过现有 ReasoningResponseCodec / evidence-source validator；模型生成 source IDs 不可信。Cloud 不能调用 Native `finalizeReasoningTurn` / `rejectReasoningTurn`。复用现有 pending/terminal/idempotent 与 UNKNOWN/no replay 持久化语义。
+- 测试必须覆盖用户显式 Provider/Model 切换、未注册协议 fail-closed、凭证缺失/Vault failure、开关/entitlement 撤销竞态、structured output reject、stream timeout/interruption UNKNOWN、重复点击不重放、persistence failure 和 no fallback。不能以 Mock 通过替代真实账户 API E2E。
 
-### 155.1 产品供应商选择原则（用户已澄清）
+### 155.4 当前状态
 
-- TokenRouter 只用于当前 OpenAI-compatible Chat Completions + SSE 接口验证，是用户提供的测试供应商/模型样例；不是产品默认、首选、绑定或未来必须采用的供应商。
-- 用户可以在统一设置中自行配置多条 Provider 连接、凭证、Base URL、协议适配器与模型 ID，并按 taskKind 选择具体 ModelConfig。供应商/模型选择归用户，不由 App 自动决定。
-- providerId 只标识一条用户保存的连接；protocolAdapterId/apiProtocolId 标识适配器实现及协议，不得混为一个概念。
-- 多个供应商若遵循同一受支持协议，可共用协议级 Adapter，并使用各自配置的 Base URL 和模型 ID；不兼容协议的供应商需要对应 Adapter。一个 OpenAI-compatible Adapter 不等于任意 API 都通用。
-- 禁止硬编码产品默认供应商、隐藏模型推荐、模型探针、自动选择、供应商切换和本地/云端 fallback。
+- Stage 3 Batch 1：MERGED / PR five gates PASS / merge Push Flutter + Android + Fork License PASS。
+- Stage 3 Batch 2：BLOCKED ON §156；未开始 App Gateway assembly / user-selected Cloud request path。
+- Real provider E2E：UNKNOWN / BLOCKED；用户须自行在 App Credential Vault 内录入某一真实测试 Provider 的 API Key；不要要求 API Key 进入聊天、源码、PR 或 TRACE。
+- Token budget：准确 tokenizer/context window 未获得可追溯值前保持 UNKNOWN；不能按字符数冒充 token。
 
-本次仅选一个测试 fixture 验证：
-- Provider display：TokenRouter；fixture Provider ID：tokenrouter。
-- Protocol：openai-chat-completions-v1。
-- Base URL：https://api.tokenrouter.com/v1；Route：POST /chat/completions。
-- Fixture model ID：deepseek/deepseek-v4.1-flash-1017-free。
-- 当前范围仅 text_reasoning。这不构成产品默认选择，也不证明用户账户有实际可调用权限或固定免费。
+## 156. 2026-11-29 Cloud 授权与 Native Gate 解耦修正（Stage 2 correction）
 
-### 155.2 Stage 3 Batch 1 实现与 CI（PR #648）
+- 问题基线：master `6b48ec73ca9310c500cc497dcc8d8616fb26f348` 的 `AiRuntimeAccessSnapshot.canUseAi` / Gateway 仍把 `nativeEnabled == true` 作为所有模型请求的前置条件。这会因 Native LiteRT Gate ack failure/UNKNOWN 错误拦截已获得共同 AI entitlement 的 Cloud HTTP 请求。
+- 依据：模型方案 §6、§14、§15；五层架构 §10.2；AI 能力审计 §18.2。共同授权是 AI 总开关 enabled + entitlement active + signed `ai_access=true` 且本轮 entitlement refresh 未失败。Native Gate 仅是 Local/Native runtime 的额外条件。
+- 当前任务卡：`docs/tasks/AI-CLOUD-GATE-NATIVE-INDEPENDENCE-20261129.md`。
+- 旧分支 `fix/ai-cloud-gate-native-independence-20261129` 基于 `08141fd` 已废弃，不直接提 PR。已从 Stage 3 合并后的最新 master 重建独立分支：`fix/ai-cloud-gate-native-independence-master-6b48-20261129`，基线 `6b48ec73ca9310c500cc497dcc8d8616fb26f348`，当前 HEAD `3ec94909a4a443190664f93c320d84a2d802367f`，相对该基线 ahead 7 / behind 0。
+- 改动严格限于 Coordinator、Gateway、对应两个测试文件和任务卡（5 paths）：新增 `canUseCloudAi`；Gateway 每次先检查共同授权，再解析当前用户模型配置；Cloud 不依赖 Native ack；Local 仍要求 `nativeEnabled == true`；Vault 读取前后按实际选中 runtime 复核。未改 Token、DB schema、Credential Vault、Native bridge、Settings UI。
+- 错误优先级：entitlement refresh failure 与 Native Gate close ack failure 同时发生时，`ENTITLEMENT_REFRESH_FAILED` 必须保留并拒绝 Cloud，不能让 `NATIVE_GATE_SYNC_FAILED` 覆盖后错误放行。
+- 新增请求级回归：暂不可用 entitlement 拒绝 Cloud；active entitlement 但 `ai_access=false` 拒绝 Cloud；refresh failure + Native release ack failure 时 Gateway 返回 `AI_ENTITLEMENT_UNKNOWN`，adapter calls = 0、Vault secret read = 0；另保留 Native Gate 失败时 Cloud 允许 dispatch、Local fail-closed，以及 Vault 等待期间权限被撤销不得 dispatch。
+- 当前状态：IN_PROGRESS / NOT_VERIFIED。该分支尚未登记本次新增路径的 Fork License inventory/DEP5；由于 #649 正在完成 Stage 8 metadata，遵守 Integration 单写者顺序，待 #649 进入主线后在此分支增量登记 task card + 4 code/test paths，再开 Draft PR 并对精确 HEAD 跑五项门禁。
+- Stage 3 Batch 2 不得在本修正合并前开始 Gateway/main.dart 接线，也不得另外改 Coordinator/Gateway 门禁语义。
 
-- PR：[#648](https://github.com/just2512/nihaixia-app/pull/648)，分支 work/ai-cloud-tokenrouter-chat-20261129，最终 HEAD：4b1ed8f521c7a9ad3aa0412a8f653caf6afee6d3，base：master@08141fd9882a7047e42a96e442646f99f095330e。五项必需门禁全部 SUCCESS 后，已于 2026-11-29 squash 合并，合并提交即当前 master 6b48ec73ca9310c500cc497dcc8d8616fb26f348。
-- Batch 1 变更：lib/services/ai_http_transport.dart 有界流式 POST；lib/services/ai_openai_sse_parser.dart SSE framing；lib/services/ai_tokenrouter_chat_adapter.dart 测试 fixture 专用 adapter；lib/models/ai_cloud_text_request.dart 类型化 Cloud 文本消息；四组对应回归测试。
-- **重要限制：** 当前 AiTokenRouterChatAdapter 仍固定 TokenRouter 主机和 fixture model ID。该代码只能作为本轮 fixture 验证切片，不得注册成唯一/默认产品供应商，也不能视为用户已拥有多供应商网络调用能力。通用协议 Adapter 是 Batch 2 的交付要求。
-- 精确 HEAD 4b1ed8f 的五项必需门禁全部 SUCCESS：
-  - Branch validation：run 46260166823 / job 141338015106。
-  - Flutter regression：run 46260166823 / job 141338015373（含 Full regression suite）。
-  - Android arm64 CI verification APK + unit tests：job 141339992325。
-  - PR required gate：job 141341221089。
-  - Fork License boundary：run 46260166867。
-- Push 事件 Flutter / Fork License run 46260160724 / 46260160869 同样为 SUCCESS；PR 门禁判断以最终 HEAD 五项结果为准。更早 HEAD 的取消/旧结果不继承。
-- 许可证 inventory 把本 PR 新增的 8 个路径标为 FORK_COMMERCIAL / OWNERSHIP_EVIDENCE_REQUIRED。CI 分类通过不等于权属证据已经补齐，不构成法律权属结论。
-- 尚未执行真实账户 API 请求。API Key 未进入聊天、代码、测试夹具、PR 或 TRACE；账户可用性、账单/额度、上下文窗口/tokenizer、真实端点 SSE 边界均保持 UNKNOWN，必须经 App Credential Vault 后的真实请求验证。
+## 157. 2026-11-29 Stage 8 用户自选 Provider / Model 设置 UI（Batch 1）
 
-### 155.3 Batch 2 前置审计与交付边界
+- 旧 PR [#645](https://github.com/just2512/nihaixia-app/pull/645) 基于旧 master `08141fd`，未合并，已关闭；其源码与测试由新分支保留，不继承旧基线 CI。
+- 新 Draft PR [#649](https://github.com/just2512/nihaixia-app/pull/649)，分支 `work/stage8-ai-model-settings-ui-master-6b48-20261129`，基线 `master@6b48ec73ca9310c500cc497dcc8d8616fb26f348`，当前 HEAD `cd45b3cf6aadb84f9317deb81e0ac3ae7ed1fb4d`，ahead 8 / behind 0，8 changed paths。
+- 本批消费现有 DTO、Repository、Vault 和 TaskSelection；Settings 只有一个 AI 模型与供应商入口；Provider/Model 由用户手工配置和选择。新模型必须显式选择 Provider，缺失 Provider/disabled Model/disabled Provider/invalid Local Asset 不可作为新候选；已有失效 TaskSelection 保留为禁用项，供用户改选或清除；图片/音频仅在文本 Model/Provider 有效时提供新继承。Repository/Resolver fail-closed 不放松。
+- 不发网络请求、不拉模型列表、不做 Provider probe、不自动推荐/默认 Provider、不按连接顺序隐式选择、不自动 fallback。未注册协议 Adapter 不能显示为在线或可调用；实际调用由 Gateway fail-closed。
+- 精确 HEAD 许可证登记含三份 Integration-owned metadata 文件与三个新路径：`docs/tasks/AI-MODEL-SETTINGS-UI-20261129.md`、`lib/screens/ai_model_settings_screen.dart`、`test/ai_model_settings_screen_test.dart`。当前 counts：1055 changed（890 added / 165 modified / 15 deleted），FORK_COMMERCIAL 532、APACHE_2_0_AND_FORK_COMMERCIAL 159、KNOWLEDGE_BASE_EXCLUDED 363、THIRD_PARTY_EXCLUDED 1。三条新路径均为 `OWNERSHIP_EVIDENCE_REQUIRED`；CI分类通过不代表权属证据已完成。
+- 精确 HEAD `cd45b3c` 的 Fork License PR run `46264582568` SUCCESS。Flutter PR run `46264582588` 的 Flutter regression job `141351580263`、Branch validation job `141351580525` 当时均 IN_PROGRESS；其中 recorder retry regression / changed-test pairing 正在运行。PR 仍 Draft，Android arm64/JVM 和 PR required gate 还未取得该 HEAD 的终态，SKIPPED 不计 PASS。
+- 在 PR #649 最终 HEAD 五项门禁全部 SUCCESS、合并并复核合并后 Push CI 前，不得标记 Stage 8 完成。
 
-- 最新 master 的 main.dart 仅装配唯一 AiRuntimeAccessCoordinator，尚未装配 AiModelGateway、Resolver、Vault 与 Adapter Registry；助手结构化文本路径仍直接调用 Native E4B service。
-- 当前 Native 路径使用 ReasoningKnowledgeAnswerAdapter.createRequest、ReasoningResponseCodec 和 evidence/source mapping，可复用结构化输出验证；Cloud 不能绕开这些 App-owned validator。
-- SessionStateSnapshotPromptFormatter 已有会话 ID 校验与 provenance-aware bounded snapshot；ReasoningRequestPromptFormatter 明确是 Native 专用，并声明 NATIVE_SESSION_STATE_CONTEXT 传输语义。Cloud 必须建立自己的 prompt assembly，把有效 SessionState snapshot 放进 Cloud 消息，不得伪称有 Native-only method channel。
-- AssistantReasoningTurnLedger 已有 pending/terminal/idempotent、interrupted => UNKNOWN、no replay 和 history recovery 基础。Batch 2 应在审计后复用同一持久化契约；Cloud 代码不得调用 Native finalizeReasoningTurn/rejectReasoningTurn。
-- Batch 2 只能在 Batch 1 与下述 Stage 2 Gate 修正合并后，基于最新 master 新建独立分支。交付：唯一 Gateway 装配、用户显式选择的 Cloud text request path、协议级 openai-chat-completions-v1 Adapter（不固定 TokenRouter host/provider/model）、Cloud-specific SessionState/knowledge/response-schema prompt assembly、现有结构化响应与 evidence validator、UNKNOWN/no replay/幂等持久化测试。
-- Batch 2 必须用至少两个不同 provider ID、host/Base URL 和 model ID 的 fixture 测试同一 OpenAI Chat 协议 Adapter；不同协议必须有独立适配器。Stage 3 只覆盖文本推理，图片/音频和工具能力不得借道此文本 Adapter。
-- 明确不做：provider/model probing、model auto discovery、自动切换、fallback、Native finalize/reject 误用、第二套 repository/Vault/Gateway/turn ledger、并行修改 Stage 8 UI 文件。
+## 158. 2026-11-29 并行 Native / Local 队列与设备边界
 
-### 155.4 当前阻塞与剩余证据
+### 158.1 Core-3 PR #637
 
-1. #648 已在精确 HEAD `4b1ed8f521c7a9ad3aa0412a8f653caf6afee6d3` 五项必需门禁全 SUCCESS 后合并，master=`6b48ec73ca9310c500cc497dcc8d8616fb26f348`。
-   - 合并后 Push Fork License：run `46262348500` SUCCESS。
-   - 合并后 Push Flutter regression：run `46262348484` 当时仍 IN_PROGRESS；必须等终态，不能用 PR 门禁代替 master Push CI。
-2. Stage 2 Cloud Gateway 与 Native Gate 耦合修正已建立独立分支，最新任务卡和代码见 §156；Batch 2 依赖其独立 PR 通过五项门禁并合并后的最新 master，不得并发改 Coordinator/Gateway。
-3. Stage 8 PR #645 分支 `work/stage8-ai-model-settings-ui-20261129` 最新 HEAD `ba049626e57eda11156bcf6876821b77048c7a16`：
-   - 已修复 disabled Model、disabled/missing Provider、invalid Local Asset 候选禁选，以及图片/音频 stale inheritance 保留但禁用的问题；旧失效选择不静默清理，Repository/Resolver fail-closed 未放松。
-   - Fork License PR run `46261748562` SUCCESS；Branch validation changed tests job `141342819519` 与 Flutter full regression job `141342819837` 当时均 IN_PROGRESS；PR 仍 Draft，未通过五门禁，尚未 rebase 到含 #648 的最新 master。
-   - #645 与 #648 曾共同修改 DEP5/库存 JSON/Markdown；后续必须在最新 master 上按 Integration 单写者顺序保留 Stage 3 与 Stage 8 两批路径，不得用旧分支三个 metadata 文件直接覆盖。
-4. API Key 仅能通过 App Credential Vault 写入。真实 provider/account 请求、计费/额度、SSE 兼容性、准确 tokenizer/context window 仍 UNKNOWN。
-5. Find N2 本地 Embedding/Reranker、Native 行为和相关设备场景仍按 PR #626/设备 handoff 标 MISSING/UNKNOWN/LOCAL ONLY；云端 CI 不得改成设备 PASS。
+- PR [#637](https://github.com/just2512/nihaixia-app/pull/637) 当前 HEAD `784f83b3bdb2776ab414109ff819efc0dd32d1f1`，base 仍是 `cf3308f86e8b4d560efd0697c6f6a06e77297871`，落后于最新 master。最新 PR 事件的 Fork License job `141342641944` SUCCESS；目前未从此 run 取得该 HEAD 的 Branch validation / Flutter / Android / PR required gate 完整结果，因此不写五门禁 PASS。
+- 历史审查发现：必须有真实行为测试证明 Native finalize 已确认但 SQLite terminal write 首次失败/重试时仍交付原 validated answer、inference/finalize不重放；协议 requestId mismatch 后照片/录音仍保留并在再次发送时复用相同附件路径。以前的 Widget 测试输入 mode 误路由、照片测试挂起；后续必须以实际服务/Widget行为证据关闭问题。不得用 source-string scan 代替，不删测试或放松 evidence gate。
+- 下一步先取该精确 HEAD 的 Branch validation/Flutter 真实终态和失败日志；如果行为测试通过，再重基到当时最新 master 并跑五门禁。
 
-## 156. 2026-11-29 Cloud 访问与 Native Gate 解耦修正（Stage 2 correction）
+### 158.2 Native history PR #630 / #640
 
-- 发现原因：主线 `AiRuntimeAccessSnapshot.canUseAi` 与 `AiModelGateway._requireCurrentAccess()` 把 `nativeEnabled == true` 作为所有模型请求的统一条件。规范 §10.2 / §18.2 规定的共同条件实际是有效 `ai_access` + 用户 AI 总开关 + 当前 entitlement；Native Gate 是 Native LiteRT 的额外门禁，不应成为 Cloud HTTP 的前置条件。
-- 独立任务卡：`docs/tasks/AI-CLOUD-GATE-NATIVE-INDEPENDENCE-20261129.md`。
-- 分支：`fix/ai-cloud-gate-native-independence-20261129`，起始基线 `master@08141fd9882a7047e42a96e442646f99f095330e`；最新 HEAD：`4bbefc3bf2213ce09ccfdcc667d5d20d0a45def0`。当前仍未建 PR；本分支尚无 CI 证据，状态 IN_PROGRESS / NOT_VERIFIED。
-- 已改文件仅 Coordinator、Gateway、对应两组测试和任务卡；目前没有修改 Token、DB schema、Credential Vault、Native bridge 或 Settings UI。
-- 实施：现有 Coordinator 新增 `canUseCloudAi`，检查 AI 开关、active entitlement、`ai_access` 和 entitlement refresh 未失败；继续保留 `canUseAi` 的 Native Gate 必须确认。Gateway 先检查共同授权，再解析用户任务配置；只有 Local 请求才要求 Native Gate；Cloud 不依赖其 acknowledgement；Vault 之后按所选运行时再次检查。
-- 修复了错误优先级：如果 entitlement refresh 失败与 Native Gate close acknowledgement 同时失败，保留 `ENTITLEMENT_REFRESH_FAILED`，不能让 `NATIVE_GATE_SYNC_FAILED` 覆盖 entitlement 失败，从而误放行 Cloud。
-- 已添加但未运行 CI 的关键回归：Native enable/disable acknowledgement 均失败且 Native 状态 UNKNOWN 时，选中 Cloud 可 dispatch、Local 必须以 `AI_NATIVE_GATE_NOT_CONFIRMED` 拒绝；AI 开关关闭、entitlement checking/temporarilyUnavailable/refresh failure、`ai_access=false` 均拒绝 Cloud/Local；refresh failure 与 Native close ack failure 并发时 Cloud 仍拒绝；显式 retry 成功后才清除 UNKNOWN；Vault 等待期间权限被撤销不得 dispatch。
-- 此修正不得绕过授权；不得另建 Coordinator；不得自动回退。必须先在独立 PR 的最终 HEAD 通过五项门禁并合并，Batch 2 才能依赖其 Gateway 语义。
-- Fork License inventory/DEP5 尚未登记该分支新增 task card/Coordinator/Gateway/tests；待 Stage 8 metadata 顺序整合后，由 Integration 单写者增量添加，再建立 Draft PR，避免与其他分支并发修改共享清单。
+- PR #630 当前 HEAD `6db87f3da4d83bef656b249593f296e7f7740e56`，base `79324c44d638826d6e97cfb0951fc0cef35ec0f9`；其最后 CI 成功仅代表该旧 HEAD，不授权当前主线合并。当前 Native 允许有效答案最大 12,000 字符，而 transcript 总预算 10,000 字符且包含 userText + modelText。旧补丁 append 前抛错会把有效答案转换成请求失败/未保存；必须在真实调用路径中确定并测试兼容策略，不接受只测异常抛出。
+- PR #640 当前 HEAD `a718df7184184421e4d6de97189a6870371f68cf`，base `00f37ed146c9e744ad315b4a965685aab2163a8e`；与 #630 共享 `LocalAiConversationHistoryPolicy.kt` 和测试。其旧 CI 仅对旧 HEAD 有效。
+- 集成顺序：#630 先处理 10,000/12,000 字符语义并重基最新 master、完成五门禁、合并及 Push CI；随后 #640 从集成后的新 master 重放，消费#630行为而不恢复旧断言，再走五门禁。
 
+### 158.3 Local Embedding/Reranker 与 Find N2
+
+- PR [#626](https://github.com/just2512/nihaixia-app/pull/626) 仍为只读审计/登记任务。项目中 Embedding 调用、模型文件、向量索引 adapter 仍缺失；依赖 AAR 内 API 不证明应用已经集成。Reranker runtime/API、真实 Tokenizer/model file、向量参数与 Find N2 的内存/时延仍 MISSING / UNKNOWN。
+- Find N2 E4B、Local Embedding、Local Reranker、折叠屏、Activity/process restart、相机/录音、Keystore/备份恢复和旧 APK 覆盖升级均须按唯一 Local handoff 提交真实 TRACE。云端代码/CI/Mock/桌面编译不替代设备 PASS。
+- 收尾原则：先完成云端代码、自动化测试、文档和适用 CI；设备不阻断云端，但未执行的设备项继续 UNKNOWN / LOCAL ONLY，不得提升为 PASS。
