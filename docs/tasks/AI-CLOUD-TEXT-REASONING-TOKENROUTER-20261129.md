@@ -98,7 +98,7 @@ Protocol contract:
 
 ### Batch 2B — Gateway assembly and explicitly selected Cloud text path
 
-Batch 2B must start from the latest master only after the Cloud/Native Gate correction PR #650 has merged; re-audit the complete call graph from that exact SHA. It may be prepared in parallel with Stage 8 UI, but must not duplicate the settings surface. It owns:
+Batch 2B must start from a fresh latest-master baseline only after BOTH prerequisite PRs have merged and their post-merge master Push CI has been checked: (1) PR #650 Cloud/Native Gate independence, and (2) this PR #651 provider-neutral protocol adapter. PR #650 alone is insufficient because Batch 2B must register/use the protocol-level adapter rather than the fixture-specific TokenRouter adapter. Re-audit the complete call graph from that exact master SHA. It may be prepared in parallel with Stage 8 UI, but must not duplicate the settings surface. It owns:
 - `lib/main.dart` (assemble one repository, Vault, task resolver, adapter registry, the protocol-level adapters, Gateway and scoped access; reuse the single existing `AiRuntimeAccessCoordinator`)
 - the smallest required assistant request/service seam and its tests (expected to include `lib/screens/local_ai_interview_screen.dart` and/or a narrowly scoped service)
 - `test/main_test.dart` or a focused runtime-scope test, plus request-path behavior tests
@@ -134,4 +134,4 @@ Each PR is a small independently reviewable slice. The final PR HEAD must pass a
 
 Provider-contract mock tests do not prove account access. The overall Stage 3 cannot be marked PASS until a real request through the in-app Gateway with the selected model and Vault-held key produces a validated response and a redacted TRACE; the actual account request is currently BLOCKED on the user's secure in-app credential entry. Do not claim real E2E before that evidence exists.
 
-Current state: Batch 1 PR #648 MERGED. Batch 2A protocol adapter IN_PROGRESS on the branch above; Batch 2B Gateway/App request wiring BLOCKED until PR #650 merges to latest master. Real provider call UNKNOWN/BLOCKED on in-app Vault credential and account availability; device validation UNKNOWN.
+Current state: Batch 1 PR #648 MERGED. Batch 2A provider-neutral adapter is under review in PR #651. Batch 2B Gateway/App request wiring is BLOCKED until BOTH PR #650 and PR #651 merge and their respective post-merge master Push CI checks are verified; only then create a fresh branch from latest master. Real provider call UNKNOWN/BLOCKED on in-app Vault credential and account availability; device validation UNKNOWN.
