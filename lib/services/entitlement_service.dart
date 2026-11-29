@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../licensing/ai_model_access_platform.dart';
 import '../licensing/license_model.dart';
 import '../licensing/license_platform.dart';
 import '../licensing/license_verifier.dart';
@@ -72,15 +71,12 @@ class EntitlementService extends ChangeNotifier {
   EntitlementService({
     required LicensePlatform platform,
     required LicenseVerifier verifier,
-    required AiModelAccessPlatform aiModelAccessPlatform,
     this.initializationTimeout = const Duration(seconds: 2),
   })  : _platform = platform,
-        _verifier = verifier,
-        _aiModelAccessPlatform = aiModelAccessPlatform;
+        _verifier = verifier;
 
   final LicensePlatform _platform;
   final LicenseVerifier _verifier;
-  final AiModelAccessPlatform _aiModelAccessPlatform;
   final Duration initializationTimeout;
 
   EntitlementSnapshot _snapshot = EntitlementSnapshot(
@@ -128,12 +124,9 @@ class EntitlementService extends ChangeNotifier {
     );
 
     try {
-      // A refresh closes access before examining the Token. All checking,
-      // invalid, missing and temporarily unavailable states remain fail-closed.
-      await _aiModelAccessPlatform
-          .setEnabled(false)
-          .timeout(initializationTimeout);
-      if (generation != _generation) return;
+      // This service publishes verification facts only. The single
+      // AiRuntimeAccessCoordinator observes the checking state and revokes
+      // Native access before any later verified state can reopen it.
 
       final token = await _platform
           .readActiveToken()
@@ -174,23 +167,6 @@ class EntitlementService extends ChangeNotifier {
       final verifiedSnapshot = _snapshotFromVerification(result);
 
       if (generation != _generation) return;
-      if (verifiedSnapshot.aiAccess) {
-        try {
-          await _aiModelAccessPlatform
-              .setEnabled(true)
-              .timeout(initializationTimeout);
-        } on Object {
-          // An uncertain enable acknowledgement must not leave Native open.
-          try {
-            await _aiModelAccessPlatform
-                .setEnabled(false)
-                .timeout(initializationTimeout);
-          } on Object {
-            // The service remains unavailable; Native still owns the hard gate.
-          }
-          rethrow;
-        }
-      }
       _publishIfCurrent(generation, verifiedSnapshot);
     } on TimeoutException {
       _publishIfCurrent(

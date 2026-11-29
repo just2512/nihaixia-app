@@ -16,6 +16,7 @@ import 'licensing/license_verifier.dart';
 import 'licensing/ai_model_access_platform.dart';
 import 'licensing/license_platform.dart';
 import 'services/entitlement_service.dart';
+import 'services/ai_runtime_access_coordinator.dart';
 import 'screens/home_screen.dart';
 import 'theme/app_colors.dart';
 import 'theme/app_tokens.dart';
@@ -200,22 +201,58 @@ void main() async {
   await SettingsRepository.instance.load();
   // 紫微解读层外置规则；加载失败会在仓库内部静默降级为内建默认值，不影响启动。
   await ZiweiRulesRepository.load();
+  final nativeAccessPlatform = MethodChannelAiModelAccessPlatform();
   final entitlementService = EntitlementService(
     platform: MethodChannelLicensePlatform(),
-    aiModelAccessPlatform: MethodChannelAiModelAccessPlatform(),
     verifier: LicenseVerifier(
       keyRing: LicenseKeyRingFactory.fromEnvironment(),
     ),
   );
-  // Start entitlement verification without delaying the free application shell.
+  final aiRuntimeAccessCoordinator = AiRuntimeAccessCoordinator(
+    entitlementListenable: entitlementService,
+    readEntitlement: () => entitlementService.snapshot,
+    settingsListenable: SettingsRepository.instance,
+    readAiEnabled: () => SettingsRepository.instance.aiEnabled,
+    nativeAccessPlatform: nativeAccessPlatform,
+  );
+  // Confirm the process-local Native gate state before a verified entitlement
+  // can reopen it. Entitlement verification still does not block the free shell.
+  unawaited(aiRuntimeAccessCoordinator.initialize());
   unawaited(entitlementService.initialize());
-  runApp(NiHaishaApp(entitlementService: entitlementService));
+  runApp(NiHaishaApp(
+    entitlementService: entitlementService,
+    aiRuntimeAccessCoordinator: aiRuntimeAccessCoordinator,
+  ));
 }
 
 class NiHaishaApp extends StatelessWidget {
-  const NiHaishaApp({super.key, this.entitlementService});
+  const NiHaishaApp({
+    super.key,
+    this.entitlementService,
+    this.aiRuntimeAccessCoordinator,
+  });
 
   final EntitlementService? entitlementService;
+  final AiRuntimeAccessCoordinator? aiRuntimeAccessCoordinator;
+
+  Widget _buildRuntimeScopes(Widget child) {
+    Widget scoped = WindowMetricsDiagnostics(child: child);
+    final entitlement = entitlementService;
+    if (entitlement != null) {
+      scoped = EntitlementServiceScope(
+        service: entitlement,
+        child: scoped,
+      );
+    }
+    final coordinator = aiRuntimeAccessCoordinator;
+    if (coordinator != null) {
+      scoped = AiRuntimeAccessCoordinatorScope(
+        coordinator: coordinator,
+        child: scoped,
+      );
+    }
+    return scoped;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -242,12 +279,7 @@ class NiHaishaApp extends StatelessWidget {
                     preferenceScale: settings.textScaleFactor,
                   ),
                 ),
-                child: entitlementService == null
-                    ? WindowMetricsDiagnostics(child: child!)
-                    : EntitlementServiceScope(
-                        service: entitlementService!,
-                        child: WindowMetricsDiagnostics(child: child!),
-                      ),
+                child: _buildRuntimeScopes(child!),
               );
             },
             localizationsDelegates: const [
