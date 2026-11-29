@@ -31,9 +31,30 @@ class AiHttpTransportResponse {
   String decodeBodyAsUtf8() => utf8.decode(bodyBytes);
 }
 
-/// Bounded HTTPS-only POST transport for future explicitly registered task
-/// adapters. It does not implement provider protocols, SSE, retries, probes,
-/// automatic redirects, or model fallback.
+/// A bounded response stream. [cancel] aborts consumption of the underlying
+/// HTTP response; no response body is retained by this object.
+class AiHttpStreamingTransportResponse {
+  AiHttpStreamingTransportResponse({
+    required this.statusCode,
+    required Map<String, String> headers,
+    required this.bodyStream,
+    required Future<void> Function() cancel,
+  })  : headers = Map<String, String>.unmodifiable(headers),
+        _cancel = cancel;
+
+  final int statusCode;
+  final Map<String, String> headers;
+  final Stream<List<int>> bodyStream;
+  final Future<void> Function() _cancel;
+
+  Future<void> cancel() => _cancel();
+}
+
+/// Bounded HTTPS-only POST transport for explicitly registered task adapters.
+///
+/// It enforces the same origin, redirect, header, byte and total-deadline
+/// boundaries for buffered and streaming requests. It does not retry, probe,
+/// or fall back between providers.
 class AiHttpTransport {
   AiHttpTransport({
     http.Client? client,
@@ -70,6 +91,164 @@ class AiHttpTransport {
     required Map<String, String> headers,
     required List<int> bodyBytes,
   }) async {
+    final request = _buildRequest(
+      uri: uri,
+      headers: headers,
+      bodyBytes: bodyBytes,
+    );
+    final stopwatch = Stopwatch()..start();
+    try {
+      final response = await _client.send(request).timeout(requestTimeout);
+      final remaining = requestTimeout - stopwatch.elapsed;
+      if (remaining <= Duration.zero) {
+        await response.stream.listen((_) {}).cancel();
+        throw const AiHttpTransportException('AI_HTTP_TIMEOUT');
+      }
+      if (response.statusCode >= 300 && response.statusCode < 400) {
+        await response.stream.listen((_) {}).cancel();
+        throw const AiHttpTransportException('AI_HTTP_REDIRECT_REJECTED');
+      }
+      final responseBytes =
+          await _readBounded(response.stream).timeout(remaining);
+      return AiHttpTransportResponse(
+        statusCode: response.statusCode,
+        headers: response.headers,
+        bodyBytes: responseBytes,
+      );
+    } on AiHttpTransportException {
+      rethrow;
+    } on TimeoutException {
+      throw const AiHttpTransportException('AI_HTTP_TIMEOUT');
+    } on HandshakeException {
+      throw const AiHttpTransportException('AI_HTTP_TLS_FAILED');
+    } on SocketException {
+      throw const AiHttpTransportException('AI_HTTP_NETWORK_FAILED');
+    } on http.ClientException {
+      throw const AiHttpTransportException('AI_HTTP_NETWORK_FAILED');
+    } on Object {
+      throw const AiHttpTransportException('AI_HTTP_REQUEST_FAILED');
+    }
+  }
+
+  /// Sends one HTTPS POST and exposes its bounded response as a stream.
+  ///
+  /// A single timer covers request send plus the complete response stream;
+  /// progress chunks do not extend the deadline. Cancelling the returned
+  /// response cancels the underlying HTTP subscription.
+  Future<AiHttpStreamingTransportResponse> postStream({
+    required Uri uri,
+    required Map<String, String> headers,
+    required List<int> bodyBytes,
+  }) async {
+    final request = _buildRequest(
+      uri: uri,
+      headers: headers,
+      bodyBytes: bodyBytes,
+    );
+    final stopwatch = Stopwatch()..start();
+    final http.StreamedResponse response;
+    try {
+      response = await _client.send(request).timeout(requestTimeout);
+    } on TimeoutException {
+      throw const AiHttpTransportException('AI_HTTP_TIMEOUT');
+    } on HandshakeException {
+      throw const AiHttpTransportException('AI_HTTP_TLS_FAILED');
+    } on SocketException {
+      throw const AiHttpTransportException('AI_HTTP_NETWORK_FAILED');
+    } on http.ClientException {
+      throw const AiHttpTransportException('AI_HTTP_NETWORK_FAILED');
+    } on Object {
+      throw const AiHttpTransportException('AI_HTTP_REQUEST_FAILED');
+    }
+
+    if (response.statusCode >= 300 && response.statusCode < 400) {
+      await response.stream.listen((_) {}).cancel();
+      throw const AiHttpTransportException('AI_HTTP_REDIRECT_REJECTED');
+    }
+
+    final remaining = requestTimeout - stopwatch.elapsed;
+    if (remaining <= Duration.zero) {
+      await response.stream.listen((_) {}).cancel();
+      throw const AiHttpTransportException('AI_HTTP_TIMEOUT');
+    }
+
+    final controller = StreamController<List<int>>();
+    StreamSubscription<List<int>>? subscription;
+    Timer? deadline;
+    var receivedBytes = 0;
+    var terminated = false;
+
+    void closeWithError(String code) {
+      if (terminated) return;
+      terminated = true;
+      deadline?.cancel();
+      final current = subscription;
+      if (current != null) unawaited(current.cancel());
+      if (!controller.isClosed) {
+        controller.addError(AiHttpTransportException(code));
+        unawaited(controller.close());
+      }
+    }
+
+    subscription = response.stream.listen(
+      (chunk) {
+        if (terminated) return;
+        receivedBytes += chunk.length;
+        if (receivedBytes > maxResponseBodyBytes) {
+          closeWithError('AI_HTTP_RESPONSE_BODY_TOO_LARGE');
+          return;
+        }
+        controller.add(List<int>.unmodifiable(chunk));
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        closeWithError(_streamFailureCode(error));
+      },
+      onDone: () {
+        if (terminated) return;
+        terminated = true;
+        deadline?.cancel();
+        unawaited(controller.close());
+      },
+      cancelOnError: true,
+    );
+
+    if (terminated) {
+      unawaited(subscription.cancel());
+    } else {
+      deadline = Timer(
+        remaining,
+        () => closeWithError('AI_HTTP_TIMEOUT'),
+      );
+    }
+
+    Future<void> cancel() async {
+      if (terminated) return;
+      terminated = true;
+      deadline?.cancel();
+      await subscription?.cancel();
+      // The caller may cancel before ever listening to bodyStream (for
+      // example, when the status code or Content-Type is rejected). Waiting
+      // for StreamController.close() would then wait for an event that no
+      // listener can consume. Abort the upstream response synchronously and
+      // close the wrapper without making cancellation depend on a consumer.
+      if (!controller.isClosed) unawaited(controller.close());
+    }
+
+    controller.onCancel = cancel;
+
+    return AiHttpStreamingTransportResponse(
+      statusCode: response.statusCode,
+      headers: response.headers,
+      bodyStream: controller.stream,
+      cancel: cancel,
+    );
+  }
+
+  http.Request _buildRequest({
+    required Uri uri,
+    required Map<String, String> headers,
+    required List<int> bodyBytes,
+  }) {
     _validateUri(uri);
     if (bodyBytes.length > maxRequestBodyBytes) {
       throw const AiHttpTransportException(
@@ -93,49 +272,21 @@ class AiHttpTransport {
     normalizedHeaders.putIfAbsent('accept', () => 'application/json');
     normalizedHeaders.putIfAbsent('content-type', () => 'application/json');
 
-    final request = http.Request('POST', uri)
+    return http.Request('POST', uri)
       ..followRedirects = false
       ..maxRedirects = 0
       ..headers.addAll(normalizedHeaders)
       ..bodyBytes = List<int>.of(bodyBytes);
+  }
 
-    final stopwatch = Stopwatch()..start();
-    try {
-      final response = await _client
-          .send(request)
-          .timeout(requestTimeout);
-      final remaining = requestTimeout - stopwatch.elapsed;
-      if (remaining <= Duration.zero) {
-        throw const AiHttpTransportException('AI_HTTP_TIMEOUT');
-      }
-      final responseBytes = await _readBounded(response.stream)
-          .timeout(remaining);
-
-      // Reject every redirect rather than following even same-origin
-      // redirects. This guarantees that no caller-supplied credential header
-      // can be forwarded to a different origin or downgraded endpoint.
-      if (response.statusCode >= 300 && response.statusCode < 400) {
-        throw const AiHttpTransportException('AI_HTTP_REDIRECT_REJECTED');
-      }
-
-      return AiHttpTransportResponse(
-        statusCode: response.statusCode,
-        headers: response.headers,
-        bodyBytes: responseBytes,
-      );
-    } on AiHttpTransportException {
-      rethrow;
-    } on TimeoutException {
-      throw const AiHttpTransportException('AI_HTTP_TIMEOUT');
-    } on HandshakeException {
-      throw const AiHttpTransportException('AI_HTTP_TLS_FAILED');
-    } on SocketException {
-      throw const AiHttpTransportException('AI_HTTP_NETWORK_FAILED');
-    } on http.ClientException {
-      throw const AiHttpTransportException('AI_HTTP_NETWORK_FAILED');
-    } on Object {
-      throw const AiHttpTransportException('AI_HTTP_REQUEST_FAILED');
+  String _streamFailureCode(Object error) {
+    if (error is AiHttpTransportException) return error.code;
+    if (error is TimeoutException) return 'AI_HTTP_TIMEOUT';
+    if (error is HandshakeException) return 'AI_HTTP_TLS_FAILED';
+    if (error is SocketException || error is http.ClientException) {
+      return 'AI_HTTP_NETWORK_FAILED';
     }
+    return 'AI_HTTP_RESPONSE_STREAM_FAILED';
   }
 
   Future<List<int>> _readBounded(Stream<List<int>> stream) async {

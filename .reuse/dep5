@@ -1378,3 +1378,16 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 2 Batch 2 task resolver, model gateway contract, bounded HTTPS transport foundation and focused regression tests. No provider adapter or real network model request is included; ownership evidence required.
+
+Files:
+ docs/tasks/AI-CLOUD-TEXT-REASONING-TOKENROUTER-20261129.md
+ lib/models/ai_cloud_text_request.dart
+ lib/services/ai_openai_sse_parser.dart
+ lib/services/ai_tokenrouter_chat_adapter.dart
+ test/ai_cloud_text_request_test.dart
+ test/ai_http_transport_stream_test.dart
+ test/ai_openai_sse_parser_test.dart
+ test/ai_tokenrouter_chat_adapter_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 3 TokenRouter OpenAI Chat Completions task card, typed cloud text request, SSE framing parser, text-only provider adapter and focused contract/security regression tests. The adapter is not yet registered into the App request path; no live account call or availability is claimed. Ownership evidence remains required.
