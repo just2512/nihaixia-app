@@ -1,7 +1,7 @@
 # AI-MODEL-GATEWAY-20261128 — Stage 2 统一门禁与 Model Gateway
 
-> 状态：IN_PROGRESS / 实现分支已从最新 master 重建
-> Master 基线：00f37ed146c9e744ad315b4a965685aab2163a8e
+> 状态：IN_PROGRESS / Batch 1 merged，Batch 2 in progress
+> Master 基线：979b928c4c1abf2b36d3d044aabc22e50d9d9926
 > Owner：Remote（运行时实现）；Integration（台账与 Fork License inventory 单写）
 > 依据：完整模型开发方案 §5.3、§5.5、§10、§14、§15、§16
 
@@ -14,7 +14,7 @@
 ## 2. 前置依赖
 
 - Stage 1 已合并：master 基线 56baacebd08e8e90e818471ba558ceff209b9ca7，PR #629 与 post-merge Push CI 已闭环。
-- Native Gate enable 时序修复 PR #633 必须先在最新 master 合并并通过五项门禁。PR #633 单独拥有 MainActivity.kt 与 native_ai_access_gate_architecture_test.dart；Stage 2 不得并行修改这些文件或 AiModelAccessGate.kt。
+- Native Gate enable 时序修复已在 Stage 2 Batch 1 开始前进入主线；PR #641 只复用既有 AiModelAccessPlatform 合同。Stage 2 不拥有 MainActivity.kt、native_ai_access_gate_architecture_test.dart 或 AiModelAccessGate.kt。
 - 实施代码分支必须在 PR #633 合并后重新读取最新 master，并 fast-forward/rebase 到新 SHA；当前登记基线不是未来代码分支的永久基线。
 - Architecture 负责五层架构规范；Audit 负责 AI 能力审计规范；Integration 单写执行台账。
 
@@ -94,4 +94,4 @@ PR 最终 HEAD 五项门禁必须全部 SUCCESS：Branch validation、Flutter re
 
 ## 9. 当前状态
 
-IN_PROGRESS。原登记分支曾基于旧 master，已保留其实现文件快照，并在 master@00f37ed146c9e744ad315b4a965685aab2163a8e 上重建独立分支 work/stage2-ai-runtime-access-coordinator-20261129-r2。本次 Integration 将 Fork License inventory、DEP5 与清单文档同批纳入，修复固定 upstream 比较基线下的路径漏登记。运行时代码范围和本任务第 2–8 节的边界不变；本分支只处理 Stage 2 Batch 1，不提前实现 Provider Adapter、SSE 或真实网络请求。最终 HEAD 仍须通过五项门禁，合并后单独复核 master Push CI。
+IN_PROGRESS。Stage 2 Batch 1 已由 PR #641 合并，merge commit / master 基线为 979b928c4c1abf2b36d3d044aabc22e50d9d9926。Batch 1 实现 AI 总开关、AiRuntimeAccessCoordinator 与 EntitlementService 授权事实源收敛；最终 PR HEAD 的五项门禁全部 SUCCESS。当前 Batch 2 从该最新 master 建立独立分支 work/stage2-ai-model-resolver-gateway-transport-20261129，新增 AiTaskModelResolver、AiModelGateway、AiHttpTransport 与三组针对性测试。Batch 2 只做请求编排与通用安全 HTTP 传输基础，不注册 Provider Adapter、不解析 SSE、不发真实供应商请求；这些仍属于 Stage 3。六个新增路径同步纳入 inventory/DEP5/清单，权属证据继续 REQUIRED。当前 Batch 2 尚待最终 HEAD 五项门禁及合并后 master Push CI。
