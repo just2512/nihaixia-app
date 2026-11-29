@@ -168,6 +168,8 @@ void main() {
       final body = jsonDecode(utf8.decode(httpRequest.bodyBytes)) as Map;
       expect(body['model'], 'deepseek/deepseek-v4.1-flash-1017-free');
       expect(body['stream'], isTrue);
+      expect(body['n'], 1);
+      expect(body['stream_options'], {'include_usage': true});
       expect(body['max_tokens'], 1024);
       expect(body['messages'], [
         {
