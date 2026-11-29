@@ -20,6 +20,27 @@ class LocalAiReasoningPendingReply {
   final String? traceId;
 }
 
+/// Native authorization error codes surfaced by `AiModelAccessGate` through
+/// the local AI method channel. They must be consumed distinctly: an access
+/// denial is not a model malfunction and must not be reported as one.
+const String aiAccessRequiredCode = 'AI_ACCESS_REQUIRED';
+const String aiAccessSyncSupersededCode = 'AI_ACCESS_SYNC_SUPERSEDED';
+
+/// Human-readable wording for a Native authorization PlatformException, or
+/// null when [error] is not an authorization failure.
+String? aiAccessFailureMessage(PlatformException error) {
+  switch (error.code) {
+    case aiAccessRequiredCode:
+      return '当前 AI 访问门禁未开放，模型未加载或推理未执行。'
+          '请在设置中检查专业版授权状态与统一 AI 总开关后重试。';
+    case aiAccessSyncSupersededCode:
+      return 'AI 访问状态同步已被新请求取代，本次操作未执行。'
+          '页面将重新确认当前状态，请重试。';
+    default:
+      return null;
+  }
+}
+
 class LocalAiService {
   static const MethodChannel _channel =
       MethodChannel('com.nihaisha.app/local_ai');
