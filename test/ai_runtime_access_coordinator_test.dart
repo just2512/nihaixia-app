@@ -295,11 +295,15 @@ void main() {
       refreshEntitlement = () async {
         throw StateError('injected entitlement refresh failure');
       };
+      // A simultaneous Native close failure must not overwrite the more
+      // important entitlement re-verification failure for Cloud callers.
+      nativeAccess.failDisable = true;
       coordinator.didChangeAppLifecycleState(AppLifecycleState.resumed);
       await coordinator.synchronize();
 
       expect(nativeAccess.requests, [true, false]);
-      expect(nativeAccess.enabled, isFalse);
+      expect(nativeAccess.enabled, isTrue);
+      expect(coordinator.snapshot.nativeEnabled, isNull);
       expect(coordinator.snapshot.status, AiRuntimeAccessStatus.temporarilyUnavailable);
       expect(coordinator.snapshot.failureCode, 'ENTITLEMENT_REFRESH_FAILED');
       expect(coordinator.canUseAi, isFalse);
@@ -308,6 +312,7 @@ void main() {
       refreshEntitlement = () async {
         entitlement.publish(_activeEntitlement());
       };
+      nativeAccess.failDisable = false;
       await coordinator.retrySynchronization();
 
       expect(nativeAccess.requests, [true, false, true]);
