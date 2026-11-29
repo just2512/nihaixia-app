@@ -7573,6 +7573,51 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+      'Native finalize 已确认且首次 SQLite 终态写失败时重试成功并返回原答案',
+      (tester) async {
+    final store = _RetryOnceFinalizedTerminalWriteStore();
+    final service = _TextSendService()
+      ..responseTextOverride = 'Native 已确认的原始答案';
+
+    await tester.pumpWidget(MaterialApp(
+      home: LocalAiInterviewScreen(
+        conversationStore: store,
+        service: service,
+        imagePicker: _EmptyLocalAiImagePicker(),
+        initialMode: AssistantMode.automatic,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '你好');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(store.finalizedTerminalWriteAttempts, 2,
+        reason: '第一次 FINALIZED ledger 写入失败后应只重试持久化一次');
+    expect(service.sentTexts, ['你好'],
+        reason: 'SQLite 重试不得重新调用 Native inference');
+    expect(service.finalizedReasoningAnswers, ['Native 已确认的原始答案'],
+        reason: 'Native finalize 只能执行一次');
+    expect(find.text('Native 已确认的原始答案'), findsOneWidget);
+
+    final conversations = await store.getAssistantConversations();
+    final rows = await store.getAssistantMessages(
+      conversationId: conversations.single['id'] as int,
+    );
+    expect(
+      rows.where((row) => row['content'] == 'REASONING_TURN_FINALIZED'),
+      hasLength(1),
+    );
+    expect(
+      rows.where((row) => row['role'] == 'assistant').map((row) => row['content']),
+      contains('Native 已确认的原始答案'),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('协议拒绝后保留录音附件与输入文字，重发复用同一文件路径',
       (tester) async {
     final tempDirectory =
@@ -7741,6 +7786,35 @@ class _ProtocolRejectFirstAttachmentService extends _TextSendService {
       reply: jsonEncode(payload),
       backend: pending.backend,
       traceId: pending.traceId,
+    );
+  }
+}
+
+class _RetryOnceFinalizedTerminalWriteStore extends _MemoryConversationStore {
+  int finalizedTerminalWriteAttempts = 0;
+  bool _failFirstFinalizedTerminalWrite = true;
+
+  @override
+  Future<int> saveAssistantMessage({
+    required int conversationId,
+    required String role,
+    required String content,
+    String? metadata,
+    String? invocationKey,
+  }) async {
+    if (role == 'tool' && content == 'REASONING_TURN_FINALIZED') {
+      finalizedTerminalWriteAttempts += 1;
+      if (_failFirstFinalizedTerminalWrite) {
+        _failFirstFinalizedTerminalWrite = false;
+        throw StateError('INJECTED_FIRST_FINALIZED_TERMINAL_WRITE_FAILURE');
+      }
+    }
+    return super.saveAssistantMessage(
+      conversationId: conversationId,
+      role: role,
+      content: content,
+      metadata: metadata,
+      invocationKey: invocationKey,
     );
   }
 }
