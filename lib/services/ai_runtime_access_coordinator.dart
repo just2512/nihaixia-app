@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 
 import '../licensing/ai_model_access_platform.dart';
 import 'entitlement_service.dart';
