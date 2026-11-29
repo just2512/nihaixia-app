@@ -5278,3 +5278,50 @@ PR HEAD 门禁证据：
 - **公开限制：** 仓库为公开仓库。Local 必须提供原始文件、来源/版本、schema、SHA-256 和可公开再分发权确认。未获得原文件与确认前不上传、不合成、不推测，不改变 15 项 skip 行为。
 - **CI 接入：** 收到并通过 provenance/schema 检查后，Integration 才在 Flutter workflow 设置 YUNQI_REF_PATH 指向 test/fixtures/yunqi_ref.json，并在 Local/CI 上让原有对拍断言真实执行。若对拍失败，保留失败并追查真实算法/数据差异，不删测试、不降低门槛。
 - **当前状态：** fixture bytes = MISSING；公开再分发权 = AWAITING OWNER CONFIRMATION；15 项 oracle 对拍不变更为 PASS。
+
+## 154. 2026-11-29 模型改造与 Native 并行 PR 复核（基线 master@08141fd）
+
+> 本节由 Integration 单写。只记录远端可复核状态；PR 评论是协调记录，不代表代码已修复。当前没有代码 PR 在本轮被合并。
+
+### 154.1 当前主线基线与 Push CI
+
+- **master HEAD：** `08141fd9882a7047e42a96e442646f99f095330e`（2026-11-29）。
+- **master Push：** Flutter regression run `46252006895` / job `141312112133` SUCCESS；Android arm64/JVM job `141314019495` SUCCESS；Fork License run `46252006896` SUCCESS。
+- **Push 条件跳过：** Branch validation job `141312113475` 与 PR required gate job `141315262194` 为 SKIPPED，均不计 PASS。此 SHA 的主线 Flutter、Android、Fork License 三项有证据；Push 事件不要求把 PR-only gate 冒充为已运行。
+- **方案依据：** 后续工作继续按 `docs/ai-local-cloud-model-development-plan.md` §14/§15、`docs/ai-parallel-execution-protocol.md` 和本台账单写/文件所有权执行。不得从旧 base 分支整支合并到 master。
+
+### 154.2 Stage 3 与 Stage 8 状态
+
+- **Stage 0 Remote audit：已完成文档审计。** PR #628 的 Provider/Gateway 审计报告及其更新 PR #642 已合入；当前审计明确尚无 Provider Adapter/SSE/真实供应商调用。已有 `http`、Credential Vault、Stage 2 Gateway/Transport 不代表存在可调用云端模型。
+- **Stage 1 配置与 Vault：已合入。** Provider/Model/TaskSelection、schema v9、Credential Vault 已在 master。
+- **Stage 2 Coordinator/Gateway：已合入。** `user_settings.ai_enabled`、唯一 `AiRuntimeAccessCoordinator`、`AiTaskModelResolver`、`AiModelGateway`、受限 HTTPS transport 已合入；未实现 Provider Adapter、SSE 或真实供应商请求。
+- **Stage 3 Cloud Text：BLOCKED / PRODUCT INPUT REQUIRED。** 方案 §14 要求一个明确真实供应商及协议合同、真实端到端调用和错误路径测试。当前仓库和用户决策记录没有指定供应商、API 协议和模型 ID。不得猜测 endpoint、拼接兼容协议或先写空 Adapter。等待产品决策后 Remote 才能启动实现。
+- **Stage 8 UI Batch 1：PR #645，IN_PROGRESS / Draft。** 基线 master `08141fd`；当前 HEAD `8419f9047df90a1103fa64f6760c0f8c8d1eee5e`；8 个文件，复用现有 DTO/Repository/Vault，没有新增依赖、schema migration、探测请求或网络调用。Provider API Key 保存在 Vault；模型 ID/协议由用户手工填写；本地资产只读；五类 TaskSelection 保留 Embedding/Reranker 独立选择及 deterministic 模式。
+- **#645 已修复项：** 编辑已绑定停用 Provider 的 Model 时保留当前 Provider 的禁用选项并要求改绑；Widget 回归覆盖停用 Provider 后编辑并重新绑定。
+- **#645 当前阻塞：** TaskSelection dropdown 仍把停用 Model 或 Provider 已停用的 Model 作为可选项，Repository/Resolver 会 fail-closed 拒绝。已在 PR 留言 `7255026337` 要求禁用无效候选、保留当前失效值供用户修复，并覆盖停用模型/停用 Provider/改选或清除的 Widget 行为。不得放宽 Repository 或 Resolver。
+- **#645 当前精确 HEAD CI：** Fork License run `46255240468` SUCCESS；Flutter run `46255240412` 中 Branch validation job `141322287181` 与 Flutter regression job `141322286951` 当时均 IN_PROGRESS。PR 保持 Draft，因此 Android arm64/JVM 与 PR required gate 尚未取得新 HEAD 结果；不得合并。
+
+### 154.3 Core-3 / Native 历史 PR 协调
+
+- **PR #637（Core-3 附件与已确认答案保护）：** 当前 HEAD `e825a0b9bff13be89c78a3e76030b43f1be1a13d`，base 仍为 `cf3308f`，相对当前 master 落后。增加了两项实际 Widget 行为测试：Native finalize 后 SQLite terminal write 重试成功仍返回原答案且不重放 inference；协议 requestId 不匹配时保留照片、用户文字和同一附件路径供下次发送。精确 HEAD Fork License run `46255653616` SUCCESS；Flutter run `46255653740` 的 Branch validation job `141323546317` 与 Flutter regression job `141323546150` 当时均 IN_PROGRESS。Owner 已说明待行为测试通过后重基到 `08141fd` 并重跑完整五项门禁。旧 base/旧 SHA 结果不可继承。
+- **PR #630（FIX-B5 oversized history）：** 当前 HEAD `6db87f3da4d83bef656b249593f296e7f7740e56`，base `79324c44`，相对 master 落后 9 commits；已有 CI 只绑定旧 HEAD，不授权合并。其修改与 #640 重叠的 `LocalAiConversationHistoryPolicy.kt` 和对应 Kotlin 测试，安排为共享文件组的第一批。已评论 `7255016949` 要求从最新 master 重建并重新取得五项门禁。
+- **#630 新发现的行为风险：** master 允许 `maxValidatedAnswerCharacters=12_000`，而 Native transcript 总预算 `maxRetainedCharacters=10_000`，且按 userText + modelText 计算。#630 当前补丁在 append 前抛错；`finalizeReasoningTurn` 的 append 位于 recreate try/catch 之外，普通生成路径 append 抛错则会恢复旧历史并报告“本轮未保存”。这会将原本允许的有效长答案变成请求失败。已在评论 `7255050181` 要求真实调用路径测试，并明确兼容策略：协调单轮可接受预算，或保留成功/省略元数据、旧历史不变且仍交付有效答案。仅测试抛异常不能验收。
+- **PR #640（FIX-NATIVE-5-6 pending terminal ledger）：** 当前 HEAD `a718df7184184421e4d6de97189a6870371f68cf`，base `00f37ed1`，相对 master 落后 4 commits；与 #630 共享上述两个 Native 文件。#640 当前测试仍含旧版“超预算最新轮次被省略”的断言。已评论 `7255017380` 要求先集成 #630，再从新 master 重放 #640，保留 fail-closed/正确省略语义及 Native pending terminal 修复。现有 #640 CI 只代表旧 HEAD，重基后五项必须重跑。
+- **集成顺序：** #637 使用独立 Flutter 文件，可在行为测试成功后独立重基、验收；#630 先处理预算语义及重基；#640 消费 #630 集成结果后再重基。任何 PR 在最终 HEAD 五项门禁未全部 SUCCESS 前不合并。
+
+### 154.4 Local 与设备边界
+
+- **PR #626 Local Embedding/Reranker：** 仍是只读审计/任务登记。当前项目无 Embedding 调用代码、模型文件和 Vector Index Adapter；依赖包内 API 不等于项目集成；Reranker runtime/API 缺失。Tokenizer、模型格式与真实设备资源/时延仍未证明。
+- **Find N2：** Local Embedding、Local Reranker、E4B 全量行为、折叠屏、Activity/process restart、相机/录音、Keystore/备份恢复和 APK 覆盖升级等继续按各自证据保持 MISSING / UNKNOWN / LOCAL ONLY。CI、模拟器、桌面或云端 Mock 均不得替代真机 TRACE。
+- **统一交付策略：** 先完成云端代码、自动化测试、文档与适用 CI；设备项不阻断云端收尾，但在实际设备 TRACE 到达前不能标 PASS。所有设备验收最终由 Local 通过唯一 handoff 文档统一接收。
+
+### 154.5 下一项自动执行顺序
+
+1. 监测 #637/#645 当前精确 HEAD 的 Branch validation 与 Flutter regression；失败先看 job/step/log，禁止盲目 rerun。
+2. #637 行为测试通过后，重基到 `08141fd`，重跑精确 HEAD 五项门禁；未全绿不合并。
+3. #630 先解决 10,000/12,000 字符契约冲突，再重基到最新 master 和重跑五项门禁；成功集成后复查合并后 Push CI。
+4. #640 从集成后的最新 master 重放，确保不恢复 #630 旧断言，再跑五项门禁。
+5. #645 修复无效 Model/Provider 的 TaskSelection 可选状态并补 Widget 行为测试；Draft 状态不变，直到精确 HEAD 五项全 SUCCESS。
+6. Stage 3 继续等待明确供应商/协议/model ID；收到后按 §14 建独立 Remote 分支和 task card。Find N2 真机验收继续放在云端收尾之后统一进行。
+
+> 本节状态仅截至上述 Actions/PR 查询时刻；本对话结束后不会后台持续监测。下一轮必须按协议重新读取最新 master、PR HEAD 和 Actions 终态。
