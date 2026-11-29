@@ -286,6 +286,66 @@ void main() {
     expect(storage.readCount, 0);
   });
 
+  test('explicit entitlement refresh in progress denies Cloud dispatch until verified', () async {
+    await saveCloudTextConfiguration();
+    final refreshStarted = Completer<void>();
+    final finishRefresh = Completer<void>();
+    final retryCoordinator = AiRuntimeAccessCoordinator(
+      entitlementListenable: entitlement,
+      readEntitlement: () => entitlement.value,
+      settingsListenable: settings,
+      readAiEnabled: () => settings.value,
+      nativeAccessPlatform: _FakeNativeAccessPlatform(),
+      refreshEntitlement: () async {
+        refreshStarted.complete();
+        await finishRefresh.future;
+      },
+    );
+    await retryCoordinator.initialize();
+
+    final retry = retryCoordinator.retrySynchronization();
+    await refreshStarted.future;
+    expect(retryCoordinator.snapshot.failureCode,
+        'ENTITLEMENT_REFRESH_IN_PROGRESS');
+    expect(retryCoordinator.canUseCloudAi, isFalse);
+
+    final adapter = _RecordingAdapter();
+    final duringRefreshGateway = AiModelGateway(
+      accessCoordinator: retryCoordinator,
+      taskModelResolver: resolver,
+      credentialVault: vault,
+      adapterRegistry: AiModelTaskAdapterRegistry([adapter]),
+    );
+    await expectLater(
+      duringRefreshGateway.invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'must-not-dispatch-during-explicit-refresh',
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'AI_ENTITLEMENT_UNKNOWN',
+        ),
+      ),
+    );
+    expect(adapter.calls, 0);
+    expect(storage.readCount, 0);
+
+    finishRefresh.complete();
+    await retry;
+    expect(retryCoordinator.canUseCloudAi, isTrue);
+    expect(
+      await duringRefreshGateway.invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'dispatch-after-verified-refresh',
+      ),
+      'adapter-result',
+    );
+    expect(adapter.calls, 1);
+    retryCoordinator.dispose();
+  });
+
   test('temporarily unavailable entitlement prevents Cloud dispatch', () async {
     await saveCloudTextConfiguration();
     entitlement.value = EntitlementSnapshot(
