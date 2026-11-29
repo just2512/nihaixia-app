@@ -45,7 +45,7 @@ class AiOpenAiChatCompletionsResponse {
   final AiOpenAiChatCompletionsUsage? usage;
 }
 
-/// Stage 3 text-only OpenAI Chat Completions protocol adapter for the exact selected DeepSeek model.
+/// Provider-neutral text-only OpenAI Chat Completions protocol adapter.
 ///
 /// The Gateway resolves the selected configuration and reads the Vault secret
 /// immediately before invoking this adapter. This adapter stores neither.
@@ -347,16 +347,7 @@ class AiOpenAiChatCompletionsAdapter implements AiModelTaskAdapter {
         'AI_OPENAI_CHAT_BASE_URL_INVALID',
       );
     }
-    final basePath = base.path.replaceFirst(RegExp(r'/+
-
-  String? _header(Map<String, String> headers, String name) {
-    for (final entry in headers.entries) {
-      if (entry.key.toLowerCase() == name.toLowerCase()) return entry.value;
-    }
-    return null;
-  }
-}
-), '');
+    final basePath = base.path.replaceFirst(RegExp(r'/+$'), '');
     final endpointPath = '$basePath$_completionPath';
     return base.replace(path: endpointPath);
   }
