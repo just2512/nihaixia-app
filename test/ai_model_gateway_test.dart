@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
 import 'package:nihaisha_app/data/database_helper.dart';
 import 'package:nihaisha_app/licensing/ai_model_access_platform.dart';
+import 'package:nihaisha_app/models/ai_local_model_asset.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
@@ -186,6 +187,51 @@ void main() {
     return credentialRef;
   }
 
+  Future<void> saveLegacyNativeTextConfiguration() async {
+    final asset = AiLocalModelAsset(
+      localAssetId: 'legacy-native-text-1',
+      modelIdentifier: 'legacy-e4b-model',
+      taskKind: AiTaskKind.textReasoning,
+      assetSource: 'legacy_native',
+      runtimeAdapterId: 'native-e4b-adapter',
+      modelFormat: 'litertlm-chat-v1',
+      privateRelativePath: 'ai_models/gemma-4-E4B-it.litertlm',
+      byteLength: 1024,
+      sha256: List.filled(64, 'a').join(),
+      manifestJson: '{"schema":1}',
+      installStatus: 'installed',
+      modelRevision: 'e4b-revision-1',
+      tokenizerId: 'e4b-tokenizer',
+      tokenizerRevision: 'e4b-tokenizer-rev-1',
+      contextWindowTokens: 4096,
+      maxOutputTokens: 1024,
+    );
+    await repository.saveLocalAsset(asset);
+    await repository.saveModelConfig(
+      AiModelConfig(
+        modelConfigId: 'legacy-native-text-config-1',
+        displayName: 'Legacy Native E4B',
+        taskKind: AiTaskKind.textReasoning,
+        runtimeKind: AiRuntimeKind.local,
+        modelIdentifier: asset.modelIdentifier,
+        localAssetId: asset.localAssetId,
+        modelRevision: asset.modelRevision,
+        modelFingerprint: asset.sha256,
+        tokenizerId: asset.tokenizerId,
+        tokenizerRevision: asset.tokenizerRevision,
+        contextWindowTokens: asset.contextWindowTokens,
+        maxOutputTokens: asset.maxOutputTokens,
+      ),
+    );
+    await repository.saveTaskSelection(
+      AiTaskModelSelection(
+        taskKind: AiTaskKind.textReasoning,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfigId: 'legacy-native-text-config-1',
+      ),
+    );
+  }
+
   AiModelGateway gateway({
     Iterable<AiModelTaskAdapter> adapters = const [],
   }) =>
@@ -239,8 +285,44 @@ void main() {
     expect(storage.readCount, 0);
   });
 
-  test('Native enable acknowledgement failure blocks Gateway dispatch', () async {
-    // Create a coordinator whose Native enable acknowledgement is uncertain.
+  test('Native Gate acknowledgement failure does not block selected Cloud dispatch', () async {
+    await saveCloudTextConfiguration();
+    final failedNative = _FakeNativeAccessPlatform()..failEnable = true;
+    final failedCoordinator = AiRuntimeAccessCoordinator(
+      entitlementListenable: entitlement,
+      readEntitlement: () => entitlement.value,
+      settingsListenable: settings,
+      readAiEnabled: () => settings.value,
+      nativeAccessPlatform: failedNative,
+      refreshEntitlement: () async {},
+    );
+    await failedCoordinator.initialize();
+    final adapter = _RecordingAdapter();
+    final failedGateway = AiModelGateway(
+      accessCoordinator: failedCoordinator,
+      taskModelResolver: resolver,
+      credentialVault: vault,
+      adapterRegistry: AiModelTaskAdapterRegistry([adapter]),
+    );
+
+    expect(failedCoordinator.canUseAi, isFalse);
+    expect(failedCoordinator.canUseCloudAi, isTrue);
+    expect(
+      await failedGateway.invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'cloud request must not wait for Native LiteRT',
+      ),
+      'adapter-result',
+    );
+    expect(adapter.calls, 1);
+    expect(failedNative.enabled, isFalse);
+    // Resolver checks Vault existence; Gateway reads the call-scoped secret.
+    expect(storage.readCount, 2);
+    failedCoordinator.dispose();
+  });
+
+  test('Native Gate acknowledgement failure still blocks local model dispatch', () async {
+    await saveLegacyNativeTextConfiguration();
     final failedNative = _FakeNativeAccessPlatform()..failEnable = true;
     final failedCoordinator = AiRuntimeAccessCoordinator(
       entitlementListenable: entitlement,
@@ -255,13 +337,13 @@ void main() {
       accessCoordinator: failedCoordinator,
       taskModelResolver: resolver,
       credentialVault: vault,
-      adapterRegistry: AiModelTaskAdapterRegistry(const []),
+      adapterRegistry: AiTaskModelAdapterRegistry(const []),
     );
 
     await expectLater(
       failedGateway.invoke(
         taskKind: AiTaskKind.textReasoning,
-        request: 'hello',
+        request: 'local request must remain gated',
       ),
       throwsA(
         isA<AiModelGatewayException>().having(
