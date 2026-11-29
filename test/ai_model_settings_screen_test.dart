@@ -342,6 +342,35 @@ void main() {
       contextWindowTokens: 32768,
       maxOutputTokens: 4096,
     ));
+
+    final missingProvider = AiProviderConfig(
+      providerId: 'provider-missing',
+      displayName: 'Provider Missing',
+      protocolAdapterId: 'chat-missing',
+      baseUrl: 'https://missing.example.test/v1',
+    );
+    await repository.saveProvider(missingProvider);
+    await repository.saveModelConfig(AiModelConfig(
+      modelConfigId: 'model-provider-missing',
+      displayName: 'Provider missing model',
+      taskKind: AiTaskKind.textReasoning,
+      runtimeKind: AiRuntimeKind.cloud,
+      modelIdentifier: 'model-provider-missing-id',
+      providerId: missingProvider.providerId,
+      apiProtocolId: 'chat-completions-v1',
+      contextWindowTokens: 32768,
+      maxOutputTokens: 4096,
+    ));
+    // Simulate a restored/corrupt configuration whose Provider row is absent.
+    // The Repository correctly prevents deleting an in-use Provider through
+    // its public delete API; this raw DB removal exercises the stale-reference
+    // fail-closed UI path without weakening that Repository invariant.
+    final db = await DatabaseHelper.instance.database;
+    await db.delete(
+      'ai_provider_configs',
+      where: 'provider_id = ?',
+      whereArgs: [missingProvider.providerId],
+    );
     await repository.saveProvider(AiProviderConfig(
       providerId: providerB.providerId,
       displayName: providerB.displayName,
@@ -386,10 +415,164 @@ void main() {
     expect(disabledProviderModel.enabled, isFalse);
     expect((disabledProviderModel.child as Text).data,
         'Provider disabled model（供应商已停用）');
+    final missingProviderModel = dropdown.items!.singleWhere(
+      (item) => item.value == 'model-provider-missing',
+    );
+    expect(missingProviderModel.enabled, isFalse);
+    expect((missingProviderModel.child as Text).data,
+        'Provider missing model（供应商配置缺失）');
     expect(
       dropdown.items!.singleWhere((item) => item.value == 'model-current').enabled,
       isTrue,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('new cloud model requires an explicit provider selection',
+      (tester) async {
+    final providerA = AiProviderConfig(
+      providerId: 'provider-explicit-a',
+      displayName: 'Provider A',
+      protocolAdapterId: 'adapter-a',
+      baseUrl: 'https://a.example.test/v1',
+    );
+    final providerB = AiProviderConfig(
+      providerId: 'provider-explicit-b',
+      displayName: 'Provider B',
+      protocolAdapterId: 'adapter-b',
+      baseUrl: 'https://b.example.test/v1',
+    );
+    await repository.saveProvider(providerA);
+    await repository.saveProvider(providerB);
+
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('add-model')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('add-model')));
+    await tester.pumpAndSettle();
+
+    DropdownButton<String> providerDropdown() => tester.widget<DropdownButton<String>>(
+          find.descendant(
+            of: find.byKey(const ValueKey('model-provider')),
+            matching: find.byType(DropdownButton<String>),
+          ),
+        );
+
+    expect(providerDropdown().value, isNull);
+    expect(
+      providerDropdown().items!.map((item) => item.value).toSet(),
+      {providerA.providerId, providerB.providerId},
+    );
+
+    await tester.enterText(
+      find.byKey(const ValueKey('model-display-name')),
+      'Explicit provider model',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('model-identifier')),
+      'model-explicit-id',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('model-api-protocol')),
+      'openai-chat-completions-v1',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('请选择已启用的供应商'), findsOneWidget);
+    expect(await repository.listModelConfigs(), isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('model-provider')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Provider B').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+
+    final saved = await repository.listModelConfigs();
+    expect(saved, hasLength(1));
+    expect(saved.single.providerId, providerB.providerId);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('missing current provider stays visible disabled and can be rebound',
+      (tester) async {
+    const missingProviderId = 'provider-no-longer-present';
+    final validProvider = AiProviderConfig(
+      providerId: 'provider-replacement',
+      displayName: 'Replacement provider',
+      protocolAdapterId: 'adapter-replacement',
+      baseUrl: 'https://replacement.example.test/v1',
+    );
+    await repository.saveProvider(validProvider);
+    await repository.saveProvider(AiProviderConfig(
+      providerId: missingProviderId,
+      displayName: 'Old provider',
+      protocolAdapterId: 'adapter-old',
+      baseUrl: 'https://old.example.test/v1',
+    ));
+    await repository.saveModelConfig(AiModelConfig(
+      modelConfigId: 'model-orphan-provider',
+      displayName: 'Orphan provider model',
+      taskKind: AiTaskKind.textReasoning,
+      runtimeKind: AiRuntimeKind.cloud,
+      modelIdentifier: 'orphan-model-id',
+      providerId: missingProviderId,
+      apiProtocolId: 'chat-completions-v1',
+      contextWindowTokens: 32768,
+      maxOutputTokens: 4096,
+    ));
+    final db = await DatabaseHelper.instance.database;
+    await db.delete(
+      'ai_provider_configs',
+      where: 'provider_id = ?',
+      whereArgs: [missingProviderId],
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byTooltip('模型操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑'));
+    await tester.pumpAndSettle();
+
+    final providerDropdown = tester.widget<DropdownButton<String>>(
+      find.descendant(
+        of: find.byKey(const ValueKey('model-provider')),
+        matching: find.byType(DropdownButton<String>),
+      ),
+    );
+    expect(providerDropdown.value, missingProviderId);
+    final missingProvider = providerDropdown.items!.singleWhere(
+      (item) => item.value == missingProviderId,
+    );
+    expect(missingProvider.enabled, isFalse);
+    expect((missingProvider.child as Text).data, '当前供应商配置缺失');
+
+    await tester.tap(find.byKey(const ValueKey('model-provider')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Replacement provider').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+
+    final rebound = await repository.getModelConfig('model-orphan-provider');
+    expect(rebound?.providerId, validProvider.providerId);
     expect(tester.takeException(), isNull);
   });
 
