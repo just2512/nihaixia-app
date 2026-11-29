@@ -291,6 +291,7 @@ void main() {
     final readsBeforeRequest = storage.readCount;
     final refreshStarted = Completer<void>();
     final finishRefresh = Completer<void>();
+    var refreshCalls = 0;
     final retryCoordinator = AiRuntimeAccessCoordinator(
       entitlementListenable: entitlement,
       readEntitlement: () => entitlement.value,
@@ -298,6 +299,7 @@ void main() {
       readAiEnabled: () => settings.value,
       nativeAccessPlatform: _FakeNativeAccessPlatform(),
       refreshEntitlement: () async {
+        refreshCalls += 1;
         refreshStarted.complete();
         await finishRefresh.future;
       },
@@ -306,6 +308,10 @@ void main() {
 
     final retry = retryCoordinator.retrySynchronization();
     await refreshStarted.future;
+    final concurrentRetry = retryCoordinator.retrySynchronization();
+    expect(identical(concurrentRetry, retry), isTrue);
+    expect(refreshCalls, 1,
+        reason: 'Concurrent resume/manual refresh must share one verification');
     expect(retryCoordinator.snapshot.failureCode,
         'ENTITLEMENT_REFRESH_IN_PROGRESS');
     expect(retryCoordinator.canUseCloudAi, isFalse);
