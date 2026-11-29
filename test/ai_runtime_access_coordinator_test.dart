@@ -310,12 +310,24 @@ void main() {
       final refreshStarted = Completer<void>();
       final finishRefresh = Completer<void>();
       var refreshCalls = 0;
+      Future<void>? listenerRetry;
+      void reenterOnRefreshSnapshot() {
+        if (coordinator.snapshot.failureCode ==
+                'ENTITLEMENT_REFRESH_IN_PROGRESS' &&
+            listenerRetry == null) {
+          listenerRetry = coordinator.retrySynchronization();
+        }
+      }
+
+      coordinator.addListener(reenterOnRefreshSnapshot);
       refreshEntitlement = () async {
         refreshCalls += 1;
         refreshStarted.complete();
         await finishRefresh.future;
       };
       final retry = coordinator.retrySynchronization();
+      expect(identical(listenerRetry, retry), isTrue,
+          reason: 'Synchronous snapshot listeners must reuse the registered Future');
       await refreshStarted.future;
       final concurrentRetry = coordinator.retrySynchronization();
       expect(identical(concurrentRetry, retry), isTrue);
@@ -331,6 +343,7 @@ void main() {
 
       finishRefresh.complete();
       await retry;
+      coordinator.removeListener(reenterOnRefreshSnapshot);
       expect(coordinator.snapshot.failureCode, isNull);
       expect(coordinator.canUseCloudAi, isTrue);
     });
