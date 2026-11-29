@@ -125,4 +125,66 @@ void main() {
     expect(find.text('深色'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('统一 AI 总开关缺省开启并持久化用户选择', (tester) async {
+    await tester.runAsync(() async {
+      await SettingsRepository.instance.load();
+    });
+    expect(SettingsRepository.instance.aiEnabled, isTrue);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: AppColors.colorSchemeFor(Brightness.light),
+          extensions: [AppColors.light],
+        ),
+        home: const SettingsScreen(),
+      ),
+    );
+    await tester.pump();
+
+    await tester.scrollUntilVisible(
+      find.text('统一 AI 总开关'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('统一 AI 总开关'), findsOneWidget);
+    await tester.tap(find.text('统一 AI 总开关'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+
+    expect(SettingsRepository.instance.aiEnabled, isFalse);
+    expect(
+      await tester.runAsync(
+        () => DatabaseHelper.instance.getSetting('ai_enabled'),
+      ),
+      'false',
+    );
+
+    await tester.runAsync(() async {
+      await SettingsRepository.instance.load();
+    });
+    expect(SettingsRepository.instance.aiEnabled, isFalse);
+
+    await tester.tap(find.text('统一 AI 总开关'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    expect(SettingsRepository.instance.aiEnabled, isTrue);
+    expect(
+      await tester.runAsync(
+        () => DatabaseHelper.instance.getSetting('ai_enabled'),
+      ),
+      'true',
+    );
+    await tester.runAsync(() async {
+      await DatabaseHelper.instance.setSetting('ai_enabled', 'unexpected-value');
+      await SettingsRepository.instance.load();
+    });
+    expect(SettingsRepository.instance.aiEnabled, isFalse);
+  });
+
 }

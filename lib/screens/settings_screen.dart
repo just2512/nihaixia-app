@@ -44,6 +44,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _diagnosticLevelTile(cs),
             _autoCopyTile(cs),
             const Divider(height: AppSpacing.xl),
+            _sectionTitle('AI 使用'),
+            SwitchListTile(
+              secondary: const Icon(Icons.tune_outlined),
+              title: const Text('统一 AI 总开关'),
+              subtitle: const Text(
+                '控制本地与云端 AI 请求；关闭不会删除授权、模型配置、凭证或历史',
+              ),
+              value: _settings.aiEnabled,
+              onChanged: _settings.setAiEnabled,
+              contentPadding: EdgeInsets.zero,
+            ),
+            const Divider(height: AppSpacing.xl),
             _sectionTitle('本地 AI'),
             const LocalAiBackendSettingsTile(),
             if (entitlementService != null) ...[

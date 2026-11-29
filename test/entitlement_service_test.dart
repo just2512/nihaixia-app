@@ -8,7 +8,6 @@ import 'package:nihaisha_app/licensing/license_model.dart';
 import 'package:nihaisha_app/licensing/license_platform.dart';
 import 'package:nihaisha_app/licensing/license_verifier.dart';
 import 'package:nihaisha_app/services/entitlement_service.dart';
-import 'support/fake_ai_model_access_platform.dart';
 
 class _FakeLicensePlatform implements LicensePlatform {
   _FakeLicensePlatform({
@@ -168,7 +167,6 @@ void main() {
   testWidgets('EntitlementServiceScope exposes the app-wide single entitlement service', (tester) async {
     final service = EntitlementService(
       platform: _FakeLicensePlatform(),
-      aiModelAccessPlatform: FakeAiModelAccessPlatform(),
       verifier: _verifier(vectors),
     );
 
@@ -196,7 +194,6 @@ void main() {
       final platform = _FakeLicensePlatform();
       final service = EntitlementService(
         platform: platform,
-        aiModelAccessPlatform: FakeAiModelAccessPlatform(),
         verifier: _verifier(vectors),
       );
 
@@ -214,7 +211,6 @@ void main() {
       final platform = _FakeLicensePlatform(token: validToken);
       final service = EntitlementService(
         platform: platform,
-        aiModelAccessPlatform: FakeAiModelAccessPlatform(),
         verifier: _verifier(vectors),
       );
 
@@ -227,15 +223,13 @@ void main() {
       service.dispose();
     });
 
-    test('valid revision-1 Token grants the single ai_access entitlement', () async {
+    test('valid revision-1 Token publishes the single ai_access entitlement', () async {
       final platform = _FakeLicensePlatform(
         token: validToken,
         deviceKey: _deviceKey(fingerprint),
       );
-      final aiAccessPlatform = FakeAiModelAccessPlatform();
       final service = EntitlementService(
         platform: platform,
-        aiModelAccessPlatform: aiAccessPlatform,
         verifier: _verifier(vectors),
       );
 
@@ -243,22 +237,19 @@ void main() {
 
       expect(service.snapshot.status, EntitlementServiceStatus.active);
       expect(service.snapshot.aiAccess, isTrue);
-      expect(aiAccessPlatform.enabled, isTrue);
       expect(platform.keyReadCount, 1);
       expect(platform.challengeCount, 1);
       expect(platform.keyCreateCount, 0);
       service.dispose();
     });
 
-    test('unknown issuer is invalid and does not open Native AI access', () async {
+    test('unknown issuer is invalid and does not grant ai_access', () async {
       final platform = _FakeLicensePlatform(
         token: validToken,
         deviceKey: _deviceKey(fingerprint),
       );
-      final aiAccessPlatform = FakeAiModelAccessPlatform();
       final service = EntitlementService(
         platform: platform,
-        aiModelAccessPlatform: aiAccessPlatform,
         verifier: _verifier(vectors, trustIssuer: false),
       );
 
@@ -267,7 +258,6 @@ void main() {
       expect(service.snapshot.status, EntitlementServiceStatus.invalid);
       expect(service.snapshot.failureReason, LicenseFailureReason.issuerUnknown);
       expect(service.snapshot.aiAccess, isFalse);
-      expect(aiAccessPlatform.enabled, isFalse);
       service.dispose();
     });
 
@@ -277,7 +267,6 @@ void main() {
       );
       final corruptService = EntitlementService(
         platform: corrupt,
-        aiModelAccessPlatform: FakeAiModelAccessPlatform(),
         verifier: _verifier(vectors),
       );
       await corruptService.initialize();
@@ -290,7 +279,6 @@ void main() {
       );
       final unavailableService = EntitlementService(
         platform: unavailable,
-        aiModelAccessPlatform: FakeAiModelAccessPlatform(),
         verifier: _verifier(vectors),
       );
       await unavailableService.initialize();
@@ -310,13 +298,12 @@ void main() {
       );
       final service = EntitlementService(
         platform: platform,
-        aiModelAccessPlatform: FakeAiModelAccessPlatform(),
         verifier: _verifier(vectors),
       );
 
       final first = service.initialize();
       final second = service.initialize();
-      // Native gate close is acknowledged asynchronously before Token storage is read.
+      // Initialization publishes checking before the first Token read begins.
       await Future<void>.delayed(Duration.zero);
       expect(platform.readCount, 1);
 
@@ -326,16 +313,14 @@ void main() {
       service.dispose();
     });
 
-    test('initialization timeout is bounded and keeps Native access closed', () async {
+    test('initialization timeout is bounded and does not grant ai_access', () async {
       final completer = Completer<String?>();
       final platform = _FakeLicensePlatform(
         readCompleter: completer,
         deviceKey: _deviceKey(fingerprint),
       );
-      final aiAccessPlatform = FakeAiModelAccessPlatform();
       final service = EntitlementService(
         platform: platform,
-        aiModelAccessPlatform: aiAccessPlatform,
         verifier: _verifier(vectors),
         initializationTimeout: const Duration(milliseconds: 5),
       );
@@ -347,7 +332,6 @@ void main() {
       expect(service.snapshot.failureReason,
           LicenseFailureReason.initializationTimeout);
       expect(service.snapshot.aiAccess, isFalse);
-      expect(aiAccessPlatform.enabled, isFalse);
 
       completer.complete(null);
       platform.readCompleter = null;
@@ -363,7 +347,6 @@ void main() {
       );
       final service = EntitlementService(
         platform: platform,
-        aiModelAccessPlatform: FakeAiModelAccessPlatform(),
         verifier: _verifier(vectors),
       );
       await service.initialize();
@@ -386,7 +369,6 @@ void main() {
       );
       final service = EntitlementService(
         platform: platform,
-        aiModelAccessPlatform: FakeAiModelAccessPlatform(),
         verifier: _verifier(vectors),
       );
 
@@ -407,13 +389,11 @@ void main() {
       final platform = _FakeLicensePlatform(readCompleter: completer);
       final service = EntitlementService(
         platform: platform,
-        aiModelAccessPlatform: FakeAiModelAccessPlatform(),
         verifier: _verifier(vectors),
       );
 
       final first = service.initialize();
-      // Let the serialized Native gate-close acknowledgement finish before
-      // asserting that the first Token read is in flight.
+      // The service begins the first Token read immediately after publishing checking.
       await Future<void>.delayed(Duration.zero);
       expect(platform.readCount, 1);
 
@@ -432,7 +412,6 @@ void main() {
       final platform = _FakeLicensePlatform();
       final service = EntitlementService(
         platform: platform,
-        aiModelAccessPlatform: FakeAiModelAccessPlatform(),
         verifier: _verifier(vectors),
       );
 
@@ -453,7 +432,6 @@ void main() {
       );
       final service = EntitlementService(
         platform: platform,
-        aiModelAccessPlatform: FakeAiModelAccessPlatform(),
         verifier: _verifier(vectors),
       );
 
@@ -489,7 +467,6 @@ void main() {
       );
       final service = EntitlementService(
         platform: platform,
-        aiModelAccessPlatform: FakeAiModelAccessPlatform(),
         verifier: verifier,
       );
       await service.initialize();
@@ -507,7 +484,7 @@ void main() {
     });
 
 
-    test('effective AI access downgrade requires confirmation and then closes Native gate', () async {
+    test('effective AI access downgrade requires confirmation and updates the entitlement snapshot', () async {
       final platform = _FakeLicensePlatform(
         token: validToken,
         deviceKey: _deviceKey(fingerprint),
@@ -526,15 +503,12 @@ void main() {
           payload,
         ),
       );
-      final aiAccessPlatform = FakeAiModelAccessPlatform();
       final service = EntitlementService(
         platform: platform,
-        aiModelAccessPlatform: aiAccessPlatform,
         verifier: verifier,
       );
       await service.initialize();
       expect(service.snapshot.aiAccess, isTrue);
-      expect(aiAccessPlatform.enabled, isTrue);
 
       final confirmation = await service.replaceToken(
         token: noAccessToken,
@@ -553,30 +527,24 @@ void main() {
       expect(platform.token, noAccessToken);
       expect(service.snapshot.status, EntitlementServiceStatus.unlicensed);
       expect(service.snapshot.aiAccess, isFalse);
-      expect(aiAccessPlatform.enabled, isFalse);
-      expect(aiAccessPlatform.transitions.last, isFalse);
       service.dispose();
     });
 
 
-    test('Native enable failure keeps the entitlement fail-closed', () async {
+    test('entitlement verification publishes independently of Native synchronization', () async {
       final platform = _FakeLicensePlatform(
         token: validToken,
         deviceKey: _deviceKey(fingerprint),
       );
-      final aiAccessPlatform = FakeAiModelAccessPlatform()..failEnable = true;
       final service = EntitlementService(
         platform: platform,
-        aiModelAccessPlatform: aiAccessPlatform,
         verifier: _verifier(vectors),
       );
 
       await service.initialize();
 
-      expect(service.snapshot.status, EntitlementServiceStatus.temporarilyUnavailable);
-      expect(service.snapshot.aiAccess, isFalse);
-      expect(aiAccessPlatform.enabled, isFalse);
-      expect(aiAccessPlatform.transitions, [false, false]);
+      expect(service.snapshot.status, EntitlementServiceStatus.active);
+      expect(service.snapshot.aiAccess, isTrue);
       service.dispose();
     });
 

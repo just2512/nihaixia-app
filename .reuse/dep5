@@ -1353,3 +1353,17 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-owned Stage 2 runtime-gateway and Yunqi oracle fixture intake task specifications. The fixture task card contains no oracle data; fixture publication remains blocked pending provenance and redistribution review.
+
+Files:
+ lib/data/settings_repository.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: Apache-2.0 AND LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-owned AI global preference addition to the upstream-derived settings repository; ownership evidence required.
+
+Files:
+ lib/services/ai_runtime_access_coordinator.dart
+ test/ai_runtime_access_coordinator_architecture_test.dart
+ test/ai_runtime_access_coordinator_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-owned runtime access coordinator and focused architecture/lifecycle authorization regressions; ownership evidence required.
