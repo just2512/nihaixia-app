@@ -133,7 +133,7 @@ void main() {
         requestTimeout: const Duration(milliseconds: 25),
       );
       addTearDown(() async {
-        await transport.close();
+        transport.close();
         if (!source.isClosed) await source.close();
       });
 
