@@ -134,6 +134,23 @@ void main() {
       expect(coordinator.canUseCloudAi, isTrue);
     });
 
+    test('ai_access false rejects both Cloud and Native access', () async {
+      entitlement.publish(
+        EntitlementSnapshot(
+          status: EntitlementServiceStatus.active,
+          aiAccess: false,
+        ),
+      );
+      coordinator = createCoordinator();
+
+      await coordinator.initialize();
+
+      expect(coordinator.canUseCloudAi, isFalse);
+      expect(coordinator.canUseAi, isFalse);
+      expect(coordinator.snapshot.aiAccessGranted, isFalse);
+      expect(nativeAccess.enabled, isFalse);
+    });
+
     test('an active entitlement cannot override the user-disabled preference', () async {
       entitlement.publish(_activeEntitlement());
       settings.aiEnabled = false;
