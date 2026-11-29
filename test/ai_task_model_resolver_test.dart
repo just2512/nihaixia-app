@@ -392,6 +392,110 @@ void main() {
     );
   });
 
+
+  test('disabled persisted ModelConfig fails closed before provider resolution', () async {
+    final credentialRef = await saveCredential();
+    await saveProvider(credentialRef: credentialRef);
+    await repository.saveModelConfig(cloudText(enabled: false));
+    final db = await DatabaseHelper.instance.database;
+    await db.insert(
+      'ai_task_model_selections',
+      {
+        'task_key': AiTaskKind.textReasoning.key,
+        'model_config_id': 'cloud-text-1',
+        'selection_mode': AiTaskModelSelectionMode.explicit.key,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+    );
+
+    await expectLater(
+      resolver.resolve(AiTaskKind.textReasoning),
+      throwsA(
+        isA<AiTaskModelResolutionException>().having(
+          (error) => error.code,
+          'code',
+          'AI_MODEL_DISABLED',
+        ),
+      ),
+    );
+  });
+
+  test('explicit selection pointing to a different task kind fails closed', () async {
+    final credentialRef = await saveCredential();
+    await saveProvider(credentialRef: credentialRef);
+    await repository.saveModelConfig(cloudText());
+    final db = await DatabaseHelper.instance.database;
+    await db.insert(
+      'ai_task_model_selections',
+      {
+        'task_key': AiTaskKind.imageUnderstanding.key,
+        'model_config_id': 'cloud-text-1',
+        'selection_mode': AiTaskModelSelectionMode.explicit.key,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+    );
+
+    await expectLater(
+      resolver.resolve(AiTaskKind.imageUnderstanding),
+      throwsA(
+        isA<AiTaskModelResolutionException>().having(
+          (error) => error.code,
+          'code',
+          'AI_MODEL_TASK_KIND_MISMATCH',
+        ),
+      ),
+    );
+  });
+
+  test('deleted Provider referenced by a persisted cloud ModelConfig fails closed', () async {
+    final credentialRef = await saveCredential();
+    await saveCloudSelection(credentialRef: credentialRef);
+    final db = await DatabaseHelper.instance.database;
+    await db.delete(
+      'ai_provider_configs',
+      where: 'provider_id = ?',
+      whereArgs: ['provider-1'],
+    );
+
+    await expectLater(
+      resolver.resolve(AiTaskKind.textReasoning),
+      throwsA(
+        isA<AiTaskModelResolutionException>().having(
+          (error) => error.code,
+          'code',
+          'AI_PROVIDER_CONFIG_NOT_FOUND',
+        ),
+      ),
+    );
+  });
+
+  test('explicitly invalid local asset fails closed', () async {
+    final asset = embeddingAsset(installStatus: 'invalid');
+    await repository.saveLocalAsset(asset);
+    await repository.saveModelConfig(localEmbedding(asset));
+    final db = await DatabaseHelper.instance.database;
+    await db.insert(
+      'ai_task_model_selections',
+      {
+        'task_key': AiTaskKind.embedding.key,
+        'model_config_id': 'local-embedding-model-config',
+        'selection_mode': AiTaskModelSelectionMode.explicit.key,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
+    );
+
+    await expectLater(
+      resolver.resolve(AiTaskKind.embedding),
+      throwsA(
+        isA<AiTaskModelResolutionException>().having(
+          (error) => error.code,
+          'code',
+          'AI_LOCAL_ASSET_INVALID',
+        ),
+      ),
+    );
+  });
+
   test('invalid local asset state does not become an available runtime', () async {
     final asset = embeddingAsset(installStatus: 'unknown');
     await repository.saveLocalAsset(asset);
