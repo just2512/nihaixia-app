@@ -301,6 +301,34 @@ void main() {
       expect(coordinator.canUseAi, isTrue);
     });
 
+    test('explicit entitlement refresh immediately revokes Cloud access until verified', () async {
+      entitlement.publish(_activeEntitlement());
+      coordinator = createCoordinator();
+      await coordinator.initialize();
+      expect(coordinator.canUseCloudAi, isTrue);
+
+      final refreshStarted = Completer<void>();
+      final finishRefresh = Completer<void>();
+      refreshEntitlement = () async {
+        refreshStarted.complete();
+        await finishRefresh.future;
+      };
+      final retry = coordinator.retrySynchronization();
+      await refreshStarted.future;
+
+      expect(
+        coordinator.snapshot.failureCode,
+        'ENTITLEMENT_REFRESH_IN_PROGRESS',
+      );
+      expect(coordinator.snapshot.canUseCloudAi, isFalse);
+      expect(coordinator.canUseCloudAi, isFalse);
+
+      finishRefresh.complete();
+      await retry;
+      expect(coordinator.snapshot.failureCode, isNull);
+      expect(coordinator.canUseCloudAi, isTrue);
+    });
+
     test('resume refresh failure revokes stale active access until retry verifies again', () async {
       entitlement.publish(_activeEntitlement());
       coordinator = createCoordinator();
