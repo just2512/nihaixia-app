@@ -11,6 +11,29 @@ import 'package:nihaisha_app/screens/ai_model_settings_screen.dart';
 import 'package:nihaisha_app/services/ai_credential_vault.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+/// Wait for asynchronous SQLite/Vault screen loading before settling.
+/// pumpAndSettle cannot finish while an indeterminate progress spinner is
+/// visible, because that animation continuously schedules frames.
+Future<void> _pumpUntilUiSettled(WidgetTester tester) async {
+  await tester.pump();
+  const maxPolls = 200;
+  for (var poll = 0;
+      poll < maxPolls &&
+          find.byType(CircularProgressIndicator).evaluate().isNotEmpty;
+      poll++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 10)),
+    );
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  expect(
+    find.byType(CircularProgressIndicator),
+    findsNothing,
+    reason: 'AI model settings must finish loading SQLite/Vault state',
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -53,10 +76,10 @@ void main() {
         credentialVault: vault,
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     await tester.tap(find.byKey(const ValueKey('add-provider')));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     await tester.enterText(
       find.byKey(const ValueKey('provider-display-name')),
@@ -76,7 +99,7 @@ void main() {
       secret,
     );
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     final provider = (await repository.listProviders()).single;
     expect(provider.credentialRef, startsWith('aicred:v1:'));
@@ -95,14 +118,14 @@ void main() {
         credentialVault: vault,
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('task-selection-embedding')),
       400,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     DropdownButton<String> dropdownFor(String key) {
       return tester.widget<DropdownButton<String>>(
@@ -160,13 +183,13 @@ void main() {
         credentialVault: vault,
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('task-selection-image_understanding')),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     final image = tester.widget<DropdownButton<String>>(
       find.descendant(
@@ -187,13 +210,13 @@ void main() {
         credentialVault: vault,
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('task-selection-audio_understanding')),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     final audio = tester.widget<DropdownButton<String>>(
       find.descendant(
         of: find.byKey(const ValueKey('task-selection-audio_understanding')),
@@ -255,12 +278,12 @@ void main() {
         credentialVault: vault,
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     await tester.tap(find.byTooltip('模型操作'));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.tap(find.text('编辑').last);
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     expect(tester.takeException(), isNull);
 
     final providerField = find.byKey(const ValueKey('model-provider'));
@@ -281,11 +304,11 @@ void main() {
         contains(providerB.providerId));
 
     await tester.tap(providerField);
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.tap(find.text('Provider B').last);
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     expect((await repository.getModelConfig('model-a'))?.providerId,
         providerB.providerId);
@@ -390,13 +413,13 @@ void main() {
         credentialVault: vault,
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('task-selection-text_reasoning')),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     final dropdown = tester.widget<DropdownButton<String>>(
       find.descendant(
@@ -451,15 +474,15 @@ void main() {
         credentialVault: vault,
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('add-model')),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.tap(find.byKey(const ValueKey('add-model')));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     DropdownButton<String> providerDropdown() => tester.widget<DropdownButton<String>>(
           find.descendant(
@@ -499,17 +522,17 @@ void main() {
       'openai-chat-completions-v1',
     );
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     expect(find.text('请选择已启用的供应商'), findsOneWidget);
     expect(find.text('请输入正整数'), findsNWidgets(2));
     expect(await repository.listModelConfigs(), isEmpty);
 
     await tester.tap(find.byKey(const ValueKey('model-provider')));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.tap(find.text('Provider B').last);
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     expect(find.text('请输入正整数'), findsNWidgets(2));
     expect(await repository.listModelConfigs(), isEmpty);
 
@@ -522,7 +545,7 @@ void main() {
       '4096',
     );
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     final saved = await repository.listModelConfigs();
     expect(saved, hasLength(1));
@@ -548,7 +571,7 @@ void main() {
         credentialVault: vault,
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     Future<void> openTask(AiTaskKind task) async {
       await tester.scrollUntilVisible(
@@ -556,15 +579,15 @@ void main() {
         300,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.pumpAndSettle();
+      await _pumpUntilUiSettled(tester);
       await tester.tap(find.byKey(const ValueKey('add-model')));
-      await tester.pumpAndSettle();
+      await _pumpUntilUiSettled(tester);
       await tester.tap(find.byKey(const ValueKey('model-task-kind')));
-      await tester.pumpAndSettle();
+      await _pumpUntilUiSettled(tester);
       await tester.tap(find.text(task == AiTaskKind.embedding
           ? 'Embedding'
           : 'Reranker').last);
-      await tester.pumpAndSettle();
+      await _pumpUntilUiSettled(tester);
     }
 
     Future<void> fillCommon(String name, String modelId) async {
@@ -581,9 +604,9 @@ void main() {
         'retrieval-protocol-v1',
       );
       await tester.tap(find.byKey(const ValueKey('model-provider')));
-      await tester.pumpAndSettle();
+      await _pumpUntilUiSettled(tester);
       await tester.tap(find.text('Retrieval Provider').last);
-      await tester.pumpAndSettle();
+      await _pumpUntilUiSettled(tester);
     }
 
     await openTask(AiTaskKind.embedding);
@@ -608,7 +631,7 @@ void main() {
     );
     await fillCommon('Explicit embedding', 'embedding-model-id');
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     expect(find.text('请输入正整数'), findsNWidgets(3));
     expect(find.text('请选择归一化策略'), findsOneWidget);
     expect(await repository.listModelConfigs(), isEmpty);
@@ -623,11 +646,11 @@ void main() {
       '32',
     );
     await tester.tap(find.byKey(const ValueKey('model-embedding-normalization')));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.tap(find.text('L2').last);
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     var models = await repository.listModelConfigs();
     expect(models, hasLength(1));
@@ -653,7 +676,7 @@ void main() {
       'rerank-output-v1',
     );
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     expect(find.text('请输入正整数'), findsNWidgets(3));
     expect(await repository.listModelConfigs(), hasLength(1));
 
@@ -667,7 +690,7 @@ void main() {
       '1024',
     );
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     models = await repository.listModelConfigs();
     expect(models, hasLength(2));
@@ -720,12 +743,12 @@ void main() {
         credentialVault: vault,
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     expect(tester.takeException(), isNull);
     await tester.tap(find.byTooltip('模型操作'));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.tap(find.text('编辑'));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     final providerDropdown = tester.widget<DropdownButton<String>>(
       find.descendant(
@@ -741,11 +764,11 @@ void main() {
     expect((missingProvider.child as Text).data, '当前供应商配置缺失');
 
     await tester.tap(find.byKey(const ValueKey('model-provider')));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.tap(find.text('Replacement provider').last);
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     final rebound = await repository.getModelConfig('model-orphan-provider');
     expect(rebound?.providerId, validProvider.providerId);
@@ -801,13 +824,13 @@ void main() {
         credentialVault: vault,
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('task-selection-image_understanding')),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     final imageDropdown = tester.widget<DropdownButton<String>>(
       find.descendant(
@@ -833,7 +856,7 @@ void main() {
         credentialVault: vault,
       ),
     ));
-    await tester.pumpAndSettle();
+    await _pumpUntilUiSettled(tester);
 
     expect(find.textContaining('不会连接供应商'), findsOneWidget);
     expect(find.textContaining('配置完整不代表服务已连通'), findsOneWidget);
