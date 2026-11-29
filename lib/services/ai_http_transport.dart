@@ -211,7 +211,9 @@ class AiHttpTransport {
       cancelOnError: true,
     );
 
-    if (!terminated) {
+    if (terminated) {
+      unawaited(subscription?.cancel());
+    } else {
       deadline = Timer(
         remaining,
         () => closeWithError('AI_HTTP_TIMEOUT'),
