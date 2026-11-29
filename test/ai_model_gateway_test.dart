@@ -502,7 +502,7 @@ void main() {
       accessCoordinator: failedCoordinator,
       taskModelResolver: resolver,
       credentialVault: vault,
-      adapterRegistry: AiTaskModelAdapterRegistry(const []),
+      adapterRegistry: AiModelTaskAdapterRegistry(const []),
     );
 
     await expectLater(
