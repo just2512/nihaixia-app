@@ -117,3 +117,79 @@
 - 不复用 License ECDSA 私钥/TokenStore 作为 API Key Vault。
 - 不把 \`http\` 依赖存在视为 Provider Adapter 已实现。
 - 不把 PR/CI 成功解释为真实供应商 E2E 或 Find N2 设备 PASS。
+
+## 7. 2026-11-29 主线追补审计（不改写原始基线快照）
+
+> 本节只更新随主线演进的现状；原始审计基线 9017388415e3744485c212340957c5f01c410d43 保留为 2026-11-28 的历史快照。本次复核基线为 master@979b928c4c1abf2b36d3d044aabc22e50d9d9926。
+
+### 7.1 已合入主线：Stage 1 配置与 Credential Vault
+
+| 领域 | 当前主线证据 | 当前状态 |
+|---|---|---|
+| Provider DTO | lib/models/ai_provider_config.dart | EXISTS |
+| Model DTO | lib/models/ai_model_config.dart | EXISTS |
+| Local asset DTO | lib/models/ai_local_model_asset.dart | EXISTS |
+| 五任务选择 DTO | lib/models/ai_task_model_selection.dart | EXISTS |
+| 配置 Repository | lib/data/ai_model_config_repository.dart | EXISTS |
+| Credential Vault | lib/services/ai_credential_vault.dart | EXISTS |
+| 数据库结构 | lib/data/database_helper.dart，schema version 9 | CONFIG TABLES MERGED |
+| HTTP 依赖 | pubspec.yaml 声明 http: ^1.2.0 | DEPENDENCY EXISTS / PROVIDER TRANSPORT NOT IMPLEMENTED |
+| 安全存储依赖 | pubspec.yaml 声明 flutter_secure_storage: 10.3.4 | DEPENDENCY EXISTS |
+
+Stage 1 由 PR #629 合并；当前主线已有结构化 Provider/Model/TaskSelection 配置及独立 Credential Vault。ProviderConfig 仅持久化不透明 credentialRef；凭证明文不属于 SQLite 配置 DTO。Vault 当前支持 Android 与 Windows，其他平台 fail-closed；Android 使用独立 namespace 且 resetOnError: false。这不等同于供应商已可调用，也不构成 Find N2 Keystore 恢复/备份实测证据。
+
+五类任务选择合同已由 DTO 约束：text_reasoning 需要显式模型；image_understanding 与 audio_understanding 可显式选择或继承文本推理模型；embedding 与 reranking 未配置时仅能采用 deterministic_unconfigured，不得继承文本模型。Repository 对 provider/model/asset/taskKind 的配置一致性已有保存前校验；运行时每次请求的门禁仍需 Stage 2 实现。
+
+### 7.2 当前主线：Stage 2 Batch 1 已合并
+
+PR #641（Stage 2 / Batch 1）已于 2026-11-29 squash merge。最终 PR HEAD 为 7cccfae497dfd6d1ac27e4e07af7644d2b10f591；merge commit / 当前 master 为 979b928c4c1abf2b36d3d044aabc22e50d9d9926。该最终 HEAD 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License 五项均 SUCCESS。
+
+Batch 1 已在 master 实现用户 AI 总开关（复用 user_settings，缺失默认 true）、唯一 AiRuntimeAccessCoordinator，以及 EntitlementService 仅发布授权事实、Coordinator 单一负责同步既有 Native Gate 的职责收敛。该合并没有新增数据库迁移，也没有修改 Native MethodChannel 合同。
+
+截至 master@979b928c：
+- AI 总开关与 Runtime Access Coordinator：MERGED。
+- Task Model Resolver、统一 Model Gateway、通用安全 HTTP transport：NOT IMPLEMENTED ON MASTER，属于 Stage 2 后续批次。
+- Provider-specific Adapter、SSE 解析、真实云端文本请求：NOT STARTED / STAGE 3。
+- 图片/音频 Adapter、Cloud Embedding/Reranker、向量索引 generation：NOT STARTED。
+
+合并后的 master Push Flutter regression 仍需以 run 46244147214 的最终终态核实；Fork License Push run 46244147243 为 SUCCESS。PR 五项门禁通过不代替合并后 Push CI。
+
+### 7.3 Gateway 实施前必须保持的边界
+
+1. ContextResolutionGateway 是知识来源锚点校验/解析组件，不是 Model Gateway；不能因名称相似而复用或把职责混为一体。
+2. http 包已声明，但本次没有获得足以确认全部现存 HTTP 调用点及其流式/取消能力的证据；状态保持 CALL-SITE UNVERIFIED，不得写成仓库完全没有 HTTP 使用，也不得据此重复添加第二套客户端。
+3. 结构化配置与 Vault 已存在，不代表 Provider Adapter、认证头注入、请求取消、SSE framing、超时/响应体上限、重定向防泄漏或错误 UNKNOWN 处理已经实现。
+4. Stage 2 继续按任务卡执行：每次发送重新校验 verified ai_access、active entitlement、AI 总开关、taskKey、ModelConfig、Provider、credentialRef 与 Vault.exists；任何 checking/invalid/temporarilyUnavailable/unknown 均 fail-closed。HTTP transport 只建立通用安全边界，不发送真实供应商请求。
+5. Stage 3 才能新增首个明确 Provider 协议的文本 Adapter/SSE。不得在 Stage 2 PR 中提前加入供应商适配器、探测请求或真实云端调用。
+6. Local Embedding/Reranker 仍由 PR #626 的独立只读审计负责；当前审计不确认 Find N2 的本地向量模型 runtime、Tokenizer、耗时、内存或真实设备能力。
+7. 全部云端代码、自动化测试、文档和 CI 完成后，再统一交付 Find N2 本地验收。设备未测项目继续 MISSING / UNKNOWN / LOCAL ONLY，不得被 CI 或 Mock 测试改为 PASS。
+
+### 7.4 本次追补的证据边界
+
+本次仅对 master@979b928c4c1abf2b36d3d044aabc22e50d9d9926 的公开仓库源码、配置 DTO/Repository、pubspec 依赖与既有审计报告做静态复核；没有进行供应商网络调用，没有验证真实 API Key 请求，没有运行 Find N2 设备测试。原始报告中关于 Stage 1 配置/Vault MISSING 及 schema version 8 的表述只适用于其 2026-11-28 原始基线，不适用于当前 master。
+
+
+### 7.5 Stage 2 Batch 2 合并后复核（2026-11-29）
+
+> 本节更新基线为 `master@cf3308f86e8b4d560efd0697c6f6a06e77297871`，优先于 §7.2/§7.4 中以 `979b928c` 为基线的 Stage 2 状态快照。
+
+PR [#643](https://github.com/just2512/nihaixia-app/pull/643) 已于 2026-11-29 squash merge。最终 PR HEAD：`4d580e43a8cc146b93f026c10b687950f180447f`；merge commit / 当前 master：`cf3308f86e8b4d560efd0697c6f6a06e77297871`。
+
+该精确 PR HEAD 的五项门禁全部 SUCCESS：Branch validation job `141291526453`、Flutter regression job `141291526802`、Android arm64/JVM job `141293646734`、PR required gate job `141294588266`、Fork License run `46245445473` / job `141291432907`。Branch validation 中本批 changed tests 为 29 passed。
+
+Batch 2 已将以下能力合入 master：
+- `AiTaskModelResolver`：每次请求重新解析五类 task selection；图片/音频继承时读取当前 text_reasoning 选择；Embedding/Reranking 未配置继续 deterministic，不继承聊天模型；验证 Model/Provider/Vault/Local Asset 状态及 task metadata。
+- `AiModelGateway`：统一模型分发入口；在解析配置和异步 Vault 操作后重新核验 AI 总开关、verified `ai_access`、entitlement 与 Native Gate；凭证明文只作为单次调用参数，不持久化。
+- `AiHttpTransport`：使用现有 `package:http` 注入式客户端；仅 HTTPS POST，拒绝 URL user-info/fragment、重定向和自动重试；具有总超时、请求/响应字节上限、头部校验及错误脱敏。
+
+**不能扩张的能力边界：** 当前没有注册真实 Provider Adapter，没有 SSE parser，没有供应商真实请求、模型探测、自动切换或自动重试。Transport 只是通用安全基础；不能据此宣称云端模型已连接或 `ReasoningRequest/Response` 已可经供应商端到端运行。Stage 3 仍需按完整方案 §14 单独指定并验证首个 Provider 协议，再实现文本 Adapter/SSE。
+
+**合并后 master Push（已取得终态证据）：** 对应 master SHA `cf3308f86e8b4d560efd0697c6f6a06e77297871` 的主要 Push run：
+- Flutter tests run `46248317097`：Flutter regression job `141300449285` SUCCESS；整仓 `flutter test` 步骤 SUCCESS。
+- 同一 Flutter workflow 中 Android arm64/JVM job `141302503947` SUCCESS：arm64 Debug APK ABI 校验与 Android local unit tests 均 SUCCESS。
+- Fork License Push run `46248317073`：job `141300449198` SUCCESS。
+- 该 Push workflow 中 Branch validation `141300450778` 与 PR required gate `141303639646` 为 SKIPPED（这是 master Push 的事件条件，不是 PASS，也不替代 PR gate）。
+
+同一 master SHA 后续另有 Push run `46249047300` / `46249047314`：其中 Fork License `46249047314` SUCCESS；`46249047300` 的 Branch validation job `141302794518` SUCCESS，而 Flutter、Android 和 PR required gate jobs 分别为 SKIPPED。此重复事件不覆盖前述已完成的主要 Push Flutter/Android 证据。PR 的五项门禁与 master Push 事件分别登记，不互相替代。
+
+**其他边界：** HTTP 既有业务调用点仍为 `CALL-SITE UNVERIFIED`；`ContextResolutionGateway` 仍不是 Model Gateway。Local Embedding/Reranker 继续由 #626 独立只读审计；Find N2 的 E4B 推理、Keystore/备份恢复、媒体、折叠屏与旧 APK 覆盖升级仍为 `LOCAL ONLY / UNKNOWN`，本次没有设备证据。
