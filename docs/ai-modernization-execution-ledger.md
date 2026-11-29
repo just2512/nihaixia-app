@@ -5370,11 +5370,11 @@ PR HEAD 门禁证据：
 - 问题基线：master `6b48ec73ca9310c500cc497dcc8d8616fb26f348` 的 `AiRuntimeAccessSnapshot.canUseAi` / Gateway 仍把 `nativeEnabled == true` 作为所有模型请求的前置条件。这会因 Native LiteRT Gate ack failure/UNKNOWN 错误拦截已获得共同 AI entitlement 的 Cloud HTTP 请求。
 - 依据：模型方案 §6、§14、§15；五层架构 §10.2；AI 能力审计 §18.2。共同授权是 AI 总开关 enabled + entitlement active + signed `ai_access=true` 且本轮 entitlement refresh 未失败。Native Gate 仅是 Local/Native runtime 的额外条件。
 - 当前任务卡：`docs/tasks/AI-CLOUD-GATE-NATIVE-INDEPENDENCE-20261129.md`。
-- 旧分支 `fix/ai-cloud-gate-native-independence-20261129` 基于 `08141fd` 已废弃，不直接提 PR。已从 Stage 3 合并后的最新 master 重建独立分支：`fix/ai-cloud-gate-native-independence-master-6b48-20261129`，基线 `6b48ec73ca9310c500cc497dcc8d8616fb26f348`，当前 HEAD `08b37c7f6a54228b4c3d87957aca042cc50aefcc`，相对该基线 ahead 11 / behind 0。
+- 旧分支 `fix/ai-cloud-gate-native-independence-20261129` 基于 `08141fd` 已废弃，不直接提 PR。已从 Stage 3 合并后的最新 master 重建独立分支：`fix/ai-cloud-gate-native-independence-master-6b48-20261129`，基线 `6b48ec73ca9310c500cc497dcc8d8616fb26f348`，当前 HEAD `3fa86a08aa8b995d241d211dbdc04ab41e17ab9a`，相对该基线 ahead 19 / behind 0。
 - 改动严格限于 Coordinator、Gateway、对应两个测试文件和任务卡（5 paths）：新增 `canUseCloudAi`；Gateway 每次先检查共同授权，再解析当前用户模型配置；Cloud 不依赖 Native ack；Local 仍要求 `nativeEnabled == true`；Vault 读取前后按实际选中 runtime 复核。未改 Token、DB schema、Credential Vault、Native bridge、Settings UI。
 - 错误优先级：entitlement refresh failure 与 Native Gate close ack failure 同时发生时，`ENTITLEMENT_REFRESH_FAILED` 必须保留并拒绝 Cloud，不能让 `NATIVE_GATE_SYNC_FAILED` 覆盖后错误放行。
 - 新增请求级回归：暂不可用 entitlement、active entitlement 但 `ai_access=false` 均拒绝 Cloud；refresh failure + Native release ack failure 时 Gateway 返回 `AI_ENTITLEMENT_UNKNOWN`、adapter calls = 0、Vault secret read = 0；另保留 Native Gate 失败时 Cloud 允许 dispatch、Local fail-closed，以及 Vault 等待期间权限被撤销不得 dispatch。
-- **新增竞态修复（当前 HEAD 已包含）：** 显式 `retrySynchronization()` 开始时同步发布 `ENTITLEMENT_REFRESH_IN_PROGRESS`，立即撤销 Cloud 可用快照；Cloud Gateway 不依赖 `synchronize()` 等待 App-resume 生命周期 Future。必须等 entitlement refresh 完成并重新验证后才能恢复 Cloud。已补 Coordinator 与 Gateway 请求级测试：刷新期间调用返回 `AI_ENTITLEMENT_UNKNOWN`，adapter calls = 0、Vault reads = 0；刷新成功后恢复可调用。
+- **刷新竞态修复（当前 HEAD 已包含）：** 显式 `retrySynchronization()` 开始时同步发布 `ENTITLEMENT_REFRESH_IN_PROGRESS`，立即撤销 Cloud 可用快照；Gateway 不依赖 `synchronize()` 等待 App-resume lifecycle Future。App resume 与手动 retry 重叠时共享同一个 in-flight Future；Future 在发布 snapshot 前登记，避免同步监听器重入启动第二次刷新。Coordinator 与 Gateway 测试覆盖重复触发/同步重入、刷新期间 `AI_ENTITLEMENT_UNKNOWN`、adapter calls = 0、Vault reads = 0，以及核验成功后恢复 dispatch。
 - 当前状态：IN_PROGRESS / NOT_VERIFIED。该分支尚未登记本次新增路径的 Fork License inventory/DEP5，也尚无 PR/CI 证据；由于 #649 正在完成 Stage 8 metadata，遵守 Integration 单写者顺序，待 #649 进入主线后从最新主线重建/重放这 5 个路径，增量登记 task card + 4 code/test paths，再开 Draft PR 并对精确 HEAD 跑五项门禁。
 - Stage 3 Batch 2 不得在本修正合并前开始 Gateway/main.dart 接线，也不得另外改 Coordinator/Gateway 门禁语义。
 
@@ -5403,7 +5403,7 @@ PR HEAD 门禁证据：
 
 - 旧 PR #630（head `6db87f3da4d83bef656b249593f296e7f7740e56`、base `79324c44d638826d6e97cfb0951fc0cef35ec0f9`）已关闭（comment `7256337016`）。审查确认：Native Response contract 允许最大 12,000 字符，Native recovery transcript 独立预算 10,000 UTF-16 code units；主线 append 策略对单轮超预算执行 whole-turn eviction、保留 omitted metadata 与 successfulTurnCount，故不会把已验证有效答复变成 finalize error。旧 PR 在 append 前新增 require，会反而将有效答案转为 finalize failure，不能合入。
 - 新替代分支 `fix/B5-native-history-omission-semantics-master-6b48-20261129`，基线 `master@6b48ec73ca9310c500cc497dcc8d8616fb26f348`，当前 HEAD `a3c3eae64e2954737d4e10d1b2cbce0116654892`，ahead 3 / behind 0，3 paths：仅更正 Native omission system instruction、增加一条 10k/12k 边界 JVM test、增加 task card。保持 whole-turn eviction 和 successfulTurnCount，不修改 MainActivity/MethodChannel/DB/LiteRT。测试验证有效但超预算的最新轮次整轮省略、计数仍成功、提示明确可能包括最新刚完成轮次，避免误称只省略“较早轮次”。该分支尚未登记 Fork License inventory/DEP5、尚无 PR/CI；待 #649 共享许可证清单进入主线后由 Integration 为 task card + 两个代码路径登记，再开 Draft PR 对精确 HEAD 跑五门禁。
-- PR #640 当前 HEAD `a718df7184184421e4d6de97189a6870371f68cf`，base `00f37ed146c9e744ad315b4a965685aab2163a8e`；与 Native history policy/test 重叠，其旧 CI 仅代表旧 HEAD。须等上述新历史语义替代 PR 合并后，从最新主线重放并消费 omission wording/行为测试，不可恢复 #630 的 fail-closed 断言。
+- PR #640 当前 HEAD `a718df7184184421e4d6de97189a6870371f68cf`，base `00f37ed146c9e744ad315b4a965685aab2163a8e`，现已转 Draft（未关闭、未合并）以冻结旧基线合并入口；与 Native history policy/test 重叠，其旧 CI 仅代表旧 HEAD。须等上述新历史语义替代 PR 合并后，从最新主线重放并消费 omission wording/行为测试，不可恢复 #630 的 fail-closed 断言。
 - 集成顺序：新 B5 omission-semantics PR 先跑五门禁、合并及 master Push CI；随后 #640 从集成后的新 master 重放，独立跑五门禁。
 
 ### 158.3 Local Embedding/Reranker 与 Find N2
