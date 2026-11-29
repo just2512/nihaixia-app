@@ -21,6 +21,9 @@ class _StreamResponseClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) =>
       handler(request);
+
+  @override
+  void close() {}
 }
 
 void main() {
