@@ -180,6 +180,11 @@ void main() {
       ),
       'true',
     );
+    await tester.runAsync(() async {
+      await DatabaseHelper.instance.setSetting('ai_enabled', 'unexpected-value');
+      await SettingsRepository.instance.load();
+    });
+    expect(SettingsRepository.instance.aiEnabled, isFalse);
   });
 
 }

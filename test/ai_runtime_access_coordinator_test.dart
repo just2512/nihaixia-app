@@ -58,10 +58,13 @@ EntitlementSnapshot _activeEntitlement() => EntitlementSnapshot(
     );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('AiRuntimeAccessCoordinator', () {
     late _EntitlementSource entitlement;
     late _SettingsSource settings;
     late _FakeNativeAccess nativeAccess;
+    late Future<void> Function() refreshEntitlement;
     late AiRuntimeAccessCoordinator coordinator;
 
     AiRuntimeAccessCoordinator createCoordinator() =>
@@ -71,6 +74,7 @@ void main() {
           settingsListenable: settings,
           readAiEnabled: () => settings.aiEnabled,
           nativeAccessPlatform: nativeAccess,
+          refreshEntitlement: refreshEntitlement,
           synchronizationTimeout: const Duration(milliseconds: 100),
         );
 
@@ -78,6 +82,7 @@ void main() {
       entitlement = _EntitlementSource();
       settings = _SettingsSource();
       nativeAccess = _FakeNativeAccess();
+      refreshEntitlement = () async {};
     });
 
     tearDown(() {
@@ -218,6 +223,57 @@ void main() {
       expect(coordinator.snapshot.status, AiRuntimeAccessStatus.temporarilyUnavailable);
       expect(coordinator.snapshot.failureCode, 'NATIVE_GATE_SYNC_FAILED');
       expect(coordinator.canUseAi, isFalse);
+    });
+
+    test('app resume re-verifies entitlement and reconciles a lost Native gate state', () async {
+      entitlement.publish(_activeEntitlement());
+      coordinator = createCoordinator();
+      await coordinator.initialize();
+      expect(coordinator.canUseAi, isTrue);
+
+      var refreshCount = 0;
+      refreshEntitlement = () async {
+        refreshCount++;
+        entitlement.publish(_activeEntitlement());
+      };
+      // Simulate a Native process/gate reset while the app was backgrounded.
+      nativeAccess.enabled = false;
+
+      coordinator.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await coordinator.synchronize();
+
+      expect(refreshCount, 1);
+      expect(nativeAccess.requests, [true, true]);
+      expect(nativeAccess.enabled, isTrue);
+      expect(coordinator.canUseAi, isTrue);
+    });
+
+    test('resume refresh failure revokes stale active access until retry verifies again', () async {
+      entitlement.publish(_activeEntitlement());
+      coordinator = createCoordinator();
+      await coordinator.initialize();
+      expect(coordinator.canUseAi, isTrue);
+
+      refreshEntitlement = () async {
+        throw StateError('injected entitlement refresh failure');
+      };
+      coordinator.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await coordinator.synchronize();
+
+      expect(nativeAccess.requests, [true, false]);
+      expect(nativeAccess.enabled, isFalse);
+      expect(coordinator.snapshot.status, AiRuntimeAccessStatus.temporarilyUnavailable);
+      expect(coordinator.snapshot.failureCode, 'ENTITLEMENT_REFRESH_FAILED');
+      expect(coordinator.canUseAi, isFalse);
+
+      refreshEntitlement = () async {
+        entitlement.publish(_activeEntitlement());
+      };
+      await coordinator.retrySynchronization();
+
+      expect(nativeAccess.requests, [true, false, true]);
+      expect(nativeAccess.enabled, isTrue);
+      expect(coordinator.canUseAi, isTrue);
     });
 
     test('failed Native release remains UNKNOWN until an explicit retry succeeds', () async {

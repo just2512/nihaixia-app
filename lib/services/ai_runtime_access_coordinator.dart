@@ -47,21 +47,24 @@ class AiRuntimeAccessSnapshot {
 /// EntitlementService publishes verified entitlement facts only. Settings
 /// publishes the user's preference only. This coordinator combines both and
 /// serializes transitions to the existing process-local Native LiteRT gate.
-class AiRuntimeAccessCoordinator extends ChangeNotifier {
+class AiRuntimeAccessCoordinator extends ChangeNotifier with WidgetsBindingObserver {
   AiRuntimeAccessCoordinator({
     required Listenable entitlementListenable,
     required EntitlementSnapshot Function() readEntitlement,
     required Listenable settingsListenable,
     required bool Function() readAiEnabled,
     required AiModelAccessPlatform nativeAccessPlatform,
+    required Future<void> Function() refreshEntitlement,
     this.synchronizationTimeout = const Duration(seconds: 2),
   })  : _entitlementListenable = entitlementListenable,
         _readEntitlement = readEntitlement,
         _settingsListenable = settingsListenable,
         _readAiEnabled = readAiEnabled,
-        _nativeAccessPlatform = nativeAccessPlatform {
+        _nativeAccessPlatform = nativeAccessPlatform,
+        _refreshEntitlement = refreshEntitlement {
     _entitlementListenable.addListener(_onSourceChanged);
     _settingsListenable.addListener(_onSourceChanged);
+    WidgetsBinding.instance.addObserver(this);
     final input = _readInputs();
     _snapshot = _snapshotFor(
       input,
@@ -75,6 +78,7 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier {
   final Listenable _settingsListenable;
   final bool Function() _readAiEnabled;
   final AiModelAccessPlatform _nativeAccessPlatform;
+  final Future<void> Function() _refreshEntitlement;
   final Duration synchronizationTimeout;
 
   AiRuntimeAccessSnapshot _snapshot = const AiRuntimeAccessSnapshot(
@@ -94,6 +98,8 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier {
   bool? _nativeEnabled;
   bool _initialized = false;
   bool _disposed = false;
+  bool _resumeRefreshFailed = false;
+  Future<void>? _lifecycleRefresh;
 
   /// Performs an initial Native synchronization. The Native gate starts
   /// closed at process creation; this call also confirms that state before
@@ -111,12 +117,37 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier {
     return _initializationFuture!;
   }
 
-  /// Explicit retry after a bridge/Native acknowledgement failure.
-  Future<void> retrySynchronization() => _requestReconcile(force: true);
+  /// Re-verifies the stored entitlement and then forces a Native gate
+  /// acknowledgement. Explicit retry and app resume use the same path.
+  Future<void> retrySynchronization() => _refreshAndReconcile();
 
-  /// Waits for all currently queued source transitions. Primarily useful for
-  /// deterministic tests and explicit app-level handoff.
-  Future<void> synchronize() => _operationTail;
+  Future<void> _refreshAndReconcile() async {
+    _resumeRefreshFailed = false;
+    try {
+      await _refreshEntitlement();
+    } on Object {
+      // Do not reuse a previously active entitlement after an unexpected
+      // refresh exception. The following reconciliation must revoke Native.
+      _resumeRefreshFailed = true;
+    }
+    await _requestReconcile(force: true);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_disposed) {
+      _lifecycleRefresh = _refreshAndReconcile();
+      unawaited(_lifecycleRefresh);
+    }
+  }
+
+  /// Waits for app-resume refreshes and queued source transitions. Primarily
+  /// useful for deterministic tests and explicit app-level handoff.
+  Future<void> synchronize() async {
+    final lifecycleRefresh = _lifecycleRefresh;
+    if (lifecycleRefresh != null) await lifecycleRefresh;
+    await _operationTail;
+  }
 
   void _onSourceChanged() {
     if (_disposed) return;
@@ -129,6 +160,7 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier {
       );
 
   bool _shouldEnable(_RuntimeAccessInputs input) =>
+      !_resumeRefreshFailed &&
       input.aiEnabled &&
       input.entitlement.status == EntitlementServiceStatus.active &&
       input.entitlement.aiAccess;
@@ -146,10 +178,14 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier {
     _publish(
       _snapshotFor(
         input,
-        status: desired
-            ? AiRuntimeAccessStatus.checking
-            : _closedStatus(input.entitlement.status),
+        status: _resumeRefreshFailed
+            ? AiRuntimeAccessStatus.temporarilyUnavailable
+            : desired
+                ? AiRuntimeAccessStatus.checking
+                : _closedStatus(input.entitlement.status),
         nativeEnabled: _nativeEnabled,
+        failureCode:
+            _resumeRefreshFailed ? 'ENTITLEMENT_REFRESH_FAILED' : null,
       ),
     );
 
@@ -176,10 +212,14 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier {
         _publish(
           _snapshotFor(
             input,
-            status: desired
-                ? AiRuntimeAccessStatus.active
-                : _closedStatus(input.entitlement.status),
+            status: _resumeRefreshFailed
+                ? AiRuntimeAccessStatus.temporarilyUnavailable
+                : desired
+                    ? AiRuntimeAccessStatus.active
+                    : _closedStatus(input.entitlement.status),
             nativeEnabled: desired,
+            failureCode:
+                _resumeRefreshFailed ? 'ENTITLEMENT_REFRESH_FAILED' : null,
           ),
         );
       }
@@ -228,10 +268,14 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier {
     _publish(
       _snapshotFor(
         input,
-        status: desired
-            ? AiRuntimeAccessStatus.active
-            : _closedStatus(input.entitlement.status),
+        status: _resumeRefreshFailed
+            ? AiRuntimeAccessStatus.temporarilyUnavailable
+            : desired
+                ? AiRuntimeAccessStatus.active
+                : _closedStatus(input.entitlement.status),
         nativeEnabled: desired,
+        failureCode:
+            _resumeRefreshFailed ? 'ENTITLEMENT_REFRESH_FAILED' : null,
       ),
     );
   }
@@ -282,6 +326,7 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    WidgetsBinding.instance.removeObserver(this);
     _entitlementListenable.removeListener(_onSourceChanged);
     _settingsListenable.removeListener(_onSourceChanged);
     super.dispose();
