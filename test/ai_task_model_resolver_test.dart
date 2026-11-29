@@ -250,11 +250,16 @@ void main() {
   });
 
   test('inheritance without a current text model fails instead of guessing', () async {
-    await repository.saveTaskSelection(
-      AiTaskModelSelection(
-        taskKind: AiTaskKind.imageUnderstanding,
-        selectionMode: AiTaskModelSelectionMode.inheritTextReasoning,
-      ),
+    final db = await DatabaseHelper.instance.database;
+    await db.insert(
+      'ai_task_model_selections',
+      {
+        'task_key': AiTaskKind.imageUnderstanding.key,
+        'model_config_id': null,
+        'selection_mode':
+            AiTaskModelSelectionMode.inheritTextReasoning.key,
+        'updated_at': DateTime.now().toUtc().toIso8601String(),
+      },
     );
 
     await expectLater(

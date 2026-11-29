@@ -295,6 +295,7 @@ void main() {
 
   test('missing adapter returns ADAPTER_NOT_REGISTERED without reading secret value', () async {
     await saveCloudTextConfiguration();
+    final readsBeforeRequest = storage.readCount;
 
     await expectLater(
       gateway().invoke(
@@ -311,11 +312,12 @@ void main() {
     );
     // Resolver performs one existence check; Gateway does not call
     // readCredential until an exact adapter has been found.
-    expect(storage.readCount, 1);
+    expect(storage.readCount, readsBeforeRequest + 1);
   });
 
   test('registered adapter receives the current model, request and call-time credential', () async {
     final credentialRef = await saveCloudTextConfiguration();
+    final readsBeforeRequest = storage.readCount;
     final adapter = _RecordingAdapter();
     final result = await gateway(adapters: [adapter]).invoke(
       taskKind: AiTaskKind.textReasoning,
@@ -329,14 +331,15 @@ void main() {
     expect(adapter.lastModel?.credentialRef, credentialRef);
     expect(adapter.lastModel?.provider?.providerId, 'provider-1');
     // One read checks existence; the second reads the secret only for dispatch.
-    expect(storage.readCount, 2);
+    expect(storage.readCount, readsBeforeRequest + 2);
   });
 
   test('rechecks AI access after delayed Vault read before adapter dispatch', () async {
     final credentialRef = await saveCloudTextConfiguration();
+    final readsBeforeRequest = storage.readCount;
     final adapter = _RecordingAdapter();
     storage
-      ..blockReadNumber = storage.readCount + 2
+      ..blockReadNumber = readsBeforeRequest + 2
       ..blockedRead = Completer<void>()
       ..releaseRead = Completer<void>();
 
@@ -362,7 +365,7 @@ void main() {
     );
     expect(adapter.calls, 0,
         reason: 'AI disabled while Vault read is pending must block dispatch');
-    expect(storage.readCount, 2);
+    expect(storage.readCount, readsBeforeRequest + 2);
     expect(nativeAccess.enabled, isFalse);
     expect(credentialRef, isNotEmpty);
   });
