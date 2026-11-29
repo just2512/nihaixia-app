@@ -276,7 +276,12 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier with WidgetsBindingObser
             input,
             status: AiRuntimeAccessStatus.temporarilyUnavailable,
             nativeEnabled: _nativeEnabled,
-            failureCode: 'NATIVE_GATE_SYNC_FAILED',
+            // Preserve a failed entitlement re-verification as the
+            // dominant Cloud denial reason. Native release failure must not
+            // mask it and accidentally make the previous entitlement usable.
+            failureCode: _resumeRefreshFailed
+                ? 'ENTITLEMENT_REFRESH_FAILED'
+                : 'NATIVE_GATE_SYNC_FAILED',
           ),
         );
       }
