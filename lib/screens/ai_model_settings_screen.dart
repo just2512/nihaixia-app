@@ -781,20 +781,23 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         TextEditingController(text: existing?.tokenizerId ?? '');
     final tokenizerRevision =
         TextEditingController(text: existing?.tokenizerRevision ?? '');
+    // Model-specific limits are not portable across providers or model IDs.
+    // New configurations start UNKNOWN/blank; users must enter traceable
+    // published limits instead of inheriting invented generic defaults.
     final contextWindow = TextEditingController(
-        text: (existing?.contextWindowTokens ?? 32768).toString());
+        text: existing?.contextWindowTokens?.toString() ?? '');
     final maxOutput = TextEditingController(
-        text: (existing?.maxOutputTokens ?? 4096).toString());
+        text: existing?.maxOutputTokens?.toString() ?? '');
     final maxInput = TextEditingController(
-        text: (existing?.maxInputTokens ?? 512).toString());
+        text: existing?.maxInputTokens?.toString() ?? '');
     final dimension = TextEditingController(
-        text: (existing?.embeddingDimension ?? 768).toString());
+        text: existing?.embeddingDimension?.toString() ?? '');
     final maxBatch = TextEditingController(
-        text: (existing?.maxBatchItems ?? 16).toString());
+        text: existing?.maxBatchItems?.toString() ?? '');
     final maxCandidates = TextEditingController(
-        text: (existing?.maxCandidates ?? 20).toString());
+        text: existing?.maxCandidates?.toString() ?? '');
     final maxCandidateTokens = TextEditingController(
-        text: (existing?.maxCandidateTokens ?? 512).toString());
+        text: existing?.maxCandidateTokens?.toString() ?? '');
     final outputProtocol =
         TextEditingController(text: existing?.outputProtocolId ?? '');
     final formKey = GlobalKey<FormState>();
@@ -827,7 +830,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
       ));
     }
     var enabled = existing?.enabled ?? true;
-    var normalization = existing?.embeddingNormalization ?? 'l2';
+    String? normalization = existing?.embeddingNormalization;
 
     final values = await showDialog<Map<String, Object?>>(
       context: context,
@@ -933,8 +936,11 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                       DropdownButtonFormField<String>(
                         key: const ValueKey('model-embedding-normalization'),
                         value: normalization,
+                        hint: const Text('请选择归一化策略'),
                         decoration:
                             const InputDecoration(labelText: '向量归一化'),
+                        validator: (value) =>
+                            value == null ? '请选择归一化策略' : null,
                         items: const [
                           DropdownMenuItem(
                               value: 'none', child: Text('不归一化')),
@@ -1090,7 +1096,10 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
       TextFormField(
         key: ValueKey(key),
         controller: controller,
-        decoration: InputDecoration(labelText: label),
+        decoration: InputDecoration(
+          labelText: label,
+          helperText: '按该模型官方规格或可追溯资料填写；未知时不要猜测。',
+        ),
         keyboardType: TextInputType.number,
         validator: (value) {
           final number = int.tryParse(value?.trim() ?? '');
