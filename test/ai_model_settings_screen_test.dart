@@ -473,6 +473,18 @@ void main() {
       providerDropdown().items!.map((item) => item.value).toSet(),
       {providerA.providerId, providerB.providerId},
     );
+    expect(
+      tester.widget<TextFormField>(
+        find.byKey(const ValueKey('model-context-window')),
+      ).controller!.text,
+      isEmpty,
+    );
+    expect(
+      tester.widget<TextFormField>(
+        find.byKey(const ValueKey('model-max-output')),
+      ).controller!.text,
+      isEmpty,
+    );
 
     await tester.enterText(
       find.byKey(const ValueKey('model-display-name')),
@@ -489,6 +501,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
     await tester.pumpAndSettle();
     expect(find.text('请选择已启用的供应商'), findsOneWidget);
+    expect(find.text('请输入正整数'), findsNWidgets(2));
     expect(await repository.listModelConfigs(), isEmpty);
 
     await tester.tap(find.byKey(const ValueKey('model-provider')));
@@ -497,10 +510,173 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
     await tester.pumpAndSettle();
+    expect(find.text('请输入正整数'), findsNWidgets(2));
+    expect(await repository.listModelConfigs(), isEmpty);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('model-context-window')),
+      '32768',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('model-max-output')),
+      '4096',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
 
     final saved = await repository.listModelConfigs();
     expect(saved, hasLength(1));
     expect(saved.single.providerId, providerB.providerId);
+    expect(saved.single.contextWindowTokens, 32768);
+    expect(saved.single.maxOutputTokens, 4096);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('embedding and reranker limits require explicit model metadata',
+      (tester) async {
+    final provider = AiProviderConfig(
+      providerId: 'provider-retrieval',
+      displayName: 'Retrieval Provider',
+      protocolAdapterId: 'retrieval-adapter',
+      baseUrl: 'https://retrieval.example.test/v1',
+    );
+    await repository.saveProvider(provider);
+
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    Future<void> openTask(AiTaskKind task) async {
+      await tester.scrollUntilVisible(
+        find.byKey(const ValueKey('add-model')),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('add-model')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('model-task-kind')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(task == AiTaskKind.embedding
+          ? 'Embedding'
+          : 'Reranker').last);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> fillCommon(String name, String modelId) async {
+      await tester.enterText(
+        find.byKey(const ValueKey('model-display-name')),
+        name,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('model-identifier')),
+        modelId,
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('model-api-protocol')),
+        'retrieval-protocol-v1',
+      );
+      await tester.tap(find.byKey(const ValueKey('model-provider')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Retrieval Provider').last);
+      await tester.pumpAndSettle();
+    }
+
+    await openTask(AiTaskKind.embedding);
+    for (final key in [
+      'model-max-input',
+      'model-embedding-dimension',
+      'model-max-batch-items',
+    ]) {
+      expect(
+        tester.widget<TextFormField>(find.byKey(ValueKey(key))).controller!.text,
+        isEmpty,
+      );
+    }
+    expect(
+      tester.widget<DropdownButton<String>>(
+        find.descendant(
+          of: find.byKey(const ValueKey('model-embedding-normalization')),
+          matching: find.byType(DropdownButton<String>),
+        ),
+      ).value,
+      isNull,
+    );
+    await fillCommon('Explicit embedding', 'embedding-model-id');
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('请输入正整数'), findsNWidgets(3));
+    expect(find.text('请选择归一化策略'), findsOneWidget);
+    expect(await repository.listModelConfigs(), isEmpty);
+
+    await tester.enterText(find.byKey(const ValueKey('model-max-input')), '8192');
+    await tester.enterText(
+      find.byKey(const ValueKey('model-embedding-dimension')),
+      '1536',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('model-max-batch-items')),
+      '32',
+    );
+    await tester.tap(find.byKey(const ValueKey('model-embedding-normalization')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('L2').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+
+    var models = await repository.listModelConfigs();
+    expect(models, hasLength(1));
+    expect(models.single.maxInputTokens, 8192);
+    expect(models.single.embeddingDimension, 1536);
+    expect(models.single.maxBatchItems, 32);
+    expect(models.single.embeddingNormalization, 'l2');
+
+    await openTask(AiTaskKind.reranking);
+    for (final key in [
+      'model-max-input',
+      'model-max-candidates',
+      'model-max-candidate-tokens',
+    ]) {
+      expect(
+        tester.widget<TextFormField>(find.byKey(ValueKey(key))).controller!.text,
+        isEmpty,
+      );
+    }
+    await fillCommon('Explicit reranker', 'reranker-model-id');
+    await tester.enterText(
+      find.byKey(const ValueKey('model-output-protocol')),
+      'rerank-output-v1',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('请输入正整数'), findsNWidgets(3));
+    expect(await repository.listModelConfigs(), hasLength(1));
+
+    await tester.enterText(find.byKey(const ValueKey('model-max-input')), '4096');
+    await tester.enterText(
+      find.byKey(const ValueKey('model-max-candidates')),
+      '50',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('model-max-candidate-tokens')),
+      '1024',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+
+    models = await repository.listModelConfigs();
+    expect(models, hasLength(2));
+    final reranker =
+        models.singleWhere((model) => model.taskKind == AiTaskKind.reranking);
+    expect(reranker.maxInputTokens, 4096);
+    expect(reranker.maxCandidates, 50);
+    expect(reranker.maxCandidateTokens, 1024);
+    expect(reranker.outputProtocolId, 'rerank-output-v1');
     expect(tester.takeException(), isNull);
   });
 
