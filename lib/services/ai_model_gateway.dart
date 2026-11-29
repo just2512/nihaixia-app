@@ -77,7 +77,7 @@ class AiModelGateway {
     required Object request,
   }) async {
     await _accessCoordinator.synchronize();
-    _requireCurrentAccess();
+    _requireCloudAccess();
 
     final AiResolvedTaskModel resolved;
     try {
@@ -90,6 +90,12 @@ class AiModelGateway {
       throw const AiModelGatewayException(
         'AI_TASK_REMAINS_DETERMINISTIC_UNCONFIGURED',
       );
+    }
+
+    final requiresNativeGate =
+        resolved.modelConfig?.runtimeKind == AiRuntimeKind.local;
+    if (requiresNativeGate) {
+      _requireNativeAccess();
     }
 
     final AiModelTaskAdapter? adapter;
@@ -123,9 +129,13 @@ class AiModelGateway {
       }
     }
 
-    // Re-check after all asynchronous resolution and Vault work. A user may
-    // disable AI or lose entitlement while those operations are pending.
-    _requireCurrentAccess();
+    // Re-check after all asynchronous resolution and Vault work. Cloud
+    // requests must not depend on Native acknowledgement; Local requests must.
+    if (requiresNativeGate) {
+      _requireNativeAccess();
+    } else {
+      _requireCloudAccess();
+    }
 
     // No credential is stored on this Gateway, adapter, registry, or resolved
     // model object. It exists only as a call argument for this invocation.
@@ -136,7 +146,7 @@ class AiModelGateway {
     );
   }
 
-  void _requireCurrentAccess() {
+  void _requireCloudAccess() {
     final snapshot = _accessCoordinator.snapshot;
     if (!snapshot.aiEnabled) {
       throw const AiModelGatewayException('AI_DISABLED');
@@ -152,6 +162,14 @@ class AiModelGateway {
     if (!snapshot.aiAccessGranted) {
       throw const AiModelGatewayException('AI_ACCESS_DENIED');
     }
+    if (!_accessCoordinator.canUseCloudAi) {
+      throw const AiModelGatewayException('AI_ENTITLEMENT_UNKNOWN');
+    }
+  }
+
+  void _requireNativeAccess() {
+    _requireCloudAccess();
+    final snapshot = _accessCoordinator.snapshot;
     if (snapshot.nativeEnabled != true) {
       throw const AiModelGatewayException('AI_NATIVE_GATE_NOT_CONFIRMED');
     }
