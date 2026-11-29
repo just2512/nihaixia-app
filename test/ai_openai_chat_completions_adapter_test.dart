@@ -241,32 +241,19 @@ void main() {
       expect(body['model'], 'vendor-family/sonnet-custom-2026');
     });
 
-    test('rejects unsafe base URL forms before sending credentials', () async {
-      var calls = 0;
-      final client = _StreamResponseClient((request) async {
-        calls++;
-        return http.StreamedResponse(Stream.value(utf8.encode('')), 200);
-      });
-      final transport = AiHttpTransport(client: client);
-      addTearDown(transport.close);
-      final adapter = AiOpenAiChatCompletionsAdapter(transport: transport);
-
+    test('provider configuration rejects unsafe base URL forms before dispatch', () {
       for (final baseUrl in [
         'http://api.example.test/v1',
         'https://user:password@api.example.test/v1',
         'https://api.example.test/v1?key=do-not-send',
         'https://api.example.test/v1#fragment',
       ]) {
-        await expectLater(
-          adapter.invoke(
-            model: _resolved(baseUrl: baseUrl),
-            request: _request(),
-            credential: 'must-not-be-forwarded',
-          ),
-          throwsA(adapterError('AI_OPENAI_CHAT_BASE_URL_INVALID')),
+        expect(
+          () => _resolved(baseUrl: baseUrl),
+          throwsArgumentError,
+          reason: 'Unsafe ProviderConfig URL must not be accepted',
         );
       }
-      expect(calls, 0);
     });
 
     test('rejects mismatched adapter or API protocol before sending credentials',
