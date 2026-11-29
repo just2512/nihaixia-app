@@ -25,15 +25,14 @@ class AiOpenAiSseParserException implements Exception {
 class AiOpenAiSseParser {
   const AiOpenAiSseParser({
     this.maxEventDataCharacters = 1024 * 1024,
-  }) {
-    if (maxEventDataCharacters <= 0) {
-      throw ArgumentError('AI_SSE_EVENT_LIMIT_INVALID');
-    }
-  }
+  });
 
   final int maxEventDataCharacters;
 
   Stream<AiOpenAiSseEvent> parse(Stream<List<int>> byteChunks) async* {
+    if (maxEventDataCharacters <= 0) {
+      throw const AiOpenAiSseParserException('AI_SSE_EVENT_LIMIT_INVALID');
+    }
     var dataLines = <String>[];
     var dataCharacters = 0;
     String? eventType;
