@@ -7622,7 +7622,18 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       (tester) async {
     final tempDirectory =
         await Directory.systemTemp.createTemp('local-ai-attachment-retry-');
-    addTearDown(() => tempDirectory.delete(recursive: true));
+    addTearDown(() async {
+      await tempDirectory.delete(recursive: true);
+    });
+    messenger.setMockMethodCallHandler(
+      const MethodChannel('plugins.flutter.io/path_provider'),
+      (call) async {
+        if (call.method == 'getTemporaryDirectory') return tempDirectory.path;
+        throw MissingPluginException(
+          'Unexpected path provider call: ${call.method}',
+        );
+      },
+    );
     final recorder = _FailOnceStopRecorder(failFirstStop: false);
     final attachmentStore = _FakeRecordingAttachmentStore(
       tempDirectory.path + '/recording.wav',
