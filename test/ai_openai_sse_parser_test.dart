@@ -76,6 +76,20 @@ void main() {
       expect(events, isEmpty);
     });
 
+    test('rejects a non-positive event limit at parse time', () async {
+      const invalid = AiOpenAiSseParser(maxEventDataCharacters: 0);
+      await expectLater(
+        invalid.parse(const Stream<List<int>>.empty()).toList(),
+        throwsA(
+          isA<AiOpenAiSseParserException>().having(
+            (error) => error.code,
+            'code',
+            'AI_SSE_EVENT_LIMIT_INVALID',
+          ),
+        ),
+      );
+    });
+
     test('rejects an event above the configured character bound', () async {
       const limited = AiOpenAiSseParser(maxEventDataCharacters: 5);
       await expectLater(
