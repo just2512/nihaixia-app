@@ -99,6 +99,7 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier with WidgetsBindingObser
   bool _initialized = false;
   bool _disposed = false;
   bool _resumeRefreshFailed = false;
+  bool _refreshingEntitlement = false;
   Future<void>? _lifecycleRefresh;
 
   /// Performs an initial Native synchronization. The Native gate starts
@@ -123,13 +124,18 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier with WidgetsBindingObser
 
   Future<void> _refreshAndReconcile() async {
     _resumeRefreshFailed = false;
+    _refreshingEntitlement = true;
     try {
       await _refreshEntitlement();
     } on Object {
       // Do not reuse a previously active entitlement after an unexpected
       // refresh exception. The following reconciliation must revoke Native.
       _resumeRefreshFailed = true;
+    } finally {
+      _refreshingEntitlement = false;
     }
+    // Entitlement refresh may publish checking and then its verified result.
+    // Ignore intermediate notifications and reconcile once from the latest snapshot.
     await _requestReconcile(force: true);
   }
 
@@ -150,7 +156,7 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier with WidgetsBindingObser
   }
 
   void _onSourceChanged() {
-    if (_disposed) return;
+    if (_disposed || _refreshingEntitlement) return;
     unawaited(_requestReconcile());
   }
 
