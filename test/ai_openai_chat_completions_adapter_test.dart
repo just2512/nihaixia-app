@@ -90,15 +90,21 @@ Map<String, Object?> _chunk(
 String _event(Object value) =>
     'data: ${value is String ? value : jsonEncode(value)}\r\n\r\n';
 
-List<int> _validStream(String answer) => utf8.encode([
+List<int> _validStream(String answer, {bool includeUsage = true}) =>
+    utf8.encode([
       _event(_chunk({'role': 'assistant'})),
       _event(_chunk({'content': answer.substring(0, answer.length ~/ 2)})),
       _event(_chunk({'content': answer.substring(answer.length ~/ 2)})),
       _event(_chunk({}, finishReason: 'stop')),
-      _event({
-        'choices': <Object>[],
-        'usage': {'prompt_tokens': 120, 'completion_tokens': 80, 'total_tokens': 200},
-      }),
+      if (includeUsage)
+        _event({
+          'choices': <Object>[],
+          'usage': {
+            'prompt_tokens': 120,
+            'completion_tokens': 80,
+            'total_tokens': 200,
+          },
+        }),
       _event('[DONE]'),
     ].join());
 
@@ -145,7 +151,7 @@ void main() {
         model: _resolved(),
         request: _request(),
         credential: 'tokenrouter-secret',
-      );
+      ) as AiOpenAiChatCompletionsResponse;
 
       expect(result.content, answer);
       expect(result.usage?.promptTokens, 120);
@@ -173,6 +179,27 @@ void main() {
           'content': '请解释阴阳的基本概念。',
         },
       ]);
+    });
+
+    test('leaves provider token usage UNKNOWN when the stream does not report it', () async {
+      final client = _StreamResponseClient((request) async =>
+          http.StreamedResponse(
+            Stream.value(_validStream('{"answer":"ok"}', includeUsage: false)),
+            200,
+            headers: const {'content-type': 'text/event-stream'},
+          ));
+      final transport = AiHttpTransport(client: client);
+      addTearDown(transport.close);
+      final adapter = AiOpenAiChatCompletionsAdapter(transport: transport);
+
+      final response = await adapter.invoke(
+        model: _resolved(),
+        request: _request(),
+        credential: 'secret',
+      ) as AiOpenAiChatCompletionsResponse;
+
+      expect(response.content, '{"answer":"ok"}');
+      expect(response.usage, isNull);
     });
 
     test('uses an arbitrary provider host, custom API base path and selected model ID', () async {
