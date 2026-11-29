@@ -14,8 +14,13 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// Wait for asynchronous SQLite/Vault screen loading before settling.
 /// pumpAndSettle cannot finish while an indeterminate progress spinner is
 /// visible, because that animation continuously schedules frames.
+var _diagnosticSettleAttempt = 0;
+
 Future<void> _pumpUntilUiSettled(WidgetTester tester) async {
+  final attempt = ++_diagnosticSettleAttempt;
+  print('AI_SETTINGS_DIAG settle#$attempt begin');
   await tester.pump();
+  print('AI_SETTINGS_DIAG settle#$attempt initial-pump-complete');
   const maxPolls = 200;
   for (var poll = 0;
       poll < maxPolls &&
@@ -31,7 +36,9 @@ Future<void> _pumpUntilUiSettled(WidgetTester tester) async {
     findsNothing,
     reason: 'AI model settings must finish loading SQLite/Vault state',
   );
+  print('AI_SETTINGS_DIAG settle#$attempt pumpAndSettle-start');
   await tester.pumpAndSettle();
+  print('AI_SETTINGS_DIAG settle#$attempt complete');
 }
 
 void main() {
@@ -70,16 +77,20 @@ void main() {
 
   testWidgets('provider API key is stored in Vault, not Provider SQLite row',
       (tester) async {
+    print('AI_SETTINGS_DIAG T1 begin; initial pumpWidget start');
     await tester.pumpWidget(MaterialApp(
       home: AiModelSettingsScreen(
         repository: repository,
         credentialVault: vault,
       ),
     ));
+    print('AI_SETTINGS_DIAG T1 initial pumpWidget complete; settle start');
     await _pumpUntilUiSettled(tester);
-
+    print('AI_SETTINGS_DIAG T1 initial settle complete; add-provider tap start');
     await tester.tap(find.byKey(const ValueKey('add-provider')));
+    print('AI_SETTINGS_DIAG T1 add-provider tap complete; dialog settle start');
     await _pumpUntilUiSettled(tester);
+    print('AI_SETTINGS_DIAG T1 dialog settle complete');
 
     await tester.enterText(
       find.byKey(const ValueKey('provider-display-name')),
@@ -98,14 +109,20 @@ void main() {
       find.byKey(const ValueKey('provider-api-key')),
       secret,
     );
+    print('AI_SETTINGS_DIAG T1 form-entry complete; save tap start');
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    print('AI_SETTINGS_DIAG T1 save tap complete; reload settle start');
     await _pumpUntilUiSettled(tester);
+    print('AI_SETTINGS_DIAG T1 save/reload settle complete; listProviders start');
 
     final provider = (await repository.listProviders()).single;
+    print('AI_SETTINGS_DIAG T1 listProviders complete');
     expect(provider.credentialRef, startsWith('aicred:v1:'));
     expect(provider.toDatabaseRow().values, isNot(contains(secret)));
     expect(storage.values.values, contains(secret));
+    print('AI_SETTINGS_DIAG T1 vault read start');
     expect(await vault.readCredential(provider.credentialRef!), secret);
+    print('AI_SETTINGS_DIAG T1 vault read complete');
     expect(find.text(secret), findsNothing);
     expect(find.textContaining('尚未进行网络探测'), findsOneWidget);
   });
@@ -150,12 +167,14 @@ void main() {
 
   testWidgets('image and audio may inherit text, retrieval tasks cannot',
       (tester) async {
+    print('AI_SETTINGS_DIAG T2 begin; seed provider start');
     await repository.saveProvider(AiProviderConfig(
       providerId: 'provider-1',
       displayName: 'Provider',
       protocolAdapterId: 'adapter-not-registered',
       baseUrl: 'https://api.example.test/v1',
     ));
+    print('AI_SETTINGS_DIAG T2 provider seed complete; model seed start');
     await repository.saveModelConfig(AiModelConfig(
       modelConfigId: 'text-model-1',
       displayName: 'Text model',
@@ -167,29 +186,36 @@ void main() {
       contextWindowTokens: 32768,
       maxOutputTokens: 4096,
     ));
+    print('AI_SETTINGS_DIAG T2 model seed complete; text selection save start');
     await repository.saveTaskSelection(AiTaskModelSelection(
       taskKind: AiTaskKind.textReasoning,
       selectionMode: AiTaskModelSelectionMode.explicit,
       modelConfigId: 'text-model-1',
     ));
+    print('AI_SETTINGS_DIAG T2 text selection complete; image selection save start');
     await repository.saveTaskSelection(AiTaskModelSelection(
       taskKind: AiTaskKind.imageUnderstanding,
       selectionMode: AiTaskModelSelectionMode.inheritTextReasoning,
     ));
 
+    print('AI_SETTINGS_DIAG T2 initial pumpWidget start');
     await tester.pumpWidget(MaterialApp(
       home: AiModelSettingsScreen(
         repository: repository,
         credentialVault: vault,
       ),
     ));
+    print('AI_SETTINGS_DIAG T2 initial pumpWidget complete; initial settle start');
     await _pumpUntilUiSettled(tester);
+    print('AI_SETTINGS_DIAG T2 initial settle complete; image scroll start');
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('task-selection-image_understanding')),
       300,
       scrollable: find.byType(Scrollable).first,
     );
+    print('AI_SETTINGS_DIAG T2 image scroll complete; settle start');
     await _pumpUntilUiSettled(tester);
+    print('AI_SETTINGS_DIAG T2 image settle complete');
 
     final image = tester.widget<DropdownButton<String>>(
       find.descendant(
@@ -200,23 +226,29 @@ void main() {
     expect(image.items!.map((item) => item.value),
         contains('__inherit_text__'));
 
+    print('AI_SETTINGS_DIAG T2 audio selection save start');
     await repository.saveTaskSelection(AiTaskModelSelection(
       taskKind: AiTaskKind.audioUnderstanding,
       selectionMode: AiTaskModelSelectionMode.inheritTextReasoning,
     ));
+    print('AI_SETTINGS_DIAG T2 second pumpWidget start');
     await tester.pumpWidget(MaterialApp(
       home: AiModelSettingsScreen(
         repository: repository,
         credentialVault: vault,
       ),
     ));
+    print('AI_SETTINGS_DIAG T2 second pumpWidget complete; audio reload settle start');
     await _pumpUntilUiSettled(tester);
+    print('AI_SETTINGS_DIAG T2 audio reload settle complete; audio scroll start');
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('task-selection-audio_understanding')),
       300,
       scrollable: find.byType(Scrollable).first,
     );
+    print('AI_SETTINGS_DIAG T2 audio scroll complete; settle start');
     await _pumpUntilUiSettled(tester);
+    print('AI_SETTINGS_DIAG T2 audio settle complete');
     final audio = tester.widget<DropdownButton<String>>(
       find.descendant(
         of: find.byKey(const ValueKey('task-selection-audio_understanding')),
@@ -226,13 +258,18 @@ void main() {
     expect(audio.items!.map((item) => item.value),
         contains('__inherit_text__'));
 
+    print('AI_SETTINGS_DIAG T2 clear-text expected rejection start');
     await expectLater(
       repository.clearTaskSelection(AiTaskKind.textReasoning),
       throwsA(isA<StateError>()),
     );
+    print('AI_SETTINGS_DIAG T2 expected rejection complete; clear image start');
     await repository.clearTaskSelection(AiTaskKind.imageUnderstanding);
+    print('AI_SETTINGS_DIAG T2 clear image complete; clear audio start');
     await repository.clearTaskSelection(AiTaskKind.audioUnderstanding);
+    print('AI_SETTINGS_DIAG T2 clear audio complete; clear text start');
     await repository.clearTaskSelection(AiTaskKind.textReasoning);
+    print('AI_SETTINGS_DIAG T2 all clear operations complete');
     expect(await repository.getTaskSelection(AiTaskKind.textReasoning), isNull);
   });
 
