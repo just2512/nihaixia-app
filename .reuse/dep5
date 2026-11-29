@@ -1391,3 +1391,11 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 3 TokenRouter OpenAI Chat Completions task card, typed cloud text request, SSE framing parser, text-only provider adapter and focused contract/security regression tests. The adapter is not yet registered into the App request path; no live account call or availability is claimed. Ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-MODEL-SETTINGS-UI-20261129.md
+ lib/screens/ai_model_settings_screen.dart
+ test/ai_model_settings_screen_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 8 unified model settings UI, task registration and focused Vault/task-routing boundary tests. No real provider adapter, network probe or local model runtime is included; ownership evidence required.
