@@ -5400,9 +5400,10 @@ PR HEAD 门禁证据：
 
 ### 158.2 Native history PR #630 / #640
 
-- PR #630 当前 HEAD `6db87f3da4d83bef656b249593f296e7f7740e56`，base `79324c44d638826d6e97cfb0951fc0cef35ec0f9`；其最后 CI 成功仅代表该旧 HEAD，不授权当前主线合并。当前 Native 允许有效答案最大 12,000 字符，而 transcript 总预算 10,000 字符且包含 userText + modelText。旧补丁 append 前抛错会把有效答案转换成请求失败/未保存；必须在真实调用路径中确定并测试兼容策略，不接受只测异常抛出。
-- PR #640 当前 HEAD `a718df7184184421e4d6de97189a6870371f68cf`，base `00f37ed146c9e744ad315b4a965685aab2163a8e`；与 #630 共享 `LocalAiConversationHistoryPolicy.kt` 和测试。其旧 CI 仅对旧 HEAD 有效。
-- 集成顺序：#630 先处理 10,000/12,000 字符语义并重基最新 master、完成五门禁、合并及 Push CI；随后 #640 从集成后的新 master 重放，消费#630行为而不恢复旧断言，再走五门禁。
+- 旧 PR #630（head `6db87f3da4d83bef656b249593f296e7f7740e56`、base `79324c44d638826d6e97cfb0951fc0cef35ec0f9`）已关闭（comment `7256337016`）。审查确认：Native Response contract 允许最大 12,000 字符，Native recovery transcript 独立预算 10,000 UTF-16 code units；主线 append 策略对单轮超预算执行 whole-turn eviction、保留 omitted metadata 与 successfulTurnCount，故不会把已验证有效答复变成 finalize error。旧 PR 在 append 前新增 require，会反而将有效答案转为 finalize failure，不能合入。
+- 新替代分支 `fix/B5-native-history-omission-semantics-master-6b48-20261129`，基线 `master@6b48ec73ca9310c500cc497dcc8d8616fb26f348`，当前 HEAD `a3c3eae64e2954737d4e10d1b2cbce0116654892`，ahead 3 / behind 0，3 paths：仅更正 Native omission system instruction、增加一条 10k/12k 边界 JVM test、增加 task card。保持 whole-turn eviction 和 successfulTurnCount，不修改 MainActivity/MethodChannel/DB/LiteRT。测试验证有效但超预算的最新轮次整轮省略、计数仍成功、提示明确可能包括最新刚完成轮次，避免误称只省略“较早轮次”。该分支尚未登记 Fork License inventory/DEP5、尚无 PR/CI；待 #649 共享许可证清单进入主线后由 Integration 为 task card + 两个代码路径登记，再开 Draft PR 对精确 HEAD 跑五门禁。
+- PR #640 当前 HEAD `a718df7184184421e4d6de97189a6870371f68cf`，base `00f37ed146c9e744ad315b4a965685aab2163a8e`；与 Native history policy/test 重叠，其旧 CI 仅代表旧 HEAD。须等上述新历史语义替代 PR 合并后，从最新主线重放并消费 omission wording/行为测试，不可恢复 #630 的 fail-closed 断言。
+- 集成顺序：新 B5 omission-semantics PR 先跑五门禁、合并及 master Push CI；随后 #640 从集成后的新 master 重放，独立跑五门禁。
 
 ### 158.3 Local Embedding/Reranker 与 Find N2
 
