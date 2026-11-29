@@ -151,6 +151,21 @@ void main() {
       expect(nativeAccess.enabled, isFalse);
     });
 
+    test('temporarily unavailable entitlement denies Cloud access', () async {
+      entitlement.publish(
+        EntitlementSnapshot(
+          status: EntitlementServiceStatus.temporarilyUnavailable,
+          aiAccess: true,
+        ),
+      );
+      coordinator = createCoordinator();
+
+      await coordinator.initialize();
+
+      expect(coordinator.canUseCloudAi, isFalse);
+      expect(coordinator.canUseAi, isFalse);
+    });
+
     test('an active entitlement cannot override the user-disabled preference', () async {
       entitlement.publish(_activeEntitlement());
       settings.aiEnabled = false;
