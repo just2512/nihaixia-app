@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../models/ai_cloud_text_request.dart';
 import '../models/ai_model_config.dart';
 import '../models/ai_provider_config.dart';
+import '../models/ai_task_model_selection.dart';
 import 'ai_http_transport.dart';
 import 'ai_model_gateway.dart';
 import 'ai_openai_sse_parser.dart';
