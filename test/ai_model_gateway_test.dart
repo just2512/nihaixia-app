@@ -1,0 +1,394 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nihaisha_app/data/ai_model_config_repository.dart';
+import 'package:nihaisha_app/data/database_helper.dart';
+import 'package:nihaisha_app/licensing/ai_model_access_platform.dart';
+import 'package:nihaisha_app/models/ai_model_config.dart';
+import 'package:nihaisha_app/models/ai_provider_config.dart';
+import 'package:nihaisha_app/models/ai_task_model_selection.dart';
+import 'package:nihaisha_app/services/ai_credential_vault.dart';
+import 'package:nihaisha_app/services/ai_model_gateway.dart';
+import 'package:nihaisha_app/services/ai_runtime_access_coordinator.dart';
+import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
+import 'package:nihaisha_app/services/entitlement_service.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _MemoryCredentialStorage implements AiCredentialVaultStorage {
+  final Map<String, String> values = {};
+  int readCount = 0;
+  int? blockReadNumber;
+  Completer<void>? blockedRead;
+  Completer<void>? releaseRead;
+
+  @override
+  Future<String?> read({required String key}) async {
+    readCount++;
+    if (readCount == blockReadNumber) {
+      blockedRead?.complete();
+      await releaseRead?.future;
+    }
+    return values[key];
+  }
+
+  @override
+  Future<void> write({required String key, required String value}) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete({required String key}) async {
+    values.remove(key);
+  }
+}
+
+class _FakeNativeAccessPlatform implements AiModelAccessPlatform {
+  final List<bool> requests = [];
+  bool enabled = false;
+  bool failEnable = false;
+
+  @override
+  Future<void> setEnabled(bool value) async {
+    requests.add(value);
+    if (value && failEnable) {
+      throw StateError('injected native enable failure');
+    }
+    enabled = value;
+  }
+}
+
+class _RecordingAdapter implements AiModelTaskAdapter {
+  final String response = 'adapter-result';
+  int calls = 0;
+  Object? lastRequest;
+  String? lastCredential;
+  AiResolvedTaskModel? lastModel;
+
+  @override
+  String get adapterId => 'provider-chat-v1';
+
+  @override
+  String get protocolId => 'chat-completions-v1';
+
+  @override
+  Set<AiTaskKind> get supportedTasks =>
+      const {AiTaskKind.textReasoning};
+
+  @override
+  Future<Object?> invoke({
+    required AiResolvedTaskModel model,
+    required Object request,
+    String? credential,
+  }) async {
+    calls++;
+    lastRequest = request;
+    lastCredential = credential;
+    lastModel = model;
+    return response;
+  }
+}
+
+void main() {
+  late Directory directory;
+  late AiModelConfigRepository repository;
+  late _MemoryCredentialStorage storage;
+  late AiCredentialVault vault;
+  late ValueNotifier<EntitlementSnapshot> entitlement;
+  late ValueNotifier<bool> settings;
+  late _FakeNativeAccessPlatform nativeAccess;
+  late AiRuntimeAccessCoordinator coordinator;
+  late AiTaskModelResolver resolver;
+
+  setUpAll(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    sqfliteFfiInit();
+  });
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('ai-model-gateway-');
+    DatabaseHelper.configureTestDatabase(
+      'ai-model-gateway.db',
+      factory: databaseFactoryFfi,
+      directoryPath: directory.path,
+    );
+    repository = AiModelConfigRepository();
+    storage = _MemoryCredentialStorage();
+    vault = AiCredentialVault.forTesting(
+      storage: storage,
+      platform: TargetPlatform.windows,
+    );
+    resolver = AiTaskModelResolver(
+      repository: repository,
+      credentialVault: vault,
+    );
+    entitlement = ValueNotifier<EntitlementSnapshot>(
+      EntitlementSnapshot(
+        status: EntitlementServiceStatus.active,
+        aiAccess: true,
+      ),
+    );
+    settings = ValueNotifier<bool>(true);
+    nativeAccess = _FakeNativeAccessPlatform();
+    coordinator = AiRuntimeAccessCoordinator(
+      entitlementListenable: entitlement,
+      readEntitlement: () => entitlement.value,
+      settingsListenable: settings,
+      readAiEnabled: () => settings.value,
+      nativeAccessPlatform: nativeAccess,
+      refreshEntitlement: () async {},
+    );
+    await coordinator.initialize();
+  });
+
+  tearDown(() async {
+    coordinator.dispose();
+    entitlement.dispose();
+    settings.dispose();
+    await DatabaseHelper.closeTestDatabase();
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+  });
+
+  Future<String> saveCloudTextConfiguration() async {
+    final credentialRef = await vault.createCredential('transient-provider-secret');
+    await repository.saveProvider(
+      AiProviderConfig(
+        providerId: 'provider-1',
+        displayName: 'Provider',
+        protocolAdapterId: 'provider-chat-v1',
+        baseUrl: 'https://api.example.test/v1',
+        credentialRef: credentialRef,
+      ),
+    );
+    await repository.saveModelConfig(
+      AiModelConfig(
+        modelConfigId: 'cloud-text-1',
+        displayName: 'Cloud text',
+        taskKind: AiTaskKind.textReasoning,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'chat-model-id',
+        providerId: 'provider-1',
+        apiProtocolId: 'chat-completions-v1',
+        contextWindowTokens: 32768,
+        maxOutputTokens: 4096,
+      ),
+    );
+    await repository.saveTaskSelection(
+      AiTaskModelSelection(
+        taskKind: AiTaskKind.textReasoning,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfigId: 'cloud-text-1',
+      ),
+    );
+    return credentialRef;
+  }
+
+  AiModelGateway gateway({
+    Iterable<AiModelTaskAdapter> adapters = const [],
+  }) =>
+      AiModelGateway(
+        accessCoordinator: coordinator,
+        taskModelResolver: resolver,
+        credentialVault: vault,
+        adapterRegistry: AiModelTaskAdapterRegistry(adapters),
+      );
+
+  test('does not enter resolver or Vault when the user disables AI', () async {
+    settings.value = false;
+    await coordinator.synchronize();
+
+    await expectLater(
+      gateway().invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'hello',
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'AI_DISABLED',
+        ),
+      ),
+    );
+    expect(storage.readCount, 0);
+    expect(nativeAccess.enabled, isFalse);
+  });
+
+  test('checking entitlement is UNKNOWN and prevents dispatch', () async {
+    entitlement.value = EntitlementSnapshot(
+      status: EntitlementServiceStatus.checking,
+    );
+    await coordinator.synchronize();
+
+    await expectLater(
+      gateway().invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'hello',
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'AI_ENTITLEMENT_UNKNOWN',
+        ),
+      ),
+    );
+    expect(storage.readCount, 0);
+  });
+
+  test('Native enable acknowledgement failure blocks Gateway dispatch', () async {
+    // Create a coordinator whose Native enable acknowledgement is uncertain.
+    final failedNative = _FakeNativeAccessPlatform()..failEnable = true;
+    final failedCoordinator = AiRuntimeAccessCoordinator(
+      entitlementListenable: entitlement,
+      readEntitlement: () => entitlement.value,
+      settingsListenable: settings,
+      readAiEnabled: () => settings.value,
+      nativeAccessPlatform: failedNative,
+      refreshEntitlement: () async {},
+    );
+    await failedCoordinator.initialize();
+    final failedGateway = AiModelGateway(
+      accessCoordinator: failedCoordinator,
+      taskModelResolver: resolver,
+      credentialVault: vault,
+      adapterRegistry: AiModelTaskAdapterRegistry(const []),
+    );
+
+    await expectLater(
+      failedGateway.invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'hello',
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'AI_NATIVE_GATE_NOT_CONFIRMED',
+        ),
+      ),
+    );
+    expect(failedNative.enabled, isFalse);
+    expect(storage.readCount, 0);
+    failedCoordinator.dispose();
+  });
+
+  test('unconfigured retrieval remains deterministic and is not dispatched', () async {
+    await expectLater(
+      gateway().invoke(
+        taskKind: AiTaskKind.embedding,
+        request: ['query'],
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'AI_TASK_REMAINS_DETERMINISTIC_UNCONFIGURED',
+        ),
+      ),
+    );
+    expect(storage.readCount, 0);
+  });
+
+  test('missing adapter returns ADAPTER_NOT_REGISTERED without reading secret value', () async {
+    await saveCloudTextConfiguration();
+    final readsBeforeRequest = storage.readCount;
+
+    await expectLater(
+      gateway().invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'hello',
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'AI_ADAPTER_NOT_REGISTERED',
+        ),
+      ),
+    );
+    // Resolver performs one existence check; Gateway does not call
+    // readCredential until an exact adapter has been found.
+    expect(storage.readCount, readsBeforeRequest + 1);
+  });
+
+  test('registered adapter receives the current model, request and call-time credential', () async {
+    final credentialRef = await saveCloudTextConfiguration();
+    final readsBeforeRequest = storage.readCount;
+    final adapter = _RecordingAdapter();
+    final result = await gateway(adapters: [adapter]).invoke(
+      taskKind: AiTaskKind.textReasoning,
+      request: {'text': 'hello'},
+    );
+
+    expect(result, 'adapter-result');
+    expect(adapter.calls, 1);
+    expect(adapter.lastRequest, {'text': 'hello'});
+    expect(adapter.lastCredential, 'transient-provider-secret');
+    expect(adapter.lastModel?.credentialRef, credentialRef);
+    expect(adapter.lastModel?.provider?.providerId, 'provider-1');
+    // One read checks existence; the second reads the secret only for dispatch.
+    expect(storage.readCount, readsBeforeRequest + 2);
+  });
+
+  test('rechecks AI access after delayed Vault read before adapter dispatch', () async {
+    final credentialRef = await saveCloudTextConfiguration();
+    final readsBeforeRequest = storage.readCount;
+    final adapter = _RecordingAdapter();
+    storage
+      ..blockReadNumber = readsBeforeRequest + 2
+      ..blockedRead = Completer<void>()
+      ..releaseRead = Completer<void>();
+
+    final pending = gateway(adapters: [adapter]).invoke(
+      taskKind: AiTaskKind.textReasoning,
+      request: {'text': 'must-not-dispatch-after-disable'},
+    );
+    await storage.blockedRead!.future;
+
+    settings.value = false;
+    await coordinator.synchronize();
+    storage.releaseRead!.complete();
+
+    await expectLater(
+      pending,
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'AI_DISABLED',
+        ),
+      ),
+    );
+    expect(adapter.calls, 0,
+        reason: 'AI disabled while Vault read is pending must block dispatch');
+    expect(storage.readCount, readsBeforeRequest + 2);
+    expect(nativeAccess.enabled, isFalse);
+    expect(credentialRef, isNotEmpty);
+  });
+
+  test('duplicate adapter contracts fail as ambiguous instead of choosing one', () async {
+    await saveCloudTextConfiguration();
+    final first = _RecordingAdapter();
+    final second = _RecordingAdapter();
+
+    await expectLater(
+      gateway(adapters: [first, second]).invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'hello',
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'AI_ADAPTER_REGISTRY_AMBIGUOUS',
+        ),
+      ),
+    );
+    expect(first.calls, 0);
+    expect(second.calls, 0);
+  });
+}

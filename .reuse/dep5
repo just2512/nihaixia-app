@@ -1367,3 +1367,14 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-owned runtime access coordinator and focused architecture/lifecycle authorization regressions; ownership evidence required.
+
+Files:
+ lib/services/ai_task_model_resolver.dart
+ lib/services/ai_model_gateway.dart
+ lib/services/ai_http_transport.dart
+ test/ai_task_model_resolver_test.dart
+ test/ai_model_gateway_test.dart
+ test/ai_http_transport_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 2 Batch 2 task resolver, model gateway contract, bounded HTTPS transport foundation and focused regression tests. No provider adapter or real network model request is included; ownership evidence required.
