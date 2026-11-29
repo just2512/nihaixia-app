@@ -118,6 +118,10 @@ class AiOpenAiChatCompletionsAdapter implements AiModelTaskAdapter {
       'model': config.modelIdentifier,
       'messages': request.toOpenAiMessages(),
       'stream': true,
+      'n': 1,
+      // Request post-hoc provider usage where supported. Missing or malformed
+      // usage remains UNKNOWN; this never guesses from prompt characters.
+      'stream_options': {'include_usage': true},
       // Use the explicit per-model output reservation. No character-to-token
       // estimate is made; exact input tokenization remains a separate contract.
       'max_tokens': config.maxOutputTokens,
@@ -186,8 +190,11 @@ class AiOpenAiChatCompletionsAdapter implements AiModelTaskAdapter {
           );
         }
         final payload = Map<String, Object?>.from(decoded);
-        final parsedUsage = _parseUsage(payload['usage']);
-        if (parsedUsage != null) usage = parsedUsage;
+        if (payload.containsKey('usage')) {
+          // A malformed final usage event invalidates provider statistics;
+          // do not retain a stale count from an earlier chunk.
+          usage = _parseUsage(payload['usage']);
+        }
         if (payload['error'] != null) {
           throw const AiOpenAiChatCompletionsException(
             'AI_OPENAI_CHAT_PROVIDER_STREAM_ERROR',
