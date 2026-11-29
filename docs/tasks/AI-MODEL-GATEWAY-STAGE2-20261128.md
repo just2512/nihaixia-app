@@ -1,7 +1,7 @@
 # AI-MODEL-GATEWAY-20261128 — Stage 2 统一门禁与 Model Gateway
 
-> 状态：REGISTERED / IMPLEMENTATION NOT STARTED
-> Master 基线：56baacebd08e8e90e818471ba558ceff209b9ca7
+> 状态：IN_PROGRESS / 实现分支已从最新 master 重建
+> Master 基线：00f37ed146c9e744ad315b4a965685aab2163a8e
 > Owner：Remote（运行时实现）；Integration（台账与 Fork License inventory 单写）
 > 依据：完整模型开发方案 §5.3、§5.5、§10、§14、§15、§16
 
@@ -94,4 +94,4 @@ PR 最终 HEAD 五项门禁必须全部 SUCCESS：Branch validation、Flutter re
 
 ## 9. 当前状态
 
-REGISTERED / IMPLEMENTATION NOT STARTED。PR #633 合并前不得修改 Native Gate 所有权文件；PR #633 合并后从最新 master 建立 Stage 2 实施分支，并在每个小批量 PR 上重新运行五项门禁。
+IN_PROGRESS。原登记分支曾基于旧 master，已保留其实现文件快照，并在 master@00f37ed146c9e744ad315b4a965685aab2163a8e 上重建独立分支 work/stage2-ai-runtime-access-coordinator-20261129-r2。本次 Integration 将 Fork License inventory、DEP5 与清单文档同批纳入，修复固定 upstream 比较基线下的路径漏登记。运行时代码范围和本任务第 2–8 节的边界不变；本分支只处理 Stage 2 Batch 1，不提前实现 Provider Adapter、SSE 或真实网络请求。最终 HEAD 仍须通过五项门禁，合并后单独复核 master Push CI。
