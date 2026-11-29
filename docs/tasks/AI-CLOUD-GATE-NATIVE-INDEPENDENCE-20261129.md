@@ -25,7 +25,7 @@
 2. Cloud 可用条件：AI 总开关开启、entitlement 当前为 active、签名 `ai_access` 为 true，且本轮 entitlement refresh 没有失败。Cloud 判断不依赖 `nativeEnabled` 或 Native Gate acknowledgement。
 3. Local/Native 可用条件保持现状：上述共同条件全部满足，且 `nativeEnabled == true` / Native Gate 已确认开启。
 4. `AiModelGateway` 在调用前解析所选任务运行时，再按 Cloud/Local 选择对应的访问条件；读取 Vault 凭证前和所有异步准备后都必须复核。
-5. Native Gate 同步失败不能否定有效 Cloud 授权；entitlement refresh 失败、entitlement checking/temporarilyUnavailable、`ai_access=false`、AI 总开关关闭必须拒绝 Cloud。
+5. Native Gate 同步失败不能否定有效 Cloud 授权；entitlement refresh 失败、entitlement checking/temporarilyUnavailable、`ai_access=false`、AI 总开关关闭必须拒绝 Cloud。若 entitlement refresh 失败与 Native Gate close acknowledgement 同时失败，entitlement failure 必须保持主拒绝原因，不得被 `NATIVE_GATE_SYNC_FAILED` 覆盖而放行 Cloud。
 6. 用户显式选择 Cloud 后不能退回 Native；本任务不增加 provider/model fallback。
 7. Cloud 不调用 Native `finalize/reject`；本任务不改 Native Engine、License Token、DB schema 或 Credential Vault。
 
@@ -42,8 +42,9 @@
 
 - Active entitlement + AI 开关开启 + Native Gate 明确关闭/确认失败：Cloud adapter 可调用；Local adapter 必须拒绝。
 - Active entitlement + Native Gate acknowledgement UNKNOWN：Cloud adapter 可调用；Local adapter 必须拒绝。
-- entitlement checking、temporarilyUnavailable、刷新异常：Cloud 与 Local 均拒绝。
+- entitlement checking、temporarilyUnavailable、刷新异常：Cloud 与 Local 均拒绝；其中刷新异常 + Native close ack failure 同时发生时，Cloud 仍必须拒绝，保留 `ENTITLEMENT_REFRESH_FAILED`。
 - `ai_access=false` 或 AI 总开关关闭：Cloud 与 Local 均拒绝。
+- Native Gate close acknowledgement 与 entitlement refresh 同时失败：Cloud 不得因为错误码被覆盖而放行；恢复成功的显式 retry 才能清除 UNKNOWN。
 - Vault 读取期间 AI 开关关闭或 entitlement 被撤销：请求不得 dispatch。
 - Native gate failure 仅影响 Local，不得被映射为 entitlement failure。
 - 不读出/记录凭证，不做重试，不做 provider/local fallback。
