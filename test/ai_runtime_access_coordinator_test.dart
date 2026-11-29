@@ -18,9 +18,7 @@ class _EntitlementSource extends ChangeNotifier {
 }
 
 class _SettingsSource extends ChangeNotifier {
-  bool aiEnabled;
-
-  _SettingsSource({this.aiEnabled = true});
+  bool aiEnabled = true;
 
   void setAiEnabled(bool value) {
     aiEnabled = value;
