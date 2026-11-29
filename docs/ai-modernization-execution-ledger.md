@@ -5295,7 +5295,7 @@ PR HEAD 门禁证据：
 - **Stage 0 Remote audit：已完成文档审计。** PR #628 的 Provider/Gateway 审计报告及其更新 PR #642 已合入；当前审计明确尚无 Provider Adapter/SSE/真实供应商调用。已有 `http`、Credential Vault、Stage 2 Gateway/Transport 不代表存在可调用云端模型。
 - **Stage 1 配置与 Vault：已合入。** Provider/Model/TaskSelection、schema v9、Credential Vault 已在 master。
 - **Stage 2 Coordinator/Gateway：已合入。** `user_settings.ai_enabled`、唯一 `AiRuntimeAccessCoordinator`、`AiTaskModelResolver`、`AiModelGateway`、受限 HTTPS transport 已合入；未实现 Provider Adapter、SSE 或真实供应商请求。
-- **Stage 3 Cloud Text：BLOCKED / PRODUCT INPUT REQUIRED。** 方案 §14 要求一个明确真实供应商及协议合同、真实端到端调用和错误路径测试。当前仓库和用户决策记录没有指定供应商、API 协议和模型 ID。不得猜测 endpoint、拼接兼容协议或先写空 Adapter。等待产品决策后 Remote 才能启动实现。
+- **Stage 3 Cloud Text：PRODUCT INPUT RESOLVED / Batch 1 IN PROGRESS。** 2026-11-29 用户明确选择 TokenRouter、OpenAI Chat Completions、模型 deepseek/deepseek-v4.1-flash-1017-free；独立任务卡 docs/tasks/AI-CLOUD-TEXT-REASONING-TOKENROUTER-20261129.md 与 Remote 分支 work/ai-cloud-tokenrouter-chat-20261129 已建立，PR #648 开发中。Base URL 固定为 https://api.tokenrouter.com/v1，路由为 POST /chat/completions。不再等待供应商决策，但真实账户可用性、计费/限额、context window、tokenizer 与 SSE 端到端兼容性仍 UNKNOWN。
 - **Stage 8 UI Batch 1：PR #645，IN_PROGRESS / Draft。** 基线 master `08141fd`；当前 HEAD `8419f9047df90a1103fa64f6760c0f8c8d1eee5e`；8 个文件，复用现有 DTO/Repository/Vault，没有新增依赖、schema migration、探测请求或网络调用。Provider API Key 保存在 Vault；模型 ID/协议由用户手工填写；本地资产只读；五类 TaskSelection 保留 Embedding/Reranker 独立选择及 deterministic 模式。
 - **#645 已修复项：** 编辑已绑定停用 Provider 的 Model 时保留当前 Provider 的禁用选项并要求改绑；Widget 回归覆盖停用 Provider 后编辑并重新绑定。
 - **#645 当前阻塞：** TaskSelection dropdown 仍把停用 Model 或 Provider 已停用的 Model 作为可选项，Repository/Resolver 会 fail-closed 拒绝。已在 PR 留言 `7255026337` 要求禁用无效候选、保留当前失效值供用户修复，并覆盖停用模型/停用 Provider/改选或清除的 Widget 行为。不得放宽 Repository 或 Resolver。
@@ -5322,6 +5322,47 @@ PR HEAD 门禁证据：
 3. #630 先解决 10,000/12,000 字符契约冲突，再重基到最新 master 和重跑五项门禁；成功集成后复查合并后 Push CI。
 4. #640 从集成后的最新 master 重放，确保不恢复 #630 旧断言，再跑五项门禁。
 5. #645 修复无效 Model/Provider 的 TaskSelection 可选状态并补 Widget 行为测试；Draft 状态不变，直到精确 HEAD 五项全 SUCCESS。
-6. Stage 3 继续等待明确供应商/协议/model ID；收到后按 §14 建独立 Remote 分支和 task card。Find N2 真机验收继续放在云端收尾之后统一进行。
+6. Stage 3 Batch 1 由 PR #648 承担 SSE/TokenRouter Adapter 合同；Batch 2 待 Batch 1 合并后从最新 master 独立建立，负责唯一 Gateway 装配与显式 Cloud Text 助手请求接线。必须无自动回退、无 Native finalize/reject 误用；真实 E2E 等应用内 Vault 凭证输入后验证。Find N2 真机验收继续放在云端收尾之后统一进行。
 
 > 本节状态仅截至上述 Actions/PR 查询时刻；本对话结束后不会后台持续监测。下一轮必须按协议重新读取最新 master、PR HEAD 和 Actions 终态。
+
+## 155. 2026-11-29 Stage 3 产品输入确认与 TokenRouter Batch 1 进度
+
+### 155.1 已确认产品输入
+
+- 供应商：TokenRouter（固定域名 api.tokenrouter.com）。
+- 协议：OpenAI-compatible Chat Completions（不混用 Responses API）。
+- Base URL：https://api.tokenrouter.com/v1。
+- Route：POST /chat/completions。
+- Model ID：deepseek/deepseek-v4.1-flash-1017-free（完全匹配用户指定值）。
+- Provider ID / Adapter ID：tokenrouter。
+- Protocol ID：openai-chat-completions-v1。
+- 初始能力：只注册 text_reasoning。本模型目录标注为 Text；不推导 image/audio 能力。
+- Credential：只通过现有 AiCredentialVault 保存 opaque reference；API Key 不得进入聊天、源码、测试夹具、日志、TRACE 或 PR 内容。
+
+官方模型目录列出 Chat Completions 与文本能力，但并未在当前证据中确认账号实际可调用、稳定额度、context window/tokenizer 和全部 SSE 边界。页面的免费模型后缀不能替代账户可用性和计费检查；这些值保留 UNKNOWN，不猜测。
+
+### 155.2 Stage 3 Batch 1 当前实现
+
+- PR：#648（Draft），分支 work/ai-cloud-tokenrouter-chat-20261129。
+- 原始开发基线：08141fd9882a7047e42a96e442646f99f095330e；最终合并前仍需核对最新 master，并重新验证最终 SHA。
+- Batch 1 文件：lib/services/ai_http_transport.dart（新增有界 SSE 流式 POST，保留现有 buffered POST）、lib/services/ai_openai_sse_parser.dart、lib/services/ai_tokenrouter_chat_adapter.dart、lib/models/ai_cloud_text_request.dart，以及四组 parser/transport/request/adapter 测试。
+- Transport/SSE 边界：HTTPS、固定 TokenRouter 主机与 Base URL、无重定向、请求/响应字节上限、总截止时间、取消底层 stream、UTF-8 分块、CR/LF/CRLF、多行 data、终止空行、终端 [DONE]。
+- Provider contract：exact provider/model/protocol/task 检查；仅一个 choice；仅 text delta；拒绝 tool/function calls、malformed JSON、empty output、finish reason length、missing finish stop 或缺少终端 [DONE]；不重试、不切换 Provider、不回退 Native E4B。
+- Gateway 状态：Batch 1 只定义 adapter 实现，尚未注册到 App；当前 main.dart 没有装配 AiModelGateway，现有助手 text path 未调用 Gateway。Batch 2 明确负责单一 Gateway 装配与 selected-cloud-text request wiring，不允许 UI 直接调用 adapter/HTTP。
+- 真实 E2E：未执行。用户没有在 App Credential Vault 中录入 TokenRouter API Key；不要求用户将密钥粘贴到聊天。Mock 合同测试通过也不能将真实账号调用标为 PASS。
+
+### 155.3 Fork License 文件登记与失败归因
+
+- Stage 3 新增 8 个路径已由 Integration 同步到 docs/fork-license-file-inventory.json、docs/fork-license-file-inventory.md 和 .reuse/dep5，分类均为 FORK_COMMERCIAL，权属状态均为 OWNERSHIP_EVIDENCE_REQUIRED。
+- 首次尝试独立 metadata PR #647 被 Fork License checker 判定为 stale：该 PR 的分支没有包含清单预声明的 8 个新增源码/测试文件。由此确认 checker 比较的是 PR HEAD 的实际 changed paths；不能提前单独合并路径登记。
+- #647 已关闭并记录原因。Integration 随后把三份 license metadata 作为独立 Integration-owned commits 同步到代码 PR #648 分支，使代码与登记出现在同一 PR HEAD。
+- 当前 #648 新 HEAD f24b18211acdbc7e21d457d888c820c9fd6834c7 的 Fork License Push/PR checks 重新运行中；上一 HEAD ac740436 的 Fork License SUCCESS，但其后静态分析失败已修复，不能把旧 HEAD 状态继承为新 HEAD PASS。
+
+### 155.4 当前阻塞与下一步
+
+1. 等待 #648 当前精确 HEAD 的 Branch validation 与 Flutter regression 终态；静态分析第一轮错误为 SSE parser const constructor body/throw 与测试 await void，已按诊断修复。
+2. 新 HEAD 五项 required gates 全部 SUCCESS 后，才能把 Batch 1 PR 标为 ready；Draft 阶段尚无 Android arm64/JVM 与 PR required gate 终态。
+3. Batch 1 合并后从最新 master 建立 Batch 2 独立分支，负责 Gateway 单点装配、显式云端 text request、SessionState/knowledge 的 Cloud-specific prompt assembly、已有 response/evidence validator 接线及云端幂等持久化；不调用 Native finalize/reject，不允许自动回退。
+4. Stage 8 PR #645 仍 Draft，任务下拉框无效 Model/disabled Provider 可选项问题仍未关闭；Batch 2 必须复核它与真实设置流程的依赖，不复用失效选项。
+5. 真实 API Key 仅通过 App 的安全凭证 UI 注入。真实 account E2E、计费/限额、tokenizer/context window、Find N2 安全存储均保持 UNKNOWN，直到对应证据产生。
