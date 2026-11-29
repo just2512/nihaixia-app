@@ -5370,30 +5370,33 @@ PR HEAD 门禁证据：
 - 问题基线：master `6b48ec73ca9310c500cc497dcc8d8616fb26f348` 的 `AiRuntimeAccessSnapshot.canUseAi` / Gateway 仍把 `nativeEnabled == true` 作为所有模型请求的前置条件。这会因 Native LiteRT Gate ack failure/UNKNOWN 错误拦截已获得共同 AI entitlement 的 Cloud HTTP 请求。
 - 依据：模型方案 §6、§14、§15；五层架构 §10.2；AI 能力审计 §18.2。共同授权是 AI 总开关 enabled + entitlement active + signed `ai_access=true` 且本轮 entitlement refresh 未失败。Native Gate 仅是 Local/Native runtime 的额外条件。
 - 当前任务卡：`docs/tasks/AI-CLOUD-GATE-NATIVE-INDEPENDENCE-20261129.md`。
-- 旧分支 `fix/ai-cloud-gate-native-independence-20261129` 基于 `08141fd` 已废弃，不直接提 PR。已从 Stage 3 合并后的最新 master 重建独立分支：`fix/ai-cloud-gate-native-independence-master-6b48-20261129`，基线 `6b48ec73ca9310c500cc497dcc8d8616fb26f348`，当前 HEAD `3ec94909a4a443190664f93c320d84a2d802367f`，相对该基线 ahead 7 / behind 0。
+- 旧分支 `fix/ai-cloud-gate-native-independence-20261129` 基于 `08141fd` 已废弃，不直接提 PR。已从 Stage 3 合并后的最新 master 重建独立分支：`fix/ai-cloud-gate-native-independence-master-6b48-20261129`，基线 `6b48ec73ca9310c500cc497dcc8d8616fb26f348`，当前 HEAD `08b37c7f6a54228b4c3d87957aca042cc50aefcc`，相对该基线 ahead 11 / behind 0。
 - 改动严格限于 Coordinator、Gateway、对应两个测试文件和任务卡（5 paths）：新增 `canUseCloudAi`；Gateway 每次先检查共同授权，再解析当前用户模型配置；Cloud 不依赖 Native ack；Local 仍要求 `nativeEnabled == true`；Vault 读取前后按实际选中 runtime 复核。未改 Token、DB schema、Credential Vault、Native bridge、Settings UI。
 - 错误优先级：entitlement refresh failure 与 Native Gate close ack failure 同时发生时，`ENTITLEMENT_REFRESH_FAILED` 必须保留并拒绝 Cloud，不能让 `NATIVE_GATE_SYNC_FAILED` 覆盖后错误放行。
-- 新增请求级回归：暂不可用 entitlement 拒绝 Cloud；active entitlement 但 `ai_access=false` 拒绝 Cloud；refresh failure + Native release ack failure 时 Gateway 返回 `AI_ENTITLEMENT_UNKNOWN`，adapter calls = 0、Vault secret read = 0；另保留 Native Gate 失败时 Cloud 允许 dispatch、Local fail-closed，以及 Vault 等待期间权限被撤销不得 dispatch。
-- 当前状态：IN_PROGRESS / NOT_VERIFIED。该分支尚未登记本次新增路径的 Fork License inventory/DEP5；由于 #649 正在完成 Stage 8 metadata，遵守 Integration 单写者顺序，待 #649 进入主线后在此分支增量登记 task card + 4 code/test paths，再开 Draft PR 并对精确 HEAD 跑五项门禁。
+- 新增请求级回归：暂不可用 entitlement、active entitlement 但 `ai_access=false` 均拒绝 Cloud；refresh failure + Native release ack failure 时 Gateway 返回 `AI_ENTITLEMENT_UNKNOWN`、adapter calls = 0、Vault secret read = 0；另保留 Native Gate 失败时 Cloud 允许 dispatch、Local fail-closed，以及 Vault 等待期间权限被撤销不得 dispatch。
+- **新增竞态修复（当前 HEAD 已包含）：** 显式 `retrySynchronization()` 开始时同步发布 `ENTITLEMENT_REFRESH_IN_PROGRESS`，立即撤销 Cloud 可用快照；Cloud Gateway 不依赖 `synchronize()` 等待 App-resume 生命周期 Future。必须等 entitlement refresh 完成并重新验证后才能恢复 Cloud。已补 Coordinator 与 Gateway 请求级测试：刷新期间调用返回 `AI_ENTITLEMENT_UNKNOWN`，adapter calls = 0、Vault reads = 0；刷新成功后恢复可调用。
+- 当前状态：IN_PROGRESS / NOT_VERIFIED。该分支尚未登记本次新增路径的 Fork License inventory/DEP5，也尚无 PR/CI 证据；由于 #649 正在完成 Stage 8 metadata，遵守 Integration 单写者顺序，待 #649 进入主线后从最新主线重建/重放这 5 个路径，增量登记 task card + 4 code/test paths，再开 Draft PR 并对精确 HEAD 跑五项门禁。
 - Stage 3 Batch 2 不得在本修正合并前开始 Gateway/main.dart 接线，也不得另外改 Coordinator/Gateway 门禁语义。
 
 ## 157. 2026-11-29 Stage 8 用户自选 Provider / Model 设置 UI（Batch 1）
 
 - 旧 PR [#645](https://github.com/just2512/nihaixia-app/pull/645) 基于旧 master `08141fd`，未合并，已关闭；其源码与测试由新分支保留，不继承旧基线 CI。
-- 新 Draft PR [#649](https://github.com/just2512/nihaixia-app/pull/649)，分支 `work/stage8-ai-model-settings-ui-master-6b48-20261129`，基线 `master@6b48ec73ca9310c500cc497dcc8d8616fb26f348`，当前 HEAD `cd45b3cf6aadb84f9317deb81e0ac3ae7ed1fb4d`，ahead 8 / behind 0，8 changed paths。
+- 新 Draft PR [#649](https://github.com/just2512/nihaixia-app/pull/649)，分支 `work/stage8-ai-model-settings-ui-master-6b48-20261129`，基线 `master@6b48ec73ca9310c500cc497dcc8d8616fb26f348`，当前 HEAD `eb7d3e02ff5d20f72233e8d2487532fe5a012dde`，ahead 8 / behind 0，8 changed paths。
 - 本批消费现有 DTO、Repository、Vault 和 TaskSelection；Settings 只有一个 AI 模型与供应商入口；Provider/Model 由用户手工配置和选择。新模型必须显式选择 Provider，缺失 Provider/disabled Model/disabled Provider/invalid Local Asset 不可作为新候选；已有失效 TaskSelection 保留为禁用项，供用户改选或清除；图片/音频仅在文本 Model/Provider 有效时提供新继承。Repository/Resolver fail-closed 不放松。
 - 不发网络请求、不拉模型列表、不做 Provider probe、不自动推荐/默认 Provider、不按连接顺序隐式选择、不自动 fallback。未注册协议 Adapter 不能显示为在线或可调用；实际调用由 Gateway fail-closed。
+- 新模型的上下文/输入/输出 Token 限制、Embedding 维度与批量、Reranker 候选与 token 限制不得预填猜测值；现在新建表单留空、必须按该 Model 官方规格或可追溯资料显式输入；Embedding normalization 也要求显式选择。已保存 Model 编辑时原值保留，unknown tokenizer/revision 继续 null/UNKNOWN。Widget regression 覆盖 generation/embedding/reranker 的无默认值、空值拒绝保存及明确规格值持久化。
 - 精确 HEAD 许可证登记含三份 Integration-owned metadata 文件与三个新路径：`docs/tasks/AI-MODEL-SETTINGS-UI-20261129.md`、`lib/screens/ai_model_settings_screen.dart`、`test/ai_model_settings_screen_test.dart`。当前 counts：1055 changed（890 added / 165 modified / 15 deleted），FORK_COMMERCIAL 532、APACHE_2_0_AND_FORK_COMMERCIAL 159、KNOWLEDGE_BASE_EXCLUDED 363、THIRD_PARTY_EXCLUDED 1。三条新路径均为 `OWNERSHIP_EVIDENCE_REQUIRED`；CI分类通过不代表权属证据已完成。
-- 精确 HEAD `cd45b3c` 的 Fork License PR run `46264582568` SUCCESS。Flutter PR run `46264582588` 的 Flutter regression job `141351580263`、Branch validation job `141351580525` 当时均 IN_PROGRESS；其中 recorder retry regression / changed-test pairing 正在运行。PR 仍 Draft，Android arm64/JVM 和 PR required gate 还未取得该 HEAD 的终态，SKIPPED 不计 PASS。
+- 精确 HEAD `eb7d3e0` 的 Fork License PR run `46265039286` SUCCESS；Flutter PR run `46265039280` 的 Flutter regression job `141353074111` 与 Branch validation job `141353073978` 当时均 IN_PROGRESS（full Flutter regression / changed-test pairing）；Push Fork License run `46265036447` SUCCESS，Push Flutter run `46265036441` 的 Branch validation 仍 IN_PROGRESS，Flutter/Android PR-only jobs SKIPPED，不计 PASS。PR 仍 Draft，Android arm64/JVM 与 PR required gate 尚未对该最终 HEAD 触发/完成。
 - 在 PR #649 最终 HEAD 五项门禁全部 SUCCESS、合并并复核合并后 Push CI 前，不得标记 Stage 8 完成。
 
 ## 158. 2026-11-29 并行 Native / Local 队列与设备边界
 
 ### 158.1 Core-3 PR #637
 
-- PR [#637](https://github.com/just2512/nihaixia-app/pull/637) 当前 HEAD `784f83b3bdb2776ab414109ff819efc0dd32d1f1`，base 仍是 `cf3308f86e8b4d560efd0697c6f6a06e77297871`，落后于最新 master。最新 PR 事件的 Fork License job `141342641944` SUCCESS；目前未从此 run 取得该 HEAD 的 Branch validation / Flutter / Android / PR required gate 完整结果，因此不写五门禁 PASS。
-- 历史审查发现：必须有真实行为测试证明 Native finalize 已确认但 SQLite terminal write 首次失败/重试时仍交付原 validated answer、inference/finalize不重放；协议 requestId mismatch 后照片/录音仍保留并在再次发送时复用相同附件路径。以前的 Widget 测试输入 mode 误路由、照片测试挂起；后续必须以实际服务/Widget行为证据关闭问题。不得用 source-string scan 代替，不删测试或放松 evidence gate。
-- 下一步先取该精确 HEAD 的 Branch validation/Flutter 真实终态和失败日志；如果行为测试通过，再重基到当时最新 master 并跑五门禁。
+- PR [#637](https://github.com/just2512/nihaixia-app/pull/637) 当前 HEAD `784f83b3bdb2776ab414109ff819efc0dd32d1f1`，base 仍是 `cf3308f86e8b4d560efd0697c6f6a06e77297871`，落后于最新 master。该精确旧 HEAD 的五门禁均已 SUCCESS：Branch validation `141342642178`、Flutter regression `141342641952`、Android arm64/JVM `141344658997`、PR required gate `141345921410`、Fork License `141342641944`。这仅证明旧基线的该 SHA，不得继承到重基后的新 HEAD。
+- 行为测试审计仍未通过：Native finalize 已确认而 SQLite terminal write 首次失败/重试时返回原 validated answer 的 Widget 测试是真实行为测试；但“协议拒绝保留录音附件与输入文字，可在重发时再次携带”仍通过读取生产 Dart 源码、检查字符串/门控位置，属于 source-contract scan，不是 Widget/service 行为验证，不能证明附件 chip、AttachmentStore 文件和下一次请求的同一附件路径真实保留。
+- 已在 #637 留下阻塞评论（comment `7256214841`）：要求使用真实 picker / AttachmentStore 临时目录 / requestId mismatch，拒绝后验证文本、附件 chip、文件仍存在，二次发送验证相同路径实际进入 request。此前超时必须定位未完成 Future，不得删测试、弱化门禁或用静态扫描替代。
+- 下一步关闭真实附件重发行为测试缺口后，再从最新 master 重基并重跑最终五门禁；即使旧 HEAD 五门禁全绿也不得合并。
 
 ### 158.2 Native history PR #630 / #640
 
