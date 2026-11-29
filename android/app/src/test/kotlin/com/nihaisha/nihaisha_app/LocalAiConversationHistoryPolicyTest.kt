@@ -449,29 +449,61 @@ class LocalAiConversationHistoryPolicyTest {
     }
 
     @Test
-    fun releaseInterruptTerminalStateRemainsQueryableForRetry() {
+    fun interruptedCompletionRecordsRejectedTerminalState() {
         val ledger = LocalAiReasoningTurnCompletionLedger()
         val requestId = "0123456789abcdef0123456789abcdef"
-        val conversationId = 42L
-
-        // A model release interrupts a turn the user never finalized/rejected.
-        // Marking the terminal state must let a later completion call observe
-        // an explicit already-* result instead of a missing pending turn.
-        ledger.markCompleted(
-            requestId,
-            conversationId,
-            LocalAiReasoningTurnCompletionStatus.REJECTED
+        val pending = LocalAiReasoningTurnPolicy.createPendingTurn(
+            requestId = requestId,
+            conversationId = 42L,
+            userText = "上一轮提问",
+            previousHistory = LocalAiConversationHistory().snapshot()
         )
+
+        val recorded = LocalAiReasoningTurnPolicy.recordInterruptedCompletion(
+            pending,
+            ledger
+        )
+
+        assertTrue(recorded)
         assertEquals(
             LocalAiReasoningTurnCompletionStatus.REJECTED,
-            ledger.status(requestId, conversationId)
+            ledger.status(requestId, 42L)
         )
-        // Idempotent for the same terminal state (retry-safe).
+    }
+
+    @Test
+    fun interruptedCompletionIsANoOpWithoutAPendingTurn() {
+        val ledger = LocalAiReasoningTurnCompletionLedger()
+
+        assertFalse(
+            LocalAiReasoningTurnPolicy.recordInterruptedCompletion(null, ledger)
+        )
+    }
+
+    @Test
+    fun interruptedCompletionPropagatesLedgerWriteFailure() {
+        val ledger = LocalAiReasoningTurnCompletionLedger()
+        val requestId = "0123456789abcdef0123456789abcdef"
         ledger.markCompleted(
             requestId,
-            conversationId,
-            LocalAiReasoningTurnCompletionStatus.REJECTED
+            42L,
+            LocalAiReasoningTurnCompletionStatus.FINALIZED
         )
+        val pending = LocalAiReasoningTurnPolicy.createPendingTurn(
+            requestId = requestId,
+            conversationId = 42L,
+            userText = "上一轮提问",
+            previousHistory = LocalAiConversationHistory().snapshot()
+        )
+
+        // A conflicting terminal state must surface so the caller does not
+        // clear its pending reference and silently lose the turn.
+        assertThrows(IllegalArgumentException::class.java) {
+            LocalAiReasoningTurnPolicy.recordInterruptedCompletion(
+                pending,
+                ledger
+            )
+        }
     }
 
     @Test

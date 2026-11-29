@@ -1306,10 +1306,9 @@ class MainActivity : FlutterActivity() {
             // Record the terminal state before dropping the pending reference so
             // a later finalize/reject observes an explicit already-* result
             // instead of a silent missing-pending-turn failure.
-            reasoningTurnCompletions.markCompleted(
-                requestId,
-                conversationId,
-                LocalAiReasoningTurnCompletionStatus.REJECTED
+            LocalAiReasoningTurnPolicy.recordInterruptedCompletion(
+                pending,
+                reasoningTurnCompletions
             )
             pendingReasoningTurn = null
             throw IllegalStateException(
@@ -2107,17 +2106,13 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun releaseLocalModel(): Map<String, Any> {
-        pendingReasoningTurn?.let { pending ->
-            // A release tears down any in-flight turn before the user finalized
-            // or rejected it. Record that terminal state so the durable ledger
-            // can explain why a later completion call no longer matches a
-            // pending turn, instead of silently clearing it.
-            reasoningTurnCompletions.markCompleted(
-                pending.requestId,
-                pending.conversationId,
-                LocalAiReasoningTurnCompletionStatus.REJECTED
-            )
-        }
+        // A release tears down any in-flight turn before the user finalized or
+        // rejected it. Record its terminal state so a later completion call
+        // observes an explicit already-* result instead of a missing turn.
+        LocalAiReasoningTurnPolicy.recordInterruptedCompletion(
+            pendingReasoningTurn,
+            reasoningTurnCompletions
+        )
         pendingReasoningTurn = null
         val conversation = aiConversation
         val engine = aiEngine

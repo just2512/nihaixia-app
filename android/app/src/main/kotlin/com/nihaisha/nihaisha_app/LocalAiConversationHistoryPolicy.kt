@@ -237,6 +237,31 @@ internal object LocalAiReasoningTurnPolicy {
         }
         return pending
     }
+
+    /**
+     * Records a non-completed terminal state for a turn torn down by a model
+     * release or a failed finalize rollback. Returns true when a pending turn
+     * existed and its REJECTED terminal state was written to [ledger].
+     *
+     * REJECTED is reused as the terminal state for an interrupted turn: it only
+     * asserts "not finalized", and is an in-process acknowledgement cache — it
+     * does not persist across Activity recreation or process restart.
+     *
+     * A ledger write failure propagates (no swallowing), so the caller must
+     * not clear its `pendingReasoningTurn` reference before this returns.
+     */
+    fun recordInterruptedCompletion(
+        pending: LocalAiPendingReasoningTurn?,
+        ledger: LocalAiReasoningTurnCompletionLedger
+    ): Boolean {
+        if (pending == null) return false
+        ledger.markCompleted(
+            pending.requestId,
+            pending.conversationId,
+            LocalAiReasoningTurnCompletionStatus.REJECTED
+        )
+        return true
+    }
 }
 
 internal class LocalAiConversationHistory(

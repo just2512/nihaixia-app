@@ -105,4 +105,48 @@ void main() {
       );
     }
   });
+
+  test('release and finalize rollback record an interrupted pending turn', () {
+    final mainActivity = File(
+      'android/app/src/main/kotlin/com/nihaisha/nihaisha_app/MainActivity.kt',
+    ).readAsStringSync();
+
+    // Both exits that tear down a turn before the user finalized/rejected it
+    // must record the terminal state through the shared policy, never clear
+    // the pending reference silently.
+    expect(
+      mainActivity,
+      contains('recordInterruptedCompletion('),
+      reason: 'release/rollback must route terminal-state writes through the shared policy',
+    );
+
+    final releaseStart = mainActivity.indexOf('private fun releaseLocalModel(');
+    final releaseEnd = mainActivity.indexOf('\n    private fun ', releaseStart + 1);
+    final releaseBody = mainActivity.substring(
+      releaseStart,
+      releaseEnd < 0 ? mainActivity.length : releaseEnd,
+    );
+    expect(
+      releaseBody,
+      contains('recordInterruptedCompletion'),
+      reason: 'releaseLocalModel must record an interrupted pending turn',
+    );
+    expect(
+      releaseBody.indexOf('recordInterruptedCompletion'),
+      lessThan(releaseBody.indexOf('pendingReasoningTurn = null')),
+      reason: 'releaseLocalModel must record the terminal state before clearing the pending reference',
+    );
+
+    final finalizeStart = mainActivity.indexOf('private fun finalizeReasoningTurn(');
+    final finalizeEnd = mainActivity.indexOf('\n    private fun ', finalizeStart + 1);
+    final finalizeBody = mainActivity.substring(
+      finalizeStart,
+      finalizeEnd < 0 ? mainActivity.length : finalizeEnd,
+    );
+    expect(
+      finalizeBody,
+      contains('recordInterruptedCompletion'),
+      reason: 'finalize rollback must record an interrupted pending turn',
+    );
+  });
 }
