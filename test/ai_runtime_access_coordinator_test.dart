@@ -309,12 +309,18 @@ void main() {
 
       final refreshStarted = Completer<void>();
       final finishRefresh = Completer<void>();
+      var refreshCalls = 0;
       refreshEntitlement = () async {
+        refreshCalls += 1;
         refreshStarted.complete();
         await finishRefresh.future;
       };
       final retry = coordinator.retrySynchronization();
       await refreshStarted.future;
+      final concurrentRetry = coordinator.retrySynchronization();
+      expect(identical(concurrentRetry, retry), isTrue);
+      expect(refreshCalls, 1,
+          reason: 'App resume and manual retry must share one in-flight verification');
 
       expect(
         coordinator.snapshot.failureCode,
