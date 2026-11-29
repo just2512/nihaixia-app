@@ -75,7 +75,7 @@ void main() {
           settingsListenable: settings,
           readAiEnabled: () => settings.aiEnabled,
           nativeAccessPlatform: nativeAccess,
-          refreshEntitlement: refreshEntitlement,
+          refreshEntitlement: () => refreshEntitlement(),
           synchronizationTimeout: const Duration(milliseconds: 100),
         );
 
