@@ -563,7 +563,7 @@ void main() {
   });
 
   group('Native authorization error code mapping', () {
-    test('AI_ACCESS_REQUIRED maps to a licensing message, not a model failure', () {
+    test('AI_ACCESS_REQUIRED maps to runtime-gate guidance, not a model failure', () {
       final message = aiAccessFailureMessage(
         PlatformException(
           code: aiAccessRequiredCode,
@@ -571,7 +571,7 @@ void main() {
         ),
       );
       expect(message, isNotNull);
-      expect(message!, contains('授权'));
+      expect(message!, contains('统一 AI 总开关'));
       expect(message, isNot(contains('模型加载失败')));
     });
 
@@ -583,7 +583,7 @@ void main() {
         ),
       );
       expect(message, isNotNull);
-      expect(message!, contains('重试'));
+      expect(message!, contains('AI 访问状态'));
     });
 
     test('other Native failures are not remapped to authorization wording', () {
