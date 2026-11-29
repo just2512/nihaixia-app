@@ -12,8 +12,9 @@ enum AiRuntimeAccessStatus {
   temporarilyUnavailable,
 }
 
-/// Effective runtime access after combining the verified License fact,
-/// the user preference, and a confirmed Native Gate acknowledgement.
+/// Effective AI access snapshot after combining the verified License fact
+/// and user preference. Native acknowledgement is an additional Local-only gate;
+/// Cloud access is exposed separately and never depends on the Native Gate.
 @immutable
 class AiRuntimeAccessSnapshot {
   const AiRuntimeAccessSnapshot({
