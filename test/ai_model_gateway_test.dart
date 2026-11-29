@@ -286,6 +286,107 @@ void main() {
     expect(storage.readCount, 0);
   });
 
+  test('temporarily unavailable entitlement prevents Cloud dispatch', () async {
+    await saveCloudTextConfiguration();
+    entitlement.value = EntitlementSnapshot(
+      status: EntitlementServiceStatus.temporarilyUnavailable,
+      aiAccess: true,
+    );
+    await coordinator.synchronize();
+    final adapter = _RecordingAdapter();
+
+    await expectLater(
+      gateway(adapters: [adapter]).invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'must-not-dispatch',
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'AI_ENTITLEMENT_UNKNOWN',
+        ),
+      ),
+    );
+    expect(adapter.calls, 0);
+    expect(storage.readCount, 0);
+  });
+
+  test('verified entitlement without ai_access prevents Cloud dispatch', () async {
+    await saveCloudTextConfiguration();
+    entitlement.value = EntitlementSnapshot(
+      status: EntitlementServiceStatus.active,
+      aiAccess: false,
+    );
+    await coordinator.synchronize();
+    final adapter = _RecordingAdapter();
+
+    await expectLater(
+      gateway(adapters: [adapter]).invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'must-not-dispatch',
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'AI_ACCESS_DENIED',
+        ),
+      ),
+    );
+    expect(adapter.calls, 0);
+    expect(storage.readCount, 0);
+  });
+
+  test('failed entitlement refresh plus Native close failure keeps Cloud denied', () async {
+    await saveCloudTextConfiguration();
+    final failedNative = _FakeNativeAccessPlatform();
+    final failedCoordinator = AiRuntimeAccessCoordinator(
+      entitlementListenable: entitlement,
+      readEntitlement: () => entitlement.value,
+      settingsListenable: settings,
+      readAiEnabled: () => settings.value,
+      nativeAccessPlatform: failedNative,
+      refreshEntitlement: () async {
+        throw StateError('injected entitlement refresh failure');
+      },
+    );
+    await failedCoordinator.initialize();
+    failedNative.failDisable = true;
+    await failedCoordinator.retrySynchronization();
+
+    expect(failedCoordinator.snapshot.entitlementStatus,
+        EntitlementServiceStatus.active);
+    expect(failedCoordinator.snapshot.nativeEnabled, isNull);
+    expect(failedCoordinator.snapshot.failureCode,
+        'ENTITLEMENT_REFRESH_FAILED');
+    expect(failedCoordinator.canUseCloudAi, isFalse);
+
+    final adapter = _RecordingAdapter();
+    final failedGateway = AiModelGateway(
+      accessCoordinator: failedCoordinator,
+      taskModelResolver: resolver,
+      credentialVault: vault,
+      adapterRegistry: AiModelTaskAdapterRegistry([adapter]),
+    );
+    await expectLater(
+      failedGateway.invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'must-not-dispatch-after-refresh-failure',
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'AI_ENTITLEMENT_UNKNOWN',
+        ),
+      ),
+    );
+    expect(adapter.calls, 0);
+    expect(storage.readCount, 0);
+    failedCoordinator.dispose();
+  });
+
   test('Native Gate acknowledgement failure does not block selected Cloud dispatch', () async {
     await saveCloudTextConfiguration();
     final failedNative = _FakeNativeAccessPlatform()
