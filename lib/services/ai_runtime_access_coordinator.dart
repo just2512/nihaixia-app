@@ -117,6 +117,7 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier with WidgetsBindingObser
   bool _disposed = false;
   bool _resumeRefreshFailed = false;
   bool _refreshingEntitlement = false;
+  Future<void>? _entitlementRefreshInFlight;
   Future<void>? _lifecycleRefresh;
 
   /// Performs an initial Native synchronization. The Native gate starts
@@ -139,7 +140,25 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier with WidgetsBindingObser
   /// acknowledgement. Explicit retry and app resume use the same path.
   Future<void> retrySynchronization() => _refreshAndReconcile();
 
-  Future<void> _refreshAndReconcile() async {
+  Future<void> _refreshAndReconcile() {
+    final inFlight = _entitlementRefreshInFlight;
+    if (inFlight != null) return inFlight;
+
+    // App resume and an explicit retry can arrive together. Share one
+    // re-verification Future so one caller cannot clear the in-progress
+    // fail-closed snapshot while another refresh is still outstanding.
+    final refresh = _performRefreshAndReconcile();
+    late final Future<void> shared;
+    shared = refresh.whenComplete(() {
+      if (identical(_entitlementRefreshInFlight, shared)) {
+        _entitlementRefreshInFlight = null;
+      }
+    });
+    _entitlementRefreshInFlight = shared;
+    return shared;
+  }
+
+  Future<void> _performRefreshAndReconcile() async {
     _resumeRefreshFailed = false;
     _refreshingEntitlement = true;
     // Revoke Cloud access synchronously while re-verification is in flight.
