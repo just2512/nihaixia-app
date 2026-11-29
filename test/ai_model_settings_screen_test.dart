@@ -1,0 +1,326 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nihaisha_app/data/ai_model_config_repository.dart';
+import 'package:nihaisha_app/data/database_helper.dart';
+import 'package:nihaisha_app/models/ai_model_config.dart';
+import 'package:nihaisha_app/models/ai_provider_config.dart';
+import 'package:nihaisha_app/models/ai_task_model_selection.dart';
+import 'package:nihaisha_app/screens/ai_model_settings_screen.dart';
+import 'package:nihaisha_app/services/ai_credential_vault.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Directory directory;
+  late AiModelConfigRepository repository;
+  late _MemoryCredentialStorage storage;
+  late AiCredentialVault vault;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+  });
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('ai-model-settings-');
+    DatabaseHelper.configureTestDatabase(
+      'ai-model-settings.db',
+      factory: databaseFactoryFfi,
+      directoryPath: directory.path,
+    );
+    repository = AiModelConfigRepository();
+    storage = _MemoryCredentialStorage();
+    vault = AiCredentialVault.forTesting(
+      storage: storage,
+      platform: TargetPlatform.android,
+    );
+  });
+
+  tearDown(() async {
+    await DatabaseHelper.closeTestDatabase();
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+  });
+
+  testWidgets('provider API key is stored in Vault, not Provider SQLite row',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('add-provider')));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('provider-display-name')),
+      'Test Provider',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('provider-protocol-adapter')),
+      'unregistered-test-adapter',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('provider-base-url')),
+      'https://api.example.test/v1',
+    );
+    const secret = 'api-key-secret-must-not-enter-sqlite';
+    await tester.enterText(
+      find.byKey(const ValueKey('provider-api-key')),
+      secret,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+
+    final provider = (await repository.listProviders()).single;
+    expect(provider.credentialRef, startsWith('aicred:v1:'));
+    expect(provider.toDatabaseRow().values, isNot(contains(secret)));
+    expect(storage.values.values, contains(secret));
+    expect(await vault.readCredential(provider.credentialRef!), secret);
+    expect(find.text(secret), findsNothing);
+    expect(find.textContaining('尚未进行网络探测'), findsOneWidget);
+  });
+
+  testWidgets('retrieval tasks expose deterministic option, never chat inheritance',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('task-selection-embedding')),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    DropdownButton<String> dropdownFor(String key) {
+      return tester.widget<DropdownButton<String>>(
+        find.descendant(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(DropdownButton<String>),
+        ),
+      );
+    }
+
+    final embedding = dropdownFor('task-selection-embedding');
+    final reranking = dropdownFor('task-selection-reranking');
+    expect(embedding.items!.map((item) => item.value),
+        contains('__deterministic__'));
+    expect(reranking.items!.map((item) => item.value),
+        contains('__deterministic__'));
+    expect(embedding.items!.map((item) => item.value),
+        isNot(contains('__inherit_text__')));
+    expect(reranking.items!.map((item) => item.value),
+        isNot(contains('__inherit_text__')));
+  });
+
+  testWidgets('image and audio may inherit text, retrieval tasks cannot',
+      (tester) async {
+    await repository.saveProvider(AiProviderConfig(
+      providerId: 'provider-1',
+      displayName: 'Provider',
+      protocolAdapterId: 'adapter-not-registered',
+      baseUrl: 'https://api.example.test/v1',
+    ));
+    await repository.saveModelConfig(AiModelConfig(
+      modelConfigId: 'text-model-1',
+      displayName: 'Text model',
+      taskKind: AiTaskKind.textReasoning,
+      runtimeKind: AiRuntimeKind.cloud,
+      modelIdentifier: 'text-model-id',
+      providerId: 'provider-1',
+      apiProtocolId: 'chat-protocol-id',
+      contextWindowTokens: 32768,
+      maxOutputTokens: 4096,
+    ));
+    await repository.saveTaskSelection(AiTaskModelSelection(
+      taskKind: AiTaskKind.textReasoning,
+      selectionMode: AiTaskModelSelectionMode.explicit,
+      modelConfigId: 'text-model-1',
+    ));
+    await repository.saveTaskSelection(AiTaskModelSelection(
+      taskKind: AiTaskKind.imageUnderstanding,
+      selectionMode: AiTaskModelSelectionMode.inheritTextReasoning,
+    ));
+
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('task-selection-image_understanding')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    final image = tester.widget<DropdownButton<String>>(
+      find.descendant(
+        of: find.byKey(const ValueKey('task-selection-image_understanding')),
+        matching: find.byType(DropdownButton<String>),
+      ),
+    );
+    expect(image.items!.map((item) => item.value),
+        contains('__inherit_text__'));
+
+    await repository.saveTaskSelection(AiTaskModelSelection(
+      taskKind: AiTaskKind.audioUnderstanding,
+      selectionMode: AiTaskModelSelectionMode.inheritTextReasoning,
+    ));
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('task-selection-audio_understanding')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    final audio = tester.widget<DropdownButton<String>>(
+      find.descendant(
+        of: find.byKey(const ValueKey('task-selection-audio_understanding')),
+        matching: find.byType(DropdownButton<String>),
+      ),
+    );
+    expect(audio.items!.map((item) => item.value),
+        contains('__inherit_text__'));
+
+    await expectLater(
+      repository.clearTaskSelection(AiTaskKind.textReasoning),
+      throwsA(isA<StateError>()),
+    );
+    await repository.clearTaskSelection(AiTaskKind.imageUnderstanding);
+    await repository.clearTaskSelection(AiTaskKind.audioUnderstanding);
+    await repository.clearTaskSelection(AiTaskKind.textReasoning);
+    expect(await repository.getTaskSelection(AiTaskKind.textReasoning), isNull);
+  });
+
+  testWidgets(
+      'disabled current provider stays visible while model can be rebound',
+      (tester) async {
+    final providerA = AiProviderConfig(
+      providerId: 'provider-a',
+      displayName: 'Provider A',
+      protocolAdapterId: 'adapter-a',
+      baseUrl: 'https://a.example.test/v1',
+    );
+    final providerB = AiProviderConfig(
+      providerId: 'provider-b',
+      displayName: 'Provider B',
+      protocolAdapterId: 'adapter-b',
+      baseUrl: 'https://b.example.test/v1',
+    );
+    await repository.saveProvider(providerA);
+    await repository.saveProvider(providerB);
+    await repository.saveModelConfig(AiModelConfig(
+      modelConfigId: 'model-a',
+      displayName: 'Model A',
+      taskKind: AiTaskKind.textReasoning,
+      runtimeKind: AiRuntimeKind.cloud,
+      modelIdentifier: 'model-a-id',
+      providerId: providerA.providerId,
+      apiProtocolId: 'chat-completions-v1',
+      contextWindowTokens: 32768,
+      maxOutputTokens: 4096,
+    ));
+    await repository.saveProvider(AiProviderConfig(
+      providerId: providerA.providerId,
+      displayName: providerA.displayName,
+      protocolAdapterId: providerA.protocolAdapterId,
+      baseUrl: providerA.baseUrl,
+      enabled: false,
+    ));
+
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('模型操作'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑').last);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+
+    final providerField = find.byKey(const ValueKey('model-provider'));
+    final dropdown = tester.widget<DropdownButton<String>>(
+      find.descendant(
+        of: providerField,
+        matching: find.byType(DropdownButton<String>),
+      ),
+    );
+    expect(dropdown.value, providerA.providerId);
+    final disabledItem = dropdown.items!.singleWhere(
+      (item) => item.value == providerA.providerId,
+    );
+    expect(disabledItem.enabled, isFalse);
+    expect(disabledItem.child, isA<Text>());
+    expect((disabledItem.child as Text).data, 'Provider A（已停用）');
+    expect(dropdown.items!.map((item) => item.value),
+        contains(providerB.providerId));
+
+    await tester.tap(providerField);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Provider B').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+
+    expect((await repository.getModelConfig('model-a'))?.providerId,
+        providerB.providerId);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('configuration page states it does not probe providers',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('不会连接供应商'), findsOneWidget);
+    expect(find.textContaining('配置完整不代表服务已连通'), findsOneWidget);
+    expect(find.text('AI 模型与供应商'), findsOneWidget);
+  });
+}
+
+class _MemoryCredentialStorage implements AiCredentialVaultStorage {
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> read({required String key}) async => values[key];
+
+  @override
+  Future<void> write({required String key, required String value}) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete({required String key}) async {
+    values.remove(key);
+  }
+}

@@ -1378,3 +1378,20 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 2 Batch 2 task resolver, model gateway contract, bounded HTTPS transport foundation and focused regression tests. No provider adapter or real network model request is included; ownership evidence required.
+
+
+Files:
+ docs/tasks/AI-MODEL-SETTINGS-UI-20261129.md
+ lib/screens/ai_model_settings_screen.dart
+ test/ai_model_settings_screen_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 8 unified model settings UI, task registration and focused Vault/task-routing boundary tests. No real provider adapter, network probe or local model runtime is included; ownership evidence required.
+
+Files:
+ docs/tasks/AI-MODEL-SETTINGS-UI-20261129.md
+ lib/screens/ai_model_settings_screen.dart
+ test/ai_model_settings_screen_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 8 unified model settings UI, task registration and focused Vault/task-routing boundary tests. No real provider adapter, network probe or local model runtime is included; ownership evidence required.
