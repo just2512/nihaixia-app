@@ -148,6 +148,34 @@ void main() {
       );
     });
 
+    test('direct cancellation completes before bodyStream has a listener', () async {
+      var cancelled = false;
+      final source = StreamController<List<int>>(
+        onCancel: () => cancelled = true,
+      );
+      final client = _StreamResponseClient((request) async =>
+          http.StreamedResponse(
+            source.stream,
+            200,
+            headers: const {'content-type': 'application/json'},
+          ));
+      final transport = AiHttpTransport(client: client);
+      addTearDown(() async {
+        transport.close();
+        if (!source.isClosed) await source.close();
+      });
+
+      final response = await transport.postStream(
+        uri: Uri.https('api.example.test', '/v1/chat'),
+        headers: const {},
+        bodyBytes: [1],
+      );
+
+      await response.cancel();
+
+      expect(cancelled, isTrue);
+    });
+
     test('cancelling the consumer cancels the underlying response', () async {
       var cancelled = false;
       final source = StreamController<List<int>>(
