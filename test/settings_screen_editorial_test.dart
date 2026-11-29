@@ -143,7 +143,11 @@ void main() {
     );
     await tester.pump();
 
-    await tester.ensureVisible(find.text('统一 AI 总开关'));
+    await tester.scrollUntilVisible(
+      find.text('统一 AI 总开关'),
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('统一 AI 总开关'), findsOneWidget);
     await tester.tap(find.text('统一 AI 总开关'));
     await tester.pump();
