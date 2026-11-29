@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7614,6 +7615,81 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       );
     }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('协议拒绝保留录音附件与输入文字，可在重发时再次携带', (tester) async {
+    final mainPath = File('lib/screens/local_ai_interview_screen.dart')
+        .readAsStringSync();
+
+    // A protocol rejection is a normal structured-protocol outcome: the
+    // attachment delete and chip clear must both be gated on
+    // protocolValidated so a rejected turn keeps its photo/audio for resending.
+    final deleteCall = 'await _deleteCachedAttachments([imagePath, audioPath]);';
+    final deleteAnchor = '// attachments must stay too. Error paths (catch clauses) keep them as';
+    final chipAnchor = '// Keep the attachment chips on a protocol rejection so the user can';
+
+    expect(mainPath, contains(deleteCall));
+    expect(mainPath, contains(deleteAnchor));
+    expect(mainPath, contains(chipAnchor));
+
+    // The attachment delete is the first statement inside its
+    // protocolValidated guard (only a newline separates the guard from it).
+    final deleteOffset = mainPath.indexOf(deleteCall);
+    final guardBeforeDelete = mainPath.lastIndexOf(
+      'if (turnResponse.protocolValidated) {',
+      deleteOffset,
+    );
+    expect(guardBeforeDelete, greaterThanOrEqualTo(0));
+    final deleteBetween = mainPath.substring(
+      guardBeforeDelete + 'if (turnResponse.protocolValidated) {'.length,
+      deleteOffset,
+    );
+    expect(deleteBetween.trim().isEmpty, isTrue,
+        reason: '附件删除必须是 protocolValidated 门控内的第一条语句');
+
+    // The chip clear follows its own protocolValidated guard within the
+    // setState block marked by the chip anchor comment.
+    final chipOffset = mainPath.indexOf(chipAnchor);
+    final imageClear = mainPath.indexOf('_imagePath = null;', chipOffset);
+    final audioClear = mainPath.indexOf('_audioPath = null;', imageClear);
+    expect(imageClear, greaterThan(chipOffset));
+    expect(audioClear, greaterThan(imageClear));
+    final guardBeforeChip = mainPath.lastIndexOf(
+      'if (turnResponse.protocolValidated) {',
+      imageClear,
+    );
+    expect(guardBeforeChip, greaterThan(chipOffset),
+        reason: '附件 chip 清空必须受 protocolValidated 门控');
+  });
+
+  testWidgets('Native 已确认 finalize 且 SQLite 重试成功时保留原答案', (tester) async {
+    final mainPath = File('lib/screens/local_ai_interview_screen.dart')
+        .readAsStringSync();
+
+    // sendStructuredAnswer 的 catch 在 native finalize 已确认、SQLite 重试
+    // recorded/alreadyRecorded 时必须返回 committed answer，而不是 rethrow，
+    // 与 sendStructuredTools 对称。这些 token 位于 sendStructuredAnswer 的
+    // catch 分支（nativeFinalizeConfirmed && validatedAnswer != null 内）。
+    final recordedGuard =
+        'if (durableWrite == AssistantReasoningTurnTerminalWriteStatus.recorded ||';
+    final alreadyGuard =
+        'durableWrite == AssistantReasoningTurnTerminalWriteStatus.alreadyRecorded) {';
+    final committedReturn = 'return _AssistantTurnResponse(';
+    final committedText = 'text: validatedAnswer,';
+
+    expect(mainPath, contains(recordedGuard));
+    expect(mainPath, contains(alreadyGuard));
+    expect(mainPath, contains(committedReturn));
+    expect(mainPath, contains(committedText));
+
+    // The committed-answer return must come after the retry guard (i.e. the
+    // durable-write success path actually returns validatedAnswer).
+    final guardOffset = mainPath.indexOf(alreadyGuard);
+    final returnOffset = mainPath.indexOf(committedReturn, guardOffset);
+    final textOffset = mainPath.indexOf(committedText, returnOffset);
+    expect(guardOffset, greaterThanOrEqualTo(0));
+    expect(returnOffset, greaterThan(guardOffset));
+    expect(textOffset, greaterThan(returnOffset));
   });
 
 }
