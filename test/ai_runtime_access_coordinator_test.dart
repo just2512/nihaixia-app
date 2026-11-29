@@ -115,6 +115,40 @@ void main() {
       expect(nativeAccess.enabled, isTrue);
       expect(coordinator.snapshot.status, AiRuntimeAccessStatus.active);
       expect(coordinator.canUseAi, isTrue);
+      expect(coordinator.canUseCloudAi, isTrue);
+    });
+
+    test('Cloud access is independent from a failed or unknown Native Gate acknowledgement', () async {
+      entitlement.publish(_activeEntitlement());
+      nativeAccess
+        ..failEnable = true
+        ..failDisable = true;
+      coordinator = createCoordinator();
+
+      await coordinator.initialize();
+
+      expect(coordinator.snapshot.status, AiRuntimeAccessStatus.temporarilyUnavailable);
+      expect(coordinator.snapshot.failureCode, 'NATIVE_GATE_SYNC_FAILED');
+      expect(coordinator.snapshot.nativeEnabled, isNull);
+      expect(coordinator.canUseAi, isFalse);
+      expect(coordinator.canUseCloudAi, isTrue);
+    });
+
+    test('ai_access false rejects both Cloud and Native access', () async {
+      entitlement.publish(
+        EntitlementSnapshot(
+          status: EntitlementServiceStatus.active,
+          aiAccess: false,
+        ),
+      );
+      coordinator = createCoordinator();
+
+      await coordinator.initialize();
+
+      expect(coordinator.canUseCloudAi, isFalse);
+      expect(coordinator.canUseAi, isFalse);
+      expect(coordinator.snapshot.aiAccessGranted, isFalse);
+      expect(nativeAccess.enabled, isFalse);
     });
 
     test('an active entitlement cannot override the user-disabled preference', () async {
@@ -127,6 +161,7 @@ void main() {
       expect(nativeAccess.requests, [false]);
       expect(nativeAccess.enabled, isFalse);
       expect(coordinator.canUseAi, isFalse);
+      expect(coordinator.canUseCloudAi, isFalse);
       expect(coordinator.snapshot.status, AiRuntimeAccessStatus.disabled);
     });
 
@@ -147,6 +182,7 @@ void main() {
       expect(nativeAccess.requests, [true, false]);
       expect(nativeAccess.enabled, isFalse);
       expect(coordinator.canUseAi, isFalse);
+      expect(coordinator.canUseCloudAi, isFalse);
     });
 
     test('disabling the preference revokes the Dart gate before Native release completes', () async {
@@ -180,6 +216,7 @@ void main() {
         EntitlementSnapshot(status: EntitlementServiceStatus.checking),
       );
       expect(coordinator.canUseAi, isFalse);
+      expect(coordinator.canUseCloudAi, isFalse);
       await coordinator.synchronize();
       expect(nativeAccess.enabled, isFalse);
 
@@ -258,23 +295,30 @@ void main() {
       refreshEntitlement = () async {
         throw StateError('injected entitlement refresh failure');
       };
+      // A simultaneous Native close failure must not overwrite the more
+      // important entitlement re-verification failure for Cloud callers.
+      nativeAccess.failDisable = true;
       coordinator.didChangeAppLifecycleState(AppLifecycleState.resumed);
       await coordinator.synchronize();
 
       expect(nativeAccess.requests, [true, false]);
-      expect(nativeAccess.enabled, isFalse);
+      expect(nativeAccess.enabled, isTrue);
+      expect(coordinator.snapshot.nativeEnabled, isNull);
       expect(coordinator.snapshot.status, AiRuntimeAccessStatus.temporarilyUnavailable);
       expect(coordinator.snapshot.failureCode, 'ENTITLEMENT_REFRESH_FAILED');
       expect(coordinator.canUseAi, isFalse);
+      expect(coordinator.canUseCloudAi, isFalse);
 
       refreshEntitlement = () async {
         entitlement.publish(_activeEntitlement());
       };
+      nativeAccess.failDisable = false;
       await coordinator.retrySynchronization();
 
       expect(nativeAccess.requests, [true, false, true]);
       expect(nativeAccess.enabled, isTrue);
       expect(coordinator.canUseAi, isTrue);
+      expect(coordinator.canUseCloudAi, isTrue);
     });
 
     test('failed Native release remains UNKNOWN until an explicit retry succeeds', () async {
