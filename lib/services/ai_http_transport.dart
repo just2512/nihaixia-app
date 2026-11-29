@@ -226,7 +226,12 @@ class AiHttpTransport {
       terminated = true;
       deadline?.cancel();
       await subscription?.cancel();
-      if (!controller.isClosed) await controller.close();
+      // The caller may cancel before ever listening to bodyStream (for
+      // example, when the status code or Content-Type is rejected). Waiting
+      // for StreamController.close() would then wait for an event that no
+      // listener can consume. Abort the upstream response synchronously and
+      // close the wrapper without making cancellation depend on a consumer.
+      if (!controller.isClosed) unawaited(controller.close());
     }
 
     controller.onCancel = cancel;
