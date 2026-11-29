@@ -292,6 +292,180 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('disabled models and models bound to disabled providers are not selectable',
+      (tester) async {
+    final providerA = AiProviderConfig(
+      providerId: 'provider-a',
+      displayName: 'Provider A',
+      protocolAdapterId: 'chat-a',
+      baseUrl: 'https://a.example.test/v1',
+    );
+    final providerB = AiProviderConfig(
+      providerId: 'provider-b',
+      displayName: 'Provider B',
+      protocolAdapterId: 'chat-b',
+      baseUrl: 'https://b.example.test/v1',
+    );
+    await repository.saveProvider(providerA);
+    await repository.saveProvider(providerB);
+    await repository.saveModelConfig(AiModelConfig(
+      modelConfigId: 'model-current',
+      displayName: 'Current valid model',
+      taskKind: AiTaskKind.textReasoning,
+      runtimeKind: AiRuntimeKind.cloud,
+      modelIdentifier: 'model-current-id',
+      providerId: providerA.providerId,
+      apiProtocolId: 'chat-completions-v1',
+      contextWindowTokens: 32768,
+      maxOutputTokens: 4096,
+    ));
+    await repository.saveModelConfig(AiModelConfig(
+      modelConfigId: 'model-disabled',
+      displayName: 'Disabled model',
+      taskKind: AiTaskKind.textReasoning,
+      runtimeKind: AiRuntimeKind.cloud,
+      modelIdentifier: 'model-disabled-id',
+      providerId: providerA.providerId,
+      apiProtocolId: 'chat-completions-v1',
+      enabled: false,
+      contextWindowTokens: 32768,
+      maxOutputTokens: 4096,
+    ));
+    await repository.saveModelConfig(AiModelConfig(
+      modelConfigId: 'model-provider-disabled',
+      displayName: 'Provider disabled model',
+      taskKind: AiTaskKind.textReasoning,
+      runtimeKind: AiRuntimeKind.cloud,
+      modelIdentifier: 'model-provider-disabled-id',
+      providerId: providerB.providerId,
+      apiProtocolId: 'chat-completions-v1',
+      contextWindowTokens: 32768,
+      maxOutputTokens: 4096,
+    ));
+    await repository.saveProvider(AiProviderConfig(
+      providerId: providerB.providerId,
+      displayName: providerB.displayName,
+      protocolAdapterId: providerB.protocolAdapterId,
+      baseUrl: providerB.baseUrl,
+      enabled: false,
+    ));
+    await repository.saveTaskSelection(AiTaskModelSelection(
+      taskKind: AiTaskKind.textReasoning,
+      selectionMode: AiTaskModelSelectionMode.explicit,
+      modelConfigId: 'model-current',
+    ));
+
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('task-selection-text_reasoning')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    final dropdown = tester.widget<DropdownButton<String>>(
+      find.descendant(
+        of: find.byKey(const ValueKey('task-selection-text_reasoning')),
+        matching: find.byType(DropdownButton<String>),
+      ),
+    );
+    final disabledModel = dropdown.items!.singleWhere(
+      (item) => item.value == 'model-disabled',
+    );
+    final disabledProviderModel = dropdown.items!.singleWhere(
+      (item) => item.value == 'model-provider-disabled',
+    );
+    expect(disabledModel.enabled, isFalse);
+    expect((disabledModel.child as Text).data, 'Disabled model（模型已停用）');
+    expect(disabledProviderModel.enabled, isFalse);
+    expect((disabledProviderModel.child as Text).data,
+        'Provider disabled model（供应商已停用）');
+    expect(
+      dropdown.items!.singleWhere((item) => item.value == 'model-current').enabled,
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('stale image inheritance remains visible but disabled when text model is disabled',
+      (tester) async {
+    final provider = AiProviderConfig(
+      providerId: 'provider-text',
+      displayName: 'Text provider',
+      protocolAdapterId: 'chat-text',
+      baseUrl: 'https://text.example.test/v1',
+    );
+    await repository.saveProvider(provider);
+    final enabledTextModel = AiModelConfig(
+      modelConfigId: 'text-model',
+      displayName: 'Text model',
+      taskKind: AiTaskKind.textReasoning,
+      runtimeKind: AiRuntimeKind.cloud,
+      modelIdentifier: 'text-model-id',
+      providerId: provider.providerId,
+      apiProtocolId: 'chat-completions-v1',
+      contextWindowTokens: 32768,
+      maxOutputTokens: 4096,
+    );
+    await repository.saveModelConfig(enabledTextModel);
+    await repository.saveTaskSelection(AiTaskModelSelection(
+      taskKind: AiTaskKind.textReasoning,
+      selectionMode: AiTaskModelSelectionMode.explicit,
+      modelConfigId: enabledTextModel.modelConfigId,
+    ));
+    await repository.saveTaskSelection(AiTaskModelSelection(
+      taskKind: AiTaskKind.imageUnderstanding,
+      selectionMode: AiTaskModelSelectionMode.inheritTextReasoning,
+    ));
+    await repository.saveModelConfig(AiModelConfig(
+      modelConfigId: enabledTextModel.modelConfigId,
+      displayName: enabledTextModel.displayName,
+      taskKind: enabledTextModel.taskKind,
+      runtimeKind: enabledTextModel.runtimeKind,
+      modelIdentifier: enabledTextModel.modelIdentifier,
+      providerId: enabledTextModel.providerId,
+      apiProtocolId: enabledTextModel.apiProtocolId,
+      enabled: false,
+      contextWindowTokens: enabledTextModel.contextWindowTokens,
+      maxOutputTokens: enabledTextModel.maxOutputTokens,
+    ));
+
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('task-selection-image_understanding')),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    final imageDropdown = tester.widget<DropdownButton<String>>(
+      find.descendant(
+        of: find.byKey(const ValueKey('task-selection-image_understanding')),
+        matching: find.byType(DropdownButton<String>),
+      ),
+    );
+    expect(imageDropdown.value, '__inherit_text__');
+    final staleInheritance = imageDropdown.items!.singleWhere(
+      (item) => item.value == '__inherit_text__',
+    );
+    expect(staleInheritance.enabled, isFalse);
+    expect((staleInheritance.child as Text).data,
+        contains('当前继承配置不可用（模型已停用）'));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('configuration page states it does not probe providers',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
