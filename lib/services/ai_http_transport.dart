@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -212,7 +213,7 @@ class AiHttpTransport {
     );
 
     if (terminated) {
-      unawaited(subscription?.cancel());
+      unawaited(subscription.cancel());
     } else {
       deadline = Timer(
         remaining,
