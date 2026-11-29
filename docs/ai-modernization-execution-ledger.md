@@ -5391,12 +5391,13 @@ PR HEAD 门禁证据：
 
 ## 158. 2026-11-29 并行 Native / Local 队列与设备边界
 
-### 158.1 Core-3 PR #637
+### 158.1 Core-3 PR #637 — replacement branch is awaiting license integration
 
-- PR [#637](https://github.com/just2512/nihaixia-app/pull/637) 当前 HEAD `784f83b3bdb2776ab414109ff819efc0dd32d1f1`，base 仍是 `cf3308f86e8b4d560efd0697c6f6a06e77297871`，落后于最新 master。该精确旧 HEAD 的五门禁均已 SUCCESS：Branch validation `141342642178`、Flutter regression `141342641952`、Android arm64/JVM `141344658997`、PR required gate `141345921410`、Fork License `141342641944`。这仅证明旧基线的该 SHA，不得继承到重基后的新 HEAD。
-- 行为测试审计仍未通过：Native finalize 已确认而 SQLite terminal write 首次失败/重试时返回原 validated answer 的 Widget 测试是真实行为测试；但“协议拒绝保留录音附件与输入文字，可在重发时再次携带”仍通过读取生产 Dart 源码、检查字符串/门控位置，属于 source-contract scan，不是 Widget/service 行为验证，不能证明附件 chip、AttachmentStore 文件和下一次请求的同一附件路径真实保留。
-- 已在 #637 留下阻塞评论（comment `7256214841`）：要求使用真实 picker / AttachmentStore 临时目录 / requestId mismatch，拒绝后验证文本、附件 chip、文件仍存在，二次发送验证相同路径实际进入 request。此前超时必须定位未完成 Future，不得删测试、弱化门禁或用静态扫描替代。
-- 下一步关闭真实附件重发行为测试缺口后，再从最新 master 重基并重跑最终五门禁；即使旧 HEAD 五门禁全绿也不得合并。
+- 原 PR [#637](https://github.com/just2512/nihaixia-app/pull/637) 已关闭（未合并）。其旧 HEAD `784f83b3bdb2776ab414109ff819efc0dd32d1f1` 的五门禁曾全部 SUCCESS，但附件重发测试只是生产源码字符串扫描，且 PR base `cf3308f86e8b4d560efd0697c6f6a06e77297871` 落后主线；旧 CI 不适用于后续任何新 HEAD。
+- 已从 Stage 3 合并后的 master `6b48ec73ca9310c500cc497dcc8d8616fb26f348` 重建替代分支 `fix/CORE3-2-3-attachment-behavior-master-6b48-20261129`，当前 HEAD `327f1cc2d31fcff37ba98cc68c30fd5d96615fff`，比较为 ahead 6 / behind 0，仅 3 paths：`lib/screens/local_ai_interview_screen.dart`、`test/local_ai_interview_screen_test.dart`、`docs/tasks/CORE3-2-3-ATTACHMENT-BEHAVIOR-20261129.md`。
+- 生产修复保持窄范围：Native finalize 已确认后若首次 SQLite FINALIZED terminal write 失败，只重试 idempotent terminal persistence；重试 recorded/alreadyRecorded 时返回原 validated answer，不重放 inference/Native finalize。附件清理及 composer chip 清空只在 `protocolValidated == true` 时发生；协议拒绝、error/UNKNOWN 不消费附件。
+- 已移植两条真实 Widget 行为回归：①首次 FINALIZED SQLite write 注入失败后重试成功，断言写入尝试数=2、Native inference/finalize各一次、原答案展示且 terminal row与assistant row持久化；②真实 temp directory/recording file + recorder/file inspector + 生产 composer/send flow，首轮返回 requestId mismatch，断言输入文字、附件 chip、磁盘文件保留；第二次用户发送捕获相同真实附件路径再次进入 service，合法响应成功后才清理 chip/file。原有两条 source-string scan 未移植。
+- 当前状态：源码/测试已更新，但未登记 Fork License inventory/DEP5，未开 PR、无CI证据。按 Integration 单写者顺序，等 #649 元数据与代码合并后从最新 master 重建/重放，登记 task card + 两个源码/测试路径，再创建 Draft PR并对精确HEAD跑五门禁。不得把替代分支标成PASS。
 
 ### 158.2 Native history PR #630 / #640
 
