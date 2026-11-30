@@ -104,11 +104,7 @@ void main() {
     expect(provider.credentialRef, startsWith('aicred:v1:'));
     expect(provider.toDatabaseRow().values, isNot(contains(secret)));
     expect(storage.values.values, contains(secret));
-    // This injected Vault uses an in-memory store. Keep its Future chain in
-    // the widget-test fake-async zone, then pump the queued microtasks.
-    final storedSecretFuture = vault.readCredential(provider.credentialRef!);
-    await tester.pump();
-    final storedSecret = await storedSecretFuture;
+    final storedSecret = await vault.readCredential(provider.credentialRef!);
     expect(storedSecret, secret);
     expect(find.text(secret), findsNothing);
     expect(find.textContaining('尚未进行网络探测'), findsOneWidget);
