@@ -17,11 +17,12 @@
 
 ## 2. Candidate model — not yet approved for runtime use
 
-- Candidate: `embeddinggemma-2-text-270m.litertlm` (text-only bundle).
-- Google AI Edge currently documents this as a 165 MB text model and lists EmbeddingGemma 2 under Apache-2.0.
-- Model file, exact revision, downloaded byte count, SHA-256 and redistributability evidence are **MISSING**. No model is checked into this PR.
-- Task prefix remains **UNKNOWN / NOT FROZEN**: the LiteRT-LM Embedding Models guide and the model card have conflicting prefix examples, tracked in upstream issue #3929. Do not hardcode a prefix until the exact bundle revision and official model contract are reconciled.
-- Output dimension, normalization default and Find N2 performance remain **UNKNOWN** until actual model execution.
+- Candidate: `litert-community/embeddinggemma-2-text-270m-litert-lm`, generic text-only artifact `embeddinggemma-2-text-270m.litertlm`. The repository lists this as a 270M-parameter text model with a 165 MB download size and supported output sizes 128/256/512/768.
+- Exact artifact provenance now identified from the Hugging Face LFS pointer: file-introduction revision `8c9f652b5233a80313d5c848f3656e492cf0397f`; pointer SHA-256 `2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb`; pointer size `164626432` bytes. This is publisher metadata, **not** a locally downloaded and independently re-hashed artifact. The binary is not checked into this PR.
+- Both the LiteRT Community repository metadata and Google's upstream `google/embeddinggemma-2` model card declare Apache-2.0. App redistribution review and preservation of upstream notices are still required before packaging or distributing the model.
+- Source-model card's current asymmetric retrieval convention is query `task: search result | query: {query}`; document `title: none | text: {content}` (or `title: {title} | text: {content}`). This supersedes the earlier stale prefix examples in the source-model docs, but remains a **candidate preprocessing contract**, not yet validated against the exact LiteRT-LM binary through `EmbeddingEngine`. Keep runtime prefix configuration unfrozen until that test.
+- Output dimension options are publisher-documented as 128/256/512/768; actual returned dimension, normalization behavior and Find N2 performance remain **UNKNOWN** until the exact artifact is loaded and measured on device.
+- The repository also publishes SoC-specific builds for several newer Qualcomm platforms, but no SM8475/Find N2-specific package is listed; the generic artifact is therefore the current candidate, not a claim of device-optimized support.
 
 ## 3. Code delivered in this slice
 
