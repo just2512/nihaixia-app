@@ -1052,6 +1052,10 @@
 | android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiPendingTurnHolderTest.kt | 新增 | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | docs/tasks/FIX-NATIVE-PENDING-TURN-HOLDER-20261130.md | 新增 | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
+| docs/tasks/AI-MODEL-SETTINGS-UI-20261129.md | 新增 | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| lib/screens/ai_model_settings_screen.dart | 新增 | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_model_settings_screen_test.dart | 新增 | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
 ## 删除路径
 
 - .github/scripts/gitee_release.py
@@ -1084,7 +1088,7 @@
 
 ## 计数与验收说明
 
-- 新增/修改路径共 1056 个（新增 891，修改 165）；删除路径 15 个。
+- 新增/修改路径共 1059 个（新增 894，修改 165）；删除路径 15 个。
 - 分类统计：Apache 2.0 + Fork 双层许可 159；Fork 商业授权候选 533；知识库排除 363；第三方排除 1。
 - .reuse/dep5 对每个非许可元数据的变更路径逐项精确登记；知识库与第三方排除项使用 NOASSERTION，不产生新的授权。
 - 自动检查以共同上游基线为比较点，在实际 PR HEAD 上重算新增、修改、重命名和删除；许可元数据本身从待授权文件集合排除。未来新增、修改或删除文件若未同步更新清单和 DEP5，CI 失败。
