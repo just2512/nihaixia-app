@@ -1397,6 +1397,9 @@ Files:
  android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiPendingTurnHolder.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiPendingTurnHolderTest.kt
  docs/tasks/FIX-NATIVE-PENDING-TURN-HOLDER-20261130.md
+ docs/tasks/AI-MODEL-SETTINGS-UI-20261129.md
+ lib/screens/ai_model_settings_screen.dart
+ test/ai_model_settings_screen_test.dart
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored B5 bounded-history task and Native pending-turn holder implementation, request-scoped completion handling, JVM lifecycle/failure-retention regressions and task specifications. Ownership evidence remains required.
+Comment: Fork-authored B5 bounded-history task, Native pending-turn holder implementation and Stage 8 model settings UI; includes request-scoped completion handling, JVM lifecycle/failure-retention regressions, Vault-backed provider configuration and focused Widget tests. Ownership evidence remains required.
