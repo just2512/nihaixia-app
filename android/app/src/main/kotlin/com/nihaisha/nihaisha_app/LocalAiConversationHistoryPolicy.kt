@@ -409,10 +409,9 @@ internal object LocalAiConversationHistoryPolicy {
         val boundary = buildString {
             appendLine("【Native 对话历史边界】")
             appendLine(
-                "受本地恢复历史预算限制，较早的完整成功轮次已省略 " +
-                    "${snapshot.omittedTurnCount} 轮（累计 ${snapshot.omittedCharacterCount} 个 UTF-16 code units）。"
+                "受 Native 恢复历史字符预算限制，已有 ${snapshot.omittedTurnCount} 轮完整成功对话未保留在当前恢复上下文中（累计 ${snapshot.omittedCharacterCount} 个 UTF-16 code units）。"
             )
-            append("只能依据当前提供的保留对话内容作答；不得假设或补造已省略轮次中的信息。")
+            append("被省略的轮次可能包括最近刚完成的轮次；这不代表该轮未生成或未在 App 对话中展示。只能依据当前实际提供的保留上下文作答，不得假设或补造未保留轮次中的信息。")
         }
         return "$baseInstruction\n\n$boundary"
     }
