@@ -263,8 +263,46 @@ class LocalAiConversationHistoryPolicyTest {
         assertTrue(history.hasSuccessfulTurn())
         assertTrue(
             LocalAiConversationHistoryPolicy.systemInstruction("base", snapshot)
-                .contains("已省略 1 轮")
+                .contains("1 轮完整成功对话未保留")
         )
+    }
+
+    @Test
+    fun oversizedNewestValidatedTurnIsOmittedWholeButStillCountsAsSuccessful() {
+        val history = LocalAiConversationHistory(
+            maxRetainedTurns = 12,
+            maxRetainedCharacters = LocalAiConversationHistoryPolicy.maxRetainedCharacters
+        )
+        val answer = buildString {
+            var index = 0
+            while (length <= LocalAiConversationHistoryPolicy.maxRetainedCharacters) {
+                append(index.toString(36))
+                append('、')
+                index += 1
+            }
+        }
+        assertTrue(answer.length > LocalAiConversationHistoryPolicy.maxRetainedCharacters)
+        assertTrue(answer.length <= LocalAiReasoningTurnPolicy.maxValidatedAnswerCharacters)
+
+        // This is a valid answer under the Native response contract. The
+        // bounded recovery transcript omits the complete turn, not a substring
+        // and not the successful result itself.
+        history.appendSuccessfulTurn("请解释", answer)
+
+        val snapshot = history.snapshot()
+        assertTrue(snapshot.turns.isEmpty())
+        assertEquals(1, snapshot.omittedTurnCount)
+        assertEquals(("请解释".length + answer.length).toLong(), snapshot.omittedCharacterCount)
+        assertEquals(1L, snapshot.successfulTurnCount)
+        assertTrue(history.hasSuccessfulTurn())
+
+        val instruction = LocalAiConversationHistoryPolicy.systemInstruction(
+            "base",
+            snapshot
+        )
+        assertTrue(instruction.contains("最近刚完成的轮次"))
+        assertTrue(instruction.contains("1 轮完整成功对话未保留"))
+        assertFalse(instruction.contains("较早的完整成功轮次"))
     }
 
     @Test
