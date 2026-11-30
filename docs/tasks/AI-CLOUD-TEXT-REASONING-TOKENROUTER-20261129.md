@@ -77,7 +77,7 @@ Batch 1 requirements:
 
 ### Batch 2A — Provider-neutral OpenAI Chat Completions protocol adapter
 
-This is a deliberately isolated protocol slice. It is independent of PR #650 because it does not call or assemble Gateway, Coordinator or Native runtime. Its purpose is to make the already-merged TokenRouter fixture implementation replaceable by a protocol-level adapter before App wiring begins.
+This is a deliberately isolated protocol slice. It is independent of the Stage 2 Cloud/Native Gate correction at the code-contract level because it does not call or assemble Gateway, Coordinator or Native runtime. The current-master replacement for the earlier PR #650 is PR #658; this adapter slice is tracked by PR #659. Its purpose is to make the already-merged TokenRouter fixture implementation replaceable by a protocol-level adapter before App wiring begins.
 
 Branch for this slice: `work/ai-openai-chat-protocol-adapter-master-8dcd6-20261130`, based on `master@8dcd6bbe9417ecd670e65f00891dd5b9357bb4ea`.
 
@@ -94,11 +94,11 @@ Protocol contract:
 5. Keep text_reasoning only, one choice, text-only content. Reject tool/function calls, refusal, malformed/incomplete/truncated output and unsupported finish reasons. Do not register image/audio/embedding/reranking capability.
 6. Return typed content plus optional provider-reported prompt/completion/total token usage. Missing/malformed usage remains UNKNOWN; never infer token counts from character count.
 7. Tests must exercise the TokenRouter sample as one fixture **and** a distinct providerId, display name, HTTPS host/base path, model ID and credential, plus unsafe URL rejection, usage-present/usage-missing, chunked UTF-8, HTTP failures, stream errors, truncation, no retry and secret redaction.
-8. This slice does not register the adapter in main.dart, instantiate Gateway, change UI or claim an in-App cloud request. Those remain Batch 2B and require PR #650 to be merged first.
+8. This slice does not register the adapter in main.dart, instantiate Gateway, change UI or claim an in-App cloud request. Those remain Batch 2B and require the current-master Stage 2 replacement PR #658 to be merged first.
 
 ### Batch 2B — Gateway assembly and explicitly selected Cloud text path
 
-Batch 2B must start from a fresh latest-master baseline only after BOTH prerequisite PRs have merged and their post-merge master Push CI has been checked: (1) PR #650 Cloud/Native Gate independence, and (2) this PR #651 provider-neutral protocol adapter. PR #650 alone is insufficient because Batch 2B must register/use the protocol-level adapter rather than the fixture-specific TokenRouter adapter. Re-audit the complete call graph from that exact master SHA. It may be prepared in parallel with Stage 8 UI, but must not duplicate the settings surface. It owns:
+Batch 2B must start from a fresh latest-master baseline only after BOTH current replacement PRs have merged and their post-merge master Push CI has been checked: (1) PR #658 Cloud/Native Gate independence, and (2) PR #659 provider-neutral protocol adapter. PR #650 alone is insufficient because Batch 2B must register/use the protocol-level adapter rather than the fixture-specific TokenRouter adapter. Re-audit the complete call graph from that exact master SHA. It may be prepared in parallel with Stage 8 UI, but must not duplicate the settings surface. It owns:
 - `lib/main.dart` (assemble one repository, Vault, task resolver, adapter registry, the protocol-level adapters, Gateway and scoped access; reuse the single existing `AiRuntimeAccessCoordinator`)
 - the smallest required assistant request/service seam and its tests (expected to include `lib/screens/local_ai_interview_screen.dart` and/or a narrowly scoped service)
 - `test/main_test.dart` or a focused runtime-scope test, plus request-path behavior tests
