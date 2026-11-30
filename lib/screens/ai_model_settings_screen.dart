@@ -6,6 +6,7 @@ import '../models/ai_model_config.dart';
 import '../models/ai_provider_config.dart';
 import '../models/ai_task_model_selection.dart';
 import '../services/ai_credential_vault.dart';
+import '../utils/fold_aware_routes.dart';
 
 /// App-wide Provider, Model and task configuration UI.
 /// It never probes a provider, discovers models, sends test requests or routes automatically.
@@ -695,7 +696,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
       _message('该供应商仍被模型配置引用；先删除或改绑相关模型。');
       return;
     }
-    final confirm = await showDialog<bool>(
+    final confirm = await showFoldAwareDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('删除供应商？'),
@@ -1114,7 +1115,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
   }
 
   Future<void> _deleteModel(AiModelConfig model) async {
-    final confirm = await showDialog<bool>(
+    final confirm = await showFoldAwareDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('删除模型配置？'),
