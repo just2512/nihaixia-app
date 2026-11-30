@@ -27,18 +27,16 @@
 ## 3. Code delivered in this slice
 
 - Add a test-only compile contract that directly references the pinned LiteRT-LM Embedding API classes and the text input / compute call.
-- Add production-side `LocalAiModelIntegrityPolicy.validateEmbeddingBatch`: exact expected batch cardinality, positive expected dimension, finite values, declared `none`/`l2` normalization, optional bounded L2 tolerance, input-order preservation, and defensive copies. It does not normalize or reorder values and does not infer runtime metadata.
-- Add JVM tests for valid ordered batches, defensive-copy behavior, count/dimension mismatch, non-finite values, unsupported normalization, non-unit L2 vectors, and zero-norm L2 vectors.
+- Validate only the app-side vector contract: positive expected dimension, exact dimension, finite values, and optional L2 norm check. This validator is test-only and is not production retrieval logic.
 - No model initialization is attempted by CI because the model file is absent. Compile/contract tests cannot be represented as runtime or device PASS.
 
 ## 4. Next execution
 
-1. Exact HEAD CI must complete Kotlin compilation and focused JVM contract tests; the new production validator is not accepted until those tests pass.
-2. Obtain and independently hash the exact candidate model bundle; reconcile publisher LFS pointer metadata, license/NOTICE redistribution review, and model revision.
-3. Resolve query/document prefix semantics against the exact `.litertlm` artifact before freezing tokenizer/preprocessing behavior.
-4. Add an opt-in local/device probe using a user-supplied model path only after the model manifest and artifact integrity are verified. Do not add an automatic download path or ship the model in APK.
-5. On Find N2, record CPU/GPU initialization, single/batch latency, output dimension, finite values, normalization, peak memory, temperature, release and failure recovery. Until those traces exist, keep device status MISSING / UNKNOWN / LOCAL ONLY.
-6. Production scheduling remains a separately gated integration task: it must use the existing `AiModelAccessGate` and the same serialized Native execution queue as E4B. No parallel engine or authorization bypass.
+1. Compile-check the pinned 0.18.0 API from the isolated helper. Keep Java 17 JUnit tests free of LiteRT-LM class references because the AAR's EmbeddingEngine bytecode is Java 21. If API signatures fail Kotlin compilation, fix only against the pinned AAR/API source; do not upgrade the dependency speculatively.
+2. Obtain and verify the exact candidate model bundle and license/revision metadata; resolve task-prefix discrepancy before selecting preprocessing.
+3. Add an opt-in local/device probe using a user-supplied model path only after the model manifest is verified. Do not add a download path or ship the model in APK.
+4. On Find N2, record CPU/GPU initialization, single/batch latency, output dimension, finite values, normalization, peak memory, temperature, release and failure recovery. Until those traces exist, keep device status MISSING / UNKNOWN / LOCAL ONLY.
+5. Production scheduling is a separate task: it must use the existing `AiModelAccessGate` and the same serialized Native execution queue as E4B. No parallel engine or authorization bypass.
 
 ## 5. Explicit non-goals
 
