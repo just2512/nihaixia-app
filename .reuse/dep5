@@ -1398,3 +1398,11 @@ Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicen
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored B5 task specification documenting Native bounded-history omission semantics, validation contract and acceptance gates; ownership evidence required.
 
+
+Files:
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiPendingTurnHolder.kt
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiPendingTurnHolderTest.kt
+ docs/tasks/FIX-NATIVE-PENDING-TURN-HOLDER-20261130.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Native pending reasoning-turn holder, request-scoped completion handling, JVM lifecycle/failure-retention regressions and task specification. Ownership evidence remains required.
