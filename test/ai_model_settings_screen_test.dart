@@ -97,16 +97,22 @@ void main() {
       find.byKey(const ValueKey('provider-api-key')),
       secret,
     );
+    debugPrint('[AI_SETTINGS_DIAG] vault-test: before provider save tap');
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    debugPrint('[AI_SETTINGS_DIAG] vault-test: after provider save tap');
     await _pumpUntilUiSettled(tester);
+    debugPrint('[AI_SETTINGS_DIAG] vault-test: after UI settle, before listProviders');
 
     final provider = (await repository.listProviders()).single;
+    debugPrint('[AI_SETTINGS_DIAG] vault-test: after listProviders');
     expect(provider.credentialRef, startsWith('aicred:v1:'));
     expect(provider.toDatabaseRow().values, isNot(contains(secret)));
     expect(storage.values.values, contains(secret));
+    debugPrint('[AI_SETTINGS_DIAG] vault-test: before Vault read');
     final storedSecret = await tester.runAsync(
       () => vault.readCredential(provider.credentialRef!),
     );
+    debugPrint('[AI_SETTINGS_DIAG] vault-test: after Vault read');
     expect(storedSecret, secret);
     expect(find.text(secret), findsNothing);
     expect(find.textContaining('尚未进行网络探测'), findsOneWidget);
@@ -152,12 +158,15 @@ void main() {
 
   testWidgets('image and audio may inherit text, retrieval tasks cannot',
       (tester) async {
+    debugPrint('[AI_SETTINGS_DIAG] inheritance-test: start');
+    debugPrint('[AI_SETTINGS_DIAG] inheritance-test: before saveProvider');
     await repository.saveProvider(AiProviderConfig(
       providerId: 'provider-1',
       displayName: 'Provider',
       protocolAdapterId: 'adapter-not-registered',
       baseUrl: 'https://api.example.test/v1',
     ));
+    debugPrint('[AI_SETTINGS_DIAG] inheritance-test: after saveProvider, before saveModelConfig');
     await tester.runAsync(
       () => repository.saveModelConfig(AiModelConfig(
         modelConfigId: 'text-model-1',
@@ -171,15 +180,18 @@ void main() {
         maxOutputTokens: 4096,
       )),
     );
+    debugPrint('[AI_SETTINGS_DIAG] inheritance-test: after saveModelConfig, before text selection');
     await repository.saveTaskSelection(AiTaskModelSelection(
       taskKind: AiTaskKind.textReasoning,
       selectionMode: AiTaskModelSelectionMode.explicit,
       modelConfigId: 'text-model-1',
     ));
+    debugPrint('[AI_SETTINGS_DIAG] inheritance-test: after text selection, before image selection');
     await repository.saveTaskSelection(AiTaskModelSelection(
       taskKind: AiTaskKind.imageUnderstanding,
       selectionMode: AiTaskModelSelectionMode.inheritTextReasoning,
     ));
+    debugPrint('[AI_SETTINGS_DIAG] inheritance-test: after image selection, before first pumpWidget');
 
     await tester.pumpWidget(MaterialApp(
       home: AiModelSettingsScreen(
@@ -188,6 +200,7 @@ void main() {
       ),
     ));
     await _pumpUntilUiSettled(tester);
+    debugPrint('[AI_SETTINGS_DIAG] inheritance-test: first UI settled');
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('task-selection-image_understanding')),
       300,
@@ -204,10 +217,12 @@ void main() {
     expect(image.items!.map((item) => item.value),
         contains('__inherit_text__'));
 
+    debugPrint('[AI_SETTINGS_DIAG] inheritance-test: image dropdown assertion passed');
     await repository.saveTaskSelection(AiTaskModelSelection(
       taskKind: AiTaskKind.audioUnderstanding,
       selectionMode: AiTaskModelSelectionMode.inheritTextReasoning,
     ));
+    debugPrint('[AI_SETTINGS_DIAG] inheritance-test: audio selection saved');
     await tester.pumpWidget(MaterialApp(
       home: AiModelSettingsScreen(
         repository: repository,
@@ -215,6 +230,7 @@ void main() {
       ),
     ));
     await _pumpUntilUiSettled(tester);
+    debugPrint('[AI_SETTINGS_DIAG] inheritance-test: second UI settled');
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('task-selection-audio_understanding')),
       300,
@@ -230,6 +246,7 @@ void main() {
     expect(audio.items!.map((item) => item.value),
         contains('__inherit_text__'));
 
+    debugPrint('[AI_SETTINGS_DIAG] inheritance-test: audio dropdown assertion passed; before clear selections');
     await expectLater(
       repository.clearTaskSelection(AiTaskKind.textReasoning),
       throwsA(isA<StateError>()),
