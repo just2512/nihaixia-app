@@ -1394,7 +1394,9 @@ Comment: Fork-authored Stage 3 TokenRouter OpenAI Chat Completions task card, ty
 
 Files:
  docs/tasks/FIX-B5-NATIVE-HISTORY-OMISSION-SEMANTICS-20261129.md
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiPendingTurnHolder.kt
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiPendingTurnHolderTest.kt
+ docs/tasks/FIX-NATIVE-PENDING-TURN-HOLDER-20261130.md
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored B5 task specification documenting Native bounded-history omission semantics, validation contract and acceptance gates; ownership evidence required.
-
+Comment: Fork-authored B5 bounded-history task and Native pending-turn holder implementation, request-scoped completion handling, JVM lifecycle/failure-retention regressions and task specifications. Ownership evidence remains required.
