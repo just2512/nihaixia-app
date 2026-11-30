@@ -5436,8 +5436,10 @@ PR HEAD 门禁证据：
 - **当前 PR：** OPEN / DRAFT，分支 `work/stage8-ai-model-settings-ui-master-6b48-20261129`，当前 HEAD `c5a50480a36d11d128d0daf0334257cb2614e837`，原基线 `master@6b48ec73ca9310c500cc497dcc8d8616fb26f348`；当前分支尚未重放到最新 master。
 - **本次只修改测试文件：** `test/ai_model_settings_screen_test.dart`，提交 `c5a5048` 在两条超时用例与公共等待助手中增加临时 `AI_SETTINGS_DIAG` 阶段日志；未改生产代码、断言、测试 timeout 或移除任何测试。
 - **精确 HEAD Fork License：** PR run `46273663359` SUCCESS；Push run `46273657337` SUCCESS。
-- **精确 HEAD Flutter：** PR run `46273663128` 中 Branch validation job `141379942152` 与 Flutter regression job `141379942029` 当时均 IN_PROGRESS；Branch validation 正在执行 changed-test pairing，Flutter full regression 正在执行全量回归。此时尚无 changed-test 结果、Android 或 PR required gate PASS，不得标记完成。
-- **根因边界：** 先前 HEAD `7126f13` 的两条用例分别超时 10 分钟。对 `DatabaseHelper.database` 并发首次 open 的竞争窗口目前只是源码级待证假设；新诊断运行要以最后一条 `AI_SETTINGS_DIAG` 日志定位每条测试各自的阻塞 await。不得把两个测试未经证据归为同一根因。
+- **旧诊断 HEAD `c5a50480a36d11d128d0daf0334257cb2614e837` 的终态：** PR run `46273663128` 的 Branch validation job `141379942152` 与 Flutter regression job `141379942029` 均最终 CANCELLED；PR required gate job `141390127602` FAILURE；Android arm64/JVM job `141390129284` SKIPPED；Fork License run `46273663359` SUCCESS。该 HEAD 不满足五项门禁。
+- **诊断日志定位（仅定位等待点，不宣称生产根因）：** T1 已完成页面初始加载、Provider 保存/重载和 `repository.listProviders()`，最后停在显式 `vault.readCredential()`，10 分钟后超时；T2 的 Provider seed 已完成，停在 `repository.saveModelConfig()`，同样 10 分钟超时。此前 `DatabaseHelper.database` 并发首次 open 只是待证假设，不能把两个测试未经证明归为同一根因。
+- **当前精确 HEAD：** `6849cdda2caf997df883c54c356a99e3621103d0`，仅修改 `test/ai_model_settings_screen_test.dart`，把上述两个显式外部 I/O await 移入 `tester.runAsync`；断言、10 分钟 timeout、生产源码和 license metadata 均未改变。PR Flutter workflow run `46326588432` 的 Branch validation job `141546687619` 与 Flutter regression job `141546687919` 正在运行；Fork License run `46326588495` / job `141546687727` SUCCESS。当前 Android 和 PR required gate 尚无 PASS，不得合并。
+- **诊断清理：** `AI_SETTINGS_DIAG` 标记仍为临时取证代码；定位与修复完成后必须删除，再在清洁最终 HEAD 上重跑五项门禁。
 - **诊断清理：** 阶段标记是临时取证代码；定位并修复后必须移除日志标记，再以清洁最终 HEAD 重跑全部五项门禁。当前 PR 保持 Draft，不合并。
 
 ### 160.3 PR #650 — Cloud/Native Gate correction
