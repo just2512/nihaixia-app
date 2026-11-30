@@ -6,8 +6,6 @@ import com.google.ai.edge.litertlm.EmbeddingEngineConfig
 import com.google.ai.edge.litertlm.EmbeddingOptions
 import com.google.ai.edge.litertlm.EmbeddingResponse
 import com.google.ai.edge.litertlm.InputData
-import kotlin.math.abs
-import kotlin.math.sqrt
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -54,40 +52,75 @@ private object LiteRtEmbeddingApiCompileContract {
  */
 class LocalLiteRtEmbeddingApiContractTest {
     @Test
-    fun vectorContractAcceptsFiniteExpectedDimensionAndUnitNorm() {
-        val vector = floatArrayOf(0.6f, 0.8f)
-        assertArrayEquals(
-            vector,
-            validateVector(vector, expectedDimension = 2, requireL2Normalized = true),
-            0.0f
+    fun embeddingBatchContractAcceptsOrderedFiniteVectorsAndDefensiveCopies() {
+        val first = floatArrayOf(0.6f, 0.8f)
+        val second = floatArrayOf(0.8f, 0.6f)
+        val validated = LocalAiModelIntegrityPolicy.validateEmbeddingBatch(
+            vectors = listOf(first, second),
+            expectedCount = 2,
+            expectedDimension = 2,
+            normalization = "l2"
         )
+
+        assertArrayEquals(first, validated[0], 0.0f)
+        assertArrayEquals(second, validated[1], 0.0f)
+        first[0] = 99f
+        assertArrayEquals(floatArrayOf(0.6f, 0.8f), validated[0], 0.0f)
     }
 
     @Test
-    fun vectorContractRejectsWrongDimensionNonFiniteAndUnexpectedNorm() {
+    fun embeddingBatchContractRejectsCountDimensionNonFiniteAndBadNorm() {
         assertThrows(IllegalArgumentException::class.java) {
-            validateVector(floatArrayOf(1f), expectedDimension = 2, requireL2Normalized = false)
+            LocalAiModelIntegrityPolicy.validateEmbeddingBatch(
+                vectors = listOf(floatArrayOf(1f, 0f)),
+                expectedCount = 2,
+                expectedDimension = 2,
+                normalization = "none"
+            )
         }
         assertThrows(IllegalArgumentException::class.java) {
-            validateVector(floatArrayOf(Float.NaN, 0f), expectedDimension = 2, requireL2Normalized = false)
+            LocalAiModelIntegrityPolicy.validateEmbeddingBatch(
+                vectors = listOf(floatArrayOf(1f)),
+                expectedCount = 1,
+                expectedDimension = 2,
+                normalization = "none"
+            )
         }
         assertThrows(IllegalArgumentException::class.java) {
-            validateVector(floatArrayOf(2f, 0f), expectedDimension = 2, requireL2Normalized = true)
+            LocalAiModelIntegrityPolicy.validateEmbeddingBatch(
+                vectors = listOf(floatArrayOf(Float.NaN, 0f)),
+                expectedCount = 1,
+                expectedDimension = 2,
+                normalization = "none"
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            LocalAiModelIntegrityPolicy.validateEmbeddingBatch(
+                vectors = listOf(floatArrayOf(2f, 0f)),
+                expectedCount = 1,
+                expectedDimension = 2,
+                normalization = "l2"
+            )
         }
     }
 
-    private fun validateVector(
-        values: FloatArray,
-        expectedDimension: Int,
-        requireL2Normalized: Boolean
-    ): FloatArray {
-        require(expectedDimension > 0) { "expected dimension must be positive" }
-        require(values.size == expectedDimension) { "embedding dimension mismatch" }
-        require(values.all { it.isFinite() }) { "embedding contains a non-finite value" }
-        if (requireL2Normalized) {
-            val norm = sqrt(values.sumOf { it.toDouble() * it.toDouble() })
-            require(abs(norm - 1.0) <= 1e-3) { "embedding is not L2-normalized" }
+    @Test
+    fun embeddingBatchContractRejectsUnsupportedNormalizationAndZeroNorm() {
+        assertThrows(IllegalArgumentException::class.java) {
+            LocalAiModelIntegrityPolicy.validateEmbeddingBatch(
+                vectors = listOf(floatArrayOf(1f, 0f)),
+                expectedCount = 1,
+                expectedDimension = 2,
+                normalization = "unit"
+            )
         }
-        return values.copyOf()
+        assertThrows(IllegalArgumentException::class.java) {
+            LocalAiModelIntegrityPolicy.validateEmbeddingBatch(
+                vectors = listOf(floatArrayOf(0f, 0f)),
+                expectedCount = 1,
+                expectedDimension = 2,
+                normalization = "l2"
+            )
+        }
     }
 }
