@@ -2,7 +2,7 @@
 
 > Status: IN_PROGRESS / latest-master correction
 > Baseline: master@21909089bb32d21ed0a6d6e4eab50e795f28e979
-> Branch: fix/B5-native-history-omission-semantics-master-b894-20261130
+> Branch: fix/B5-native-history-omission-semantics-master-latest-20261130
 > Scope owner: Native Kotlin runtime + JVM regression; Integration owns ledger and Fork License inventory.
 
 ## 1. Verified current contract
