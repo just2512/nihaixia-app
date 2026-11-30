@@ -67,8 +67,7 @@ class MainActivity : FlutterActivity() {
         LocalAiModelContextLimitObservationPolicy.unknown()
     // Native Conversation state belongs to exactly one SQLite assistant session.
     private var activeConversationId: Long? = null
-    private var pendingReasoningTurn: LocalAiPendingReasoningTurn? = null
-    private val reasoningTurnCompletions = LocalAiReasoningTurnCompletionLedger()
+    private val pendingTurnHolder = LocalAiPendingTurnHolder()
     private var activeBackend = "not_loaded"
     // Retain the preferred-backend initialization failure when CPU fallback succeeds.
     private var backendFallbackReason: String? = null
@@ -1077,7 +1076,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun requireNoPendingReasoningTurn() {
-        check(pendingReasoningTurn == null) {
+        check(!pendingTurnHolder.hasPendingTurn()) {
             "REASONING_PENDING_TURN_MUST_BE_FINALIZED_OR_REJECTED"
         }
     }
@@ -1138,7 +1137,7 @@ class MainActivity : FlutterActivity() {
     ): Map<String, Any> {
         ensureActiveConversation(conversationId)
         refreshConversationBeforeNextTurnIfNeeded()
-        check(pendingReasoningTurn == null) {
+        check(!pendingTurnHolder.hasPendingTurn()) {
             "REASONING_PENDING_TURN_MUST_BE_FINALIZED_OR_REJECTED"
         }
         val before = conversationHistory.snapshot()
@@ -1172,11 +1171,13 @@ class MainActivity : FlutterActivity() {
         // Rebuild it from the old successful transcript before exposing the
         // pending response to Dart, so the raw envelope cannot leak into turn N+1.
         recreateCurrentConversationFromHistory()
-        pendingReasoningTurn = LocalAiReasoningTurnPolicy.createPendingTurn(
-            requestId = requestId,
-            conversationId = conversationId,
-            userText = text,
-            previousHistory = before
+        pendingTurnHolder.setPendingTurn(
+            LocalAiReasoningTurnPolicy.createPendingTurn(
+                requestId = requestId,
+                conversationId = conversationId,
+                userText = text,
+                previousHistory = before
+            )
         )
         return mapOf(
             "request_id" to requestId,
@@ -1197,7 +1198,7 @@ class MainActivity : FlutterActivity() {
     ): Map<String, Any> {
         ensureActiveConversation(conversationId)
         refreshConversationBeforeNextTurnIfNeeded()
-        check(pendingReasoningTurn == null) {
+        check(!pendingTurnHolder.hasPendingTurn()) {
             "REASONING_PENDING_TURN_MUST_BE_FINALIZED_OR_REJECTED"
         }
         val before = conversationHistory.snapshot()
@@ -1252,11 +1253,13 @@ class MainActivity : FlutterActivity() {
         }
         // Binary attachment bytes and the raw structured envelope never enter the replay transcript.
         recreateCurrentConversationFromHistory()
-        pendingReasoningTurn = LocalAiReasoningTurnPolicy.createPendingTurn(
-            requestId = requestId,
-            conversationId = conversationId,
-            userText = historyUserText,
-            previousHistory = before
+        pendingTurnHolder.setPendingTurn(
+            LocalAiReasoningTurnPolicy.createPendingTurn(
+                requestId = requestId,
+                conversationId = conversationId,
+                userText = historyUserText,
+                previousHistory = before
+            )
         )
         return mapOf(
             "request_id" to requestId,
@@ -1271,7 +1274,7 @@ class MainActivity : FlutterActivity() {
         answerText: String
     ): Map<String, Any> {
         aiModelAccessGate.requireAccess()
-        when (reasoningTurnCompletions.status(requestId, conversationId)) {
+        when (pendingTurnHolder.completionStatus(requestId, conversationId)) {
             LocalAiReasoningTurnCompletionStatus.FINALIZED ->
                 return mapOf(
                     "finalized" to true,
@@ -1282,8 +1285,7 @@ class MainActivity : FlutterActivity() {
                 throw IllegalStateException("REASONING_TURN_ALREADY_REJECTED")
             null -> Unit
         }
-        val pending = LocalAiReasoningTurnPolicy.requireMatchingPendingTurn(
-            pendingReasoningTurn,
+        val pending = pendingTurnHolder.requireMatchingPendingTurn(
             requestId,
             conversationId
         )
@@ -1303,7 +1305,7 @@ class MainActivity : FlutterActivity() {
             recreateCurrentConversationFromHistory()
         } catch (error: Exception) {
             conversationHistory.restore(pending.previousHistory)
-            pendingReasoningTurn = null
+            pendingTurnHolder.interruptPendingTurn()
             throw IllegalStateException(
                 "REASONING_FINALIZE_FAILED; completed Native history was rolled back and runtime released",
                 error
@@ -1326,12 +1328,11 @@ class MainActivity : FlutterActivity() {
             }
             else -> recordUserInput("用户文字自述", pending.userText)
         }
-        reasoningTurnCompletions.markCompleted(
+        pendingTurnHolder.completePendingTurn(
             requestId,
             conversationId,
             LocalAiReasoningTurnCompletionStatus.FINALIZED
         )
-        pendingReasoningTurn = null
         return mapOf("finalized" to true, "request_id" to requestId)
     }
 
@@ -1340,7 +1341,7 @@ class MainActivity : FlutterActivity() {
         requestId: String
     ): Map<String, Any> {
         aiModelAccessGate.requireAccess()
-        when (reasoningTurnCompletions.status(requestId, conversationId)) {
+        when (pendingTurnHolder.completionStatus(requestId, conversationId)) {
             LocalAiReasoningTurnCompletionStatus.REJECTED ->
                 return mapOf(
                     "rejected" to true,
@@ -1351,17 +1352,15 @@ class MainActivity : FlutterActivity() {
                 throw IllegalStateException("REASONING_TURN_ALREADY_FINALIZED")
             null -> Unit
         }
-        LocalAiReasoningTurnPolicy.requireMatchingPendingTurn(
-            pendingReasoningTurn,
+        pendingTurnHolder.requireMatchingPendingTurn(
             requestId,
             conversationId
         )
-        reasoningTurnCompletions.markCompleted(
+        pendingTurnHolder.completePendingTurn(
             requestId,
             conversationId,
             LocalAiReasoningTurnCompletionStatus.REJECTED
         )
-        pendingReasoningTurn = null
         return mapOf("rejected" to true, "request_id" to requestId)
     }
 
@@ -2099,7 +2098,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun releaseLocalModel(): Map<String, Any> {
-        pendingReasoningTurn = null
+        pendingTurnHolder.interruptPendingTurn()
         val conversation = aiConversation
         val engine = aiEngine
         // Clear references before close: LiteRT-LM objects must be closed exactly once.

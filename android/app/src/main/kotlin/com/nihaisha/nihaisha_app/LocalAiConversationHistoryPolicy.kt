@@ -135,7 +135,7 @@ internal enum class LocalAiReasoningTurnCompletionStatus {
  */
 internal class LocalAiReasoningTurnCompletionLedger(
     private val maxEntries: Int = 64
-) {
+) : LocalAiReasoningTurnCompletionStore {
     private data class Entry(
         val conversationId: Long,
         val status: LocalAiReasoningTurnCompletionStatus
@@ -147,7 +147,7 @@ internal class LocalAiReasoningTurnCompletionLedger(
         require(maxEntries > 0) { "maxEntries must be positive" }
     }
 
-    fun status(
+    override fun status(
         requestId: String,
         conversationId: Long
     ): LocalAiReasoningTurnCompletionStatus? {
@@ -159,7 +159,7 @@ internal class LocalAiReasoningTurnCompletionLedger(
         return entry.status
     }
 
-    fun markCompleted(
+    override fun markCompleted(
         requestId: String,
         conversationId: Long,
         status: LocalAiReasoningTurnCompletionStatus
