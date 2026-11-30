@@ -92,6 +92,54 @@ class LocalAiPendingTurnHolderTest {
     }
 
     @Test
+    fun failedFinalizeTerminalWriteKeepsTheOriginalPendingReference() {
+        val store = FailingCompletionStore()
+        val holder = LocalAiPendingTurnHolder(store)
+        val turn = pending()
+        holder.setPendingTurn(turn)
+
+        assertThrows(IllegalStateException::class.java) {
+            holder.completePendingTurn(
+                turn.requestId,
+                turn.conversationId,
+                LocalAiReasoningTurnCompletionStatus.FINALIZED
+            )
+        }
+
+        assertTrue(holder.hasPendingTurn())
+        assertSame(
+            turn,
+            holder.requireMatchingPendingTurn(turn.requestId, turn.conversationId)
+        )
+        assertEquals(1, store.markAttempts)
+    }
+
+    @Test
+    fun finalizeRollbackCannotInterruptADifferentRequest() {
+        val holder = LocalAiPendingTurnHolder()
+        val turn = pending()
+        holder.setPendingTurn(turn)
+
+        assertThrows(IllegalArgumentException::class.java) {
+            holder.completePendingTurn(
+                "fedcba9876543210fedcba9876543210",
+                turn.conversationId,
+                LocalAiReasoningTurnCompletionStatus.REJECTED
+            )
+        }
+
+        assertTrue(holder.hasPendingTurn())
+        assertSame(
+            turn,
+            holder.requireMatchingPendingTurn(turn.requestId, turn.conversationId)
+        )
+        assertEquals(
+            null,
+            holder.completionStatus(turn.requestId, turn.conversationId)
+        )
+    }
+
+    @Test
     fun interruptionWithoutPendingTurnIsANoop() {
         val store = FailingCompletionStore()
         val holder = LocalAiPendingTurnHolder(store)

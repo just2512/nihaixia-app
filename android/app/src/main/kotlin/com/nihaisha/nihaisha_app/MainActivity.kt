@@ -1305,7 +1305,11 @@ class MainActivity : FlutterActivity() {
             recreateCurrentConversationFromHistory()
         } catch (error: Exception) {
             conversationHistory.restore(pending.previousHistory)
-            pendingTurnHolder.interruptPendingTurn()
+            pendingTurnHolder.completePendingTurn(
+                requestId,
+                conversationId,
+                LocalAiReasoningTurnCompletionStatus.REJECTED
+            )
             throw IllegalStateException(
                 "REASONING_FINALIZE_FAILED; completed Native history was rolled back and runtime released",
                 error
