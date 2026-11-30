@@ -121,7 +121,10 @@ void main() {
     expect(provider.toDatabaseRow().values, isNot(contains(secret)));
     expect(storage.values.values, contains(secret));
     print('AI_SETTINGS_DIAG T1 vault read start');
-    expect(await vault.readCredential(provider.credentialRef!), secret);
+    final storedSecret = await tester.runAsync(
+      () => vault.readCredential(provider.credentialRef!),
+    );
+    expect(storedSecret, secret);
     print('AI_SETTINGS_DIAG T1 vault read complete');
     expect(find.text(secret), findsNothing);
     expect(find.textContaining('尚未进行网络探测'), findsOneWidget);
@@ -175,17 +178,19 @@ void main() {
       baseUrl: 'https://api.example.test/v1',
     ));
     print('AI_SETTINGS_DIAG T2 provider seed complete; model seed start');
-    await repository.saveModelConfig(AiModelConfig(
-      modelConfigId: 'text-model-1',
-      displayName: 'Text model',
-      taskKind: AiTaskKind.textReasoning,
-      runtimeKind: AiRuntimeKind.cloud,
-      modelIdentifier: 'text-model-id',
-      providerId: 'provider-1',
-      apiProtocolId: 'chat-protocol-id',
-      contextWindowTokens: 32768,
-      maxOutputTokens: 4096,
-    ));
+    await tester.runAsync(
+      () => repository.saveModelConfig(AiModelConfig(
+        modelConfigId: 'text-model-1',
+        displayName: 'Text model',
+        taskKind: AiTaskKind.textReasoning,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'text-model-id',
+        providerId: 'provider-1',
+        apiProtocolId: 'chat-protocol-id',
+        contextWindowTokens: 32768,
+        maxOutputTokens: 4096,
+      )),
+    );
     print('AI_SETTINGS_DIAG T2 model seed complete; text selection save start');
     await repository.saveTaskSelection(AiTaskModelSelection(
       taskKind: AiTaskKind.textReasoning,
