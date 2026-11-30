@@ -263,7 +263,7 @@ class LocalAiConversationHistoryPolicyTest {
         assertTrue(history.hasSuccessfulTurn())
         assertTrue(
             LocalAiConversationHistoryPolicy.systemInstruction("base", snapshot)
-                .contains("已省略 1 轮")
+                .contains("1 轮完整成功对话未保留")
         )
     }
 
