@@ -12,6 +12,7 @@
 - The repository pins `com.google.ai.edge.litertlm:litertlm-android:0.18.0`.
 - The previous Local audit found `EmbeddingEngine`, `EmbeddingEngineConfig`, `EmbeddingOptions`, `EmbeddingResponse` in the AAR, but no project-side calls, no model bundle and no vector index adapter.
 - The PoC is deliberately test-only first. It must not change `MainActivity.kt`, the E4B task queue, `AiModelAccessGate`, `AiRuntimeAccessCoordinator`, `AiModelGateway`, shared DTO/schema, `VectorIndexStore`, `AssistantKnowledgeContext`, Gradle dependencies or shared governance documents.
+- CI evidence from the first run shows `EmbeddingEngine` in the pinned AAR is Java 21 bytecode (class-file 65), while the Android JVM test worker is Java 17 (maximum class-file 61). Keep LiteRT-LM API references in an unreferenced compile-only helper so Kotlin compilation checks signatures without JUnit loading those classes. Java 17 runtime tests cover only the independent vector contract; this does not claim runtime API construction or inference.
 - The documented Kotlin API shape is `EmbeddingEngine(EmbeddingEngineConfig(...))`, `initialize()`, and `computeEmbedding(listOf(InputData.Text(...)), EmbeddingOptions(...))`. This PR compile-checks the public API surface without initializing a model.
 
 ## 2. Candidate model — not yet approved for runtime use
@@ -30,7 +31,7 @@
 
 ## 4. Next execution
 
-1. Run the new Android JVM test against the pinned 0.18.0 AAR. If API signatures fail compilation, fix only against the pinned AAR/API source; do not upgrade the dependency speculatively.
+1. Compile-check the pinned 0.18.0 API from the isolated helper. Keep Java 17 JUnit tests free of LiteRT-LM class references because the AAR's EmbeddingEngine bytecode is Java 21. If API signatures fail Kotlin compilation, fix only against the pinned AAR/API source; do not upgrade the dependency speculatively.
 2. Obtain and verify the exact candidate model bundle and license/revision metadata; resolve task-prefix discrepancy before selecting preprocessing.
 3. Add an opt-in local/device probe using a user-supplied model path only after the model manifest is verified. Do not add a download path or ship the model in APK.
 4. On Find N2, record CPU/GPU initialization, single/batch latency, output dimension, finite values, normalization, peak memory, temperature, release and failure recovery. Until those traces exist, keep device status MISSING / UNKNOWN / LOCAL ONLY.
