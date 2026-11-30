@@ -77,7 +77,7 @@ Batch 1 requirements:
 
 ### Batch 2A — Provider-neutral OpenAI Chat Completions protocol adapter
 
-This is a deliberately isolated protocol slice. It is independent of the Stage 2 Cloud/Native Gate correction at the code-contract level because it does not call or assemble Gateway, Coordinator or Native runtime. The current-master replacement for the earlier PR #650 is PR #658; this adapter slice is tracked by PR #659. Its purpose is to make the already-merged TokenRouter fixture implementation replaceable by a protocol-level adapter before App wiring begins.
+This is a deliberately isolated protocol slice. It is independent of the Stage 2 Cloud/Native Gate correction at the code-contract level because it does not call or assemble Gateway, Coordinator or Native runtime. The current-master Stage 2 Cloud/Native Gate correction is tracked by PR #658; this provider-neutral adapter slice is tracked by PR #659. Its purpose is to make the already-merged TokenRouter fixture implementation replaceable by a protocol-level adapter before App wiring begins.
 
 Branch for this slice: `work/ai-openai-chat-protocol-adapter-master-8dcd6-20261130`, based on `master@8dcd6bbe9417ecd670e65f00891dd5b9357bb4ea`.
 
@@ -98,7 +98,7 @@ Protocol contract:
 
 ### Batch 2B — Gateway assembly and explicitly selected Cloud text path
 
-Batch 2B must start from a fresh latest-master baseline only after BOTH current replacement PRs have merged and their post-merge master Push CI has been checked: (1) PR #658 Cloud/Native Gate independence, and (2) PR #659 provider-neutral protocol adapter. PR #650 alone is insufficient because Batch 2B must register/use the protocol-level adapter rather than the fixture-specific TokenRouter adapter. Re-audit the complete call graph from that exact master SHA. It may be prepared in parallel with Stage 8 UI, but must not duplicate the settings surface. It owns:
+Batch 2B must start from a fresh latest-master baseline only after BOTH current replacement PRs have merged and their post-merge master Push CI has been checked: (1) PR #658 Cloud/Native Gate independence, and (2) PR #659 provider-neutral protocol adapter. Neither PR alone is sufficient because Batch 2B must register/use the protocol-level adapter behind the corrected Stage 2 Gateway gate. Re-audit the complete call graph from that exact master SHA. It may be prepared in parallel with Stage 8 UI, but must not duplicate the settings surface. It owns:
 - `lib/main.dart` (assemble one repository, Vault, task resolver, adapter registry, the protocol-level adapters, Gateway and scoped access; reuse the single existing `AiRuntimeAccessCoordinator`)
 - the smallest required assistant request/service seam and its tests (expected to include `lib/screens/local_ai_interview_screen.dart` and/or a narrowly scoped service)
 - `test/main_test.dart` or a focused runtime-scope test, plus request-path behavior tests
@@ -124,7 +124,7 @@ Batch 2B requirements:
 - No changes to schema version, ProviderConfig/ModelConfig/TaskSelection DTO contracts, License Token format or `ai_access`.
 - No image/audio adapter; model catalogue currently establishes only Text for this task. Stage 4 remains separate.
 - No Embedding/Reranker, VectorIndexStore, index generation, retrieval algorithm or Golden snapshot change.
-- No settings UI duplication. Stage 8 PR #645 owns its existing UI paths; coordinate rather than edit those paths concurrently.
+- No settings UI duplication. Stage 8 PR #657 owns its existing UI paths; coordinate rather than edit those paths concurrently.
 - No Find N2 device PASS. Device/credential secure-storage validation remains a separate real-device handoff after cloud code and CI close.
 - No source changes to execution ledger or architecture/audit normative docs by Remote; Integration/Architecture/Audit retain their documented single-writer ownership.
 
@@ -134,4 +134,4 @@ Each PR is a small independently reviewable slice. The final PR HEAD must pass a
 
 Provider-contract mock tests do not prove account access. The overall Stage 3 cannot be marked PASS until a real request through the in-app Gateway with the selected model and Vault-held key produces a validated response and a redacted TRACE; the actual account request is currently BLOCKED on the user's secure in-app credential entry. Do not claim real E2E before that evidence exists.
 
-Current state: Batch 1 PR #648 MERGED. Batch 2A provider-neutral adapter is under review in PR #651. Batch 2B Gateway/App request wiring is BLOCKED until BOTH PR #650 and PR #651 merge and their respective post-merge master Push CI checks are verified; only then create a fresh branch from latest master. Real provider call UNKNOWN/BLOCKED on in-app Vault credential and account availability; device validation UNKNOWN.
+Current state (2026-11-30): Batch 1 PR #648 is MERGED. Batch 2A provider-neutral adapter is PR #659 (OPEN / DRAFT): Flutter regression, Branch validation, Android arm64/JVM and PR required gate are SUCCESS on HEAD `1284b6931d9b27d9a085b0918a3cdb314600086b`; Fork License is BLOCKED pending Integration registration of the two new paths after PR #657 releases the shared metadata writer slot. Stage 2 Cloud/Native Gate correction is PR #658 (OPEN / DRAFT): the same four code gates are SUCCESS on HEAD `4f257f3da2e0269426719e6c58a5164a75deb415`; Fork License is BLOCKED pending registration of its task card path. Both PRs remain unmergeable by policy until their metadata and all five gates are SUCCESS on their exact final HEADs. Batch 2B Gateway/App request wiring remains BLOCKED until PR #658 and PR #659 are each merged and their post-merge master Push CI is verified; only then create a fresh branch from the latest master. Real provider call remains UNKNOWN/BLOCKED pending the user's in-app Vault credential entry and account availability; device validation remains UNKNOWN.
