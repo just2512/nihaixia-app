@@ -11,6 +11,7 @@ import '../widgets/local_ai_trace_debug_tile.dart';
 import '../widgets/license_activation_settings_section.dart';
 import 'app_dialogs.dart';
 import 'ai_model_settings_screen.dart';
+import '../utils/fold_aware_routes.dart';
 
 /// 独立设置页：集中所有「模块级可自定义」设置，并与各排盘页内的开关双向同步。
 /// 紫微 / 八字 的「晚子时」「长生十二神口径」读取同一份共享设置，保证全局一致。
@@ -64,7 +65,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               contentPadding: EdgeInsets.zero,
               onTap: () {
                 Navigator.of(context).push(
-                  MaterialPageRoute<void>(
+                  FoldAwareMaterialPageRoute<void>(
+                    sourceContext: context,
                     builder: (_) => const AiModelSettingsScreen(),
                   ),
                 );
