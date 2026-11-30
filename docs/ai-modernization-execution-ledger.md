@@ -5421,3 +5421,54 @@ PR HEAD 门禁证据：
 - **Integration 单写顺序：** #649 正持有 `docs/fork-license-file-inventory.json`、`docs/fork-license-file-inventory.md`、`.reuse/dep5` 的写入权。待 #649 先完成超时修复、五项门禁通过并合入后，Integration 才在最新 master 上登记 #650 的一个任务卡路径和 #651 的两个新代码/测试路径；禁止多个 PR 并发改写共享许可证清单。
 - **下一阶段准入：** Stage 3 Batch 2B 必须同时消费合入的 #650 Cloud-only access gate 与 #651 provider-neutral Adapter，并复核两者 post-merge master Push CI 后，从最新 master 建立新分支。Stage 6 Cloud Embedding/Reranker 也受 Stage 2 修正约束，不绕过统一 Gateway/Coordinator。Local Stage 5 继续按 #626 审计的模型文件、Tokenizer、runtime 与 Find N2 实测缺口推进；没有设备 TRACE 前保持 MISSING / UNKNOWN / LOCAL ONLY。
 - **外部调用与设备边界：** 真实供应商 E2E 尚未执行；API Key 只能由用户在 App Credential Vault 中录入，不进入聊天、源码、PR 或 TRACE。Find N2 的 E4B、Embedding/Reranker、折叠屏、进程重启、Keystore/备份恢复、相机/录音与旧 APK 覆盖升级继续以唯一 Local handoff 的真实证据为准；云端代码/CI/Mock 不替代设备 PASS。
+
+## 160. 2026-11-29 Stage 8 诊断、Stage 3/2 集成门禁与 Stage 6 Cloud Embedding 登记（master@b89448d）
+
+### 160.1 当前主线与 #652 合并后 Push CI
+
+- **当前主线：** `master@b89448d8b1c2d0425e262a11ab7100db6b145eea`。该提交为 Integration 台账 PR #652 的 squash merge。
+- **PR #652：** 单文件变更 `docs/ai-modernization-execution-ledger.md`，最终 HEAD `de3efe0f208dd2c7acebde1d57d6804771f650b0`，相对当时 master ahead 1 / behind 0；五项 PR 门禁全部 SUCCESS 后 squash merge，merge commit 即当前 master。
+- **合并后 master Push：** Flutter regression run `46272575494` / job `141376544639` SUCCESS；Android arm64/JVM job `141378844962` SUCCESS；Fork License run `46272575476` SUCCESS。Push 事件中的 Branch validation 与 PR required gate 为条件 SKIPPED，不记作 PASS，也不影响上述 Push 验收项。
+- **本节状态仅以当前 master SHA 和以下 PR 精确 HEAD 绑定；任何后续 HEAD 变化都必须重新读取 Actions 证据。**
+
+### 160.2 PR #649 — Stage 8 UI / 两条 Widget 超时诊断
+
+- **当前 PR：** OPEN / DRAFT，分支 `work/stage8-ai-model-settings-ui-master-6b48-20261129`，当前 HEAD `c5a50480a36d11d128d0daf0334257cb2614e837`，原基线 `master@6b48ec73ca9310c500cc497dcc8d8616fb26f348`；当前分支尚未重放到最新 master。
+- **本次只修改测试文件：** `test/ai_model_settings_screen_test.dart`，提交 `c5a5048` 在两条超时用例与公共等待助手中增加临时 `AI_SETTINGS_DIAG` 阶段日志；未改生产代码、断言、测试 timeout 或移除任何测试。
+- **精确 HEAD Fork License：** PR run `46273663359` SUCCESS；Push run `46273657337` SUCCESS。
+- **旧诊断 HEAD `c5a50480a36d11d128d0daf0334257cb2614e837` 的终态：** PR run `46273663128` 的 Branch validation job `141379942152` 与 Flutter regression job `141379942029` 均最终 CANCELLED；PR required gate job `141390127602` FAILURE；Android arm64/JVM job `141390129284` SKIPPED；Fork License run `46273663359` SUCCESS。该 HEAD 不满足五项门禁。
+- **诊断日志定位（仅定位等待点，不宣称生产根因）：** T1 已完成页面初始加载、Provider 保存/重载和 `repository.listProviders()`，最后停在显式 `vault.readCredential()`，10 分钟后超时；T2 的 Provider seed 已完成，停在 `repository.saveModelConfig()`，同样 10 分钟超时。此前 `DatabaseHelper.database` 并发首次 open 只是待证假设，不能把两个测试未经证明归为同一根因。
+- **当前精确 HEAD：** `6849cdda2caf997df883c54c356a99e3621103d0`，仅修改 `test/ai_model_settings_screen_test.dart`，把上述两个显式外部 I/O await 移入 `tester.runAsync`；断言、10 分钟 timeout、生产源码和 license metadata 均未改变。PR Flutter workflow run `46326588432` 的 Branch validation job `141546687619` 与 Flutter regression job `141546687919` 正在运行；Fork License run `46326588495` / job `141546687727` SUCCESS。当前 Android 和 PR required gate 尚无 PASS，不得合并。
+- **诊断清理：** `AI_SETTINGS_DIAG` 标记仍为临时取证代码；定位与修复完成后必须删除，再在清洁最终 HEAD 上重跑五项门禁。
+- **诊断清理：** 阶段标记是临时取证代码；定位并修复后必须移除日志标记，再以清洁最终 HEAD 重跑全部五项门禁。当前 PR 保持 Draft，不合并。
+
+### 160.3 PR #650 — Cloud/Native Gate correction
+
+- **当前 PR：** OPEN / DRAFT，HEAD `3fa86a08aa8b995d241d211dbdc04ab41e17ab9a`，原基线为 `master@6b48ec7`，相对当前 master 需重放。
+- **代码门禁：** Branch validation job `141360789101`、Flutter regression job `141360789332`、Android arm64/JVM job `141362589667`、PR required gate job `141363663607` 均 SUCCESS。
+- **Fork License：** run `46267526779` / job `141360758082` FAIL，唯一缺失路径为 `docs/tasks/AI-CLOUD-GATE-NATIVE-INDEPENDENCE-20261129.md`；日志无 stale/status-changed/deleted 差异。这是 Integration-owned inventory/DEP5 尚未登记，并非代码门禁失败。
+- **集成准入：** #649 完成并释放共享 license inventory/DEP5 写入权后，Integration 从届时最新 master 重建/重放 #650，登记任务卡路径，最终 HEAD 五项门禁全部成功且 master Push CI 复核后才可合并。
+
+### 160.4 PR #651 — provider-neutral Chat Completions adapter / Batch 2B 准入
+
+- **当前 PR：** OPEN / DRAFT，HEAD `bf1276e08c4b365061e1e1ea5ea3b3a838592012`，原基线为 `master@6b48ec7`，相对当前 master 需重放。
+- **本批最新任务卡文字已修正：** Batch 2B 只能在 PR #650 Cloud/Native Gate correction 和 PR #651 provider-neutral Adapter 均合并、各自 post-merge master Push CI 复核后，从最新 master 建立新分支；不能只等待 #650。
+- **代码门禁：** Branch validation job `141377366688`、Flutter regression job `141377366914`、Android arm64/JVM job `141379219177`、PR required gate job `141380256275` 均 SUCCESS。
+- **Fork License：** run `46272834892` / job `141377366612` FAIL，唯一缺少两个新增路径：`lib/services/ai_openai_chat_completions_adapter.dart`、`test/ai_openai_chat_completions_adapter_test.dart`；无 stale/status-changed/deleted 差异。代码四项门禁成功不等于可合并。
+- **实现边界：** Adapter 尚未由 `main.dart` 注册到 Gateway；无真实账户请求、无 App assistant request path。不得提前开始 Batch 2B。
+- **供应商版本漂移：** Batch 1 历史 fixture 文档记录 `api.tokenrouter.com` 与旧版材料；TokenRouter 当前官方文档描述新网关 Base URL `https://api.tokenrouter.io/v1` 与 `tr_` API key，并声明旧 v1 key 不能用于当前网关。该差异已在 PR 评论 `7257458368` 记录。协议 Adapter 必须继续 provider-neutral，不自动更改用户保存的 Base URL 或凭证；任何真实 E2E 前必须由用户确认其账号/key 所属网关代际。参见 https://www.tokenrouter.io/docs/from-tokenrouter-v1、https://www.tokenrouter.io/docs/from-openai、https://www.tokenrouter.io/docs/authentication。
+
+### 160.5 Stage 6 Cloud Embedding — 独立任务登记，不含运行时代码
+
+- **任务登记分支：** `work/ai-cloud-embedding-protocol-adapter-master-b894-20261129`，基线为当前 `master@b89448d8b1c2d0425e262a11ab7100db6b145eea`，任务卡提交 `946e71654c0946071533320147f0f21367784596`。
+- **唯一新增路径：** `docs/tasks/AI-CLOUD-EMBEDDING-20261128.md`。仅任务登记，无 Adapter 实现、无 VectorIndexStore/schema/AssistantKnowledgeContext/Native 文件修改，尚未开 PR。
+- **Fork License：** Push run `46273098334` / job `141378215730` FAIL，唯一缺失路径就是上述任务卡；Push Flutter regression run `46273099530` SUCCESS。共享 inventory/DEP5 仍由 #649 持有，Integration 不并发修改。
+- **协议候选：** OpenAI-compatible Embeddings，用户选择的 HTTPS Base URL + 模型 ID，输入按 index 对齐，返回数量、顺序、维度、有限数值和显式 normalization 全部校验。TokenRouter 只作为可选协议 fixture，不是产品默认；不硬编码 Provider 或 model。
+- **阶段门禁：** #650 Stage 2 Cloud/Native Gate correction 合并并复核 post-merge master Push CI 前，不创建 Adapter 实现分支、不接 Gateway。Stage 6 不拥有索引层；不得改 VectorIndexStore/schema、chunking 或 AssistantKnowledgeContext。
+- **Cloud Reranker：** 与 Embedding 是独立 taskKey/Adapter；当前没有选定可核验的用户 Provider/协议合同，不根据 Embeddings endpoint 推断 `/rerank`。保持 NOT_STARTED / UNKNOWN，不写虚构 endpoint。
+
+### 160.6 Local / Find N2 状态保持
+
+- **PR #626 Local audit：** 仍为只读审计/任务登记；依赖 AAR 内 Embedding API READY 不等于项目已接入。项目 Embedding 调用、独立模型文件、向量索引 Adapter 均 MISSING；本地 Reranker runtime/API MISSING。
+- **Find N2 实测：** EmbeddingEngine 冷启动、单次/批量 embedding、峰值内存、CPU/温升、索引扫描和重建均未提供真实设备 TRACE，全部继续 MISSING / UNKNOWN / LOCAL ONLY。E4B 不作为 Embedding/Reranker 替代品。
+- **交付原则：** 先完成云端代码、自动化测试、文档和 CI，再统一交付 Find N2。任何 CI、模拟器、Mock 或代码审计都不能将设备项提升为 PASS。
