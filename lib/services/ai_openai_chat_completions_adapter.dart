@@ -330,9 +330,13 @@ class AiOpenAiChatCompletionsAdapter implements AiModelTaskAdapter {
     final promptTokens = count('prompt_tokens');
     final completionTokens = count('completion_tokens');
     final totalTokens = count('total_tokens');
-    if (promptTokens == null &&
-        completionTokens == null &&
-        totalTokens == null) {
+    // Usage is an atomic provider-reported tuple. A partial or internally
+    // inconsistent object is UNKNOWN; never expose misleading partial counts.
+    if (promptTokens == null ||
+        completionTokens == null ||
+        totalTokens == null ||
+        totalTokens < promptTokens ||
+        totalTokens - promptTokens != completionTokens) {
       return null;
     }
     return AiOpenAiChatCompletionsUsage(
