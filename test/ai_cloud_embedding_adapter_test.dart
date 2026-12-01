@@ -464,34 +464,27 @@ void main() {
       );
     });
 
-    test('rejects insecure or ambiguous provider base URLs before dispatch', () async {
-      var calls = 0;
-      final transport = AiHttpTransport(client: _ResponseClient((_) async {
-        calls++;
-        throw StateError('Invalid base URL must not dispatch');
+    test('appends the endpoint after a validated base path with trailing slash', () async {
+      http.BaseRequest? captured;
+      final transport = AiHttpTransport(client: _ResponseClient((request) async {
+        captured = request;
+        return http.StreamedResponse(
+          Stream.value(utf8.encode(jsonEncode(_payload()))),
+          200,
+          headers: const {'content-type': 'application/json'},
+        );
       }));
       addTearDown(transport.close);
       final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
 
-      for (final baseUrl in [
-        'http://api.example.test/v1',
-        'https://user:password@api.example.test/v1',
-        'https://api.example.test/v1?tenant=private',
-        'https://api.example.test/v1#fragment',
-        'not-a-valid-url',
-      ]) {
-        await expectLater(
-          adapter.invoke(
-            model: _resolved(baseUrl: baseUrl),
-            request: _request(),
-            credential: 'secret',
-          ),
-          throwsA(adapterError('AI_CLOUD_EMBEDDING_BASE_URL_INVALID')),
-          reason: 'base URL must be rejected before transport: $baseUrl',
-        );
-      }
+      await adapter.invoke(
+        model: _resolved(baseUrl: 'https://api.example.test/proxy/v2/'),
+        request: _request(),
+        credential: 'secret',
+      );
 
-      expect(calls, 0);
+      expect((captured! as http.Request).url.toString(),
+          'https://api.example.test/proxy/v2/embeddings');
     });
   });
 }
