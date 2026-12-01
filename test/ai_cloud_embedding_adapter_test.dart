@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -220,7 +219,7 @@ void main() {
           {'index': 2, 'embedding': [1.0, 2.0]},
         ]), code: 'AI_CLOUD_EMBEDDING_RESPONSE_INDEX_INVALID'),
         (payload: _payload(data: [
-          {'index': 0, 'embedding': [double.infinity, 2.0]},
+          {'index': 0, 'embedding': ['not-a-number', 2.0]},
           {'index': 1, 'embedding': [1.0, 2.0]},
         ]), code: 'AI_CLOUD_EMBEDDING_VECTOR_VALUE_INVALID'),
       ];
