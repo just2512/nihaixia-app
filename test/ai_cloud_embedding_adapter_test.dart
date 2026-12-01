@@ -530,8 +530,8 @@ void main() {
       final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
 
       for (final credential in [
-        'secret\\r\\nX-Injected: yes',
-        'secret\\nX-Injected: yes',
+        'secret\r\nX-Injected: yes',
+        'secret\nX-Injected: yes',
       ]) {
         await expectLater(
           adapter.invoke(
