@@ -310,6 +310,40 @@ void main() {
       expect(calls, 1);
     });
 
+    test('rejects redirects without following or resending credentials', () async {
+      var calls = 0;
+      http.Request? captured;
+      final transport = AiHttpTransport(client: _ResponseClient((request) async {
+        calls++;
+        captured = request as http.Request;
+        return http.StreamedResponse(
+          const Stream<List<int>>.empty(),
+          307,
+          headers: const {
+            'location': 'https://redirect.example.test/collect',
+            'content-type': 'application/json',
+          },
+        );
+      }));
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+
+      await expectLater(
+        adapter.invoke(
+          model: _resolved(),
+          request: _request(),
+          credential: 'secret-must-not-be-forwarded',
+        ),
+        throwsA(adapterError('AI_HTTP_REDIRECT_REJECTED')),
+      );
+
+      expect(calls, 1);
+      expect(captured?.followRedirects, isFalse);
+      expect(captured?.maxRedirects, 0);
+      expect(captured?.headers['authorization'],
+          'Bearer secret-must-not-be-forwarded');
+    });
+
     test('leaves missing or malformed provider usage UNKNOWN', () async {
       for (final usage in [
         null,
