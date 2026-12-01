@@ -166,8 +166,7 @@ class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
       throw AiCloudEmbeddingException(_httpFailureCode(response.statusCode));
     }
     final contentType = _header(response.headers, 'content-type');
-    if (contentType == null ||
-        !contentType.toLowerCase().startsWith('application/json')) {
+    if (contentType == null || !_isJsonContentType(contentType)) {
       throw const AiCloudEmbeddingException(
         'AI_CLOUD_EMBEDDING_CONTENT_TYPE_UNSUPPORTED',
       );
@@ -313,6 +312,13 @@ class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
     if (statusCode == 429) return 'AI_CLOUD_EMBEDDING_RATE_LIMITED';
     if (statusCode >= 500) return 'AI_CLOUD_EMBEDDING_SERVER_ERROR';
     return 'AI_CLOUD_EMBEDDING_HTTP_REJECTED';
+  }
+
+  bool _isJsonContentType(String value) {
+    // Match the media type token exactly; startsWith('application/json')
+    // would also accept unrelated types such as application/jsonp.
+    final mediaType = value.split(';').first.trim().toLowerCase();
+    return mediaType == 'application/json';
   }
 
   String? _header(Map<String, String> headers, String name) {
