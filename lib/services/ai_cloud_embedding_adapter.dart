@@ -281,9 +281,10 @@ class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
 
     final prompt = nonNegativeInt('prompt_tokens');
     final total = nonNegativeInt('total_tokens');
-    // The protocol usage object is atomic: a partial or malformed pair is
-    // UNKNOWN rather than a misleading partially populated token count.
-    if (prompt == null || total == null || total < prompt) return null;
+    // Embeddings have prompt tokens only: total_tokens must equal
+    // prompt_tokens. A larger total is inconsistent with this protocol and
+    // remains UNKNOWN rather than being accepted as valid usage.
+    if (prompt == null || total == null || total != prompt) return null;
     return AiCloudEmbeddingUsage(
       promptTokens: prompt,
       totalTokens: total,
