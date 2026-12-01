@@ -28,6 +28,9 @@ AiResolvedTaskModel _resolved({
   int maxInput = 128,
   String modelId = 'embedding-model-v1',
   AiTaskKind task = AiTaskKind.embedding,
+  bool providerEnabled = true,
+  bool modelEnabled = true,
+  String? configProviderId,
 }) {
   final provider = AiProviderConfig(
     providerId: 'user-provider',
@@ -35,6 +38,7 @@ AiResolvedTaskModel _resolved({
     protocolAdapterId: providerProtocol,
     baseUrl: baseUrl,
     credentialRef: 'aicred:v1:opaque',
+    enabled: providerEnabled,
   );
   final config = AiModelConfig(
     modelConfigId: 'embedding-model',
@@ -42,7 +46,8 @@ AiResolvedTaskModel _resolved({
     taskKind: task,
     runtimeKind: AiRuntimeKind.cloud,
     modelIdentifier: modelId,
-    providerId: provider.providerId,
+    providerId: configProviderId ?? provider.providerId,
+    enabled: modelEnabled,
     apiProtocolId: apiProtocol,
     maxInputTokens: maxInput,
     embeddingDimension: dimension,
@@ -176,6 +181,31 @@ void main() {
         ),
         throwsA(adapterError('AI_CLOUD_EMBEDDING_MODEL_CONTRACT_MISMATCH')),
       );
+      expect(calls, 0);
+    });
+
+    test('rejects disabled or mismatched model/provider before dispatch', () async {
+      var calls = 0;
+      final transport = AiHttpTransport(client: _ResponseClient((_) async {
+        calls++;
+        throw StateError('Unexpected HTTP dispatch');
+      }));
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      for (final model in [
+        _resolved(modelEnabled: false),
+        _resolved(providerEnabled: false),
+        _resolved(configProviderId: 'different-provider'),
+      ]) {
+        await expectLater(
+          adapter.invoke(
+            model: model,
+            request: _request(),
+            credential: 'secret',
+          ),
+          throwsA(adapterError('AI_CLOUD_EMBEDDING_MODEL_CONTRACT_MISMATCH')),
+        );
+      }
       expect(calls, 0);
     });
 
