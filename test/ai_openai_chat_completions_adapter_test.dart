@@ -204,6 +204,45 @@ void main() {
       expect(response.usage, isNull);
     });
 
+    test('leaves partial or inconsistent provider usage UNKNOWN', () async {
+      final malformedUsage = <Object>[
+        {'prompt_tokens': 120, 'completion_tokens': 80},
+        {'prompt_tokens': 120, 'total_tokens': 200},
+        {'completion_tokens': 80, 'total_tokens': 200},
+        {'prompt_tokens': 120, 'completion_tokens': 80, 'total_tokens': 199},
+        {'prompt_tokens': -1, 'completion_tokens': 80, 'total_tokens': 79},
+        {'prompt_tokens': '120', 'completion_tokens': 80, 'total_tokens': 200},
+      ];
+
+      for (final usage in malformedUsage) {
+        final stream = [
+          _event(_chunk({'role': 'assistant'})),
+          _event(_chunk({'content': 'ok'})),
+          _event(_chunk({}, finishReason: 'stop')),
+          _event({'choices': <Object>[], 'usage': usage}),
+          _event('[DONE]'),
+        ].join();
+        final client = _StreamResponseClient((request) async =>
+            http.StreamedResponse(
+              Stream.value(utf8.encode(stream)),
+              200,
+              headers: const {'content-type': 'text/event-stream'},
+            ));
+        final transport = AiHttpTransport(client: client);
+        final adapter = AiOpenAiChatCompletionsAdapter(transport: transport);
+
+        final response = await adapter.invoke(
+          model: _resolved(),
+          request: _request(),
+          credential: 'secret',
+        ) as AiOpenAiChatCompletionsResponse;
+
+        expect(response.content, 'ok');
+        expect(response.usage, isNull, reason: 'malformed usage: $usage');
+        transport.close();
+      }
+    });
+
     test('uses an arbitrary provider host, custom API base path and selected model ID', () async {
       http.BaseRequest? captured;
       final client = _StreamResponseClient((request) async {
