@@ -97,7 +97,10 @@ class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
         config == null ||
         config.taskKind != AiTaskKind.embedding ||
         config.runtimeKind != AiRuntimeKind.cloud ||
+        !config.enabled ||
         provider == null ||
+        !provider.enabled ||
+        config.providerId != provider.providerId ||
         provider.protocolAdapterId != adapterId ||
         config.apiProtocolId != protocolId ||
         credential == null ||
