@@ -1,0 +1,320 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:nihaisha_app/models/ai_model_config.dart';
+import 'package:nihaisha_app/models/ai_provider_config.dart';
+import 'package:nihaisha_app/models/ai_task_model_selection.dart';
+import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
+import 'package:nihaisha_app/services/ai_http_transport.dart';
+import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
+
+class _ResponseClient extends http.BaseClient {
+  _ResponseClient(this.handler);
+  final Future<http.StreamedResponse> Function(http.BaseRequest) handler;
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) => handler(request);
+  @override
+  void close() {}
+}
+
+AiResolvedTaskModel _resolved({
+  String providerProtocol = 'openai-embeddings',
+  String apiProtocol = 'openai-embeddings-v1',
+  String baseUrl = 'https://api.example.test/v1',
+  String normalization = 'l2',
+  int dimension = 2,
+  int maxBatch = 4,
+  int maxInput = 128,
+  String modelId = 'embedding-model-v1',
+  AiTaskKind task = AiTaskKind.embedding,
+}) {
+  final provider = AiProviderConfig(
+    providerId: 'user-provider',
+    displayName: 'User provider',
+    protocolAdapterId: providerProtocol,
+    baseUrl: baseUrl,
+    credentialRef: 'aicred:v1:opaque',
+  );
+  final config = AiModelConfig(
+    modelConfigId: 'embedding-model',
+    displayName: 'Embedding model',
+    taskKind: task,
+    runtimeKind: AiRuntimeKind.cloud,
+    modelIdentifier: modelId,
+    providerId: provider.providerId,
+    apiProtocolId: apiProtocol,
+    maxInputTokens: maxInput,
+    embeddingDimension: dimension,
+    embeddingNormalization: normalization,
+    maxBatchItems: maxBatch,
+  );
+  return AiResolvedTaskModel(
+    requestedTaskKind: task,
+    selectionMode: AiTaskModelSelectionMode.explicit,
+    modelConfig: config,
+    provider: provider,
+    credentialRef: provider.credentialRef,
+  );
+}
+
+AiCloudEmbeddingRequest _request({
+  List<String> inputs = const ['query one', '资料片段二'],
+  List<int> tokenCounts = const [3, 8],
+}) => AiCloudEmbeddingRequest(inputs: inputs, tokenCounts: tokenCounts);
+
+Map<String, Object?> _payload({
+  List<Object?>? data,
+  String model = 'embedding-model-v1',
+  Object? usage = const {'prompt_tokens': 11, 'total_tokens': 11},
+}) => {
+  'object': 'list',
+  'model': model,
+  'data': data ??
+      [
+        {'object': 'embedding', 'index': 0, 'embedding': [3.0, 4.0]},
+        {'object': 'embedding', 'index': 1, 'embedding': [0.0, 2.0]},
+      ],
+  if (usage != null) 'usage': usage,
+};
+
+AiCloudEmbeddingAdapterErrorMatcher adapterError(String code) =>
+    AiCloudEmbeddingAdapterErrorMatcher(code);
+
+class AiCloudEmbeddingAdapterErrorMatcher extends Matcher {
+  AiCloudEmbeddingAdapterErrorMatcher(this.code);
+  final String code;
+  @override
+  bool matches(Object? item, Map matchState) =>
+      item is AiCloudEmbeddingException && item.code == code;
+  @override
+  Description describe(Description description) =>
+      description.add('AiCloudEmbeddingException($code)');
+}
+
+void main() {
+  group('AiOpenAiEmbeddingAdapter', () {
+    test('sends selected model and exact inputs, restores index order and L2 normalizes', () async {
+      http.BaseRequest? captured;
+      final client = _ResponseClient((request) async {
+        captured = request;
+        return http.StreamedResponse(
+          Stream.value(utf8.encode(jsonEncode(_payload(data: [
+            {'index': 1, 'embedding': [0.0, 2.0]},
+            {'index': 0, 'embedding': [3.0, 4.0]},
+          ]))),
+          200,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+      });
+      final transport = AiHttpTransport(client: client);
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+
+      final result = await adapter.invoke(
+        model: _resolved(),
+        request: _request(),
+        credential: 'secret-value',
+      ) as AiCloudEmbeddingResponse;
+
+      expect(result.dimension, 2);
+      expect(result.normalization, 'l2');
+      expect(result.embeddings, [
+        [0.6, 0.8],
+        [0.0, 1.0],
+      ]);
+      expect(result.usage?.promptTokens, 11);
+      final request = captured! as http.Request;
+      expect(request.method, 'POST');
+      expect(request.url.toString(), 'https://api.example.test/v1/embeddings');
+      expect(request.headers['authorization'], 'Bearer secret-value');
+      final body = jsonDecode(utf8.decode(request.bodyBytes)) as Map;
+      expect(body['model'], 'embedding-model-v1');
+      expect(body['input'], ['query one', '资料片段二']);
+      expect(body['encoding_format'], 'float');
+      expect(body.containsKey('dimensions'), isFalse);
+    });
+
+    test('preserves provider vectors when normalization is none', () async {
+      final client = _ResponseClient((_) async => http.StreamedResponse(
+            Stream.value(utf8.encode(jsonEncode(_payload()))),
+            200,
+            headers: const {'content-type': 'application/json'},
+          ));
+      final transport = AiHttpTransport(client: client);
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final result = await adapter.invoke(
+        model: _resolved(normalization: 'none'),
+        request: _request(),
+        credential: 'secret',
+      ) as AiCloudEmbeddingResponse;
+      expect(result.embeddings.first, [3.0, 4.0]);
+    });
+
+    test('rejects wrong task/protocol before sending a request', () async {
+      var calls = 0;
+      final transport = AiHttpTransport(client: _ResponseClient((_) async {
+        calls++;
+        return http.StreamedResponse(Stream.value([]), 200);
+      }));
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      await expectLater(
+        adapter.invoke(
+          model: _resolved(providerProtocol: 'other-adapter'),
+          request: _request(),
+          credential: 'secret',
+        ),
+        throwsA(adapterError('AI_CLOUD_EMBEDDING_MODEL_CONTRACT_MISMATCH')),
+      );
+      await expectLater(
+        adapter.invoke(
+          model: _resolved(apiProtocol: 'other-protocol'),
+          request: _request(),
+          credential: 'secret',
+        ),
+        throwsA(adapterError('AI_CLOUD_EMBEDDING_MODEL_CONTRACT_MISMATCH')),
+      );
+      expect(calls, 0);
+    });
+
+    test('enforces batch and exact tokenizer-reported per-input limits', () async {
+      final transport = AiHttpTransport(client: _ResponseClient((_) async {
+        fail('No HTTP request should be sent');
+        return http.StreamedResponse(Stream.value([]), 200);
+      }));
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      await expectLater(
+        adapter.invoke(
+          model: _resolved(maxBatch: 1),
+          request: _request(),
+          credential: 'secret',
+        ),
+        throwsA(adapterError('AI_CLOUD_EMBEDDING_BATCH_LIMIT_EXCEEDED')),
+      );
+      await expectLater(
+        adapter.invoke(
+          model: _resolved(maxInput: 5),
+          request: _request(),
+          credential: 'secret',
+        ),
+        throwsA(adapterError('AI_CLOUD_EMBEDDING_INPUT_LIMIT_EXCEEDED')),
+      );
+    });
+
+    test('rejects wrong dimensions, duplicate/missing indexes and non-finite values', () async {
+      final cases = <({Object payload, String code})>[
+        (payload: _payload(data: [
+          {'index': 0, 'embedding': [1.0]},
+          {'index': 1, 'embedding': [1.0, 2.0]},
+        ]), code: 'AI_CLOUD_EMBEDDING_DIMENSION_MISMATCH'),
+        (payload: _payload(data: [
+          {'index': 0, 'embedding': [1.0, 2.0]},
+          {'index': 0, 'embedding': [1.0, 2.0]},
+        ]), code: 'AI_CLOUD_EMBEDDING_RESPONSE_INDEX_INVALID'),
+        (payload: _payload(data: [
+          {'index': 0, 'embedding': [1.0, 2.0]},
+          {'index': 2, 'embedding': [1.0, 2.0]},
+        ]), code: 'AI_CLOUD_EMBEDDING_RESPONSE_INDEX_INVALID'),
+        (payload: _payload(data: [
+          {'index': 0, 'embedding': [double.infinity, 2.0]},
+          {'index': 1, 'embedding': [1.0, 2.0]},
+        ]), code: 'AI_CLOUD_EMBEDDING_VECTOR_VALUE_INVALID'),
+      ];
+      for (final item in cases) {
+        final transport = AiHttpTransport(client: _ResponseClient((_) async =>
+            http.StreamedResponse(
+              Stream.value(utf8.encode(jsonEncode(item.payload))),
+              200,
+              headers: const {'content-type': 'application/json'},
+            )));
+        final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+        await expectLater(
+          adapter.invoke(
+            model: _resolved(),
+            request: _request(),
+            credential: 'secret',
+          ),
+          throwsA(adapterError(item.code)),
+        );
+        transport.close();
+      }
+    });
+
+    test('rejects zero vector when L2 normalization is requested', () async {
+      final payload = _payload(data: [
+        {'index': 0, 'embedding': [0.0, 0.0]},
+        {'index': 1, 'embedding': [1.0, 0.0]},
+      ]);
+      final transport = AiHttpTransport(client: _ResponseClient((_) async =>
+          http.StreamedResponse(
+            Stream.value(utf8.encode(jsonEncode(payload))),
+            200,
+            headers: const {'content-type': 'application/json'},
+          )));
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      await expectLater(
+        adapter.invoke(model: _resolved(), request: _request(), credential: 'secret'),
+        throwsA(adapterError('AI_CLOUD_EMBEDDING_VECTOR_NORM_INVALID')),
+      );
+    });
+
+    test('maps HTTP errors and never leaks provider body or retries', () async {
+      var calls = 0;
+      final transport = AiHttpTransport(client: _ResponseClient((_) async {
+        calls++;
+        return http.StreamedResponse(
+          Stream.value(utf8.encode('private-provider-error')),
+          429,
+          headers: const {'content-type': 'application/json'},
+        );
+      }));
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      await expectLater(
+        adapter.invoke(model: _resolved(), request: _request(), credential: 'private-secret'),
+        throwsA(adapterError('AI_CLOUD_EMBEDDING_RATE_LIMITED')),
+      );
+      expect(calls, 1);
+    });
+
+    test('leaves missing or malformed provider usage UNKNOWN', () async {
+      for (final usage in [null, {'prompt_tokens': 'unknown'}]) {
+        final payload = _payload(usage: usage);
+        final transport = AiHttpTransport(client: _ResponseClient((_) async =>
+            http.StreamedResponse(
+              Stream.value(utf8.encode(jsonEncode(payload))),
+              200,
+              headers: const {'content-type': 'application/json'},
+            )));
+        final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+        final result = await adapter.invoke(
+          model: _resolved(),
+          request: _request(),
+          credential: 'secret',
+        ) as AiCloudEmbeddingResponse;
+        expect(result.usage, isNull);
+        transport.close();
+      }
+    });
+
+    test('rejects non-JSON response type', () async {
+      final transport = AiHttpTransport(client: _ResponseClient((_) async =>
+          http.StreamedResponse(
+            Stream.value(utf8.encode('no')),
+            200,
+            headers: const {'content-type': 'text/plain'},
+          )));
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      await expectLater(
+        adapter.invoke(model: _resolved(), request: _request(), credential: 'secret'),
+        throwsA(adapterError('AI_CLOUD_EMBEDDING_CONTENT_TYPE_UNSUPPORTED')),
+      );
+    });
+  });
+}

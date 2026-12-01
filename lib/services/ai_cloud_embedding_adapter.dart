@@ -1,0 +1,309 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import '../models/ai_model_config.dart';
+import '../models/ai_provider_config.dart';
+import '../services/ai_model_gateway.dart';
+import '../services/ai_http_transport.dart';
+import '../services/ai_task_model_resolver.dart';
+
+/// App-owned input contract for one explicitly selected Cloud Embedding model.
+///
+/// Token counts must come from a tokenizer or another documented exact source;
+/// this adapter never estimates tokens from characters.
+class AiCloudEmbeddingRequest {
+  AiCloudEmbeddingRequest({
+    required List<String> inputs,
+    required List<int> tokenCounts,
+  })  : inputs = List<String>.unmodifiable(inputs),
+        tokenCounts = List<int>.unmodifiable(tokenCounts) {
+    if (this.inputs.isEmpty ||
+        this.inputs.length != this.tokenCounts.length ||
+        this.inputs.any((value) => value.trim().isEmpty) ||
+        this.tokenCounts.any((value) => value <= 0)) {
+      throw ArgumentError('AI_CLOUD_EMBEDDING_REQUEST_INVALID');
+    }
+  }
+
+  final List<String> inputs;
+  final List<int> tokenCounts;
+}
+
+/// Provider-reported token usage. Missing or malformed usage stays UNKNOWN.
+class AiCloudEmbeddingUsage {
+  const AiCloudEmbeddingUsage({this.promptTokens, this.totalTokens});
+
+  final int? promptTokens;
+  final int? totalTokens;
+}
+
+/// Immutable vectors in the exact input order.
+class AiCloudEmbeddingResponse {
+  AiCloudEmbeddingResponse({
+    required List<List<double>> embeddings,
+    required this.dimension,
+    required this.normalization,
+    required this.reportedModel,
+    required this.usage,
+  }) : embeddings = List<List<double>>.unmodifiable(
+          embeddings.map((vector) => List<double>.unmodifiable(vector)),
+        );
+
+  final List<List<double>> embeddings;
+  final int dimension;
+  final String normalization;
+  final String? reportedModel;
+  final AiCloudEmbeddingUsage? usage;
+}
+
+class AiCloudEmbeddingException implements Exception {
+  const AiCloudEmbeddingException(this.code);
+
+  final String code;
+
+  @override
+  String toString() => 'AiCloudEmbeddingException($code)';
+}
+
+/// OpenAI-compatible Embeddings protocol adapter. Provider identity and host
+/// remain user-defined; this class identifies only the wire protocol.
+class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
+  AiOpenAiEmbeddingAdapter({required AiHttpTransport transport})
+      : _transport = transport;
+
+  static const String adapterIdentity = 'openai-embeddings';
+  static const String protocolIdentity = 'openai-embeddings-v1';
+  static const String _endpointSuffix = '/embeddings';
+
+  final AiHttpTransport _transport;
+
+  @override
+  String get adapterId => adapterIdentity;
+
+  @override
+  String get protocolId => protocolIdentity;
+
+  @override
+  Set<AiTaskKind> get supportedTasks => const {AiTaskKind.embedding};
+
+  @override
+  Future<Object?> invoke({
+    required AiResolvedTaskModel model,
+    required Object request,
+    String? credential,
+  }) async {
+    final config = model.modelConfig;
+    final provider = model.provider;
+    if (model.requestedTaskKind != AiTaskKind.embedding ||
+        config == null ||
+        config.taskKind != AiTaskKind.embedding ||
+        config.runtimeKind != AiRuntimeKind.cloud ||
+        provider == null ||
+        provider.protocolAdapterId != adapterId ||
+        config.apiProtocolId != protocolId ||
+        credential == null ||
+        credential.isEmpty ||
+        request is! AiCloudEmbeddingRequest) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_MODEL_CONTRACT_MISMATCH',
+      );
+    }
+
+    final dimension = config.embeddingDimension;
+    final maxInputTokens = config.maxInputTokens;
+    final maxBatchItems = config.maxBatchItems;
+    final normalization = config.embeddingNormalization;
+    if (dimension == null ||
+        dimension <= 0 ||
+        maxInputTokens == null ||
+        maxInputTokens <= 0 ||
+        maxBatchItems == null ||
+        maxBatchItems <= 0 ||
+        (normalization != 'none' && normalization != 'l2')) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_MODEL_LIMITS_INVALID',
+      );
+    }
+    if (request.inputs.length > maxBatchItems) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_BATCH_LIMIT_EXCEEDED',
+      );
+    }
+    if (request.tokenCounts.any((count) => count > maxInputTokens)) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_INPUT_LIMIT_EXCEEDED',
+      );
+    }
+
+    final uri = _endpoint(provider);
+    final body = <String, Object?>{
+      'model': config.modelIdentifier,
+      'input': request.inputs,
+      'encoding_format': 'float',
+    };
+    final AiHttpTransportResponse response;
+    try {
+      response = await _transport.post(
+        uri: uri,
+        headers: {
+          'authorization': 'Bearer $credential',
+          'content-type': 'application/json',
+          'accept': 'application/json',
+        },
+        bodyBytes: utf8.encode(jsonEncode(body)),
+      );
+    } on AiHttpTransportException catch (error) {
+      throw AiCloudEmbeddingException(error.code);
+    } on Object {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_TRANSPORT_FAILED',
+      );
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw AiCloudEmbeddingException(_httpFailureCode(response.statusCode));
+    }
+    final contentType = _header(response.headers, 'content-type');
+    if (contentType == null ||
+        !contentType.toLowerCase().startsWith('application/json')) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_CONTENT_TYPE_UNSUPPORTED',
+      );
+    }
+
+    final Map<String, dynamic> payload;
+    try {
+      final decoded = jsonDecode(response.decodeBodyAsUtf8());
+      if (decoded is! Map<String, dynamic>) {
+        throw const FormatException();
+      }
+      payload = decoded;
+    } on Object {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_RESPONSE_JSON_INVALID',
+      );
+    }
+
+    final rawData = payload['data'];
+    if (rawData is! List || rawData.length != request.inputs.length) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_RESPONSE_COUNT_MISMATCH',
+      );
+    }
+
+    final ordered = List<List<double>?>.filled(request.inputs.length, null);
+    for (final item in rawData) {
+      if (item is! Map ||
+          item['index'] is! int ||
+          item['embedding'] is! List) {
+        throw const AiCloudEmbeddingException(
+          'AI_CLOUD_EMBEDDING_RESPONSE_ITEM_INVALID',
+        );
+      }
+      final index = item['index'] as int;
+      if (index < 0 || index >= ordered.length || ordered[index] != null) {
+        throw const AiCloudEmbeddingException(
+          'AI_CLOUD_EMBEDDING_RESPONSE_INDEX_INVALID',
+        );
+      }
+      final rawVector = item['embedding'] as List;
+      if (rawVector.length != dimension) {
+        throw const AiCloudEmbeddingException(
+          'AI_CLOUD_EMBEDDING_DIMENSION_MISMATCH',
+        );
+      }
+      final vector = <double>[];
+      for (final value in rawVector) {
+        if (value is! num || !value.toDouble().isFinite) {
+          throw const AiCloudEmbeddingException(
+            'AI_CLOUD_EMBEDDING_VECTOR_VALUE_INVALID',
+          );
+        }
+        vector.add(value.toDouble());
+      }
+      ordered[index] = normalization == 'l2' ? _l2Normalize(vector) : vector;
+    }
+
+    if (ordered.any((vector) => vector == null)) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_RESPONSE_INDEX_MISSING',
+      );
+    }
+    final reportedModel = payload['model'];
+    if (reportedModel != null &&
+        (reportedModel is! String || reportedModel.trim().isEmpty)) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_RESPONSE_MODEL_INVALID',
+      );
+    }
+
+    return AiCloudEmbeddingResponse(
+      embeddings: ordered.cast<List<double>>(),
+      dimension: dimension,
+      normalization: normalization!,
+      reportedModel: reportedModel as String?,
+      usage: _parseUsage(payload['usage']),
+    );
+  }
+
+  List<double> _l2Normalize(List<double> vector) {
+    final squaredNorm = vector.fold<double>(
+      0,
+      (sum, value) => sum + value * value,
+    );
+    final norm = math.sqrt(squaredNorm);
+    if (!norm.isFinite || norm == 0) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_VECTOR_NORM_INVALID',
+      );
+    }
+    return vector.map((value) => value / norm).toList(growable: false);
+  }
+
+  AiCloudEmbeddingUsage? _parseUsage(Object? raw) {
+    if (raw is! Map) return null;
+    int? nonNegativeInt(String key) {
+      final value = raw[key];
+      return value is int && value >= 0 ? value : null;
+    }
+
+    final prompt = nonNegativeInt('prompt_tokens');
+    final total = nonNegativeInt('total_tokens');
+    if (prompt == null && total == null) return null;
+    return AiCloudEmbeddingUsage(
+      promptTokens: prompt,
+      totalTokens: total,
+    );
+  }
+
+  Uri _endpoint(AiProviderConfig provider) {
+    final base = Uri.tryParse(provider.baseUrl);
+    if (base == null ||
+        base.scheme.toLowerCase() != 'https' ||
+        base.host.isEmpty ||
+        base.userInfo.isNotEmpty ||
+        base.hasQuery ||
+        base.hasFragment) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_BASE_URL_INVALID',
+      );
+    }
+    final basePath = base.path.replaceFirst(RegExp(r'/+$'), '');
+    return base.replace(path: '$basePath$_endpointSuffix');
+  }
+
+  String _httpFailureCode(int statusCode) {
+    if (statusCode == 401) return 'AI_CLOUD_EMBEDDING_AUTH_REJECTED';
+    if (statusCode == 403) return 'AI_CLOUD_EMBEDDING_ACCESS_FORBIDDEN';
+    if (statusCode == 429) return 'AI_CLOUD_EMBEDDING_RATE_LIMITED';
+    if (statusCode >= 500) return 'AI_CLOUD_EMBEDDING_SERVER_ERROR';
+    return 'AI_CLOUD_EMBEDDING_HTTP_REJECTED';
+  }
+
+  String? _header(Map<String, String> headers, String name) {
+    for (final entry in headers.entries) {
+      if (entry.key.toLowerCase() == name.toLowerCase()) return entry.value;
+    }
+    return null;
+  }
+}
