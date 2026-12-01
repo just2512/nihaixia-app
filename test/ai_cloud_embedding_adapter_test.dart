@@ -463,5 +463,35 @@ void main() {
         throwsA(adapterError('AI_CLOUD_EMBEDDING_CONTENT_TYPE_UNSUPPORTED')),
       );
     });
+
+    test('rejects insecure or ambiguous provider base URLs before dispatch', () async {
+      var calls = 0;
+      final transport = AiHttpTransport(client: _ResponseClient((_) async {
+        calls++;
+        throw StateError('Invalid base URL must not dispatch');
+      }));
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+
+      for (final baseUrl in [
+        'http://api.example.test/v1',
+        'https://user:password@api.example.test/v1',
+        'https://api.example.test/v1?tenant=private',
+        'https://api.example.test/v1#fragment',
+        'not-a-valid-url',
+      ]) {
+        await expectLater(
+          adapter.invoke(
+            model: _resolved(baseUrl: baseUrl),
+            request: _request(),
+            credential: 'secret',
+          ),
+          throwsA(adapterError('AI_CLOUD_EMBEDDING_BASE_URL_INVALID')),
+          reason: 'base URL must be rejected before transport: $baseUrl',
+        );
+      }
+
+      expect(calls, 0);
+    });
   });
 }
