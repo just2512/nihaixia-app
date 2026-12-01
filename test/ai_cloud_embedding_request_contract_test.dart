@@ -62,4 +62,39 @@ void main() {
       );
     });
   });
+
+  group('AiCloudEmbeddingResponse', () {
+    test('takes a deep immutable snapshot of vectors', () {
+      final first = <double>[0.25, 0.75];
+      final second = <double>[1.0, 0.0];
+      final vectors = <List<double>>[first, second];
+
+      final response = AiCloudEmbeddingResponse(
+        embeddings: vectors,
+        dimension: 2,
+        normalization: 'none',
+        reportedModel: 'embedding-model-v1',
+        usage: const AiCloudEmbeddingUsage(
+          promptTokens: 9,
+          totalTokens: 9,
+        ),
+      );
+
+      first[0] = 99;
+      vectors.add(<double>[3.0, 4.0]);
+
+      expect(response.embeddings, [
+        [0.25, 0.75],
+        [1.0, 0.0],
+      ]);
+      expect(
+        () => response.embeddings.add(<double>[3.0, 4.0]),
+        throwsUnsupportedError,
+      );
+      expect(
+        () => response.embeddings.first[0] = 99,
+        throwsUnsupportedError,
+      );
+    });
+  });
 }
