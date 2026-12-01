@@ -466,6 +466,22 @@ void main() {
       );
     });
 
+    test('rejects a JSON-like but non-JSON media type', () async {
+      final transport = AiHttpTransport(client: _ResponseClient((_) async =>
+          http.StreamedResponse(
+            Stream.value(utf8.encode(jsonEncode(_payload()))),
+            200,
+            headers: const {'content-type': 'application/jsonp'},
+          )));
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+
+      await expectLater(
+        adapter.invoke(model: _resolved(), request: _request(), credential: 'secret'),
+        throwsA(adapterError('AI_CLOUD_EMBEDDING_CONTENT_TYPE_UNSUPPORTED')),
+      );
+    });
+
     test('appends the endpoint after a validated base path with trailing slash', () async {
       http.BaseRequest? captured;
       final transport = AiHttpTransport(client: _ResponseClient((request) async {
