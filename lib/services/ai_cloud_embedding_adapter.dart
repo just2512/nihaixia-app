@@ -251,10 +251,10 @@ class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
   List<double> _l2Normalize(List<double> vector) {
     // Scale before squaring so finite provider values near the IEEE-754
     // extremes do not overflow or underflow the squared norm.
-    final scale = vector.fold<double>(
-      0,
-      (largest, value) => math.max(largest, value.abs()),
-    );
+    final scale = vector.fold<double>(0, (largest, value) {
+      final absolute = value.abs();
+      return absolute > largest ? absolute : largest;
+    });
     if (!scale.isFinite || scale == 0) {
       throw const AiCloudEmbeddingException(
         'AI_CLOUD_EMBEDDING_VECTOR_NORM_INVALID',
