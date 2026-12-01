@@ -281,7 +281,13 @@ void main() {
     });
 
     test('leaves missing or malformed provider usage UNKNOWN', () async {
-      for (final usage in [null, {'prompt_tokens': 'unknown'}]) {
+      for (final usage in [
+        null,
+        {'prompt_tokens': 'unknown'},
+        {'prompt_tokens': 11},
+        {'total_tokens': 11},
+        {'prompt_tokens': 11, 'total_tokens': -1},
+      ]) {
         final payload = _payload(usage: usage);
         final transport = AiHttpTransport(client: _ResponseClient((_) async =>
             http.StreamedResponse(
