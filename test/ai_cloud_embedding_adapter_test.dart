@@ -519,5 +519,31 @@ void main() {
       expect((captured! as http.Request).url.toString(),
           'https://api.example.test/proxy/v2/embeddings');
     });
+
+    test('rejects CR/LF credential header injection before dispatch', () async {
+      var calls = 0;
+      final transport = AiHttpTransport(client: _ResponseClient((_) async {
+        calls++;
+        throw StateError('HTTP dispatch must not occur for an invalid header');
+      }));
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+
+      for (final credential in [
+        'secret\\r\\nX-Injected: yes',
+        'secret\\nX-Injected: yes',
+      ]) {
+        await expectLater(
+          adapter.invoke(
+            model: _resolved(),
+            request: _request(),
+            credential: credential,
+          ),
+          throwsA(adapterError('AI_HTTP_HEADER_INVALID')),
+        );
+      }
+
+      expect(calls, 0);
+    });
   });
 }
