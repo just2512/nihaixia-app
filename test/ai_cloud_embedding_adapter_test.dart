@@ -451,32 +451,19 @@ void main() {
       }
     });
 
-    test('rejects unsafe provider base URLs before dispatch', () async {
-      var calls = 0;
-      final transport = AiHttpTransport(client: _ResponseClient((_) async {
-        calls++;
-        throw StateError('Unsafe Base URL must not dispatch');
-      }));
-      addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
-
+    test('provider config rejects unsafe Base URLs before adapter dispatch', () {
       for (final baseUrl in [
         'http://api.example.test/v1',
         'https://user:password@api.example.test/v1',
         'https://api.example.test/v1?token=secret',
         'https://api.example.test/v1#fragment',
       ]) {
-        await expectLater(
-          adapter.invoke(
-            model: _resolved(baseUrl: baseUrl),
-            request: _request(),
-            credential: 'secret',
-          ),
-          throwsA(adapterError('AI_CLOUD_EMBEDDING_BASE_URL_INVALID')),
-          reason: 'must reject unsafe Base URL: $baseUrl',
+        expect(
+          () => _resolved(baseUrl: baseUrl),
+          throwsA(isA<ArgumentError>()),
+          reason: 'provider config must reject unsafe Base URL: $baseUrl',
         );
       }
-      expect(calls, 0);
     });
 
     test('rejects non-JSON response type', () async {
