@@ -379,6 +379,8 @@ void main() {
         {'total_tokens': 11},
         {'prompt_tokens': 11, 'total_tokens': -1},
         {'prompt_tokens': 11, 'total_tokens': 9},
+        // Embeddings have no completion tokens; total must equal prompt.
+        {'prompt_tokens': 11, 'total_tokens': 12},
       ]) {
         final payload = _payload(usage: usage);
         final transport = AiHttpTransport(client: _ResponseClient((_) async =>
