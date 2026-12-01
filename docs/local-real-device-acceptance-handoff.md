@@ -711,3 +711,11 @@ GPU 与 CPU 必须分开建会话、分别记录。每次记录用户选择 back
 - **当前应用版本：** `pubspec.yaml` 仍为 `2.0.0+8048`，Android applicationId 仍为 `com.nihaisha.nihaisha_app`；本地实际构建前仍须重新获取最新 master SHA 与 CI 终态，不能直接把 `805f...` 当作之后所有文档提交的最新 HEAD。
 - **设备状态：** PR #622 未连接或操作 Find N2，也未产生设备 TRACE。E4B 实际推理、GPU/CPU 各 20 轮、`state:7`、媒体、Activity/process restart、真实 KV Cache/context、覆盖升级、Keystore 与授权正向场景继续 MISSING / UNKNOWN / LOCAL ONLY；不因云端 CI 通过而提升。
 - **工作流 I：** 用户 Markdown 书架继续 DEFERRED / NOT AUTHORIZED。
+
+
+## 21. 2026-11-30 Stage 5 Embedding PoC（LOCAL-EMBED-RUNTIME-POC-20261130）
+
+- **唯一证据源：** `docs/tasks/LOCAL-EMBED-RUNTIME-POC-20261130.md` 第 4 节是设备验收步骤与当前 `MISSING / UNKNOWN / BLOCKED` 证据的唯一维护位置；本文件只记指针，不复制任务卡正文。
+- **Task ID / PR / 交付 HEAD：** `LOCAL-EMBED-RUNTIME-POC-20261130` · [#661](https://github.com/just2512/nihaixia-app/pull/661) · `60540ba8443485157d6e4d4eae50ae3d5b414f1b`（内容 = `7e72a003` 的 test-only 态，追加 revert 净零）。
+- **交付定性：** 本次仅完成 LiteRT-LM Embedding API 编译合同与 test-only 向量契约测试；不代表 Embedding Runtime 已完成生产接线或 Find N2 真机验收。
+- **真机状态：** 模型运行、输出维度、归一化、内存、温度、释放与失败恢复均为 `MISSING / UNKNOWN / BLOCKED`，以任务卡第 4 节为准，本文件不预填设备结果。
