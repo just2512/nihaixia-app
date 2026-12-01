@@ -287,6 +287,7 @@ void main() {
         {'prompt_tokens': 11},
         {'total_tokens': 11},
         {'prompt_tokens': 11, 'total_tokens': -1},
+        {'prompt_tokens': 11, 'total_tokens': 9},
       ]) {
         final payload = _payload(usage: usage);
         final transport = AiHttpTransport(client: _ResponseClient((_) async =>
