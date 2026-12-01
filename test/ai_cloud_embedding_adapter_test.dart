@@ -272,6 +272,33 @@ void main() {
       }
     });
 
+    test('L2 normalization remains stable for very large and tiny finite values', () async {
+      for (final vector in [
+        [1e308, 1e308],
+        [1e-308, 1e-308],
+      ]) {
+        final payload = _payload(data: [
+          {'index': 0, 'embedding': vector},
+          {'index': 1, 'embedding': [0.0, 2.0]},
+        ]);
+        final transport = AiHttpTransport(client: _ResponseClient((_) async =>
+            http.StreamedResponse(
+              Stream.value(utf8.encode(jsonEncode(payload))),
+              200,
+              headers: const {'content-type': 'application/json'},
+            )));
+        final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+        final result = await adapter.invoke(
+          model: _resolved(),
+          request: _request(),
+          credential: 'secret',
+        ) as AiCloudEmbeddingResponse;
+        expect(result.embeddings.first[0], closeTo(0.7071067811865476, 1e-12));
+        expect(result.embeddings.first[1], closeTo(0.7071067811865476, 1e-12));
+        transport.close();
+      }
+    });
+
     test('rejects zero vector when L2 normalization is requested', () async {
       final payload = _payload(data: [
         {'index': 0, 'embedding': [0.0, 0.0]},
