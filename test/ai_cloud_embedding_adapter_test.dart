@@ -307,6 +307,57 @@ void main() {
       }
     });
 
+    test('rejects malformed JSON, incomplete payloads and invalid response items', () async {
+      final cases = <({String body, String code})>[
+        (body: 'not-json', code: 'AI_CLOUD_EMBEDDING_RESPONSE_JSON_INVALID'),
+        (
+          body: jsonEncode({'model': 'embedding-model-v1'}),
+          code: 'AI_CLOUD_EMBEDDING_RESPONSE_COUNT_MISMATCH',
+        ),
+        (
+          body: jsonEncode({
+            'data': [
+              {'index': 0, 'embedding': [1.0, 2.0]},
+              {'index': 1, 'embedding': 'not-a-vector'},
+            ],
+          }),
+          code: 'AI_CLOUD_EMBEDDING_RESPONSE_ITEM_INVALID',
+        ),
+        (
+          body: jsonEncode({
+            'model': ' ',
+            'data': [
+              {'index': 0, 'embedding': [1.0, 2.0]},
+              {'index': 1, 'embedding': [1.0, 2.0]},
+            ],
+          }),
+          code: 'AI_CLOUD_EMBEDDING_RESPONSE_MODEL_INVALID',
+        ),
+      ];
+
+      for (final item in cases) {
+        final transport = AiHttpTransport(
+          client: _ResponseClient(
+            (_) async => http.StreamedResponse(
+              Stream.value(utf8.encode(item.body)),
+              200,
+              headers: const {'content-type': 'application/json'},
+            ),
+          ),
+        );
+        addTearDown(transport.close);
+        final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+        await expectLater(
+          adapter.invoke(
+            model: _resolved(),
+            request: _request(),
+            credential: 'secret',
+          ),
+          throwsA(adapterError(item.code)),
+        );
+      }
+    });
+
     test('rejects non-JSON response type', () async {
       final transport = AiHttpTransport(client: _ResponseClient((_) async =>
           http.StreamedResponse(
