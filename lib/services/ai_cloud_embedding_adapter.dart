@@ -68,14 +68,13 @@ class AiCloudEmbeddingException implements Exception {
 /// OpenAI-compatible Embeddings protocol adapter. Provider identity and host
 /// remain user-defined; this class identifies only the wire protocol.
 class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
-  AiOpenAiEmbeddingAdapter({required AiHttpTransport transport})
-      : _transport = transport;
+  AiOpenAiEmbeddingAdapter({required this.transport});
 
   static const String adapterIdentity = 'openai-embeddings';
   static const String protocolIdentity = 'openai-embeddings-v1';
   static const String _endpointSuffix = '/embeddings';
 
-  final AiHttpTransport _transport;
+  final AiHttpTransport transport;
 
   @override
   String get adapterId => adapterIdentity;
@@ -143,7 +142,7 @@ class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
     };
     final AiHttpTransportResponse response;
     try {
-      response = await _transport.post(
+      response = await transport.post(
         uri: uri,
         headers: {
           'authorization': 'Bearer $credential',

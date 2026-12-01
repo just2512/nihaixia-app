@@ -75,7 +75,7 @@ Map<String, Object?> _payload({
         {'object': 'embedding', 'index': 0, 'embedding': [3.0, 4.0]},
         {'object': 'embedding', 'index': 1, 'embedding': [0.0, 2.0]},
       ],
-  if (usage != null) 'usage': usage,
+  'usage': usage,
 };
 
 AiCloudEmbeddingAdapterErrorMatcher adapterError(String code) =>
@@ -102,7 +102,7 @@ void main() {
           Stream.value(utf8.encode(jsonEncode(_payload(data: [
             {'index': 1, 'embedding': [0.0, 2.0]},
             {'index': 0, 'embedding': [3.0, 4.0]},
-          ]))),
+          ])))),
           200,
           headers: const {'content-type': 'application/json; charset=utf-8'},
         );
@@ -156,7 +156,7 @@ void main() {
       var calls = 0;
       final transport = AiHttpTransport(client: _ResponseClient((_) async {
         calls++;
-        return http.StreamedResponse(Stream.value([]), 200);
+        throw StateError('Unexpected HTTP dispatch');
       }));
       addTearDown(transport.close);
       final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
