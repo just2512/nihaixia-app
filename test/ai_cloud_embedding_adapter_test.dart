@@ -337,6 +337,49 @@ void main() {
       expect(calls, 1);
     });
 
+    test('maps each documented HTTP status class without exposing response bodies', () async {
+      final cases = <({int status, String code})>[
+        (status: 400, code: 'AI_CLOUD_EMBEDDING_HTTP_REJECTED'),
+        (status: 401, code: 'AI_CLOUD_EMBEDDING_AUTH_REJECTED'),
+        (status: 403, code: 'AI_CLOUD_EMBEDDING_ACCESS_FORBIDDEN'),
+        (status: 429, code: 'AI_CLOUD_EMBEDDING_RATE_LIMITED'),
+        (status: 500, code: 'AI_CLOUD_EMBEDDING_SERVER_ERROR'),
+        (status: 503, code: 'AI_CLOUD_EMBEDDING_SERVER_ERROR'),
+      ];
+
+      for (final item in cases) {
+        var calls = 0;
+        final transport = AiHttpTransport(client: _ResponseClient((_) async {
+          calls++;
+          return http.StreamedResponse(
+            Stream.value(utf8.encode('provider-secret-response-body')),
+            item.status,
+            headers: const {'content-type': 'application/json'},
+          );
+        }));
+        final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+
+        Object? capturedError;
+        try {
+          await adapter.invoke(
+            model: _resolved(),
+            request: _request(),
+            credential: 'credential-must-not-leak',
+          );
+          fail('Expected HTTP ${item.status} to be rejected');
+        } on Object catch (error) {
+          capturedError = error;
+        } finally {
+          transport.close();
+        }
+
+        expect(capturedError, adapterError(item.code));
+        expect(capturedError.toString(), isNot(contains('provider-secret-response-body')));
+        expect(capturedError.toString(), isNot(contains('credential-must-not-leak')));
+        expect(calls, 1, reason: 'HTTP ${item.status} must not be retried');
+      }
+    });
+
     test('rejects redirects without following or resending credentials', () async {
       var calls = 0;
       http.Request? captured;
