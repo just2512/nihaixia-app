@@ -181,8 +181,7 @@ void main() {
 
     test('enforces batch and exact tokenizer-reported per-input limits', () async {
       final transport = AiHttpTransport(client: _ResponseClient((_) async {
-        fail('No HTTP request should be sent');
-        return http.StreamedResponse(Stream.value([]), 200);
+        throw StateError('Unexpected HTTP dispatch');
       }));
       addTearDown(transport.close);
       final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
