@@ -2,7 +2,7 @@
 
 > 状态：IN_PROGRESS / Batch 1 implementation
 > Owner：Remote（设置 UI、共享执行台账与 Fork License inventory 单写者）
-> Baseline：master `8dcd6bbe9417ecd670e65f00891dd5b9357bb4ea`
+> Baseline：master `68891673aa2e0b7f13c602848a73e156c91f02b8`
 > 依据：完整模型开发方案 §10、§14、§14.1、§14.2；Stage 1 配置合同与 Stage 2 Gateway 已合并。
 
 ## 1. 任务目标
@@ -70,3 +70,8 @@ Architecture DTO、数据库 schema、Credential Vault、Gateway/transport 与 N
 - Added a Widget regression for a stale settings snapshot: the delete dialog opens while the Provider has no model references, then another writer creates a ModelConfig referencing that Provider before confirmation.
 - The repository transaction rejects the deletion; the UI must restore the original opaque credential reference, and the Credential Vault must still return the unchanged secret.
 - This tests the existing DB/Vault compensation path without changing Provider/Model schema, credential storage or production routing.
+
+
+## CI closeout diagnosis — 2026-12-02
+
+The previous exact HEAD `f61b784e7c181e72e42ef962383b2fb8dc855469` did not show a test assertion failure before cancellation. GitHub Actions terminated Branch validation at its 30-minute job limit and the full Flutter regression at its 35-minute job limit; PR required gate then failed and Android verification was skipped downstream. This update raises both job windows to 60 minutes and switches changed/full test commands to the expanded reporter so individual test progress is visible. The test inventory and assertions are unchanged; this is not an acceptance result.
