@@ -1,7 +1,7 @@
 # AI-MODEL-SETTINGS-UI-20261129 — Stage 8 模型设置 UI（Batch 1）
 
 > 状态：IN_PROGRESS / Batch 1 implementation
-> Owner：Remote/UI；Integration 单写执行台账与 Fork License inventory
+> Owner：Remote（设置 UI、共享执行台账与 Fork License inventory 单写者）
 > Baseline：master `8dcd6bbe9417ecd670e65f00891dd5b9357bb4ea`
 > 依据：完整模型开发方案 §10、§14、§14.1、§14.2；Stage 1 配置合同与 Stage 2 Gateway 已合并。
 
@@ -36,7 +36,7 @@ Remote/UI：
 - `lib/data/ai_model_config_repository.dart`（仅补充安全删除 task selection 的操作，不改变 schema/DTO）
 - `test/ai_model_settings_screen_test.dart`
 
-Architecture DTO、数据库 schema、Credential Vault、Gateway/transport 与 Native E4B 不是本任务写入范围。Integration 单写 Fork License inventory/DEP5 和执行台账。
+Architecture DTO、数据库 schema、Credential Vault、Gateway/transport 与 Native E4B 不是本任务写入范围。Remote 单写 Fork License inventory/DEP5 和执行台账；本任务代码切片不另改这些共享文件，Remote 在本 PR diff 中同步维护。
 
 ## 5. 验收
 
