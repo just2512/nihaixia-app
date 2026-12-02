@@ -1408,3 +1408,9 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored isolated LiteRT-LM Embedding API compile/vector contract tests, Find N2 instrumented TRACE source and Local Embedding PoC task card. No production embedding scheduling or device acceptance is included; ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-HTTP-STREAM-BOUNDARY-20261202.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored HTTP stream size-bound and pre-listen cancellation regression task card; ownership evidence remains required.
