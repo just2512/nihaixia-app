@@ -1446,3 +1446,9 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored deterministic generative token-budget preflight policy, source-provenance and boundary regression tests, and task specification. No Gateway dispatch integration is included; ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-SSE-LEADING-BOM-20261202.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored SSE stream leading UTF-8 BOM fix task card and byte-level regression scope. Ownership evidence remains required.
