@@ -537,6 +537,12 @@ jobs:
           mkdir -p build/ci-diagnostics
           flutter build apk --debug --no-pub --target-platform android-arm64 -P disable-abi-filtering=true 2>&1 | tee build/ci-diagnostics/android-arm64-build.log
 
+      - name: Compile Android instrumentation test APK
+        id: android_instrumentation_compile
+        # Compile the real androidTest source without requiring a physical device.
+        # Find N2 inference/latency/memory/thermal acceptance remains Local-only TRACE.
+        run: cd android && ./gradlew :app:assembleDebugAndroidTest -Ptarget-platform=android-arm64
+
       - name: Verify merged Android backup manifest
         id: verify_backup_manifest
         shell: bash

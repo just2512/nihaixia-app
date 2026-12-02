@@ -777,14 +777,12 @@ MainActivity 的 MethodChannel 入口与当前 UI 调用关系如下。所有推
 - Embedding/Reranker 使用各自输入长度/候选条数合同，不使用生成模型 contextWindowTokens。
 - 长上下文不放宽 Session ID 隔离、transcript、SessionState provenance、用户确认和 UNKNOWN 不重放。
 
-### 6.5 Local / Remote / Architecture / Integration 责任
+### 6.5 Local / Remote 双执行主体职责
 
-| Workstream | 主要交付 | 不得声称 |
+| 执行主体 | 主要交付 | 不得声称 |
 |---|---|---|
-| Local | 本地 Embedding/Reranker 格式、运行库、Tokenizer、文件导入完整性、Find N2 内存/耗时/稳定性和真实 TRACE；现有 E4B GPU/CPU/媒体/生命周期实机验收 | 不得以云端 Mock、CI 或代码存在声称本地模型/设备 PASS |
-| Remote | Provider Adapter、Credential Vault、统一 Gateway、设置/模型配置、云端各任务 Adapter、SQLite 配置/索引方案与自动化测试 | 不得声称 Find N2 设备运行已通过 |
-| Architecture | 公共 taskKey、配置 DTO、授权状态、失败语义、Adapter 接口与五层边界冻结 | 不把规范文本当作实现完成 |
-| Integration | 当前 master 基线、文件 Owner、PR、CI、合并后主线同步和执行台账 | 不让多个分支同时写相同共享文件 |
+| Local | Local Embedding/Reranker 格式、运行库、Tokenizer、模型文件完整性、Find N2 内存/耗时/稳定性和真实 TRACE；现有 E4B GPU/CPU/媒体/生命周期实机验收 | 不得以云端 Mock、CI 或代码存在声称本地模型/设备 PASS；没有原始设备 TRACE 时状态必须为 MISSING / UNKNOWN |
+| Remote | 公共 taskKey/配置 DTO/授权状态/失败语义/Adapter 接口与五层边界的规范设计和维护；Provider Adapter、Credential Vault、统一 Gateway、设置/模型配置、云端各任务 Adapter、Gradle/构建/CI、SQLite 配置/索引方案、共享文档、许可证清单、任务/PR/合并和执行台账 | 不得声称 Find N2 设备运行已通过；不得把架构设计、任务集成、许可证登记或 PR 协调写成等待第三执行主体 |
 
 ### 6.6 当前实现状态边界
 
@@ -795,4 +793,4 @@ MainActivity 的 MethodChannel 入口与当前 UI 调用关系如下。所有推
 
 ### 10.7 完整模型改造开发方案（强制执行入口）
 
-v1.4 解决“允许做什么、不可越过什么”；完整开发方案进一步冻结“怎么实现、如何配置、怎么验收和如何回滚”。后续 Local、Remote、Architecture 与 Integration 的模型改造任务必须遵循 [本地与云端 AI 模型完整开发方案](ai-local-cloud-model-development-plan.md)。若代码任务发现方案与最新源码不一致，先登记差异和证据，由 Architecture 更新方案后再实施；不得在代码 PR 中自行改变公共模型配置、Provider 协议、索引 generation 或失败语义。
+v1.4 解决“允许做什么、不可越过什么”；完整开发方案进一步冻结“怎么实现、如何配置、怎么验收和如何回滚”。后续 Local 与 Remote 的模型改造任务必须遵循 [本地与云端 AI 模型完整开发方案](ai-local-cloud-model-development-plan.md)。若代码任务发现方案与最新源码不一致，先登记差异和证据，由 Remote 更新共享规范后再实施；Local 提供真实设备约束与 TRACE，不承担远端 GitHub/共享文档写入。Architecture 设计、公共契约冻结、任务集成、PR/CI 协调与合并均由 Remote 执行，不单列 Architecture / Integration 第三角色。不得在代码 PR 中擅自改变公共模型配置、Provider 协议、索引 generation 或失败语义。
