@@ -1414,3 +1414,10 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Remote-owned license registration for the exact new paths on PR #658; ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-HTTP-STREAM-DEADLINE-20261202.md
+ test/ai_http_transport_stream_deadline_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored regression test and task card for AiHttpTransport.postStream absolute response deadline and upstream cancellation. No production transport change or real Provider call is included; ownership evidence remains required.
