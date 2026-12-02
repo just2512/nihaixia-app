@@ -159,7 +159,7 @@ class AiOrderedCandidateIdsRerankerAdapter implements AiModelTaskAdapter {
       totalInputTokens += candidate.tokenCount;
     }
 
-    final uri = _endpoint(provider!.baseUrl);
+    final uri = _endpoint(provider.baseUrl);
     final body = <String, Object?>{
       'model': config.modelIdentifier,
       'query': request.query,
