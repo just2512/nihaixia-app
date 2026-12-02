@@ -5483,3 +5483,11 @@ PR HEAD 门禁证据：
 - **本次直接落地批次：** 建立替代分支 `fix/local-embed-instrumentation-and-ownership-20261202`，基于 #661 原始 HEAD `8a20fa5eb6032046d784ec0c839a6ddf47f3e44e`。Remote 在该分支负责 AndroidJUnitRunner 与 AndroidX test runner/JUnit 依赖接线，并将 #661 三条实际新增路径登记为 Fork Commercial 候选（`OWNERSHIP_EVIDENCE_REQUIRED`，不构成权属法律结论）。Local 仍负责 Find N2 真机 TRACE；模型文件已由 Local 独立核验 SHA-256 `2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb`、大小 `164626432`，但六项 instrumentation 设备实测仍未执行，维持 MISSING / UNKNOWN。
 - **此前错误等待的撤销：** #661 不再等待 Integration 指派 Gradle 单写者；Gradle runner/dependencies 归 Remote。本次分支完成后由 Remote 创建/更新 PR、监控精确 HEAD CI，并在通过后核对主线 Push CI。任何旧评论中“等 Integration/第三方登记”或“等待 Integration Gradle owner”的指令，均由本节及本次 PR 纠偏评论覆盖。
 - **下一批：** Remote 继续按 PR 实际 diff 批量修复 #657、#658/#659、#662/#663、#664/#665、#666 的许可证登记与旧 PR 描述；设备端证据由 Local 按单一交接文件提供。所有 CI 状态仍绑定各自最新 PR HEAD，历史 PASS 不自动继承。
+
+### 161.1 本轮纠偏后的 PR 状态
+
+- **当前开放数量：** 11 个：#667、#666、#665、#664、#663、#662、#661、#659、#658、#657、#640。此前盘点的 #650、#651 已分别确认由 #658、#659 替代并关闭；#626 是零文件变更的历史审计登记，正文与评论证据保留后关闭。
+- **责任修正：** #657、#658、#659、#662、#663、#664、#665、#666 的任务卡已修正为 Remote 负责共享清单/台账；这些 PR 的对应 Fork License 缺项已在各自实际分支登记。相关 PR Conversation 均追加双执行主体纠偏评论。#661 原分支保留到替代 PR #667 完成后再关闭；#667 已接入 Gradle runner/dependencies 和清单，Local 的设备 TRACE 仍需独立执行。
+- **重复 PR 去重证据：** #650/#658 的 Gateway、Coordinator 和两项测试文件在两个分支的 blob SHA 完全相同；#651/#659 的新分支保留旧 Adapter 行为，并增加 Usage tuple 原子一致性检查与对应回归测试。关闭的是旧 PR，不删除旧分支、提交或审计历史。
+- **不再允许的阻塞状态：** 不得把 Fork License、DEP5、共享架构/计划/台账、Gradle 接线或 PR 合并写成等待 Integration/Architecture/第三方。它们由 Remote 实际执行；Local 的唯一待办是设备执行与真实 TRACE。当前各开放 PR 仍需按各自最终 SHA 完成原有五项门禁，门禁未完成不是第三方依赖。
+- **门禁快照：** #667 在上一 SHA `2261778529510b027d5113c22a6a5f1429795512` 的五项门禁曾全部 SUCCESS；随后为消除计划文档残留的 Architecture 角色并明确 instrumentation runner 用途又追加了文档/Gradle 注释提交，故该旧 SHA 的 PASS 不继承到最新 HEAD。最新 HEAD 必须重新完成五项验收后才可转 Ready/合并。
