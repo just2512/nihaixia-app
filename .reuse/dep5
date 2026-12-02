@@ -1400,3 +1400,9 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored B5 bounded-history task and Native pending-turn holder implementation, request-scoped completion handling, JVM lifecycle/failure-retention regressions and task specifications. Ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-TASK-RESOLVER-PERSISTED-SELECTION-20261202.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored persisted TaskSelection invalid-combination regression task card; ownership evidence remains required.
