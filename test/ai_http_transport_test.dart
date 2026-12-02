@@ -6,6 +6,19 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:nihaisha_app/services/ai_http_transport.dart';
 
+class _StreamedResponseClient extends http.BaseClient {
+  _StreamedResponseClient(this.handler);
+
+  final Future<http.StreamedResponse> Function(http.BaseRequest) handler;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      handler(request);
+
+  @override
+  void close() {}
+}
+
 Matcher transportError(String code) =>
     isA<AiHttpTransportException>().having(
       (error) => error.code,
@@ -196,6 +209,61 @@ void main() {
         expect(error.code, 'AI_HTTP_TLS_FAILED');
         expect(error.toString(), isNot(contains('sensitive platform detail')));
       }
+    });
+
+
+    test('bounds streamed response bytes and fails the consumer', () async {
+      final client = _StreamedResponseClient((_) async => http.StreamedResponse(
+            Stream<List<int>>.fromIterable([
+              [1, 2, 3],
+              [4, 5],
+            ]),
+            200,
+          ));
+      final transport = AiHttpTransport(
+        client: client,
+        maxResponseBodyBytes: 4,
+      );
+      addTearDown(transport.close);
+
+      final response = await transport.postStream(
+        uri: Uri.https('api.example.test', '/v1/chat'),
+        headers: const {},
+        bodyBytes: [1],
+      );
+
+      await expectLater(
+        response.bodyStream.toList(),
+        throwsA(transportError('AI_HTTP_RESPONSE_BODY_TOO_LARGE')),
+      );
+    });
+
+    test('cancels upstream response before the body is listened to',
+        () async {
+      var upstreamCancelled = false;
+      final upstream = StreamController<List<int>>(
+        onCancel: () {
+          upstreamCancelled = true;
+        },
+      );
+      final transport = AiHttpTransport(
+        client: _StreamedResponseClient((_) async => http.StreamedResponse(
+              upstream.stream,
+              200,
+            )),
+      );
+      addTearDown(transport.close);
+
+      final response = await transport.postStream(
+        uri: Uri.https('api.example.test', '/v1/chat'),
+        headers: const {},
+        bodyBytes: [1],
+      );
+
+      await response.cancel();
+
+      expect(upstreamCancelled, isTrue);
+      await upstream.close();
     });
   });
 }
