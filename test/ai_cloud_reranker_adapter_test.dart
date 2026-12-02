@@ -405,6 +405,34 @@ void main() {
       );
     });
 
+    test('passes nonblank credentials through unchanged', () async {
+      const credential = ' \tsecret-value \t';
+      http.BaseRequest? captured;
+      var calls = 0;
+      final transport = AiHttpTransport(
+        client: _ResponseClient((request) async {
+          calls++;
+          captured = request;
+          return _jsonResponse(_payload());
+        }),
+      );
+      addTearDown(transport.close);
+      final adapter = AiOrderedCandidateIdsRerankerAdapter(transport: transport);
+
+      final response = await adapter.invoke(
+        model: _resolved(),
+        request: _request(),
+        credential: credential,
+      );
+
+      expect(response, isA<AiCloudRerankerResponse>());
+      expect(calls, 1);
+      expect(
+        (captured! as http.Request).headers['authorization'],
+        'Bearer $credential',
+      );
+    });
+
     test('rejects whitespace-only credentials before dispatch', () async {
       var calls = 0;
       final transport = AiHttpTransport(client: _ResponseClient((_) async {

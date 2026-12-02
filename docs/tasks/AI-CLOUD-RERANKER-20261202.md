@@ -36,7 +36,7 @@ No changes to shared DTOs, schema/migrations, `main.dart`, Gateway/Coordinator, 
 
 Cover exact endpoint/model/query/candidate projection; arbitrary user provider/base path; insecure HTTP, embedded userinfo, query and fragment Base URL rejection by the shared provider contract; output permutation; wrong task/protocol/provider/model/credential rejection before dispatch; query/candidate/candidate-count limits; duplicate/empty input IDs; malformed JSON/schema; unknown/duplicate/missing/empty response IDs; HTTP status mapping without body leakage; redirect rejection; CR/LF credential header rejection before dispatch; and transport timeout/network error mapping where deterministic with the shared transport.
 
-- Missing or whitespace-only credentials are rejected before HTTP dispatch; nonblank credential contents are passed unchanged.
+- Missing or whitespace-only credentials are rejected before HTTP dispatch; nonblank credential contents are passed unchanged. A focused test must include leading/trailing whitespace around a nonblank value and assert the Authorization header retains the exact original contents.
 
 ## 5. Explicit exclusions
 
