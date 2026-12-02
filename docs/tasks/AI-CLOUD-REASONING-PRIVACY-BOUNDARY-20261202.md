@@ -40,3 +40,8 @@ Keep Draft until Branch validation including the new tests, Flutter regression, 
 ## Session-state privacy correction — 2026-12-02
 
 The input is a structured `SessionStateSnapshot`, not a preformatted Native prompt string. The cloud projection drops session/fact identifiers, all source/evidence/version/chunk pointers, active task IDs, diagnostics and `sourceReference` facts before serialization. A mismatched conversation snapshot fails closed. The Native prompt formatter remains unchanged.
+
+
+## Validation-order correction — 2026-12-02
+
+The first exact-HEAD run executed 8 tests successfully and found one test-ordering issue: an unrelated knowledge-budget guard could fire before the conversation-owner mismatch. The provider builder now validates the structured snapshot's session ownership before assembling scope-dependent prompt content; no fail-open path was added.

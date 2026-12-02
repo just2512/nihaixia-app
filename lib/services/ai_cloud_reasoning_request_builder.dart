@@ -81,6 +81,14 @@ class AiCloudReasoningRequestBuilder {
         'AI_CLOUD_ATTACHMENT_NOT_SUPPORTED',
       );
     }
+    if (consent.allowSessionState &&
+        sessionState != null &&
+        (sessionState.sessionId != reasoningRequest.sessionId ||
+            reasoningRequest.sessionId <= 0)) {
+      throw const AiCloudReasoningRequestException(
+        'AI_CLOUD_SESSION_STATE_SESSION_MISMATCH',
+      );
+    }
 
     final ranked = reasoningRequest.rankedEvidence;
     if (ranked.isNotEmpty && !consent.allowKnowledge) {
@@ -232,17 +240,15 @@ class AiCloudReasoningRequestBuilder {
 
     final lines = <String>[
       '【App 本会话结构化事实 v1】',
-      'status=' + status,
+      'status=$status',
       if (snapshot.status == SessionStateStatus.partial)
         '当前为 PARTIAL；未列出的字段不能被解释为不存在。',
       if (snapshot.status == SessionStateStatus.unknown ||
           snapshot.status == SessionStateStatus.sessionMismatch)
         '当前会话事实不可用；不得推断未提供的历史信息。',
       if (snapshot.omittedUserMessageCount > 0)
-        '较早用户原始消息省略数量=' +
-            snapshot.omittedUserMessageCount.toString() +
-            '；不能据此断言用户未提及相关信息。',
-      'facts=' + jsonEncode(facts),
+        '较早用户原始消息省略数量=${snapshot.omittedUserMessageCount}；不能据此断言用户未提及相关信息。',
+      'facts=${jsonEncode(facts)}',
     ];
     return lines.join('\n');
   }
