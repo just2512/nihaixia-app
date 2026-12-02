@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/models/ai_cloud_text_request.dart';
 import 'package:nihaisha_app/models/reasoning_request.dart';
+import 'package:nihaisha_app/models/session_state_snapshot.dart';
 import 'package:nihaisha_app/services/ai_cloud_reasoning_request_builder.dart';
 import 'package:nihaisha_app/services/assistant_knowledge_context.dart';
 
@@ -29,6 +30,38 @@ ReasoningRequest _request({
       knownEvidenceIds: known,
       allowedCapabilityIds: capabilities,
       attachmentType: attachmentType,
+    );
+
+SessionStateSnapshot _sessionState() => SessionStateSnapshot(
+      sessionId: 42,
+      revision: 'private-revision-1',
+      status: SessionStateStatus.restored,
+      facts: [
+        SessionStateFact(
+          factId: 'private-fact-id',
+          key: 'learningTopic',
+          value: '用户已确认正在学习',
+          provenance: SessionFactProvenance.userConfirmed,
+          sourceIds: const ['private-source-id'],
+        ),
+        SessionStateFact(
+          factId: 'private-source-fact',
+          key: 'sourceReference',
+          value: '不得发送的来源引用',
+          provenance: SessionFactProvenance.sourceReference,
+          sourceIds: const ['private-reference-id'],
+        ),
+      ],
+      evidenceReferences: const [
+        SessionEvidenceReference(
+          sourceId: 'private-evidence-source-id',
+          sourceVersion: 'private-version',
+          evidenceId: 'private-evidence-id',
+          chunkId: 'private-chunk-id',
+        ),
+      ],
+      activeTaskId: 'private-task-id',
+      diagnostics: const ['PRIVATE_DIAGNOSTIC'],
     );
 
 AssistantKnowledgeContextResult _knowledge({
@@ -63,7 +96,7 @@ AssistantKnowledgeContextResult _knowledge({
 
 void main() {
   group('AiCloudReasoningRequestBuilder', () {
-    test('preserves original user text and includes consented knowledge', () {
+    test('preserves user text and redacts session and source identifiers', () {
       final request = _request(
         ranked: const [
           ReasoningEvidenceReference(
@@ -80,27 +113,26 @@ void main() {
         reasoningRequest: request,
         knowledge: _knowledge(),
         roleContext: '当前角色：学习助手。',
-        sessionStateContext: '会话记忆：用户已确认正在学习。',
+        sessionState: _sessionState(),
       );
 
+      final prompt = cloud.messages.map((m) => m.content).join('\n');
       expect(cloud.messages.last.role, AiCloudTextRole.user);
       expect(cloud.messages.last.content, request.userText);
-      expect(
-        cloud.messages.any((m) => m.content.contains('阴阳互根互用')),
-        isTrue,
-      );
-      expect(
-        cloud.messages.any((m) => m.content.contains('会话记忆：用户已确认正在学习')),
-        isTrue,
-      );
-      expect(
-        cloud.messages.any((m) => m.content.contains('sourceId')),
-        isFalse,
-      );
-      expect(
-        cloud.messages.any((m) => m.content.contains('local://source/1')),
-        isFalse,
-      );
+      expect(prompt, contains('阴阳互根互用'));
+      expect(prompt, contains('用户已确认正在学习'));
+      expect(prompt, isNot(contains('private-source-id')));
+      expect(prompt, isNot(contains('private-reference-id')));
+      expect(prompt, isNot(contains('private-evidence-source-id')));
+      expect(prompt, isNot(contains('private-version')));
+      expect(prompt, isNot(contains('private-evidence-id')));
+      expect(prompt, isNot(contains('private-chunk-id')));
+      expect(prompt, isNot(contains('private-fact-id')));
+      expect(prompt, isNot(contains('private-task-id')));
+      expect(prompt, isNot(contains('private-revision-1')));
+      expect(prompt, isNot(contains('PRIVATE_DIAGNOSTIC')));
+      expect(prompt, isNot(contains('sourceId')));
+      expect(prompt, isNot(contains('local://source/1')));
     });
 
     test('requires confirmation for the exact selected provider', () {
@@ -111,7 +143,7 @@ void main() {
           reasoningRequest: _request(),
           knowledge: _knowledge(includeEvidence: false),
           roleContext: '当前角色：学习助手。',
-          sessionStateContext: '',
+          sessionState: null,
         ),
         throwsA(
           isA<AiCloudReasoningRequestException>().having(
@@ -139,7 +171,7 @@ void main() {
           reasoningRequest: _request(),
           knowledge: _knowledge(includeEvidence: false),
           roleContext: '当前角色：学习助手。',
-          sessionStateContext: '',
+          sessionState: null,
         ),
         throwsA(
           isA<AiCloudReasoningRequestException>().having(
@@ -165,12 +197,15 @@ void main() {
         reasoningRequest: _request(),
         knowledge: _knowledge(text: '不得发送的资料正文'),
         roleContext: '当前角色：学习助手。',
-        sessionStateContext: '不得发送的会话记忆',
+        sessionState: _sessionState(),
       );
 
-      expect(cloud.messages.any((m) => m.content.contains('不得发送的会话记忆')), isFalse);
-      expect(cloud.messages.any((m) => m.content.contains('不得发送的资料正文')), isFalse);
-      expect(cloud.messages.last.content, '解释本轮资料的核心观点');
+      final prompt = cloud.messages.map((m) => m.content).join('\n');
+      expect(prompt, isNot(contains('用户已确认正在学习')));
+      expect(prompt, isNot(contains('不得发送的来源引用')));
+      expect(prompt, isNot(contains('不得发送的资料正文')));
+      expect(prompt, isNot(contains('private-source-id')));
+      expect(prompt, contains('解释本轮资料的核心观点'));
     });
 
     test('refuses ranked evidence when knowledge scope is disabled', () {
@@ -197,7 +232,7 @@ void main() {
           ),
           knowledge: _knowledge(),
           roleContext: '当前角色：学习助手。',
-          sessionStateContext: '',
+          sessionState: null,
         ),
         throwsA(
           isA<AiCloudReasoningRequestException>().having(
@@ -225,7 +260,7 @@ void main() {
           ),
           knowledge: _knowledge(),
           roleContext: '当前角色：学习助手。',
-          sessionStateContext: '',
+          sessionState: null,
         ),
         throwsA(
           isA<AiCloudReasoningRequestException>().having(
@@ -250,7 +285,7 @@ void main() {
             reasoningRequest: request,
             knowledge: _knowledge(includeEvidence: false),
             roleContext: '当前角色：学习助手。',
-            sessionStateContext: '',
+            sessionState: null,
           ),
           throwsA(isA<AiCloudReasoningRequestException>()),
         );
@@ -265,13 +300,40 @@ void main() {
           reasoningRequest: _request(),
           knowledge: _knowledge(),
           roleContext: '当前角色：学习助手。',
-          sessionStateContext: '',
+          sessionState: null,
         ),
         throwsA(
           isA<AiCloudReasoningRequestException>().having(
             (error) => error.code,
             'code',
             'AI_CLOUD_KNOWLEDGE_WITHOUT_RANKED_EVIDENCE',
+          ),
+        ),
+      );
+    });
+
+    test('rejects a snapshot belonging to a different conversation', () {
+      final mismatched = SessionStateSnapshot(
+        sessionId: 43,
+        revision: 'rev',
+        status: SessionStateStatus.restored,
+        facts: const [],
+        evidenceReferences: const [],
+      );
+      expect(
+        () => AiCloudReasoningRequestBuilder.build(
+          selectedProviderId: 'provider-a',
+          consent: _consent,
+          reasoningRequest: _request(),
+          knowledge: _knowledge(includeEvidence: false),
+          roleContext: '当前角色：学习助手。',
+          sessionState: mismatched,
+        ),
+        throwsA(
+          isA<AiCloudReasoningRequestException>().having(
+            (error) => error.code,
+            'code',
+            'AI_CLOUD_SESSION_STATE_SESSION_MISMATCH',
           ),
         ),
       );

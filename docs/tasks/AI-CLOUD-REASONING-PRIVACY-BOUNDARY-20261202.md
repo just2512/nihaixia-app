@@ -22,11 +22,11 @@ No edits to Gateway, Provider Adapter, ModelConfig DTO, database schema, existin
 ## Contract
 
 - Consent is bound to the exact selected Provider ID; mismatched vendor confirmation fails closed.
-- User text scope is required for a text request. Session-state facts are omitted unless their separate scope is enabled.
+- User text scope is required for a text request. Session-state facts are projected from `SessionStateSnapshot` only when their scope is enabled. The projection excludes session IDs, fact IDs, source IDs, versions, chunk/evidence IDs, active task IDs, diagnostics and source-reference facts.
 - Knowledge content is omitted when its scope is disabled; if the request contains ranked evidence, that state is rejected instead of silently stripping text while leaving citations available.
-- App-owned source IDs, local backlinks and file paths are not copied into model-visible text. Request-local evidence IDs are included only when knowledge scope is enabled and the source mapping exists.
+- App-owned source IDs, local backlinks, file paths and session/evidence locator metadata are not copied into model-visible text. The session projection keeps only fact key, provenance category and value. Request-local evidence IDs are included only when knowledge scope is enabled and the source mapping exists.
 - Tool-capable requests and image/audio attachments are rejected by this text-only boundary. They must use separate, explicitly supported adapters and scope permissions.
-- The builder preserves the original user text and uses the existing response metadata formatter; no parallel DTO, prompt framework or response codec is introduced.
+- The builder preserves the original user text and reuses the existing response metadata formatter after removing local session identifiers; no parallel DTO, prompt framework or response codec is introduced.
 
 ## Explicit exclusions
 
@@ -35,3 +35,8 @@ No persistent consent storage, UI toggles, Gateway registration, live provider r
 ## Acceptance
 
 Keep Draft until Branch validation including the new tests, Flutter regression, Android arm64/JVM, PR required gate and Fork License are SUCCESS on this exact HEAD. SKIPPED/CANCELLED is not PASS. No prior SHA status is inherited.
+
+
+## Session-state privacy correction — 2026-12-02
+
+The input is a structured `SessionStateSnapshot`, not a preformatted Native prompt string. The cloud projection drops session/fact identifiers, all source/evidence/version/chunk pointers, active task IDs, diagnostics and `sourceReference` facts before serialization. A mismatched conversation snapshot fails closed. The Native prompt formatter remains unchanged.
