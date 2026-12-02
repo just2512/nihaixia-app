@@ -572,7 +572,7 @@ void main() {
       addTearDown(transport.close);
       final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
 
-      for (final credential in ['', ' \\t\\n ']) {
+      for (final credential in ['', ' \t\n ']) {
         await expectLater(
           adapter.invoke(
             model: _resolved(),
