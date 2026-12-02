@@ -349,6 +349,25 @@ void main() {
       );
     });
 
+    test('accepts exact JSON media type with case-insensitive charset parameters', () async {
+      final transport = AiHttpTransport(
+        client: _ResponseClient((_) async => _jsonResponse(
+              _payload(),
+              contentType: 'Application/JSON; charset=utf-8',
+            )),
+      );
+      addTearDown(transport.close);
+      final adapter = AiOrderedCandidateIdsRerankerAdapter(transport: transport);
+
+      final result = await adapter.invoke(
+        model: _resolved(),
+        request: _request(),
+        credential: 'secret',
+      ) as AiCloudRerankerResponse;
+
+      expect(result.orderedCandidateIds, ['candidate-b', 'candidate-a']);
+    });
+
     test('maps timeout and network failures to stable transport errors', () async {
       final timeoutTransport = AiHttpTransport(
         client: _ResponseClient(
