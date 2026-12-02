@@ -1,7 +1,7 @@
 # AI-SSE-LEADING-BOM-20261202 — Stage 3 SSE framing compatibility
 
 > Status: IN_PROGRESS / isolated parser hardening
-> Owner: Remote (SSE parser + focused regression); Integration (license inventory and execution ledger single-writer)
+> Owner: Remote (SSE parser + focused regression); Remote (license inventory and execution ledger single-writer)
 > Base: `master@8dcd6bbe9417ecd670e65f00891dd5b9357bb4ea`
 > Branch: `fix/ai-sse-leading-bom-master-8dcd6bb-20261202`
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §§5.1, 5.3, 14, 14.1, 15; Stage 3 Batch 1 SSE framing requirements in `docs/tasks/AI-CLOUD-TEXT-REASONING-TOKENROUTER-20261129.md`
@@ -18,7 +18,7 @@ This task strips exactly one leading BOM from the first decoded line, before fie
 - `test/ai_openai_sse_parser_test.dart`
 - `docs/tasks/AI-SSE-LEADING-BOM-20261202.md`
 
-No edits to the in-flight Stage 3 adapter PR #659 paths, Stage 2 Gateway/Coordinator, shared DTOs, HTTP transport, settings UI, Native runtime, DB schema, Architecture/Audit docs or Integration-owned metadata.
+No edits to the in-flight Stage 3 adapter PR #659 paths, Stage 2 Gateway/Coordinator, shared DTOs, HTTP transport, settings UI, Native runtime, DB schema, Architecture/Audit docs or Remote-owned metadata.
 
 ## 3. Regression
 
@@ -32,4 +32,4 @@ No provider request, Gateway registration, retry, fallback, model capability cla
 
 ## 5. Acceptance
 
-Keep Draft until the exact final HEAD passes Branch validation (including changed tests), Flutter regression, Android arm64/JVM, PR required gate and Fork License. SKIPPED/CANCELLED is not PASS. Integration must register all three task paths in its owned inventory surfaces before merge. After merge, verify master Push CI.
+Keep Draft until the exact final HEAD passes Branch validation (including changed tests), Flutter regression, Android arm64/JVM, PR required gate and Fork License. SKIPPED/CANCELLED is not PASS. Remote registers only paths missing from the exact PR diff in `.reuse/dep5` and the Fork License inventory on this branch; no third-party metadata-owner slot exists. After merge, verify master Push CI.
