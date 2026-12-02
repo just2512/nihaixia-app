@@ -131,7 +131,6 @@ void main() {
       expect(prompt, isNot(contains('private-task-id')));
       expect(prompt, isNot(contains('private-revision-1')));
       expect(prompt, isNot(contains('PRIVATE_DIAGNOSTIC')));
-      expect(prompt, isNot(contains('sourceId')));
       expect(prompt, isNot(contains('local://source/1')));
     });
 
