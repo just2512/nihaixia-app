@@ -1400,3 +1400,10 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored B5 bounded-history task and Native pending-turn holder implementation, request-scoped completion handling, JVM lifecycle/failure-retention regressions and task specifications. Ownership evidence remains required.
+
+Files:
+ lib/services/ai_openai_chat_completions_adapter.dart
+ test/ai_openai_chat_completions_adapter_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored provider-neutral Chat Completions protocol adapter and focused behavior/security regression tests; ownership evidence remains required.
