@@ -192,10 +192,10 @@ void main() {
       'provider deletion restores its Vault reference when a model starts referencing it',
       (tester) async {
     const secret = 'provider-delete-race-secret';
-    final credentialRef = await _runOutsideFakeAsync(
+    final credentialRef = (await _runOutsideFakeAsync(
       tester,
       () => vault.createCredential(secret),
-    );
+    ))!;
     final provider = AiProviderConfig(
       providerId: 'provider-delete-race',
       displayName: 'Provider Delete Race',
