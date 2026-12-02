@@ -41,8 +41,19 @@ class AiOpenAiSseParser {
       final lines = byteChunks
           .transform(utf8.decoder)
           .transform(const LineSplitter());
+      var isFirstLine = true;
       await for (final line in lines) {
-        if (line.isEmpty) {
+        var currentLine = line;
+        if (isFirstLine) {
+          isFirstLine = false;
+          // The SSE stream may begin with one UTF-8 BOM. It is not part of
+          // the first field name and must not make an initial data: line
+          // disappear as an unknown extension field.
+          if (currentLine.startsWith('\uFEFF')) {
+            currentLine = currentLine.substring(1);
+          }
+        }
+        if (currentLine.isEmpty) {
           if (dataLines.isNotEmpty) {
             yield AiOpenAiSseEvent(
               data: dataLines.join('\n'),
@@ -56,11 +67,11 @@ class AiOpenAiSseParser {
         }
 
         // SSE comments are keep-alive hints and never form an event payload.
-        if (line.startsWith(':')) continue;
+        if (currentLine.startsWith(':')) continue;
 
-        final separator = line.indexOf(':');
-        final field = separator < 0 ? line : line.substring(0, separator);
-        var value = separator < 0 ? '' : line.substring(separator + 1);
+        final separator = currentLine.indexOf(':');
+        final field = separator < 0 ? currentLine : currentLine.substring(0, separator);
+        var value = separator < 0 ? '' : currentLine.substring(separator + 1);
         // The SSE grammar removes at most one leading space after ':'.
         if (value.startsWith(' ')) value = value.substring(1);
 
