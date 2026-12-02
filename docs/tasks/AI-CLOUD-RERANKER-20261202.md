@@ -1,0 +1,45 @@
+# AI-CLOUD-RERANKER-20261202 — Stage 6 Cloud Reranker Adapter
+
+> Status: IN_PROGRESS / isolated protocol adapter implementation
+> Owner: Remote
+> Base: master `8dcd6bbe9417ecd670e65f00891dd5b9357bb4ea`
+> Branch: `work/ai-cloud-reranker-adapter-master-8dcd6bb-20261202`
+> Plan: `docs/ai-local-cloud-model-development-plan.md` §8, §13.5, §14, §14.1, §15
+
+## 1. Goal and dependency boundary
+
+Implement one isolated cloud Reranker adapter for an explicitly configured provider protocol. It accepts only the current request's bounded query and CandidateEvidence projections, and returns a complete ordered list of the supplied temporary candidate IDs.
+
+This batch is independent of Stage 3 text generation, Stage 5 local runtime and Stage 7 VectorIndexStore integration. It reuses the existing AiHttpTransport, AiResolvedTaskModel, AiModelTaskAdapter, ProviderConfig and ModelConfig contracts. It does not register the adapter in the app Gateway or claim an end-to-end retrieval path. Stage 2 authorization/Gateway integration remains owned by its existing task/PR.
+
+## 2. Owned paths
+
+Remote owns exactly:
+- `lib/services/ai_cloud_reranker_adapter.dart`
+- `test/ai_cloud_reranker_adapter_test.dart`
+- `docs/tasks/AI-CLOUD-RERANKER-20261202.md`
+
+No changes to shared DTOs, schema/migrations, `main.dart`, Gateway/Coordinator, VectorIndexStore, AssistantKnowledgeContext, legacy deterministic ranking, Local Native files, architecture docs, Integration ledger or Fork License metadata.
+
+## 3. Explicit wire contract
+
+- Adapter ID: `ordered-candidate-ids`; protocol ID: `ordered-candidate-ids-v1`.
+- Endpoint: append `/rerank` to the configured HTTPS Base URL path.
+- Request body contains only the exact selected model ID, query, and candidate projections `{id,title,text}`; no source IDs, local paths, file URIs, verification state, user/session IDs, scores or persisted identifiers.
+- Candidate IDs are request-scoped opaque IDs. They must be non-empty and unique before dispatch.
+- Exact tokenizer counts are supplied by the caller. Query count must fit `maxInputTokens`; each candidate count must fit `maxCandidateTokens`; candidate count must fit `maxCandidates`. No character-based token estimates or adapter-side truncation.
+- Response JSON must be an object with `ordered_candidate_ids`, a string array that is a complete, unique permutation of the input IDs. Unknown, duplicate, missing, empty or malformed IDs are rejected.
+- Provider scores and all additional response fields are ignored; the adapter returns IDs only and never returns or mutates CandidateEvidence/source metadata.
+- No retry, redirect following, probing, model discovery, provider switching, fallback, or response-body/credential logging. HTTP failures expose stable status classes only.
+
+## 4. Tests
+
+Cover exact endpoint/model/query/candidate projection; arbitrary user provider/base path; output permutation; wrong task/protocol/provider/model/credential rejection before dispatch; query/candidate/candidate-count limits; duplicate/empty input IDs; malformed JSON/schema; unknown/duplicate/missing/empty response IDs; HTTP status mapping without body leakage; redirect rejection; CR/LF credential header rejection before dispatch; and transport timeout/network error mapping where deterministic with the shared transport.
+
+## 5. Explicit exclusions
+
+No Gateway registration, app call-site, index generation, CandidateEvidence transformation, UI, database migration, real provider account E2E, Find N2 runtime, local Reranker or claims of retrieval improvement. Integration-owned Fork License inventory and DEP5 are intentionally untouched and must be registered by Integration before merge.
+
+## 6. Acceptance
+
+Keep Draft. Bind Branch validation (including changed tests), Flutter regression, Android arm64/JVM, PR required gate and Fork License to the exact final PR HEAD. No previous SHA status is inherited. Do not merge until all five gates are SUCCESS and Integration has registered the exact new paths. After merge, verify master Push CI. Device acceptance remains separate and UNKNOWN until Local supplies real Find N2 TRACE.
