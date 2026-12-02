@@ -162,6 +162,21 @@ void main() {
       expect(utf8.decode(sent.bodyBytes), isNot(contains('sessionId')));
     });
 
+    test('provider base URL rejects insecure and ambiguous URL components', () {
+      for (final baseUrl in [
+        'http://api.example.test/v1',
+        'https://user:password@api.example.test/v1',
+        'https://api.example.test/v1?tenant=private',
+        'https://api.example.test/v1#fragment',
+      ]) {
+        expect(
+          () => _resolved(baseUrl: baseUrl),
+          throwsArgumentError,
+          reason: 'must reject $baseUrl before any adapter dispatch',
+        );
+      }
+    });
+
     test('rejects task, adapter, protocol, provider and disabled contracts before dispatch', () async {
       var calls = 0;
       final transport = AiHttpTransport(client: _ResponseClient((_) async {
