@@ -1410,7 +1410,8 @@ License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored isolated LiteRT-LM Embedding API compile/vector contract tests, Find N2 instrumented TRACE source and Local Embedding PoC task card. No production embedding scheduling or device acceptance is included; ownership evidence remains required.
 
 Files:
- docs/tasks/AI-CLOUD-GATE-NATIVE-INDEPENDENCE-20261129.md
+ lib/services/ai_openai_chat_completions_adapter.dart
+ test/ai_openai_chat_completions_adapter_test.dart
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Remote-owned license registration for the exact new paths on PR #658; ownership evidence remains required.
+Comment: Fork-authored provider-neutral Chat Completions protocol adapter and focused behavior/security regression tests; ownership evidence remains required.
