@@ -19,7 +19,7 @@ Remote owns exactly:
 - `test/ai_cloud_reranker_adapter_test.dart`
 - `docs/tasks/AI-CLOUD-RERANKER-20261202.md`
 
-No changes to shared DTOs, schema/migrations, `main.dart`, Gateway/Coordinator, VectorIndexStore, AssistantKnowledgeContext, legacy deterministic ranking, Local Native files, architecture docs, Integration ledger or Fork License metadata.
+No changes to shared DTOs, schema/migrations, `main.dart`, Gateway/Coordinator, VectorIndexStore, AssistantKnowledgeContext, legacy deterministic ranking, Local Native files, architecture docs, Remote ledger or Fork License metadata.
 
 ## 3. Explicit wire contract
 
@@ -40,8 +40,8 @@ Cover exact endpoint/model/query/candidate projection; arbitrary user provider/b
 
 ## 5. Explicit exclusions
 
-No Gateway registration, app call-site, index generation, CandidateEvidence transformation, UI, database migration, real provider account E2E, Find N2 runtime, local Reranker or claims of retrieval improvement. Integration-owned Fork License inventory and DEP5 are intentionally untouched and must be registered by Integration before merge.
+No Gateway registration, app call-site, index generation, CandidateEvidence transformation, UI, database migration, real provider account E2E, Find N2 runtime, local Reranker or claims of retrieval improvement. Remote-owned Fork License inventory and DEP5 are intentionally untouched and must be registered by Remote before merge.
 
 ## 6. Acceptance
 
-Keep Draft. Bind Branch validation (including changed tests), Flutter regression, Android arm64/JVM, PR required gate and Fork License to the exact final PR HEAD. No previous SHA status is inherited. Do not merge until all five gates are SUCCESS and Integration has registered the exact new paths. After merge, verify master Push CI. Device acceptance remains separate and UNKNOWN until Local supplies real Find N2 TRACE.
+Keep Draft. Bind Branch validation (including changed tests), Flutter regression, Android arm64/JVM, PR required gate and Fork License to the exact final PR HEAD. No previous SHA status is inherited. Do not merge until all five gates are SUCCESS and Remote has registered the exact new paths. After merge, verify master Push CI. Device acceptance remains separate and UNKNOWN until Local supplies real Find N2 TRACE.
