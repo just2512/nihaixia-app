@@ -36,8 +36,9 @@ import org.junit.runner.RunWith
  *       com.nihaisha.nihaisha_app.test/androidx.test.runner.AndroidJUnitRunner
  * If `modelPath` is absent it falls back to [FALLBACK_MODEL_PATH].
  *
- * NOTE: this source intentionally does not compile until Integration adds the
- * `androidTest` dependencies and `testInstrumentationRunner` to the build.
+ * Build wiring: Remote owns the AndroidJUnitRunner and AndroidX test dependencies.
+ * This source compiles in CI after that wiring; only Local's real Find N2 TRACE
+ * can establish device runtime acceptance.
  */
 @RunWith(AndroidJUnit4::class)
 class EmbeddingDeviceTraceTest {
