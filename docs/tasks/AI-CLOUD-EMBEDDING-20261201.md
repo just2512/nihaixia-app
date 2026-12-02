@@ -38,6 +38,8 @@ No changes to shared DTOs, schema/migrations, \`main.dart\`, Gateway/Coordinator
 
 Tests cover exact request host/path/model/input, arbitrary provider identity, index-order restoration, L2 normalization, no-normalization preservation, adapter/protocol mismatch before dispatch, batch and token limits, missing/duplicate/out-of-range indexes, dimension mismatch, non-finite/zero vectors, HTTP 429 without retry/body leakage, unsupported content type and missing/malformed usage UNKNOWN.
 
+- Missing or whitespace-only credentials are rejected before HTTP dispatch; nonblank credential contents are passed unchanged.
+
 ## 5. Explicit exclusions
 
 - No Gateway registry registration, App request assembly, UI changes, database migration or shared DTO changes.

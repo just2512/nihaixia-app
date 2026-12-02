@@ -563,6 +563,28 @@ void main() {
           'https://api.example.test/proxy/v2/embeddings');
     });
 
+    test('rejects whitespace-only credentials before dispatch', () async {
+      var calls = 0;
+      final transport = AiHttpTransport(client: _ResponseClient((_) async {
+        calls++;
+        throw StateError('blank credentials must not be dispatched');
+      }));
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+
+      for (final credential in ['', ' \\t\\n ']) {
+        await expectLater(
+          adapter.invoke(
+            model: _resolved(),
+            request: _request(),
+            credential: credential,
+          ),
+          throwsA(adapterError('AI_CLOUD_EMBEDDING_MODEL_CONTRACT_MISMATCH')),
+        );
+      }
+      expect(calls, 0);
+    });
+
     test('rejects CR/LF credential header injection before dispatch', () async {
       var calls = 0;
       final transport = AiHttpTransport(client: _ResponseClient((_) async {

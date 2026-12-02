@@ -104,7 +104,7 @@ class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
         provider.protocolAdapterId != adapterId ||
         config.apiProtocolId != protocolId ||
         credential == null ||
-        credential.isEmpty ||
+        credential.trim().isEmpty ||
         request is! AiCloudEmbeddingRequest) {
       throw const AiCloudEmbeddingException(
         'AI_CLOUD_EMBEDDING_MODEL_CONTRACT_MISMATCH',
