@@ -1,6 +1,6 @@
 # LOCAL-EMBED-RUNTIME-POC-20261130 — LiteRT-LM Embedding API PoC
 
-> Status: IN_PROGRESS / API compile-contract slice
+> Status: IN_PROGRESS / instrumentation wiring delivered; CI and Find N2 TRACE pending
 > Owner: Local
 > Baseline: master `8dcd6bbe9417ecd670e65f00891dd5b9357bb4ea`
 > Depends on: Stage 0 audit (#626) and Stage 1 model configuration contract already present on master
@@ -37,7 +37,7 @@
 
 1. Compile-check the pinned 0.18.0 API from the isolated helper. Keep Java 17 JUnit tests free of LiteRT-LM class references because the AAR's EmbeddingEngine bytecode is Java 21. If API signatures fail Kotlin compilation, fix only against the pinned AAR/API source; do not upgrade the dependency speculatively.
 2. Obtain and verify the exact candidate model bundle and license/revision metadata; resolve task-prefix discrepancy before selecting preprocessing.
-3. Add an opt-in local/device probe using a user-supplied model path only after the model manifest is verified. Do not add a download path or ship the model in APK.
+3. Run the opt-in instrumentation probe using the verified user-supplied model bundle. Keep the binary outside the APK and use an app-readable path under `targetContext.getExternalFilesDir(null)`; do not pass `/data/local/tmp` as an app-process input.
 4. On Find N2, record CPU/GPU initialization, single/batch latency, output dimension, finite values, normalization, peak memory, temperature, release and failure recovery. Until those traces exist, keep device status MISSING / UNKNOWN / LOCAL ONLY.
 5. Production scheduling is a separate task: it must use the existing `AiModelAccessGate` and the same serialized Native execution queue as E4B. No parallel engine or authorization bypass.
 
@@ -53,6 +53,19 @@
 - Kotlin compile and focused JVM contract tests pass on the exact PR HEAD.
 - Model provenance, license, revision, SHA-256, preprocessing/prefix and output contract are documented with evidence.
 - Find N2 execution is separately evidenced by raw TRACE; absent traces remain MISSING / UNKNOWN.
-- Remote wires the runner/dependencies and registers only the three paths present in this PR's exact diff in `.reuse/dep5` and the Fork License inventory; do not pre-register paths belonging to other branches, because the checker rejects stale entries.
+- Remote wiring is delivered in replacement PR #667: `AndroidJUnitRunner`, AndroidX test runner/JUnit dependencies, and exact registration of the three paths present in this PR diff in `.reuse/dep5` and the Fork License inventory. The latest PR HEAD still requires fresh five-gate validation.
 - Local executes the instrumented suite on Find N2 with the already verified model artifact and records raw TRACE. CI compile success does not count as device PASS.
 - Keep the PoC Draft until exact-HEAD CI is complete; then Remote evaluates mergeability and post-merge master Push CI.
+
+
+## 7. Local Find N2 invocation
+
+The probe reads the bundle from the target app's external files directory, not `/data/local/tmp` (a shell-side staging path that is not a reliable app-process read location). With the model at the verified Local Downloads path, run from the repository's `android` directory:
+
+```powershell
+adb shell mkdir -p /sdcard/Android/data/com.nihaisha.nihaisha_app/files
+adb push "$env:USERPROFILE\Downloads\embeddinggemma-2-text-270m.litertlm" /sdcard/Android/data/com.nihaisha.nihaisha_app/files/
+.\gradlew.bat :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.modelPath=/sdcard/Android/data/com.nihaisha.nihaisha_app/files/embeddinggemma-2-text-270m.litertlm
+```
+
+Local must preserve the raw instrumentation output and bind it to device/build/App SHA/APK SHA/model SHA. CI compilation is not device acceptance.

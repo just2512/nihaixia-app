@@ -30,11 +30,17 @@ import org.junit.runner.RunWith
  * batch cardinality, L2 norm under `normalize=true`, SDK lifecycle exceptions);
  * it does not preset any unverified dimension or performance claim.
  *
- * The model path is taken from the instrumentation argument `modelPath`, e.g.:
- *   adb push embeddinggemma-2-text-270m.litertlm /data/local/tmp/
- *   adb shell am instrument -w -e modelPath /data/local/tmp/embeddinggemma-2-text-270m.litertlm \
+ * The model must be placed in the target app's external files directory, which
+ * the instrumented app process can read. Do not point the app process at the
+ * shell-only /data/local/tmp directory.
+ *
+ * Example:
+ *   adb shell mkdir -p /sdcard/Android/data/com.nihaisha.nihaisha_app/files
+ *   adb push embeddinggemma-2-text-270m.litertlm /sdcard/Android/data/com.nihaisha.nihaisha_app/files/
+ *   adb shell am instrument -w -e modelPath /sdcard/Android/data/com.nihaisha.nihaisha_app/files/embeddinggemma-2-text-270m.litertlm \
  *       com.nihaisha.nihaisha_app.test/androidx.test.runner.AndroidJUnitRunner
- * If `modelPath` is absent it falls back to [FALLBACK_MODEL_PATH].
+ * If `modelPath` is absent it falls back to the same app-readable directory
+ * returned by targetContext.getExternalFilesDir(null).
  *
  * Build wiring: Remote owns the AndroidJUnitRunner and AndroidX test dependencies.
  * This source compiles in CI after that wiring; only Local's real Find N2 TRACE
@@ -45,7 +51,7 @@ class EmbeddingDeviceTraceTest {
 
     private companion object {
         const val TAG = "EmbeddingDeviceTrace"
-        const val FALLBACK_MODEL_PATH = "/data/local/tmp/embeddinggemma-2-text-270m.litertlm"
+        const val FALLBACK_MODEL_FILE_NAME = "embeddinggemma-2-text-270m.litertlm"
         const val L2_TOLERANCE = 1e-3
     }
 
@@ -55,7 +61,11 @@ class EmbeddingDeviceTraceTest {
     @Before
     fun setUp() {
         val args = InstrumentationRegistry.getArguments()
-        modelPath = args.getString("modelPath")?.takeIf { it.isNotBlank() } ?: FALLBACK_MODEL_PATH
+        val targetContext = InstrumentationRegistry.getInstrumentation().targetContext
+        val appFilesDirectory = targetContext.getExternalFilesDir(null)
+            ?: throw IllegalStateException("app external files directory is unavailable")
+        val defaultModelPath = File(appFilesDirectory, FALLBACK_MODEL_FILE_NAME).absolutePath
+        modelPath = args.getString("modelPath")?.takeIf { it.isNotBlank() } ?: defaultModelPath
         val modelFile = File(modelPath)
         assertTrue("model not found at $modelPath: adb push it first or pass -e modelPath <path>", modelFile.isFile)
         Log.i(TAG, "modelPath=$modelPath size=${modelFile.length()}")
