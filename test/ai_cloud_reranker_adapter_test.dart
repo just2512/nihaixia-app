@@ -225,6 +225,17 @@ void main() {
         ),
         throwsA(_adapterError('AI_CLOUD_RERANKER_CANDIDATE_LIMIT_EXCEEDED')),
       );
+      await expectLater(
+        adapter.invoke(
+          model: _resolved(maxInput: 32),
+          request: _request(candidates: [
+            _candidate(id: 'candidate-a', tokenCount: 16),
+            _candidate(id: 'candidate-b', tokenCount: 16),
+          ]),
+          credential: 'secret',
+        ),
+        throwsA(_adapterError('AI_CLOUD_RERANKER_INPUT_BUDGET_EXCEEDED')),
+      );
       expect(calls, 0);
     });
 
