@@ -64,3 +64,9 @@ Architecture DTO、数据库 schema、Credential Vault、Gateway/transport 与 N
 - Widget test assertions and timeout are preserved. Direct Repository SQLite reads/writes in the inheritance test now execute through `tester.runAsync`; the Vault credential read remains outside fake-async as well.
 - The Vault test's post-save `listProviders()` read also runs through `tester.runAsync`, avoiding a real SQLite Future being awaited inside the widget test fake-async zone.
 - Temporary `AI_SETTINGS_DIAG` instrumentation has been removed from the test source. This is a targeted test-harness correction; it does not alter production behavior or claim CI success before the new HEAD is revalidated.
+
+### 2026-12-02 provider deletion race regression
+
+- Added a Widget regression for a stale settings snapshot: the delete dialog opens while the Provider has no model references, then another writer creates a ModelConfig referencing that Provider before confirmation.
+- The repository transaction rejects the deletion; the UI must restore the original opaque credential reference, and the Credential Vault must still return the unchanged secret.
+- This tests the existing DB/Vault compensation path without changing Provider/Model schema, credential storage or production routing.

@@ -10,8 +10,6 @@ import '../widgets/local_ai_backend_settings_tile.dart';
 import '../widgets/local_ai_trace_debug_tile.dart';
 import '../widgets/license_activation_settings_section.dart';
 import 'app_dialogs.dart';
-import 'ai_model_settings_screen.dart';
-import '../utils/fold_aware_routes.dart';
 
 /// 独立设置页：集中所有「模块级可自定义」设置，并与各排盘页内的开关双向同步。
 /// 紫微 / 八字 的「晚子时」「长生十二神口径」读取同一份共享设置，保证全局一致。
@@ -56,21 +54,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               value: _settings.aiEnabled,
               onChanged: _settings.setAiEnabled,
               contentPadding: EdgeInsets.zero,
-            ),
-            ListTile(
-              leading: const Icon(Icons.hub_outlined),
-              title: const Text('AI 模型与供应商'),
-              subtitle: const Text('统一管理供应商、模型参数与五类任务分配'),
-              trailing: const Icon(Icons.chevron_right),
-              contentPadding: EdgeInsets.zero,
-              onTap: () {
-                Navigator.of(context).push(
-                  FoldAwareMaterialPageRoute<void>(
-                    sourceContext: context,
-                    builder: (_) => const AiModelSettingsScreen(),
-                  ),
-                );
-              },
             ),
             const Divider(height: AppSpacing.xl),
             _sectionTitle('本地 AI'),

@@ -188,6 +188,74 @@ void main() {
     expect(find.textContaining('配置已保存；未进行连通性探测'), findsOneWidget);
   });
 
+  testWidgets(
+      'provider deletion restores its Vault reference when a model starts referencing it',
+      (tester) async {
+    const secret = 'provider-delete-race-secret';
+    final credentialRef = await _runOutsideFakeAsync(
+      tester,
+      () => vault.createCredential(secret),
+    );
+    final provider = AiProviderConfig(
+      providerId: 'provider-delete-race',
+      displayName: 'Provider Delete Race',
+      protocolAdapterId: 'test-chat-adapter',
+      baseUrl: 'https://delete-race.example.test/v1',
+      credentialRef: credentialRef,
+    );
+    await _runRepositoryWrite(tester, () => repository.saveProvider(provider));
+
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+        asyncExecutor: <T>(operation) => _runOutsideFakeAsync<T>(tester, operation),
+      ),
+    ));
+    await _pumpUntilUiSettled(tester);
+
+    // The screen's in-memory model snapshot is empty when the delete flow starts.
+    await tester.tap(find.byTooltip('供应商操作'));
+    await _pumpUntilUiSettled(tester);
+    await tester.tap(find.text('删除').last);
+    await _pumpUntilUiSettled(tester);
+    expect(find.byType(AlertDialog), findsOneWidget);
+
+    // Simulate another settings writer creating a reference after the UI check
+    // but before confirmation. The repository transaction must be authoritative.
+    await _runRepositoryWrite(
+      tester,
+      () => repository.saveModelConfig(AiModelConfig(
+        modelConfigId: 'model-created-during-provider-delete',
+        displayName: 'Racing model',
+        taskKind: AiTaskKind.textReasoning,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'racing-model-id',
+        providerId: provider.providerId,
+        apiProtocolId: 'test-chat-completions-v1',
+        contextWindowTokens: 4096,
+        maxOutputTokens: 1024,
+      )),
+    );
+
+    await tester.tap(find.widgetWithText(FilledButton, '删除'));
+    await _pumpUntilUiSettled(tester);
+
+    final persistedProviders =
+        await _runRepositoryRead(tester, repository.listProviders);
+    expect(persistedProviders, hasLength(1));
+    expect(persistedProviders.single.providerId, provider.providerId);
+    expect(persistedProviders.single.credentialRef, credentialRef);
+    expect(
+      await _runOutsideFakeAsync(
+        tester,
+        () => vault.readCredential(credentialRef),
+      ),
+      secret,
+    );
+    expect(find.textContaining('删除供应商失败'), findsOneWidget);
+  });
+
   testWidgets('retrieval tasks expose deterministic option, never chat inheritance',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
