@@ -523,4 +523,35 @@ void main() {
       ),
     );
   });
+
+  test(
+    'malformed persisted retrieval selection fails closed instead of using deterministic fallback',
+    () async {
+      final db = await DatabaseHelper.instance.database;
+      // The SQLite CHECK constraints allow each enum value independently;
+      // this cross-field combination is rejected by the DTO constructor.
+      // Simulate a stale/corrupted persisted row at the repository boundary.
+      await db.insert(
+        'ai_task_model_selections',
+        {
+          'task_key': AiTaskKind.embedding.key,
+          'model_config_id': null,
+          'selection_mode': AiTaskModelSelectionMode.inheritTextReasoning.key,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+      );
+
+      await expectLater(
+        resolver.resolve(AiTaskKind.embedding),
+        throwsA(
+          isA<AiTaskModelResolutionException>().having(
+            (error) => error.code,
+            'code',
+            'AI_TASK_SELECTION_UNAVAILABLE',
+          ),
+        ),
+      );
+    },
+  );
+
 }
