@@ -12,8 +12,9 @@ enum AiRuntimeAccessStatus {
   temporarilyUnavailable,
 }
 
-/// Effective runtime access after combining the verified License fact,
-/// the user preference, and a confirmed Native Gate acknowledgement.
+/// Effective AI access snapshot after combining the verified License fact
+/// and user preference. Native acknowledgement is an additional Local-only gate;
+/// Cloud access is exposed separately and never depends on the Native Gate.
 @immutable
 class AiRuntimeAccessSnapshot {
   const AiRuntimeAccessSnapshot({
@@ -34,12 +35,23 @@ class AiRuntimeAccessSnapshot {
   final bool? nativeEnabled;
   final String? failureCode;
 
+  /// Native runtime access requires the process-local Native Gate acknowledgement.
   bool get canUseAi =>
       status == AiRuntimeAccessStatus.active &&
       aiEnabled &&
       entitlementStatus == EntitlementServiceStatus.active &&
       aiAccessGranted &&
       nativeEnabled == true;
+
+  /// Cloud HTTP access shares entitlement and the user preference, but does not
+  /// depend on Android/Native LiteRT Gate acknowledgement. A failed entitlement
+  /// refresh remains UNKNOWN even if the last published entitlement was active.
+  bool get canUseCloudAi =>
+      aiEnabled &&
+      entitlementStatus == EntitlementServiceStatus.active &&
+      aiAccessGranted &&
+      failureCode != 'ENTITLEMENT_REFRESH_FAILED' &&
+      failureCode != 'ENTITLEMENT_REFRESH_IN_PROGRESS';
 }
 
 /// The only Dart owner that synchronizes effective AI access to Native.
@@ -90,7 +102,12 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier with WidgetsBindingObser
   );
 
   AiRuntimeAccessSnapshot get snapshot => _snapshot;
+
+  /// Legacy Native runtime availability; Cloud callers must use canUseCloudAi.
   bool get canUseAi => _snapshot.canUseAi;
+
+  /// Effective entitlement + user preference for Cloud HTTP requests.
+  bool get canUseCloudAi => _snapshot.canUseCloudAi;
 
   Future<void> _operationTail = Future<void>.value();
   Future<void>? _initializationFuture;
@@ -100,6 +117,7 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier with WidgetsBindingObser
   bool _disposed = false;
   bool _resumeRefreshFailed = false;
   bool _refreshingEntitlement = false;
+  Future<void>? _entitlementRefreshInFlight;
   Future<void>? _lifecycleRefresh;
 
   /// Performs an initial Native synchronization. The Native gate starts
@@ -122,9 +140,50 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier with WidgetsBindingObser
   /// acknowledgement. Explicit retry and app resume use the same path.
   Future<void> retrySynchronization() => _refreshAndReconcile();
 
-  Future<void> _refreshAndReconcile() async {
+  Future<void> _refreshAndReconcile() {
+    final inFlight = _entitlementRefreshInFlight;
+    if (inFlight != null) return inFlight;
+
+    // Register the shared Future before publishing the in-progress snapshot.
+    // Listener callbacks are synchronous and may re-enter retrySynchronization.
+    final completer = Completer<void>();
+    final shared = completer.future;
+    _entitlementRefreshInFlight = shared;
+    unawaited(_completeSharedRefresh(completer, shared));
+    return shared;
+  }
+
+  Future<void> _completeSharedRefresh(
+    Completer<void> completer,
+    Future<void> shared,
+  ) async {
+    try {
+      await _performRefreshAndReconcile();
+      completer.complete();
+    } on Object catch (error, stackTrace) {
+      completer.completeError(error, stackTrace);
+    } finally {
+      if (identical(_entitlementRefreshInFlight, shared)) {
+        _entitlementRefreshInFlight = null;
+      }
+    }
+  }
+
+  Future<void> _performRefreshAndReconcile() async {
     _resumeRefreshFailed = false;
     _refreshingEntitlement = true;
+    // Revoke Cloud access synchronously while re-verification is in flight.
+    // Explicit retries are not necessarily represented by _lifecycleRefresh,
+    // so Gateway.synchronize() alone cannot be relied on to wait for them.
+    final input = _readInputs();
+    _publish(
+      _snapshotFor(
+        input,
+        status: AiRuntimeAccessStatus.temporarilyUnavailable,
+        nativeEnabled: _nativeEnabled,
+        failureCode: 'ENTITLEMENT_REFRESH_IN_PROGRESS',
+      ),
+    );
     try {
       await _refreshEntitlement();
     } on Object {
@@ -260,7 +319,12 @@ class AiRuntimeAccessCoordinator extends ChangeNotifier with WidgetsBindingObser
             input,
             status: AiRuntimeAccessStatus.temporarilyUnavailable,
             nativeEnabled: _nativeEnabled,
-            failureCode: 'NATIVE_GATE_SYNC_FAILED',
+            // Preserve a failed entitlement re-verification as the
+            // dominant Cloud denial reason. Native release failure must not
+            // mask it and accidentally make the previous entitlement usable.
+            failureCode: _resumeRefreshFailed
+                ? 'ENTITLEMENT_REFRESH_FAILED'
+                : 'NATIVE_GATE_SYNC_FAILED',
           ),
         );
       }
