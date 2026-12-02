@@ -27,7 +27,7 @@ No changes to shared DTOs, schema/migrations, `main.dart`, Gateway/Coordinator, 
 - Endpoint: append `/rerank` to the configured HTTPS Base URL path.
 - Request body contains only the exact selected model ID, query, and candidate projections `{id,title,text}`; no source IDs, local paths, file URIs, verification state, user/session IDs, scores or persisted identifiers.
 - Candidate IDs are request-scoped opaque IDs. They must be non-empty and unique before dispatch.
-- Exact tokenizer counts are supplied by the caller. Query count must fit `maxInputTokens`; each candidate count must fit `maxCandidateTokens`; candidate count must fit `maxCandidates`. No character-based token estimates or adapter-side truncation.
+- Exact tokenizer counts are supplied by the caller. Query + all candidate projection counts must fit the aggregate `maxInputTokens`; each candidate projection (title + text) must fit `maxCandidateTokens`; candidate count must fit `maxCandidates`. No character-based token estimates or adapter-side truncation. The adapter rejects over-budget requests rather than truncating evidence.
 - Response JSON must be an object with `ordered_candidate_ids`, a string array that is a complete, unique permutation of the input IDs. Unknown, duplicate, missing, empty or malformed IDs are rejected.
 - Provider scores and all additional response fields are ignored; the adapter returns IDs only and never returns or mutates CandidateEvidence/source metadata.
 - No retry, redirect following, probing, model discovery, provider switching, fallback, or response-body/credential logging. HTTP failures expose stable status classes only.
