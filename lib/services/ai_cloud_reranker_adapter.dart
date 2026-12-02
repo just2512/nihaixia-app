@@ -80,7 +80,6 @@ class AiOrderedCandidateIdsRerankerAdapter implements AiModelTaskAdapter {
 
   static const String adapterIdentity = 'ordered-candidate-ids';
   static const String protocolIdentity = 'ordered-candidate-ids-v1';
-  static const String _endpointSuffix = '/rerank';
 
   final AiHttpTransport transport;
 
@@ -143,11 +142,21 @@ class AiOrderedCandidateIdsRerankerAdapter implements AiModelTaskAdapter {
         'AI_CLOUD_RERANKER_CANDIDATE_COUNT_EXCEEDED',
       );
     }
-    if (request.candidates
-        .any((candidate) => candidate.tokenCount > maxCandidateTokens)) {
-      throw const AiCloudRerankerException(
-        'AI_CLOUD_RERANKER_CANDIDATE_LIMIT_EXCEEDED',
-      );
+    var totalInputTokens = request.queryTokenCount;
+    for (final candidate in request.candidates) {
+      if (candidate.tokenCount > maxCandidateTokens) {
+        throw const AiCloudRerankerException(
+          'AI_CLOUD_RERANKER_CANDIDATE_LIMIT_EXCEEDED',
+        );
+      }
+      // maxInputTokens is the aggregate query + candidate projection budget.
+      // Subtract before adding to avoid integer overflow.
+      if (candidate.tokenCount > maxInputTokens - totalInputTokens) {
+        throw const AiCloudRerankerException(
+          'AI_CLOUD_RERANKER_INPUT_BUDGET_EXCEEDED',
+        );
+      }
+      totalInputTokens += candidate.tokenCount;
     }
 
     final uri = _endpoint(provider!.baseUrl);
