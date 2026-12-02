@@ -34,7 +34,7 @@ No changes to shared DTOs, schema/migrations, `main.dart`, Gateway/Coordinator, 
 
 ## 4. Tests
 
-Cover exact endpoint/model/query/candidate projection; arbitrary user provider/base path; output permutation; wrong task/protocol/provider/model/credential rejection before dispatch; query/candidate/candidate-count limits; duplicate/empty input IDs; malformed JSON/schema; unknown/duplicate/missing/empty response IDs; HTTP status mapping without body leakage; redirect rejection; CR/LF credential header rejection before dispatch; and transport timeout/network error mapping where deterministic with the shared transport.
+Cover exact endpoint/model/query/candidate projection; arbitrary user provider/base path; insecure HTTP, embedded userinfo, query and fragment Base URL rejection by the shared provider contract; output permutation; wrong task/protocol/provider/model/credential rejection before dispatch; query/candidate/candidate-count limits; duplicate/empty input IDs; malformed JSON/schema; unknown/duplicate/missing/empty response IDs; HTTP status mapping without body leakage; redirect rejection; CR/LF credential header rejection before dispatch; and transport timeout/network error mapping where deterministic with the shared transport.
 
 ## 5. Explicit exclusions
 
