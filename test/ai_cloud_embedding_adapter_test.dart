@@ -588,5 +588,50 @@ void main() {
 
       expect(calls, 0);
     });
+    test('maps transport failures to stable redacted errors without retry', () async {
+      final cases = <({Exception failure, String code, String detail})>[
+        (
+          failure: http.ClientException(
+            'private network detail and credential=do-not-leak',
+          ),
+          code: 'AI_HTTP_NETWORK_FAILED',
+          detail: 'private network detail',
+        ),
+        (
+          failure: StateError('private platform detail and credential=do-not-leak'),
+          code: 'AI_HTTP_REQUEST_FAILED',
+          detail: 'private platform detail',
+        ),
+      ];
+
+      for (final item in cases) {
+        var calls = 0;
+        final transport = AiHttpTransport(
+          client: _ResponseClient((_) async {
+            calls++;
+            throw item.failure;
+          }),
+        );
+        final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+        Object? capturedError;
+        try {
+          await adapter.invoke(
+            model: _resolved(),
+            request: _request(),
+            credential: 'credential-do-not-leak',
+          );
+          fail('Expected transport failure ${item.code}');
+        } on Object catch (error) {
+          capturedError = error;
+        } finally {
+          transport.close();
+        }
+
+        expect(capturedError, adapterError(item.code));
+        expect(capturedError.toString(), isNot(contains(item.detail)));
+        expect(capturedError.toString(), isNot(contains('credential-do-not-leak')));
+        expect(calls, 1, reason: 'transport failures must not be retried');
+      }
+    });
   });
 }
