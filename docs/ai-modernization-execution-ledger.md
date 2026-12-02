@@ -5491,3 +5491,50 @@ PR HEAD 门禁证据：
 - **重复 PR 去重证据：** #650/#658 的 Gateway、Coordinator 和两项测试文件在两个分支的 blob SHA 完全相同；#651/#659 的新分支保留旧 Adapter 行为，并增加 Usage tuple 原子一致性检查与对应回归测试。关闭的是旧 PR，不删除旧分支、提交或审计历史。
 - **不再允许的阻塞状态：** 不得把 Fork License、DEP5、共享架构/计划/台账、Gradle 接线或 PR 合并写成等待 Integration/Architecture/第三方。它们由 Remote 实际执行；Local 的唯一待办是设备执行与真实 TRACE。当前各开放 PR 仍需按各自最终 SHA 完成原有五项门禁，门禁未完成不是第三方依赖。
 - **门禁快照：** #667 在上一 SHA `2261778529510b027d5113c22a6a5f1429795512` 的五项门禁曾全部 SUCCESS；随后为消除计划文档残留的 Architecture 角色并明确 instrumentation runner 用途又追加了文档/Gradle 注释提交，故该旧 SHA 的 PASS 不继承到最新 HEAD。最新 HEAD 必须重新完成五项验收后才可转 Ready/合并。
+
+
+## 162. 2026-12-02 post-#667 主线快照与 PR 清单接管结果
+
+### 162.1 主线与替代 PR
+
+- **当前基线：** `master@9cc193775685a73ef20f8d8e90738bc585628a38`。这是 #667 的 squash merge commit。
+- **PR #667：** 以精确 HEAD `d0bbd8df4069ad168d035313cd5ff3ca1193c74e` 验收后合并。Fork License run `46878353643` SUCCESS；Flutter workflow run `46878353645` 中 Branch validation、Flutter regression、Android arm64/JVM、PR required gate 四项均 SUCCESS。五项门禁在该 PR HEAD 上全部 SUCCESS。
+- **合并内容：** Android `testInstrumentationRunner`、AndroidX instrumentation JUnit/runner 依赖、CI 的 `:app:assembleDebugAndroidTest` 编译步骤、Find N2 instrumentation 源码和三路径许可证登记；同时把执行规范、架构规范、模型计划中的职责统一到 Local / Remote 双主体。
+- **PR #661：** 已关闭（未合并），由 #667 替代。不得将 #661 与 #667 并行合并。#661 原本的 Gradle runner/依赖/DEP5/inventory 等远端工作现已由 Remote 完成。
+- **主线 Push CI：** 当前 merge SHA 的主线 Push run/job 尚未取得可核验终态，状态为 MISSING / UNKNOWN；不得用 #667 PR workflow 的五项 SUCCESS 替代 post-merge Push CI。
+- **设备边界：** Find N2 真机的 Embedding 初始化、单次/批量输出、维度、归一化、生命周期恢复、峰值内存/温度等仍须 Local 实机运行并提交原始 TRACE；CI instrumentation APK 编译不等于设备 PASS。
+
+### 162.2 开放 PR 与第三方责任清理
+
+- **当前开放 PR：** #657、#658、#659、#662、#663、#664、#665、#666、#640，共 9 个。
+- **唯一执行主体：** 本仓库只有 Remote 与 Local。Remote 负责代码、测试、Gradle/build/CI、共享架构/计划/台账、DEP5/inventory、PR、重基和合并；Local 负责 Find N2 真机执行、原始 TRACE 和唯一设备交接文件。Architecture / Integration 是 Remote 的工作活动，不是第三个执行主体，也不存在第三方等待槽位。
+- **旧副本：** #650/#651 已关闭，分别由 #658/#659 作为后续替代分支；#640 仍保持开放，属于旧 Native 依赖/基线问题，不能误判成第三方许可证阻塞。
+- **#657 的真实门禁情况：** 旧 HEAD `ed5ed3c0bb317c631a152233a1542a985476fbf6` 的 Fork License SUCCESS，但 Flutter regression 和 Branch validation 均 CANCELLED，PR required gate FAILURE，Android arm64/JVM SKIPPED。取消日志没有显示断言失败；changed-test 运行约 29 分钟后被取消。#657 必须解决并重新验证 Widget 测试/运行问题，不能因许可证清单已修复而合并。
+
+### 162.3 Remote 已执行的许可证登记接管
+
+以下 PR 的原始分支均从 #667 合并前的 master 派生。Remote 已将当前 master 的 #667 三条登记保留下来，再把各 PR 自身实际新增路径并入该 PR 分支的 `.reuse/dep5`、`docs/fork-license-file-inventory.json` 和 `docs/fork-license-file-inventory.md`。每个分支只登记自身 diff 中确实存在的路径，不预登记未来文件：
+
+| PR | 分支最新提交 | 本 PR 新增登记路径数 | Fork inventory 计数（changed / added / modified / deleted） |
+|---|---|---:|---|
+| #657 | `32ff3db8e9ba08acc4a4c3f9fcfdcddc8e618a3a` | 3 | 1062 / 897 / 165 / 15 |
+| #658 | `21e5a08ea017504aca6348bd7380d235d5e7015c` | 1 | 1060 / 895 / 165 / 15 |
+| #659 | `c85049f39c447547b1a730fb8dcfe67850b6493d` | 2 | 1061 / 896 / 165 / 15 |
+| #662 | `8b93bbb3d04095fb046de1db1b0aa700018bb28e` | 4 | 1063 / 898 / 165 / 15 |
+| #663 | `74e45be1303472c0a8de94ebde9569eb58cccc81` | 3 | 1062 / 897 / 165 / 15 |
+| #664 | `10c5c295a5ebbaca7276e03735b9586bd6441991` | 1 | 1060 / 895 / 165 / 15 |
+| #665 | `46d32f506739fc98e1873cfeef947e5a01e14865` | 1 | 1060 / 895 / 165 / 15 |
+| #666 | `4721c678fd4909dbc9ed2757217bdc4c515df7d0` | 1 | 1060 / 895 / 165 / 15 |
+
+- 上表数量是各 PR 分支各自的清单快照，不可相加为 master 总量；未合并 PR 之间的路径没有提前写入 master。
+- **新 HEAD CI：** 上述八个 metadata-refresh commits 均已写入各自远端分支并更新 PR Conversation。但本次可读取的 Actions 结果没有返回这些新 SHA 对应的完整五门禁 run/job 证据，因此它们全部保持 MISSING / UNKNOWN；任何之前 SHA 的 PASS 不继承。不得将这些 PR 标记 Ready 或合并，直到每个最终 HEAD 的五项门禁重新全部 SUCCESS。
+- **旧 SHA 仅作历史参考：** #658 的 `536e4395...`、#659 的 `ba5b376f...`、#662 的 `d2ee38b7...`、#663 的 `ebe20a5f...`、#664 的 `a2becc81...`、#665 的 `ac68c0a0...`、#666 的 `10c4f794...` 曾有五项门禁 SUCCESS；这些均早于本节所列 metadata-refresh commit，不是当前可合并证据。
+- **推进规则：** 不等待“Integration”来运行登记或合并。Remote 负责把各个新 SHA 的 CI 拉到真实终态，修复失败项，按依赖小批量合并，再逐个检查合并后的 master Push CI。若 Actions 没有产生或无法取得新 SHA 证据，明确保持 UNKNOWN，不得绕过门禁。
+
+### 162.4 后续批次
+
+1. 先在各 PR 当前 SHA 上取得五项门禁完整证据；#657 另须先消除 Widget 测试取消问题。
+2. #658 与 #659 是 Stage 3 Batch 2B 的共同前置，二者均须合并并各自复核 post-merge master Push CI 后，才从最新 master 建立 Batch 2B。
+3. #662/#663（Embedding/Reranker Adapter）仍是协议适配层，不等于 Gateway 注册、向量索引或真实供应商 E2E；未做的功能保持 MISSING / UNKNOWN。
+4. #664/#665 分别只证明 HTTP stream boundary 与 SSE BOM 行为的代码合同；不扩展为真实 Provider 可用性。
+5. #666 是 persisted TaskSelection 的 fail-closed 回归任务；不得将测试通过夸大为云模型完整调用链已完成。
