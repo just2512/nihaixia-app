@@ -1,0 +1,350 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:nihaisha_app/models/ai_model_config.dart';
+import 'package:nihaisha_app/models/ai_provider_config.dart';
+import 'package:nihaisha_app/models/ai_task_model_selection.dart';
+import 'package:nihaisha_app/services/ai_cloud_reranker_adapter.dart';
+import 'package:nihaisha_app/services/ai_http_transport.dart';
+import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
+
+class _ResponseClient extends http.BaseClient {
+  _ResponseClient(this.handler);
+
+  final Future<http.StreamedResponse> Function(http.BaseRequest) handler;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) => handler(request);
+
+  @override
+  void close() {}
+}
+
+AiResolvedTaskModel _resolved({
+  String providerProtocol = 'ordered-candidate-ids',
+  String apiProtocol = 'ordered-candidate-ids-v1',
+  String outputProtocol = 'ordered-candidate-ids-v1',
+  String baseUrl = 'https://api.example.test/v1',
+  int maxInput = 32,
+  int maxCandidates = 4,
+  int maxCandidateTokens = 64,
+  bool providerEnabled = true,
+  bool modelEnabled = true,
+  String? configProviderId,
+  AiTaskKind requestedTask = AiTaskKind.reranking,
+}) {
+  final provider = AiProviderConfig(
+    providerId: 'user-provider',
+    displayName: 'User provider',
+    protocolAdapterId: providerProtocol,
+    baseUrl: baseUrl,
+    credentialRef: 'aicred:v1:opaque',
+    enabled: providerEnabled,
+  );
+  final config = AiModelConfig(
+    modelConfigId: 'reranker-model',
+    displayName: 'Reranker model',
+    taskKind: AiTaskKind.reranking,
+    runtimeKind: AiRuntimeKind.cloud,
+    modelIdentifier: 'reranker-model-v1',
+    providerId: configProviderId ?? provider.providerId,
+    enabled: modelEnabled,
+    apiProtocolId: apiProtocol,
+    maxInputTokens: maxInput,
+    maxCandidates: maxCandidates,
+    maxCandidateTokens: maxCandidateTokens,
+    outputProtocolId: outputProtocol,
+  );
+  return AiResolvedTaskModel(
+    requestedTaskKind: requestedTask,
+    selectionMode: AiTaskModelSelectionMode.explicit,
+    modelConfig: config,
+    provider: provider,
+    credentialRef: provider.credentialRef,
+  );
+}
+
+AiCloudRerankerCandidate _candidate({
+  String id = 'candidate-a',
+  String title = '资料标题',
+  String text = '资料片段正文',
+  int tokenCount = 8,
+}) =>
+    AiCloudRerankerCandidate(
+      id: id,
+      title: title,
+      text: text,
+      tokenCount: tokenCount,
+    );
+
+AiCloudRerankerRequest _request({
+  String query = '用户当前问题',
+  int queryTokenCount = 5,
+  List<AiCloudRerankerCandidate>? candidates,
+}) =>
+    AiCloudRerankerRequest(
+      query: query,
+      queryTokenCount: queryTokenCount,
+      candidates: candidates ?? [
+        _candidate(),
+        _candidate(id: 'candidate-b', title: '第二条资料', text: '第二段正文'),
+      ],
+    );
+
+Map<String, Object?> _payload({
+  Object? ids = const ['candidate-b', 'candidate-a'],
+}) =>
+    {'ordered_candidate_ids': ids};
+
+Matcher _adapterError(String code) => _AdapterErrorMatcher(code);
+
+class _AdapterErrorMatcher extends Matcher {
+  _AdapterErrorMatcher(this.code);
+
+  final String code;
+
+  @override
+  bool matches(Object? item, Map matchState) =>
+      item is AiCloudRerankerException && item.code == code;
+
+  @override
+  Description describe(Description description) =>
+      description.add('AiCloudRerankerException($code)');
+}
+
+http.StreamedResponse _jsonResponse(
+  Object? payload, {
+  int status = 200,
+  String contentType = 'application/json',
+}) =>
+    http.StreamedResponse(
+      Stream.value(utf8.encode(payload is String ? payload : jsonEncode(payload))),
+      status,
+      headers: {'content-type': contentType},
+    );
+
+void main() {
+  group('AiOrderedCandidateIdsRerankerAdapter', () {
+    test('sends only bounded candidate projections and returns exact permutation', () async {
+      http.BaseRequest? captured;
+      final transport = AiHttpTransport(
+        client: _ResponseClient((request) async {
+          captured = request;
+          return _jsonResponse(_payload());
+        }),
+      );
+      addTearDown(transport.close);
+      final adapter = AiOrderedCandidateIdsRerankerAdapter(transport: transport);
+
+      final result = await adapter.invoke(
+        model: _resolved(baseUrl: 'https://custom.example.test/proxy/v2/'),
+        request: _request(),
+        credential: 'secret-value',
+      ) as AiCloudRerankerResponse;
+
+      expect(result.orderedCandidateIds, ['candidate-b', 'candidate-a']);
+      final sent = captured! as http.Request;
+      expect(sent.method, 'POST');
+      expect(sent.url.toString(), 'https://custom.example.test/proxy/v2/rerank');
+      expect(sent.headers['authorization'], 'Bearer secret-value');
+      final body = jsonDecode(utf8.decode(sent.bodyBytes)) as Map;
+      expect(body.keys.toSet(), {'model', 'query', 'candidates'});
+      expect(body['model'], 'reranker-model-v1');
+      expect(body['query'], '用户当前问题');
+      expect(body['candidates'], [
+        {'id': 'candidate-a', 'title': '资料标题', 'text': '资料片段正文'},
+        {'id': 'candidate-b', 'title': '第二条资料', 'text': '第二段正文'},
+      ]);
+      expect(utf8.decode(sent.bodyBytes), isNot(contains('sourceId')));
+      expect(utf8.decode(sent.bodyBytes), isNot(contains('verificationStatus')));
+      expect(utf8.decode(sent.bodyBytes), isNot(contains('sessionId')));
+    });
+
+    test('rejects task, adapter, protocol, provider and disabled contracts before dispatch', () async {
+      var calls = 0;
+      final transport = AiHttpTransport(client: _ResponseClient((_) async {
+        calls++;
+        throw StateError('unexpected dispatch');
+      }));
+      addTearDown(transport.close);
+      final adapter = AiOrderedCandidateIdsRerankerAdapter(transport: transport);
+
+      final cases = [
+        _resolved(providerProtocol: 'other-adapter'),
+        _resolved(apiProtocol: 'other-protocol'),
+        _resolved(outputProtocol: 'other-output'),
+        _resolved(providerEnabled: false),
+        _resolved(modelEnabled: false),
+        _resolved(configProviderId: 'different-provider'),
+        _resolved(requestedTask: AiTaskKind.embedding),
+      ];
+      for (final model in cases) {
+        await expectLater(
+          adapter.invoke(model: model, request: _request(), credential: 'secret'),
+          throwsA(_adapterError('AI_CLOUD_RERANKER_MODEL_CONTRACT_MISMATCH')),
+        );
+      }
+      await expectLater(
+        adapter.invoke(model: _resolved(), request: _request(), credential: null),
+        throwsA(_adapterError('AI_CLOUD_RERANKER_MODEL_CONTRACT_MISMATCH')),
+      );
+      expect(calls, 0);
+    });
+
+    test('rejects exact-token and candidate-count limit violations before dispatch', () async {
+      var calls = 0;
+      final transport = AiHttpTransport(client: _ResponseClient((_) async {
+        calls++;
+        throw StateError('unexpected dispatch');
+      }));
+      addTearDown(transport.close);
+      final adapter = AiOrderedCandidateIdsRerankerAdapter(transport: transport);
+
+      await expectLater(
+        adapter.invoke(
+          model: _resolved(maxInput: 4),
+          request: _request(queryTokenCount: 5),
+          credential: 'secret',
+        ),
+        throwsA(_adapterError('AI_CLOUD_RERANKER_QUERY_LIMIT_EXCEEDED')),
+      );
+      await expectLater(
+        adapter.invoke(
+          model: _resolved(maxCandidates: 1),
+          request: _request(),
+          credential: 'secret',
+        ),
+        throwsA(_adapterError('AI_CLOUD_RERANKER_CANDIDATE_COUNT_EXCEEDED')),
+      );
+      await expectLater(
+        adapter.invoke(
+          model: _resolved(maxCandidateTokens: 7),
+          request: _request(),
+          credential: 'secret',
+        ),
+        throwsA(_adapterError('AI_CLOUD_RERANKER_CANDIDATE_LIMIT_EXCEEDED')),
+      );
+      expect(calls, 0);
+    });
+
+    test('rejects duplicate input candidate IDs at request construction', () {
+      expect(
+        () => _request(candidates: [_candidate(id: 'same'), _candidate(id: 'same')]),
+        throwsArgumentError,
+      );
+      expect(
+        () => _candidate(id: '  '),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects malformed JSON and malformed ID payloads', () async {
+      final cases = <({Object? payload, String code})>[
+        (payload: 'not-json', code: 'AI_CLOUD_RERANKER_RESPONSE_JSON_INVALID'),
+        (payload: [], code: 'AI_CLOUD_RERANKER_RESPONSE_JSON_INVALID'),
+        (payload: {}, code: 'AI_CLOUD_RERANKER_RESPONSE_IDS_INVALID'),
+        (payload: {'ordered_candidate_ids': 'candidate-a'}, code: 'AI_CLOUD_RERANKER_RESPONSE_IDS_INVALID'),
+        (payload: {'ordered_candidate_ids': ['candidate-a', 2]}, code: 'AI_CLOUD_RERANKER_RESPONSE_IDS_INVALID'),
+        (payload: {'ordered_candidate_ids': ['candidate-a', ' ']}, code: 'AI_CLOUD_RERANKER_RESPONSE_ID_EMPTY'),
+        (payload: {'ordered_candidate_ids': ['candidate-a', 'candidate-a']}, code: 'AI_CLOUD_RERANKER_RESPONSE_ID_DUPLICATED'),
+        (payload: {'ordered_candidate_ids': ['candidate-a']}, code: 'AI_CLOUD_RERANKER_RESPONSE_ID_COUNT_MISMATCH'),
+        (payload: {'ordered_candidate_ids': ['candidate-a', 'unknown']}, code: 'AI_CLOUD_RERANKER_RESPONSE_ID_UNKNOWN'),
+      ];
+
+      for (final item in cases) {
+        final transport = AiHttpTransport(
+          client: _ResponseClient((_) async => _jsonResponse(item.payload)),
+        );
+        addTearDown(transport.close);
+        final adapter = AiOrderedCandidateIdsRerankerAdapter(transport: transport);
+        await expectLater(
+          adapter.invoke(model: _resolved(), request: _request(), credential: 'secret'),
+          throwsA(_adapterError(item.code)),
+        );
+      }
+    });
+
+    test('maps HTTP status classes without exposing provider response body', () async {
+      final cases = <({int status, String code})>[
+        (status: 400, code: 'AI_HTTP_CLIENT_ERROR'),
+        (status: 401, code: 'AI_HTTP_UNAUTHORIZED'),
+        (status: 403, code: 'AI_HTTP_FORBIDDEN'),
+        (status: 429, code: 'AI_HTTP_RATE_LIMITED'),
+        (status: 500, code: 'AI_HTTP_SERVER_ERROR'),
+        (status: 503, code: 'AI_HTTP_SERVER_ERROR'),
+      ];
+      for (final item in cases) {
+        final transport = AiHttpTransport(
+          client: _ResponseClient((_) async => _jsonResponse(
+                {'secret': 'provider-body-must-not-leak'},
+                status: item.status,
+              )),
+        );
+        addTearDown(transport.close);
+        final adapter = AiOrderedCandidateIdsRerankerAdapter(transport: transport);
+        await expectLater(
+          adapter.invoke(model: _resolved(), request: _request(), credential: 'secret'),
+          throwsA(_adapterError(item.code)),
+        );
+      }
+    });
+
+    test('rejects redirects and non-JSON media types', () async {
+      final redirectTransport = AiHttpTransport(
+        client: _ResponseClient((_) async => http.StreamedResponse(
+              const Stream<List<int>>.empty(),
+              307,
+              headers: const {
+                'location': 'https://redirect.example.test/collect',
+                'content-type': 'application/json',
+              },
+            )),
+      );
+      addTearDown(redirectTransport.close);
+      final adapter = AiOrderedCandidateIdsRerankerAdapter(transport: redirectTransport);
+      await expectLater(
+        adapter.invoke(model: _resolved(), request: _request(), credential: 'secret'),
+        throwsA(_adapterError('AI_HTTP_REDIRECT_REJECTED')),
+      );
+
+      final mediaTransport = AiHttpTransport(
+        client: _ResponseClient((_) async => _jsonResponse(
+              _payload(),
+              contentType: 'application/jsonp',
+            )),
+      );
+      addTearDown(mediaTransport.close);
+      final mediaAdapter = AiOrderedCandidateIdsRerankerAdapter(transport: mediaTransport);
+      await expectLater(
+        mediaAdapter.invoke(model: _resolved(), request: _request(), credential: 'secret'),
+        throwsA(_adapterError('AI_CLOUD_RERANKER_CONTENT_TYPE_UNSUPPORTED')),
+      );
+    });
+
+    test('rejects CR/LF credential header injection before dispatch', () async {
+      var calls = 0;
+      final transport = AiHttpTransport(client: _ResponseClient((_) async {
+        calls++;
+        throw StateError('dispatch must not occur');
+      }));
+      addTearDown(transport.close);
+      final adapter = AiOrderedCandidateIdsRerankerAdapter(transport: transport);
+
+      for (final credential in [
+        'secret\r\nX-Injected: yes',
+        'secret\nX-Injected: yes',
+      ]) {
+        await expectLater(
+          adapter.invoke(
+            model: _resolved(),
+            request: _request(),
+            credential: credential,
+          ),
+          throwsA(_adapterError('AI_HTTP_HEADER_INVALID')),
+        );
+      }
+      expect(calls, 0);
+    });
+  });
+}
