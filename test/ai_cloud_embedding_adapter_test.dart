@@ -589,7 +589,7 @@ void main() {
       expect(calls, 0);
     });
     test('maps transport failures to stable redacted errors without retry', () async {
-      final cases = <({Exception failure, String code, String detail})>[
+      final cases = <({Object failure, String code, String detail})>[
         (
           failure: http.ClientException(
             'private network detail and credential=do-not-leak',
@@ -598,7 +598,9 @@ void main() {
           detail: 'private network detail',
         ),
         (
-          failure: StateError('private platform detail and credential=do-not-leak'),
+          failure: StateError(
+            'private platform detail and credential=do-not-leak',
+          ),
           code: 'AI_HTTP_REQUEST_FAILED',
           detail: 'private platform detail',
         ),
