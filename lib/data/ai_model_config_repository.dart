@@ -363,6 +363,35 @@ class AiModelConfigRepository {
     });
   }
 
+  Future<void> clearTaskSelection(AiTaskKind taskKind) async {
+    final db = await _databaseHelper.database;
+    await db.transaction((txn) async {
+      if (taskKind == AiTaskKind.textReasoning) {
+        final inherited = await txn.query(
+          'ai_task_model_selections',
+          columns: ['task_key'],
+          where: 'task_key IN (?, ?) AND selection_mode = ?',
+          whereArgs: [
+            AiTaskKind.imageUnderstanding.key,
+            AiTaskKind.audioUnderstanding.key,
+            AiTaskModelSelectionMode.inheritTextReasoning.key,
+          ],
+          limit: 1,
+        );
+        if (inherited.isNotEmpty) {
+          throw StateError(
+            'AI_TEXT_REASONING_SELECTION_IN_USE_BY_INHERITANCE',
+          );
+        }
+      }
+      await txn.delete(
+        'ai_task_model_selections',
+        where: 'task_key = ?',
+        whereArgs: [taskKind.key],
+      );
+    });
+  }
+
   Future<List<AiTaskModelSelection>> listTaskSelections() async {
     final db = await _databaseHelper.database;
     final rows = await db.query(
