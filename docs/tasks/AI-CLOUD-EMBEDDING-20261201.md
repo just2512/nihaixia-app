@@ -19,7 +19,7 @@ Remote owns exactly:
 - \`test/ai_cloud_embedding_adapter_test.dart\`
 - \`docs/tasks/AI-CLOUD-EMBEDDING-20261201.md\`
 
-No changes to shared DTOs, schema/migrations, \`main.dart\`, Gateway/Coordinator, VectorIndexStore, AssistantKnowledgeContext, E4B Native files, Local-owned handoff, Architecture docs, Integration ledger or Fork License metadata.
+No changes to shared DTOs, schema/migrations, \`main.dart\`, Gateway/Coordinator, VectorIndexStore, AssistantKnowledgeContext, E4B Native files, Local-owned handoff, shared architecture docs, execution ledger or Fork License metadata in this adapter code slice; Remote owns those shared files and registers the exact paths in this PR branch before acceptance.
 
 ## 3. Protocol contract
 
@@ -47,7 +47,7 @@ Tests cover exact request host/path/model/input, arbitrary provider identity, in
 - No VectorIndexStore, chunking, index generation, retrieval fusion or Golden snapshot changes.
 - No Cloud Reranker adapter; it remains a separate Task ID/PR.
 - No Local Embedding/Reranker runtime or Find N2 device claim.
-- No modifications to Integration-owned \`.reuse/dep5\`, Fork License inventory JSON/Markdown or execution ledger.
+- No modifications to Remote-owned \`.reuse/dep5\`, Fork License inventory JSON/Markdown or execution ledger.
 
 ## 6. Acceptance
 
