@@ -111,12 +111,13 @@ void main() {
     test('allows an exact-model provider preflight count', () {
       final decision = policy.evaluate(
         model: cloudText(),
-        tokenEvidence: providerEvidence(),
+        tokenEvidence: providerEvidence(tokens: 80),
         protocolOverheadTokens: 8,
       );
 
-      expect(decision.status, AiTokenBudgetStatus.exceeded);
-      expect(decision.errorCode, 'TOKEN_BUDGET_EXCEEDED');
+      expect(decision.status, AiTokenBudgetStatus.allowed);
+      expect(decision.canDispatch, isTrue);
+      expect(decision.errorCode, isNull);
       expect(decision.availableInputTokens, 88);
     });
 
