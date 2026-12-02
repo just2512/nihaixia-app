@@ -5472,3 +5472,14 @@ PR HEAD 门禁证据：
 - **PR #626 Local audit：** 仍为只读审计/任务登记；依赖 AAR 内 Embedding API READY 不等于项目已接入。项目 Embedding 调用、独立模型文件、向量索引 Adapter 均 MISSING；本地 Reranker runtime/API MISSING。
 - **Find N2 实测：** EmbeddingEngine 冷启动、单次/批量 embedding、峰值内存、CPU/温升、索引扫描和重建均未提供真实设备 TRACE，全部继续 MISSING / UNKNOWN / LOCAL ONLY。E4B 不作为 Embedding/Reranker 替代品。
 - **交付原则：** 先完成云端代码、自动化测试、文档和 CI，再统一交付 Find N2。任何 CI、模拟器、Mock 或代码审计都不能将设备项提升为 PASS。
+
+## 161. 2026-12-02 双执行主体纠偏与开放 PR 许可证阻塞清理
+
+- **基线：** 本次实时核对 `master@8dcd6bbe9417ecd670e65f00891dd5b9357bb4ea`。该 SHA 是本次读取到的最新主线提交。
+- **纠偏结论：** 仓库实际协作只有 Remote 与 Local。此前计划、任务卡和 PR 正文中将 Integration / Architecture 写成独立负责人，或要求等待其单写窗口，属于 Remote 将自身职责错误外包给不存在的第三方。自本节起统一按双执行主体执行：Remote 负责仓库代码、Gradle/构建、测试/CI、架构/计划/台账、Fork License inventory/DEP5、PR 与合并；Local 负责 Find N2 设备操作、设备 TRACE 和唯一设备交接记录。Architecture 设计与 Integration 集成是 Remote 的工作活动，不构成第三角色。
+- **开放 PR 盘点：** 当前列出的 13 个开放 PR 为 #666、#665、#664、#663、#662、#661、#659、#658、#657、#651、#650、#640、#626。其中 12 个 PR 的正文、任务卡或相关历史评论含有 Integration/Architecture 作为独立执行角色或许可证清单写入者的假设；#640 未发现该类文字。涉及最直接许可证登记/等待的 PR 包括 #666、#665、#664、#663、#662、#661、#659、#658、#657、#651、#650。
+- **重复路径：** #650 与 #658 当前变更路径相同（Cloud/Native Gate 任务卡、Coordinator、Gateway 及两项测试）；#651 与 #659 当前变更路径相同（Chat Adapter 任务卡、Adapter 与测试）。这些旧/新 PR 不能重复合并，也不能因两个 PR 同时存在而把同一路径重复登记。Remote 应保留与最新基线和当前阶段一致的候选 PR，核对独有提交与 CI 后再将旧副本标记 SUPERSEDED；不得自动关闭。
+- **Fork License 精确性：** 当前 master inventory 为 1056 条，DEP5 对当前 master 有对应映射。按 13 个开放 PR 实际变更路径与 master 清单比较，发现 19 条路径尚未进入 master inventory / DEP5。它们分别随 PR 所有的源码/测试/任务卡尚未合并，因此不得提前批量登记到 master；校验器会将不在当前 PR diff 的预登记路径判为 stale。正确做法是在每个含有相应文件的 PR 分支中，由 Remote 将该 PR 当前实际新增/修改路径同步写入 DEP5 与 inventory，再对该分支精确 HEAD 运行五项门禁。
+- **本次直接落地批次：** 建立替代分支 `fix/local-embed-instrumentation-and-ownership-20261202`，基于 #661 原始 HEAD `8a20fa5eb6032046d784ec0c839a6ddf47f3e44e`。Remote 在该分支负责 AndroidJUnitRunner 与 AndroidX test runner/JUnit 依赖接线，并将 #661 三条实际新增路径登记为 Fork Commercial 候选（`OWNERSHIP_EVIDENCE_REQUIRED`，不构成权属法律结论）。Local 仍负责 Find N2 真机 TRACE；模型文件已由 Local 独立核验 SHA-256 `2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb`、大小 `164626432`，但六项 instrumentation 设备实测仍未执行，维持 MISSING / UNKNOWN。
+- **此前错误等待的撤销：** #661 不再等待 Integration 指派 Gradle 单写者；Gradle runner/dependencies 归 Remote。本次分支完成后由 Remote 创建/更新 PR、监控精确 HEAD CI，并在通过后核对主线 Push CI。任何旧评论中“等 Integration/第三方登记”或“等待 Integration Gradle owner”的指令，均由本节及本次 PR 纠偏评论覆盖。
+- **下一批：** Remote 继续按 PR 实际 diff 批量修复 #657、#658/#659、#662/#663、#664/#665、#666 的许可证登记与旧 PR 描述；设备端证据由 Local 按单一交接文件提供。所有 CI 状态仍绑定各自最新 PR HEAD，历史 PASS 不自动继承。
