@@ -563,6 +563,38 @@ void main() {
           'https://api.example.test/proxy/v2/embeddings');
     });
 
+    test('passes nonblank credentials through unchanged', () async {
+      const credential = ' \tsecret-value \t';
+      http.BaseRequest? captured;
+      var calls = 0;
+      final transport = AiHttpTransport(
+        client: _ResponseClient((request) async {
+          calls++;
+          captured = request;
+          return http.StreamedResponse(
+            Stream.value(utf8.encode(jsonEncode(_payload()))),
+            200,
+            headers: const {'content-type': 'application/json'},
+          );
+        }),
+      );
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+
+      final response = await adapter.invoke(
+        model: _resolved(),
+        request: _request(),
+        credential: credential,
+      );
+
+      expect(response, isA<AiCloudEmbeddingResponse>());
+      expect(calls, 1);
+      expect(
+        (captured! as http.Request).headers['authorization'],
+        'Bearer $credential',
+      );
+    });
+
     test('rejects whitespace-only credentials before dispatch', () async {
       var calls = 0;
       final transport = AiHttpTransport(client: _ResponseClient((_) async {
