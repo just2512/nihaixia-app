@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import '../models/ai_cloud_text_request.dart';
 import '../models/reasoning_request.dart';
+import '../models/session_state_snapshot.dart';
 import 'assistant_knowledge_context.dart';
 import 'reasoning_knowledge_answer_adapter.dart';
 import 'reasoning_request_prompt_formatter.dart';
@@ -25,21 +28,14 @@ class AiCloudReasoningConsent {
   final bool allowKnowledge;
 }
 
-/// Stable failure from the cloud reasoning request assembly boundary.
 class AiCloudReasoningRequestException implements Exception {
   const AiCloudReasoningRequestException(this.code);
-
   final String code;
-
   @override
   String toString() => 'AiCloudReasoningRequestException($code)';
 }
 
-/// Builds an OpenAI-compatible text request from App-owned reasoning inputs.
-///
-/// It never calls a provider. The caller must first resolve an explicitly
-/// selected cloud text model through AiModelGateway and obtain provider-bound
-/// consent. App source IDs and local backlinks are never placed in prompt text.
+/// Provider-neutral, text-only request assembly. This class performs no IO.
 class AiCloudReasoningRequestBuilder {
   const AiCloudReasoningRequestBuilder._();
 
@@ -58,7 +54,7 @@ class AiCloudReasoningRequestBuilder {
     required ReasoningRequest reasoningRequest,
     required AssistantKnowledgeContextResult knowledge,
     required String roleContext,
-    required String sessionStateContext,
+    required SessionStateSnapshot? sessionState,
   }) {
     final providerId = selectedProviderId.trim();
     if (providerId.isEmpty ||
@@ -92,7 +88,6 @@ class AiCloudReasoningRequestBuilder {
         'AI_CLOUD_KNOWLEDGE_SCOPE_NOT_AUTHORIZED',
       );
     }
-
     final sourceIds = knowledge.sources.map((source) => source.sourceId).toSet();
     if (ranked.any((item) => !sourceIds.contains(item.sourceId))) {
       throw const AiCloudReasoningRequestException(
@@ -100,9 +95,8 @@ class AiCloudReasoningRequestBuilder {
       );
     }
 
-    final modelContext = consent.allowKnowledge
-        ? knowledge.modelContextText.trim()
-        : '';
+    final modelContext =
+        consent.allowKnowledge ? knowledge.modelContextText.trim() : '';
     if (ranked.isNotEmpty && modelContext.isEmpty) {
       throw const AiCloudReasoningRequestException(
         'AI_CLOUD_KNOWLEDGE_CONTENT_MISSING',
@@ -114,36 +108,34 @@ class AiCloudReasoningRequestBuilder {
       );
     }
 
-    // Rebuild the prompt metadata from a consent-filtered request projection.
-    // When a scope is disabled, even its request-local IDs/status are omitted.
-    final promptRequest = ReasoningRequest(
-      requestId: reasoningRequest.requestId,
-      sessionId: reasoningRequest.sessionId,
-      userText: reasoningRequest.userText,
-      mode: reasoningRequest.mode,
-      responseSchemaVersion: reasoningRequest.responseSchemaVersion,
-      sessionState: consent.allowSessionState
-          ? reasoningRequest.sessionState
-          : null,
-      rankedEvidence: consent.allowKnowledge ? ranked : const [],
-      knownEvidenceIds:
-          consent.allowKnowledge ? reasoningRequest.knownEvidenceIds : const [],
-    );
-    final supplemental =
-        ReasoningRequestPromptFormatter.formatSupplementalContext(promptRequest);
-    final sessionState = consent.allowSessionState
-        ? sessionStateContext.trim()
-        : '';
-    final evidenceIndex =
-        consent.allowKnowledge
-            ? ReasoningKnowledgeAnswerAdapter.evidenceIndexContext(promptRequest)
-            : '';
     final normalizedRoleContext = roleContext.trim();
     if (normalizedRoleContext.isEmpty) {
       throw const AiCloudReasoningRequestException(
         'AI_CLOUD_ROLE_CONTEXT_REQUIRED',
       );
     }
+
+    final promptRequest = ReasoningRequest(
+      requestId: reasoningRequest.requestId,
+      sessionId: reasoningRequest.sessionId,
+      userText: reasoningRequest.userText,
+      mode: reasoningRequest.mode,
+      responseSchemaVersion: reasoningRequest.responseSchemaVersion,
+      sessionState: null,
+      rankedEvidence: consent.allowKnowledge ? ranked : const [],
+      knownEvidenceIds:
+          consent.allowKnowledge ? reasoningRequest.knownEvidenceIds : const [],
+    );
+    final supplemental = _formatCloudRequestMetadata(promptRequest);
+    final sessionStateText = consent.allowSessionState
+        ? _formatCloudSessionState(
+            sessionState,
+            expectedSessionId: reasoningRequest.sessionId,
+          )
+        : '';
+    final evidenceIndex = consent.allowKnowledge
+        ? ReasoningKnowledgeAnswerAdapter.evidenceIndexContext(promptRequest)
+        : '';
 
     return AiCloudTextRequest(messages: [
       const AiCloudTextMessage(
@@ -158,10 +150,10 @@ class AiCloudReasoningRequestBuilder {
         role: AiCloudTextRole.system,
         content: supplemental,
       ),
-      if (sessionState.isNotEmpty)
+      if (sessionStateText.isNotEmpty)
         AiCloudTextMessage(
           role: AiCloudTextRole.system,
-          content: sessionState,
+          content: sessionStateText,
         ),
       if (modelContext.isNotEmpty)
         AiCloudTextMessage(
@@ -179,4 +171,88 @@ class AiCloudReasoningRequestBuilder {
       ),
     ]);
   }
+
+  static String _formatCloudRequestMetadata(ReasoningRequest request) {
+    final nativeFormatted =
+        ReasoningRequestPromptFormatter.formatSupplementalContext(request);
+    final separator = nativeFormatted.indexOf('\n');
+    if (separator < 0) {
+      throw const AiCloudReasoningRequestException(
+        'AI_CLOUD_REQUEST_METADATA_INVALID',
+      );
+    }
+    final decoded = jsonDecode(nativeFormatted.substring(separator + 1));
+    if (decoded is! Map) {
+      throw const AiCloudReasoningRequestException(
+        'AI_CLOUD_REQUEST_METADATA_INVALID',
+      );
+    }
+    final metadata = <String, Object?>{
+      for (final entry in decoded.entries)
+        if (entry.key is String) entry.key as String: entry.value,
+    }
+      ..remove('sessionId')
+      ..remove('sessionStateMetadata');
+    return [
+      ReasoningRequestPromptFormatter.header,
+      jsonEncode(metadata),
+    ].join('\n');
+  }
+
+  static String _formatCloudSessionState(
+    SessionStateSnapshot? snapshot, {
+    required int expectedSessionId,
+  }) {
+    if (snapshot == null) return '';
+    if (snapshot.sessionId != expectedSessionId || expectedSessionId <= 0) {
+      throw const AiCloudReasoningRequestException(
+        'AI_CLOUD_SESSION_STATE_SESSION_MISMATCH',
+      );
+    }
+
+    final status = switch (snapshot.status) {
+      SessionStateStatus.restored => 'RESTORED',
+      SessionStateStatus.partial => 'PARTIAL',
+      SessionStateStatus.sessionMismatch => 'SESSION_MISMATCH',
+      SessionStateStatus.unknown => 'UNKNOWN',
+    };
+    final canExposeFacts = snapshot.status == SessionStateStatus.restored ||
+        snapshot.status == SessionStateStatus.partial;
+    final facts = canExposeFacts
+        ? snapshot.facts
+            .where((fact) =>
+                fact.provenance != SessionFactProvenance.sourceReference)
+            .map((fact) => <String, Object?>{
+                  'key': fact.key,
+                  'provenance': _provenanceName(fact.provenance),
+                  'value': fact.value,
+                })
+            .toList(growable: false)
+        : const <Map<String, Object?>>[];
+
+    final lines = <String>[
+      '【App 本会话结构化事实 v1】',
+      'status=' + status,
+      if (snapshot.status == SessionStateStatus.partial)
+        '当前为 PARTIAL；未列出的字段不能被解释为不存在。',
+      if (snapshot.status == SessionStateStatus.unknown ||
+          snapshot.status == SessionStateStatus.sessionMismatch)
+        '当前会话事实不可用；不得推断未提供的历史信息。',
+      if (snapshot.omittedUserMessageCount > 0)
+        '较早用户原始消息省略数量=' +
+            snapshot.omittedUserMessageCount.toString() +
+            '；不能据此断言用户未提及相关信息。',
+      'facts=' + jsonEncode(facts),
+    ];
+    return lines.join('\n');
+  }
+
+  static String _provenanceName(SessionFactProvenance provenance) =>
+      switch (provenance) {
+        SessionFactProvenance.userOriginal => 'USER_ORIGINAL',
+        SessionFactProvenance.userConfirmed => 'USER_CONFIRMED',
+        SessionFactProvenance.modelInferred => 'MODEL_INFERRED',
+        SessionFactProvenance.appResult => 'APP_RESULT',
+        SessionFactProvenance.sourceReference => 'SOURCE_REFERENCE',
+      };
 }
