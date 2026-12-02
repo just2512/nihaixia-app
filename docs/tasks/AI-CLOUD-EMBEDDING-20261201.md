@@ -1,0 +1,54 @@
+# AI-CLOUD-EMBEDDING-20261201 — Stage 6 Cloud Embedding Adapter
+
+> Status: IN_PROGRESS / isolated protocol adapter implementation
+> Owner: Remote
+> Base: master \`8dcd6bbe9417ecd670e65f00891dd5b9357bb4ea\`
+> Branch: \`work/ai-cloud-embedding-adapter-master-8dcd6bb-20261201\`
+> Plan: \`docs/ai-local-cloud-model-development-plan.md\` §7, §13.4, §14, §14.1, §15
+
+## 1. Goal and dependency boundary
+
+Implement one provider-neutral adapter for the OpenAI-compatible Embeddings HTTP protocol. Stage 6 Cloud Embedding is independently implementable after the Stage 1 configuration contract and Stage 2 Gateway/transport contracts; it does not depend on Stage 3 text generation or Local Stage 5 runtime completion.
+
+This PR is only the isolated protocol adapter and its behavior tests. It does not register or invoke the adapter through the App Gateway. The Stage 2 Cloud/Native Gate correction remains separately tracked by PR #658. The adapter must not be treated as an in-App request path until a later integration task registers it behind the current Gateway.
+
+## 2. Owned paths
+
+Remote owns exactly:
+- \`lib/services/ai_cloud_embedding_adapter.dart\`
+- \`test/ai_cloud_embedding_adapter_test.dart\`
+- \`docs/tasks/AI-CLOUD-EMBEDDING-20261201.md\`
+
+No changes to shared DTOs, schema/migrations, \`main.dart\`, Gateway/Coordinator, VectorIndexStore, AssistantKnowledgeContext, E4B Native files, Local-owned handoff, shared architecture docs, execution ledger or Fork License metadata in this adapter code slice; Remote owns those shared files and registers the exact paths in this PR branch before acceptance.
+
+## 3. Protocol contract
+
+- Adapter ID: \`openai-embeddings\`; API protocol ID: \`openai-embeddings-v1\`.
+- Provider identity, display name, HTTPS host and base path are user-defined. No fixed vendor host, provider ID or model identifier.
+- Endpoint: append \`/embeddings\` to the configured HTTPS Base URL path.
+- Send the exact selected \`ModelConfig.modelIdentifier\`, input array and \`encoding_format=float\`; do not infer capabilities from model names.
+- API key is call-scoped Bearer authorization only. No retry, redirect following, provider switching, fallback, probing, model discovery or logging of secrets/prompt text/raw response bodies.
+- Input token counts must be supplied by an exact tokenizer or another documented source. This adapter does not estimate tokens from characters. Each input must fit the configured \`maxInputTokens\`; batch size must fit \`maxBatchItems\`.
+- Response data must contain exactly one vector for every input. The adapter validates unique in-range indexes, restores original input order, requires exact configured dimension and finite numeric values, and rejects zero-norm vectors when L2 normalization is requested.
+- \`embeddingNormalization=none\` preserves provider values; \`l2\` applies deterministic L2 normalization to each returned vector. No unrequested dimension truncation or projection is performed.
+- Provider usage is optional. Missing or malformed token usage remains UNKNOWN; no character-based estimate is permitted.
+- Stable typed errors must distinguish model contract mismatch, input/batch limits, HTTP auth/rate/server failures, unsupported content type, malformed JSON/data/index/dimension/value/norm and transport failures.
+
+## 4. Tests
+
+Tests cover exact request host/path/model/input, arbitrary provider identity, index-order restoration, L2 normalization, no-normalization preservation, adapter/protocol mismatch before dispatch, batch and token limits, missing/duplicate/out-of-range indexes, dimension mismatch, non-finite/zero vectors, HTTP 429 without retry/body leakage, unsupported content type and missing/malformed usage UNKNOWN.
+
+- Missing or whitespace-only credentials are rejected before HTTP dispatch; nonblank credential contents are passed unchanged. A focused test must include leading/trailing whitespace around a nonblank value and assert the Authorization header retains the exact original contents.
+
+## 5. Explicit exclusions
+
+- No Gateway registry registration, App request assembly, UI changes, database migration or shared DTO changes.
+- No Cloud Embedding real-account E2E or model fingerprint assertion beyond the configured model identity; the provider's actual model-space equivalence remains unproven.
+- No VectorIndexStore, chunking, index generation, retrieval fusion or Golden snapshot changes.
+- No Cloud Reranker adapter; it remains a separate Task ID/PR.
+- No Local Embedding/Reranker runtime or Find N2 device claim.
+- No modifications to Remote-owned \`.reuse/dep5\`, Fork License inventory JSON/Markdown or execution ledger.
+
+## 6. Acceptance
+
+Final PR HEAD must pass all five gates on the exact SHA: Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License. SKIPPED/CANCELLED is not PASS. After merge, recheck latest master SHA and master Push CI. Provider protocol mocks do not establish a real provider account request or a reusable vector space.
