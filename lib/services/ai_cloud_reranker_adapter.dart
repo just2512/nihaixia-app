@@ -112,7 +112,7 @@ class AiOrderedCandidateIdsRerankerAdapter implements AiModelTaskAdapter {
         config.apiProtocolId != protocolId ||
         config.outputProtocolId != protocolId ||
         credential == null ||
-        credential.isEmpty ||
+        credential.trim().isEmpty ||
         request is! AiCloudRerankerRequest) {
       throw const AiCloudRerankerException(
         'AI_CLOUD_RERANKER_MODEL_CONTRACT_MISMATCH',

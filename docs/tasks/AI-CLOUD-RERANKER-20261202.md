@@ -36,6 +36,8 @@ No changes to shared DTOs, schema/migrations, `main.dart`, Gateway/Coordinator, 
 
 Cover exact endpoint/model/query/candidate projection; arbitrary user provider/base path; insecure HTTP, embedded userinfo, query and fragment Base URL rejection by the shared provider contract; output permutation; wrong task/protocol/provider/model/credential rejection before dispatch; query/candidate/candidate-count limits; duplicate/empty input IDs; malformed JSON/schema; unknown/duplicate/missing/empty response IDs; HTTP status mapping without body leakage; redirect rejection; CR/LF credential header rejection before dispatch; and transport timeout/network error mapping where deterministic with the shared transport.
 
+- Missing or whitespace-only credentials are rejected before HTTP dispatch; nonblank credential contents are passed unchanged.
+
 ## 5. Explicit exclusions
 
 No Gateway registration, app call-site, index generation, CandidateEvidence transformation, UI, database migration, real provider account E2E, Find N2 runtime, local Reranker or claims of retrieval improvement. Integration-owned Fork License inventory and DEP5 are intentionally untouched and must be registered by Integration before merge.
