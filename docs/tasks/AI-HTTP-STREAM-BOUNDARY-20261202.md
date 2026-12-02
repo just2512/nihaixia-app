@@ -15,7 +15,7 @@ Lock down two security and lifecycle guarantees of the existing shared `AiHttpTr
 - `test/ai_http_transport_test.dart`
 - `docs/tasks/AI-HTTP-STREAM-BOUNDARY-20261202.md`
 
-No production transport implementation, Gateway, Provider Adapter, DTO, schema, Native runtime, architecture document, execution ledger or Integration-owned license metadata is changed.
+No production transport implementation, Gateway, Provider Adapter, DTO, schema, Native runtime, architecture document, execution ledger or Remote-owned license inventory/DEP5 metadata is changed.
 
 ## Existing implementation reused
 
