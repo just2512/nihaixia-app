@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -330,6 +331,43 @@ void main() {
       await expectLater(
         mediaAdapter.invoke(model: _resolved(), request: _request(), credential: 'secret'),
         throwsA(_adapterError('AI_CLOUD_RERANKER_CONTENT_TYPE_UNSUPPORTED')),
+      );
+    });
+
+    test('maps timeout and network failures to stable transport errors', () async {
+      final timeoutTransport = AiHttpTransport(
+        client: _ResponseClient(
+          (_) => Completer<http.StreamedResponse>().future,
+        ),
+        requestTimeout: const Duration(milliseconds: 20),
+      );
+      addTearDown(timeoutTransport.close);
+      final timeoutAdapter =
+          AiOrderedCandidateIdsRerankerAdapter(transport: timeoutTransport);
+      await expectLater(
+        timeoutAdapter.invoke(
+          model: _resolved(),
+          request: _request(),
+          credential: 'secret',
+        ),
+        throwsA(_adapterError('AI_HTTP_TIMEOUT')),
+      );
+
+      final networkTransport = AiHttpTransport(
+        client: _ResponseClient((_) async {
+          throw http.ClientException('network detail must not escape');
+        }),
+      );
+      addTearDown(networkTransport.close);
+      final networkAdapter =
+          AiOrderedCandidateIdsRerankerAdapter(transport: networkTransport);
+      await expectLater(
+        networkAdapter.invoke(
+          model: _resolved(),
+          request: _request(),
+          credential: 'secret',
+        ),
+        throwsA(_adapterError('AI_HTTP_NETWORK_FAILED')),
       );
     });
 
