@@ -19,6 +19,16 @@ void main() {
   group('AiOpenAiSseParser', () {
     const parser = AiOpenAiSseParser();
 
+    test('strips a leading UTF-8 BOM even when split across chunks', () async {
+      final bytes = utf8.encode('\uFEFFdata: first payload\r\n\r\n');
+      final events = await parser
+          .parse(_chunkBytes(bytes, List<int>.filled(bytes.length, 1)))
+          .toList();
+
+      expect(events, hasLength(1));
+      expect(events.single.data, 'first payload');
+    });
+
     test('parses LF events and ignores comments and unknown fields', () async {
       const body = ': keep-alive\n'
           'event: message\n'
