@@ -1,7 +1,7 @@
 # AI-CLOUD-TEXT-REASONING-20261129 — TokenRouter OpenAI Chat Completions
 
 > Status: IN_PROGRESS / Batch 2A (provider-neutral OpenAI Chat Completions adapter; Gateway wiring NOT_STARTED)
-> Owner: Remote (runtime + adapter); Integration (ledger and Fork License inventory single-writer)
+> Owner: Remote (runtime, adapter, shared ledger and Fork License inventory single-writer)
 > Current batch baseline: `master@8dcd6bbe9417ecd670e65f00891dd5b9357bb4ea`
 > Current branch: `work/ai-openai-chat-protocol-adapter-master-8dcd6-20261130`
 > Batch 1 PR #648 merged at `8dcd6bbe9417ecd670e65f00891dd5b9357bb4ea`; original Batch 1 baseline was `master@08141fd9882a7047e42a96e442646f99f095330e`.
@@ -64,7 +64,7 @@ Allowed paths:
 - `test/ai_http_transport_test.dart`
 - `test/ai_openai_sse_parser_test.dart` (new)
 - `test/ai_tokenrouter_chat_adapter_test.dart` (new)
-- This task card only; Integration owns the execution ledger separately.
+- This task card only; Remote owns and updates the execution ledger separately.
 
 Batch 1 requirements:
 1. HTTP streaming must retain HTTPS-only, no userinfo/fragment, no redirects, no credential forwarding, request and response byte caps, one total bounded deadline, safe typed errors, and no retry.
@@ -84,7 +84,7 @@ Branch for this slice: `work/ai-openai-chat-protocol-adapter-master-8dcd6-202611
 Owned paths:
 - `lib/services/ai_openai_chat_completions_adapter.dart` (new generic adapter)
 - `test/ai_openai_chat_completions_adapter_test.dart` (new protocol contract regressions)
-- This task card only; Integration owns Fork License inventory and ledger updates.
+- This task card only; Remote owns Fork License inventory and ledger updates.
 
 Protocol contract:
 1. Adapter ID is `openai-chat-completions`; API protocol ID is `openai-chat-completions-v1`. ProviderConfig.providerId remains arbitrary user identity and is never used as adapter identity.
@@ -103,7 +103,7 @@ Batch 2B must start from a fresh latest-master baseline only after BOTH current 
 - the smallest required assistant request/service seam and its tests (expected to include `lib/screens/local_ai_interview_screen.dart` and/or a narrowly scoped service)
 - `test/main_test.dart` or a focused runtime-scope test, plus request-path behavior tests
 - Cloud-specific prompt assembly, runtime-aware idempotent persistence, token-budget preflight and revocation-safe commit boundary
-- this task card only if new evidence requires an update; ledger remains Integration-owned.
+- this task card only if new evidence requires an update; ledger remains Remote-owned.
 
 Batch 2B requirements:
 1. Call `AiModelGateway.invoke(taskKind: textReasoning, ...)` for the user's explicitly selected cloud text model; do not call adapter/transport directly from UI.
@@ -126,7 +126,7 @@ Batch 2B requirements:
 - No Embedding/Reranker, VectorIndexStore, index generation, retrieval algorithm or Golden snapshot change.
 - No settings UI duplication. Stage 8 PR #657 owns its existing UI paths; coordinate rather than edit those paths concurrently.
 - No Find N2 device PASS. Device/credential secure-storage validation remains a separate real-device handoff after cloud code and CI close.
-- No source changes to execution ledger or architecture/audit normative docs by Remote; Integration/Architecture/Audit retain their documented single-writer ownership.
+- No source changes to the execution ledger or shared architecture/audit normative docs in this adapter code slice; Remote retains and exercises single-writer ownership in dedicated governance slices.
 
 ## 5. Acceptance and status semantics
 
@@ -134,4 +134,9 @@ Each PR is a small independently reviewable slice. The final PR HEAD must pass a
 
 Provider-contract mock tests do not prove account access. The overall Stage 3 cannot be marked PASS until a real request through the in-app Gateway with the selected model and Vault-held key produces a validated response and a redacted TRACE; the actual account request is currently BLOCKED on the user's secure in-app credential entry. Do not claim real E2E before that evidence exists.
 
-Current state (2026-11-30): Batch 1 PR #648 is MERGED. Batch 2A provider-neutral adapter is PR #659 (OPEN / DRAFT): Flutter regression, Branch validation, Android arm64/JVM and PR required gate are SUCCESS on HEAD `1284b6931d9b27d9a085b0918a3cdb314600086b`; Fork License is BLOCKED pending Integration registration of the two new paths after PR #657 releases the shared metadata writer slot. Stage 2 Cloud/Native Gate correction is PR #658 (OPEN / DRAFT): the same four code gates are SUCCESS on HEAD `4f257f3da2e0269426719e6c58a5164a75deb415`; Fork License is BLOCKED pending registration of its task card path. Both PRs remain unmergeable by policy until their metadata and all five gates are SUCCESS on their exact final HEADs. Batch 2B Gateway/App request wiring remains BLOCKED until PR #658 and PR #659 are each merged and their post-merge master Push CI is verified; only then create a fresh branch from the latest master. Real provider call remains UNKNOWN/BLOCKED pending the user's in-app Vault credential entry and account availability; device validation remains UNKNOWN.
+Historical CI snapshot (2026-11-30; not a current status assertion): Batch 1 PR #648 is MERGED. Batch 2A provider-neutral adapter is PR #659 (OPEN / DRAFT): Flutter regression, Branch validation, Android arm64/JVM and PR required gate are SUCCESS on HEAD `1284b6931d9b27d9a085b0918a3cdb314600086b`; At that historical snapshot Fork License awaited registration of the two adapter paths; Remote performs that registration on the PR branch. There is no third-party metadata-writer slot. Stage 2 Cloud/Native Gate correction is PR #658 (OPEN / DRAFT): the same four code gates are SUCCESS on HEAD `4f257f3da2e0269426719e6c58a5164a75deb415`; At that historical snapshot Fork License awaited the task-card registration; Remote performs that registration on the PR branch. Both PRs remain unmergeable by policy until their metadata and all five gates are SUCCESS on their exact final HEADs. Batch 2B Gateway/App request wiring remains BLOCKED until PR #658 and PR #659 are each merged and their post-merge master Push CI is verified; only then create a fresh branch from the latest master. Real provider call remains UNKNOWN/BLOCKED pending the user's in-app Vault credential entry and account availability; device validation remains UNKNOWN.
+
+
+## Responsibility correction (2026-12-02)
+
+Only Remote and Local are execution actors. Remote owns this adapter's Fork License DEP5/inventory registration, shared architecture/plan/ledger documents, PR and CI integration. Local owns Find N2 device execution and TRACE. Do not wait for Integration or Architecture as a separate actor; these are Remote activities. The current PR SHA and CI evidence must be re-read after every push.
