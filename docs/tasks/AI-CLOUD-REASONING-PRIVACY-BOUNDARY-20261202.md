@@ -1,0 +1,37 @@
+# AI-CLOUD-REASONING-PRIVACY-BOUNDARY-20261202 — provider-bound data-scope request assembly
+
+> Status: IN_PROGRESS / isolated Stage 3 request boundary
+> Owner: Remote
+> Base: master \`9c478066886f0c6bc572f56abe354484fef8c60a\`
+> Branch: \`work/ai-cloud-reasoning-privacy-boundary-master-9c47806-20261202\`
+> Plan: \`docs/ai-local-cloud-model-development-plan.md\` §§3, 9, 10, 13, 14, 14.1, 15
+
+## Goal
+
+Provide a typed, testable request-assembly boundary between the existing \`ReasoningRequest\` / \`AssistantKnowledgeContextResult\` contracts and the existing provider-neutral \`AiCloudTextRequest\`. Cloud request content must be explicitly scoped to the selected Provider. The request builder performs no network call and does not select a model or bypass \`AiModelGateway\`.
+
+## Owned paths
+
+- \`lib/services/ai_cloud_reasoning_request_builder.dart\`
+- \`test/ai_cloud_reasoning_request_builder_test.dart\`
+- \`docs/tasks/AI-CLOUD-REASONING-PRIVACY-BOUNDARY-20261202.md\`
+- Exact Fork License registration for these three paths in \`.reuse/dep5\` and both inventory reports.
+
+No edits to Gateway, Provider Adapter, ModelConfig DTO, database schema, existing LocalAiService, Native runtime, Settings UI or current open PR-owned files.
+
+## Contract
+
+- Consent is bound to the exact selected Provider ID; mismatched vendor confirmation fails closed.
+- User text scope is required for a text request. Session-state facts are omitted unless their separate scope is enabled.
+- Knowledge content is omitted when its scope is disabled; if the request contains ranked evidence, that state is rejected instead of silently stripping text while leaving citations available.
+- App-owned source IDs, local backlinks and file paths are not copied into model-visible text. Request-local evidence IDs are included only when knowledge scope is enabled and the source mapping exists.
+- Tool-capable requests and image/audio attachments are rejected by this text-only boundary. They must use separate, explicitly supported adapters and scope permissions.
+- The builder preserves the original user text and uses the existing response metadata formatter; no parallel DTO, prompt framework or response codec is introduced.
+
+## Explicit exclusions
+
+No persistent consent storage, UI toggles, Gateway registration, live provider request, model/tokenizer capability claim, automatic fallback, Find N2 device claim or end-to-end Stage 3 acceptance. Production call-site integration must load provider-bound consent from user settings and invoke the existing Gateway; until then this PR only establishes and tests the request privacy boundary.
+
+## Acceptance
+
+Keep Draft until Branch validation including the new tests, Flutter regression, Android arm64/JVM, PR required gate and Fork License are SUCCESS on this exact HEAD. SKIPPED/CANCELLED is not PASS. No prior SHA status is inherited.
