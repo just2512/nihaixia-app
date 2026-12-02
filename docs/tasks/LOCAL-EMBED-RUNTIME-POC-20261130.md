@@ -11,7 +11,8 @@
 
 - The repository pins `com.google.ai.edge.litertlm:litertlm-android:0.18.0`.
 - The previous Local audit found `EmbeddingEngine`, `EmbeddingEngineConfig`, `EmbeddingOptions`, `EmbeddingResponse` in the AAR, but no project-side calls, no model bundle and no vector index adapter.
-- The PoC is deliberately test-only first. It must not change `MainActivity.kt`, the E4B task queue, `AiModelAccessGate`, `AiRuntimeAccessCoordinator`, `AiModelGateway`, shared DTO/schema, `VectorIndexStore`, `AssistantKnowledgeContext`, Gradle dependencies or shared governance documents.
+- This PoC is test-only. Local owns the probe scenarios and real Find N2 execution/TRACE. Remote owns Android Gradle build wiring, the instrumentation runner and AndroidX test dependencies, CI validation, Fork License inventory/DEP5 and PR integration. These are normal Remote duties; no third-party assignment or waiting slot exists.
+- The PoC must not change production `MainActivity.kt`, the E4B task queue, `AiModelAccessGate`, `AiRuntimeAccessCoordinator`, `AiModelGateway`, shared DTO/schema, `VectorIndexStore` or `AssistantKnowledgeContext`.
 - CI evidence from the first run shows `EmbeddingEngine` in the pinned AAR is Java 21 bytecode (class-file 65), while the Android JVM test worker is Java 17 (maximum class-file 61). Keep LiteRT-LM API references in an unreferenced compile-only helper so Kotlin compilation checks signatures without JUnit loading those classes. Java 17 runtime tests cover only the independent vector contract; this does not claim runtime API construction or inference.
 - The documented Kotlin API shape is `EmbeddingEngine(EmbeddingEngineConfig(...))`, `initialize()`, and `computeEmbedding(listOf(InputData.Text(...)), EmbeddingOptions(...))`. This PR compile-checks the public API surface without initializing a model.
 
@@ -52,4 +53,6 @@
 - Kotlin compile and focused JVM contract tests pass on the exact PR HEAD.
 - Model provenance, license, revision, SHA-256, preprocessing/prefix and output contract are documented with evidence.
 - Find N2 execution is separately evidenced by raw TRACE; absent traces remain MISSING / UNKNOWN.
-- Submit as an independent Draft PR. Do not merge this PoC or touch shared license inventory while another PR owns the single-writer slot.
+- Remote wires the runner/dependencies and registers only the three paths present in this PR's exact diff in `.reuse/dep5` and the Fork License inventory; do not pre-register paths belonging to other branches, because the checker rejects stale entries.
+- Local executes the instrumented suite on Find N2 with the already verified model artifact and records raw TRACE. CI compile success does not count as device PASS.
+- Keep the PoC Draft until exact-HEAD CI is complete; then Remote evaluates mergeability and post-merge master Push CI.
