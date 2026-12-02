@@ -1,7 +1,7 @@
 # AI-CLOUD-GATE-NATIVE-INDEPENDENCE-20261129 — Cloud 授权与 Native Gate 解耦
 
 > 状态：IN_PROGRESS / Stage 2 correction / rebased to latest master after Stage 3 Batch 1 merge
-> Owner：Remote（Coordinator/Gateway/测试）；Integration 单写执行台账与 Fork License inventory
+> Owner：Remote（Coordinator/Gateway/测试、执行台账与 Fork License inventory 单写者）
 > Baseline：`master@8dcd6bbe9417ecd670e65f00891dd5b9357bb4ea`
 > Branch：`fix/ai-cloud-gate-native-independence-master-8dcd6-20261130`
 > 依据：`docs/ai-local-cloud-model-development-plan.md` §§6、14、15；`docs/ai-layered-runtime-architecture.md` §10.2；`docs/ai-capability-audit.md` §18.2
@@ -36,7 +36,7 @@
 - `test/ai_runtime_access_coordinator_test.dart`
 - `test/ai_model_gateway_test.dart`
 - 本任务卡
-- Integration 单写 `docs/fork-license-file-inventory.json`、`docs/fork-license-file-inventory.md`、`.reuse/dep5` 和 `docs/ai-modernization-execution-ledger.md`
+- Remote 单写 `docs/fork-license-file-inventory.json`、`docs/fork-license-file-inventory.md`、`.reuse/dep5` 和 `docs/ai-modernization-execution-ledger.md`
 
 ## 4. 必需回归
 
