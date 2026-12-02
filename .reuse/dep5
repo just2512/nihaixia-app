@@ -1408,3 +1408,11 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored isolated LiteRT-LM Embedding API compile/vector contract tests, Find N2 instrumented TRACE source and Local Embedding PoC task card. No production embedding scheduling or device acceptance is included; ownership evidence remains required.
+
+Files:
+ lib/services/ai_token_budget_policy.dart
+ test/ai_token_budget_policy_test.dart
+ docs/tasks/AI-GENERATIVE-TOKEN-BUDGET-POLICY-20261202.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored deterministic generative token-budget preflight policy, source-provenance and boundary regression tests, and task specification. No Gateway dispatch integration is included; ownership evidence remains required.
