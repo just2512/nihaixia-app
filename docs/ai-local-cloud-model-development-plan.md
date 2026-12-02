@@ -1,6 +1,6 @@
 # 本地与云端 AI 模型完整开发方案
 
-> **文档性质：** AI 模型运行时实施总方案 / 后续 Local、Remote、Architecture、Integration 的共同执行基线。
+> **文档性质：** AI 模型运行时实施总方案 / Local 与 Remote 两个执行主体的共同执行基线。Architecture、Integration 是设计与集成活动，不是第三执行主体。
 >
 > **方案版本：** 1.0（2026-11-28）
 >
@@ -25,7 +25,7 @@
 5. ai-modernization-execution-ledger.md 记录任务 Owner、分支、PR、CI、主线集成和剩余证据。台账状态高于任何计划中的“预计完成”描述。
 6. local-real-device-acceptance-handoff.md 是 Find N2 唯一设备证据入口。CI、Mock、代码存在、配置保存或 Android APK 编译均不能代替真机 PASS。
 
-此文件未明确批准的功能不得自行扩张。任务实施中若必须改变公共 DTO、任务键、模型选择规则、来源语义、授权或失败语义，先提交 Architecture 变更，不得由某个代码 PR 临时决定。
+此文件未明确批准的功能不得自行扩张。任务实施中若必须改变公共 DTO、任务键、模型选择规则、来源语义、授权或失败语义，先由 Remote 提交独立合同/架构变更 PR，不得由依赖代码 PR 临时决定。
 
 ## 1. 目标和明确不做的事
 
@@ -119,7 +119,7 @@
 
 ## 4. 配置数据模型
 
-字段名是公共语义合同；具体 Dart/SQL 类型可在 Architecture 任务中做一次字段级冻结。未经 Architecture 审核，不得改名、合并或新增第二套配置来源。
+字段名是公共语义合同；具体 Dart/SQL 类型可在 Architecture 任务中做一次字段级冻结。未经 Remote 在独立合同变更 PR 中冻结并审核，不得改名、合并或新增第二套配置来源。
 
 ### 4.1 ProviderConfig：供应商连接配置
 
@@ -231,7 +231,7 @@ manifest 是运行时配置输入，不是模型真实能力的自动证明。�
 | ai_embedding_index_generations | generationId | modelConfigId、modelFingerprint、dimension、normalization、chunkingVersion、sourceSnapshotHash、indexSchemaVersion、status、createdAt |
 | ai_embedding_vectors | generationId + chunk identity | sourceId、sourceVersion、chunkId、contentHash、vector bytes、dimension |
 
-ai_embedding_vectors 必须能按 generationId、sourceId、sourceVersion、chunkId 和 contentHash 检索/删除。外键与索引按 SQLite 实际约束验证。向量数据采用固定维度 Float32 little-endian BLOB 或经 Architecture 批准的等价表示；每条记录的 dimension 必须与该 generation 一致。不得把不同 modelFingerprint/dimension/normalization 的向量写进同一 active generation。
+ai_embedding_vectors 必须能按 generationId、sourceId、sourceVersion、chunkId 和 contentHash 检索/删除。外键与索引按 SQLite 实际约束验证。向量数据采用固定维度 Float32 little-endian BLOB 或经 Remote 在独立合同变更 PR 中批准的等价表示；每条记录的 dimension 必须与该 generation 一致。不得把不同 modelFingerprint/dimension/normalization 的向量写进同一 active generation。
 
 ## 5. 云端 Provider 与 Model Gateway 实施
 
@@ -625,7 +625,7 @@ PASS 必须有设备、系统、App commit SHA、模型 manifest/SHA、runtime/b
 |---|---|---|---|---|---|
 | 0. Local 盘点 | LOCAL-MODEL-EMBED-RERANK-AUDIT-20261128（现 PR #626） | Local | 只读审计；必要时单独审计报告文件 | 无 | 确认 Find N2 可用模型格式、Tokenizer、runtime、内存/耗时和风险；不能证明则明确 MISSING/BLOCKED，不直接引入依赖 |
 | 0. Remote 盘点 | REMOTE-MODEL-PROVIDER-AUDIT-20261128 | Remote | 只读检查现有 HTTP/依赖/设置/持久化/平台密钥接口 | 无 | 确认现有可复用代码和依赖；不得在此阶段抢改共享 DTO |
-| 1. 配置与安全合同 | AI-MODEL-CONFIG-20261128 | Architecture 定义合同；Remote 实现；Integration 单写台账 | ModelConfig/ProviderConfig/TaskModelSelection、credentialRef、DB migration、Vault 抽象及测试 | 本方案冻结 | 配置字段、迁移、秘密存储和 taskKey 校验通过；只合一个公共配置 PR |
+| 1. 配置与安全合同 | AI-MODEL-CONFIG-20261128 | Remote 冻结合同并实现；Remote 单写台账与许可证清单 | ModelConfig/ProviderConfig/TaskModelSelection、credentialRef、DB migration、Vault 抽象及测试 | 本方案冻结 | 配置字段、迁移、秘密存储和 taskKey 校验通过；只合一个公共配置 PR |
 | 2. 统一门禁与 Gateway | AI-MODEL-GATEWAY-20261128 | Remote | AiRuntimeAccessCoordinator、AiModelGateway、HTTP transport、Entitlement/Settings 接线；不改 Native E4B 业务提示 | 阶段 1 | 五任务统一检查 ai_access + AI 开关；安全与 UNKNOWN 测试通过；Native AiModelAccessGate 保留 |
 | 3. 云端文本推理 | AI-CLOUD-TEXT-REASONING-20261128 | Remote | Chat Provider Adapter、SSE parser、ReasoningRequest/Response Adapter、token budget | 阶段 2 | 一个明确协议的真实供应商端到端调用；Mock 合同测试齐全；密钥不入库/日志；没有自动路由 |
 | 4. 云端多模态 | AI-CLOUD-MULTIMODAL-20261128 | Remote | Image/Audio Adapter 与对应配置；附件边界复用当前 App 约束 | 阶段 3 | 两任务独立配置与继承行为测试；实际供应商调用单独记录；不突破现有音视频输入校验 |
@@ -635,17 +635,17 @@ PASS 必须有设备、系统、App commit SHA、模型 manifest/SHA、runtime/b
 | 6. Cloud Reranker | AI-CLOUD-RERANKER-20261128 | Remote | Rerank Cloud Adapter、ID 映射、严格响应解析 | 阶段 1、2 | 真实供应商调用只重排输入候选；完整排列校验通过 |
 | 7. 向量索引与 Core-2 接线 | AI-EMBEDDING-INDEX-20261128 | Core-2/Remote 单一 Owner | VectorIndexStore、IndexGeneration、Chunking、AssistantKnowledgeContext 接线；一次仅一条 PR 可改共享 Core-2 文件 | 阶段 5/6 中至少一条 Adapter 可用；阶段 1 | 新 generation/增量更新/原子切换/回滚和黄金召回测试通过；默认路径零回归 |
 | 8. 模型设置 UI | AI-MODEL-SETTINGS-UI-20261128 | Remote/UI | SettingsScreen、Provider/Model 编辑页、任务选择页、模型导入 UI | 阶段 1、2；可与阶段 3/5 并行，但配置协议必须冻结 | 五任务配置可见；Embedding/Reranker 独立配置；无能力探针、无每助手模型、无明文凭证 |
-| 9. 全链路集成 | AI-MODEL-E2E-20261128 | Integration 协调；各 Owner 分别修复 | 端到端调用、存储迁移、TRACE、回归；不允许 Integration 代替 Local 设备实测 | 阶段 2-8 | 云端真实请求、本地任务、索引与 Reranker 链路均有证据；所有 CI 和设备门禁分别通过 |
+| 9. 全链路集成 | AI-MODEL-E2E-20261128 | Remote 负责代码/CI/合并；Local 负责 Find N2 设备实测与 TRACE | 端到端调用、存储迁移、真实设备 TRACE、回归；Remote 不替代 Local 设备实测 | 阶段 2-8 | 云端真实请求、本地任务、索引与 Reranker 链路均有证据；所有 CI 和设备门禁分别通过 |
 
 ### 14.1 并行规则
 
 - Local #626 审计与 Remote Provider/HTTP 源码盘点可并行，因为只读且文件不重叠。
 - 阶段 1 的公共数据合同未冻结前，Local 与 Remote 不得分别定义相同 ModelConfig/ModelManifest DTO。
-- Local Embedding 与 Local Reranker 可分开实施，但 Native 共用文件、Gradle 依赖、模型加载器必须声明单一 Owner；一段时间内只能一个分支写共享加载器。
+- Local Embedding 与 Local Reranker 可分开实施；Native 共用文件、Gradle 依赖和模型加载器必须明确单一文件修改责任。Remote 负责 Gradle/构建/CI 接线；Local 负责设备探测、端侧运行和 TRACE。任一共享文件同一时间只能由 Remote 或 Local 中的一方修改。
 - Cloud Embedding/Reranker 可与 Local runtime 实施并行，但不能并行修改 VectorIndexStore/schema 或 AssistantKnowledgeContext 的同一文件。
 - Index generation 的 DB migration 由 AI-EMBEDDING-INDEX 的指定 Owner 提交；配置表 migration 由 AI-MODEL-CONFIG 的 Owner 提交，两个 migration 必须顺序基于最新 master，禁止同时把 DatabaseHelper 改成不同版本号。
 - Settings UI 与 Provider Adapter 可在合同冻结后并行，但 ModelConfig DTO、字段和持久化 Repository 不允许另建副本。
-- ai-layered-runtime-architecture.md 由 Architecture 单一写入；ai-modernization-execution-ledger.md 由 Integration 单一写入；local-real-device-acceptance-handoff.md 由 Local 单一写入。
+- `docs/ai-layered-runtime-architecture.md`、`docs/ai-modernization-execution-ledger.md`、本计划、协作规范、`.reuse/dep5` 与 Fork License inventory 由 Remote 单一写入；`docs/local-real-device-acceptance-handoff.md` 由 Local 单一写入。Architecture 设计与 Integration 集成均由 Remote 执行，不建立第三角色。
 
 ### 14.2 建议目标代码边界
 
