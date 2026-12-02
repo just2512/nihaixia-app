@@ -15,7 +15,7 @@ Verify that an invalid persisted task-selection combination is rejected at the r
 - `test/ai_task_model_resolver_test.dart`
 - `docs/tasks/AI-TASK-RESOLVER-PERSISTED-SELECTION-20261202.md`
 
-No production resolver, DTO, database schema, Gateway, Native code, settings UI, architecture document, execution ledger or Integration-owned license metadata is modified.
+No production resolver, DTO, database schema, Gateway, Native code, settings UI, architecture document, execution ledger or Remote-owned license inventory/DEP5 metadata is modified.
 
 ## Regression
 
@@ -25,4 +25,4 @@ The DTO rejects the combination while the repository materializes it. `AiTaskMod
 
 ## Acceptance
 
-Keep Draft until the exact final HEAD passes Branch validation (including the changed resolver test), Flutter regression, Android arm64/JVM, PR required gate and Fork License. The only expected Fork License gap before Integration registration is this new task-card path. No Find N2, Provider E2E or runtime capability is claimed.
+Keep Draft until the exact final HEAD passes Branch validation (including the changed resolver test), Flutter regression, Android arm64/JVM, PR required gate and Fork License. Remote registers this new task-card path in DEP5 and the Fork License inventory on this branch before final acceptance. No Find N2, Provider E2E or runtime capability is claimed.
