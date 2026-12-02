@@ -177,6 +177,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Supports the opt-in Local Find N2 instrumentation probe; no model is bundled in the APK.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // The CI artifact is a single arm64 APK, not an ABI-split APK.
