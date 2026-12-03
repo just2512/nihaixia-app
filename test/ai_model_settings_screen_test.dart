@@ -1,7 +1,5 @@
-import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
@@ -15,58 +13,30 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// Execute SQLite/Vault operations outside the widget-test FakeAsync zone.
 ///
-/// Keep each operation's own [WidgetTester.runAsync] Future as the completion
-/// signal. A long-lived runAsync worker that completes a separate Completer
-/// from outside FakeAsync can strand callbacks in the test zone; teardown then
-/// waits forever even after the underlying database operation has finished.
+/// Call WidgetTester.runAsync synchronously at the executor boundary. Deferring
+/// it through Future.then or a long-lived worker can strand the completion
+/// callback in the widget test's FakeAsync zone.
 final List<Future<dynamic>> _pendingOutsideFakeAsync = [];
-Future<void> _outsideFakeAsyncTail = Future<void>.value();
 
 Future<T?> _runOutsideFakeAsync<T>(
   WidgetTester tester,
   Future<T> Function() operation,
 ) {
-  final result = _outsideFakeAsyncTail.then((_) => tester.runAsync(operation));
-  // Preserve the first operation's error for its caller while allowing later
-  // queued operations and teardown to make progress.
-  _outsideFakeAsyncTail = result.then<void>(
-    (_) {},
-    onError: (Object _, StackTrace __) {},
-  );
+  final result = tester.runAsync(operation);
   _pendingOutsideFakeAsync.add(result);
   return result;
 }
 
 Future<void> _drainPendingOutsideFakeAsync() async {
-  var nextPending = 0;
-  while (nextPending < _pendingOutsideFakeAsync.length) {
+  for (final pending in _pendingOutsideFakeAsync) {
     try {
-      await _pendingOutsideFakeAsync[nextPending++];
+      await pending;
     } catch (_) {
-      // The screen/test caller observes the operation error; teardown must
-      // still close SQLite and release the temporary directory.
+      // The operation's caller observes its failure; teardown still closes
+      // SQLite and removes the temporary test directory.
     }
   }
   _pendingOutsideFakeAsync.clear();
-  _outsideFakeAsyncTail = Future<void>.value();
-}
-
-Future<void> _runRepositoryWrite(
-  WidgetTester tester,
-  Future<void> Function() operation,
-) async {
-  await _runOutsideFakeAsync(tester, operation);
-}
-
-Future<T> _runRepositoryRead<T>(
-  WidgetTester tester,
-  Future<T> Function() operation,
-) async {
-  final result = await _runOutsideFakeAsync(tester, operation);
-  if (result == null) {
-    throw StateError('Repository read returned null unexpectedly');
-  }
-  return result;
 }
 
 /// Wait for asynchronous SQLite/Vault screen loading before settling.
@@ -125,7 +95,6 @@ void main() {
 
   setUp(() async {
     _pendingOutsideFakeAsync.clear();
-    _outsideFakeAsyncTail = Future<void>.value();
     directory = await Directory.systemTemp.createTemp('ai-model-settings-');
     DatabaseHelper.configureTestDatabase(
       'ai-model-settings.db',

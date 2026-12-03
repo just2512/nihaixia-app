@@ -99,3 +99,10 @@ The previous exact HEAD `f61b784e7c181e72e42ef962383b2fb8dc855469` did not show 
 - This branch retains the Stage 8 Provider/Model UI, Vault and Repository implementation; it does not modify #671 request-builder files.
 - `.reuse/dep5` and both Fork inventory reports are rebuilt from current master, preserving all #671 paths and registering only this PR's three UI paths.
 - The Widget test harness uses serialized `WidgetTester.runAsync` futures without a long-lived FakeAsync-crossing worker. A previous static-analysis attempt caught and removed stale worker cleanup references; fresh exact-HEAD CI is required.
+
+
+## 2026-12-03 CI FakeAsync completion-barrier follow-up
+
+- The first serialized Future queue still deferred `WidgetTester.runAsync` through `Future.then`; the changed-test CI on exact HEAD `2418c6f771bc76fe384154812c306cc1c5d32dad` timed out at `_pumpUntilUiSettled` on all 11 widget tests after 2 minutes. The test runner log confirmed the hang at the first async screen load, not a production assertion.
+- This correction invokes `tester.runAsync(operation)` synchronously from the screen executor and records that exact returned Future for teardown draining. No custom worker, completer, tail Future or deferred callback remains. Caller-visible operation errors are preserved; teardown continues cleanup.
+- Existing per-test timeout and all 11 Widget assertions remain unchanged. Fresh exact-HEAD analysis and changed tests are required before acceptance.
