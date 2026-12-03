@@ -163,6 +163,18 @@ void main() {
       );
     });
 
+    test('rejects RETIRED rows that never had a valid active identity', () {
+      final json = _buildingGeneration().toJson()
+        ..['status'] = 'retired'
+        ..['modelFingerprint'] = 'UNKNOWN'
+        ..['tokenizerId'] = null
+        ..['tokenizerRevision'] = null;
+
+      expect(
+        () => AiEmbeddingIndexGeneration.fromJson(json),
+        throwsStateError,
+      );
+    });
     test('rejects ACTIVE as an initial persisted state without identity', () {
       expect(
         () => AiEmbeddingIndexGeneration(
