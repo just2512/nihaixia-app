@@ -118,6 +118,10 @@ class AiCredentialVault {
     if (isWeb || !_isSupportedPlatform(_platform)) {
       throw const AiCredentialVaultUnsupportedPlatformException();
     }
+    _operationQueue = storage == null
+        ? _productionOperationQueue
+        : (_injectedStorageQueues[storage] ??=
+            _AiCredentialVaultOperationQueue());
   }
 
   static const String _referencePrefix = 'aicred:v1:';
@@ -127,21 +131,19 @@ class AiCredentialVault {
   static const int _referenceEntropyBytes = 32;
   static const int _maxReferenceAttempts = 8;
 
-  // The pinned Windows backend predates its upstream concurrent read/write
-  // fix. Serialize Vault operations across instances in this Dart isolate.
-  static Future<void> _operationTail = Future<void>.value();
+  // Production Vault instances share one queue because they address the same
+  // platform credential namespace. Injected test stores get one queue per
+  // storage object: Vaults sharing a test store remain serialized, while
+  // unrelated widget-test stores cannot inherit a pending FakeAsync Future.
+  static final _AiCredentialVaultOperationQueue _productionOperationQueue =
+      _AiCredentialVaultOperationQueue();
+  static final Expando<_AiCredentialVaultOperationQueue>
+      _injectedStorageQueues = Expando<_AiCredentialVaultOperationQueue>();
 
-  Future<T> _serialize<T>(Future<T> Function() operation) {
-    final result = Completer<T>();
-    _operationTail = _operationTail.then((_) async {
-      try {
-        result.complete(await operation());
-      } catch (error, stackTrace) {
-        result.completeError(error, stackTrace);
-      }
-    });
-    return result.future;
-  }
+  late final _AiCredentialVaultOperationQueue _operationQueue;
+
+  Future<T> _serialize<T>(Future<T> Function() operation) =>
+      _operationQueue.run(operation);
 
   static final RegExp _referencePattern =
       RegExp(r'^aicred:v1:[A-Za-z0-9_-]{43}$');
@@ -324,4 +326,19 @@ class _FlutterSecureStorageAdapter implements AiCredentialVaultStorage {
 
   @override
   Future<void> delete({required String key}) => _storage.delete(key: key);
+}
+
+
+/// FIFO async serialization with error recovery for the next queued operation.
+class _AiCredentialVaultOperationQueue {
+  Future<void> _tail = Future<void>.value();
+
+  Future<T> run<T>(Future<T> Function() operation) {
+    final result = _tail.then((_) => operation());
+    _tail = result.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stackTrace) {},
+    );
+    return result;
+  }
 }
