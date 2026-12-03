@@ -1552,3 +1552,9 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 3 task card for the typed Cloud reasoning response to App-owned source-resolution seam. No production screen or Native behavior changes are included; ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-TASK-MODEL-RESOLVER-OPTIONAL-SELECTION-20261203.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored TaskSelection resolution task card documenting absent-versus-invalid routing semantics. Resolver/test implementation paths were previously registered on master; ownership evidence remains required.
