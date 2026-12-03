@@ -1,7 +1,7 @@
 # AI-MODEL-GATEWAY-20261128 — Stage 2 统一门禁与 Model Gateway
 
-> 状态：IN_PROGRESS / Stage 2 Gateway 已合入；本轮补充异步阶段配置快照复验
-> 历史 Stage 2 Batch 1 基线：979b928c4c1abf2b36d3d044aabc22e50d9d9926；本轮加固基线：e4120b38850eae03c0db3ed97a1957cc161049c5
+> 状态：IN_PROGRESS / #686 配置快照复验已合并；本轮补充 Vault 同 ref Secret rotation 防护
+> 历史 Stage 2 Batch 1 基线：979b928c4c1abf2b36d3d044aabc22e50d9d9926；#686 合并基线：e4120b38850eae03c0db3ed97a1957cc161049c5；本轮 Secret rotation 加固基线：d0db3a2c6cd5532985dea315134f8bd7a5f3d66e
 > Owner：Remote（全部仓库代码、测试、构建、文档、台账、DEP5/inventory、PR、CI 与合并）；Local（仅 Find N2 真机操作与 TRACE）
 > 依据：完整模型开发方案 §5.3、§5.5、§10、§14、§15、§16
 
