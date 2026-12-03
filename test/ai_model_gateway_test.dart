@@ -556,8 +556,9 @@ void main() {
     expect(adapter.calls, 1);
     expect(failedNative.enabled, isFalse);
     // Configuration creation already performed one collision check. This
-    // request adds one existence check plus one call-scoped secret read.
-    expect(storage.readCount, readsBeforeRequest + 2);
+    // request adds an initial existence check, one call-scoped secret read,
+    // and a final existence check after asynchronous work.
+    expect(storage.readCount, readsBeforeRequest + 3);
     failedCoordinator.dispose();
   });
 
@@ -652,8 +653,9 @@ void main() {
     expect(adapter.lastCredential, 'transient-provider-secret');
     expect(adapter.lastModel?.credentialRef, credentialRef);
     expect(adapter.lastModel?.provider?.providerId, 'provider-1');
-    // One read checks existence; the second reads the secret only for dispatch.
-    expect(storage.readCount, readsBeforeRequest + 2);
+    // Two reads check existence (before and after async work); the third
+    // reads the secret only for this dispatch.
+    expect(storage.readCount, readsBeforeRequest + 3);
   });
 
   test('rechecks AI access after delayed Vault read before adapter dispatch', () async {
@@ -687,7 +689,9 @@ void main() {
     );
     expect(adapter.calls, 0,
         reason: 'AI disabled while Vault read is pending must block dispatch');
-    expect(storage.readCount, readsBeforeRequest + 2);
+    // The second existence check still runs after the delayed secret read,
+    // before the final disabled-access check prevents dispatch.
+    expect(storage.readCount, readsBeforeRequest + 3);
     expect(nativeAccess.enabled, isFalse);
     expect(credentialRef, isNotEmpty);
   });
@@ -896,4 +900,101 @@ void main() {
     },
   );
 
+  test(
+    'rejects a changed Provider configuration during asynchronous preflight',
+    () async {
+      final credentialRef = await saveCloudTextConfiguration();
+      final adapter = _RecordingAdapter();
+      final preflightStarted = Completer<void>();
+      final releasePreflight = Completer<void>();
+      final evidenceProvider = _TestAiTokenBudgetEvidenceProvider(
+        beforeReturn: () async {
+          if (!preflightStarted.isCompleted) preflightStarted.complete();
+          await releasePreflight.future;
+        },
+      );
+      final pending = gateway(
+        adapters: [adapter],
+        tokenBudgetEvidenceProvider: evidenceProvider,
+      ).invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'do not dispatch to a Provider changed during preflight',
+      );
+
+      await preflightStarted.future;
+      await repository.saveProvider(
+        AiProviderConfig(
+          providerId: 'provider-1',
+          displayName: 'Provider',
+          protocolAdapterId: 'provider-chat-v1',
+          baseUrl: 'https://changed.example.test/v1',
+          credentialRef: credentialRef,
+        ),
+      );
+      releasePreflight.complete();
+
+      await expectLater(
+        pending,
+        throwsA(
+          isA<AiModelGatewayException>().having(
+            (error) => error.code,
+            'code',
+            'AI_PROVIDER_SELECTION_CHANGED',
+          ),
+        ),
+      );
+      expect(adapter.calls, 0);
+    },
+  );
+
+  test(
+    'rejects a ModelConfig edit during preflight even when its ID is unchanged',
+    () async {
+      await saveCloudTextConfiguration();
+      final adapter = _RecordingAdapter();
+      final preflightStarted = Completer<void>();
+      final releasePreflight = Completer<void>();
+      final evidenceProvider = _TestAiTokenBudgetEvidenceProvider(
+        beforeReturn: () async {
+          if (!preflightStarted.isCompleted) preflightStarted.complete();
+          await releasePreflight.future;
+        },
+      );
+      final pending = gateway(
+        adapters: [adapter],
+        tokenBudgetEvidenceProvider: evidenceProvider,
+      ).invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'do not use a token budget for a stale model config',
+      );
+
+      await preflightStarted.future;
+      await repository.saveModelConfig(
+        AiModelConfig(
+          modelConfigId: 'cloud-text-1',
+          displayName: 'Cloud text',
+          taskKind: AiTaskKind.textReasoning,
+          runtimeKind: AiRuntimeKind.cloud,
+          modelIdentifier: 'changed-chat-model-id',
+          providerId: 'provider-1',
+          apiProtocolId: 'chat-completions-v1',
+          contextWindowTokens: 32768,
+          maxOutputTokens: 4096,
+        ),
+      );
+      releasePreflight.complete();
+
+      await expectLater(
+        pending,
+        throwsA(
+          isA<AiModelGatewayException>().having(
+            (error) => error.code,
+            'code',
+            'AI_MODEL_SELECTION_CHANGED',
+          ),
+        ),
+      );
+      expect(adapter.calls, 0);
+    },
+  );
 }

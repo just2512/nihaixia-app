@@ -224,6 +224,18 @@ class AiModelGateway {
       }
     }
 
+    // Vault reads and token preflight are asynchronous. Re-resolve the complete
+    // task selection immediately before dispatch so a Provider/Model/asset edit
+    // during either operation cannot send this request with a stale route or
+    // with a token budget measured against an obsolete model configuration.
+    final AiResolvedTaskModel latestResolved;
+    try {
+      latestResolved = await _taskModelResolver.resolve(taskKind);
+    } on AiTaskModelResolutionException catch (error) {
+      throw AiModelGatewayException(error.code);
+    }
+    _requireSelectionUnchanged(resolved, latestResolved);
+
     // Re-check after all asynchronous resolution, Vault and token preflight
     // work. Cloud requests must not depend on Native acknowledgement; Local
     // requests must. A settings/entitlement change during preflight fails closed.
@@ -240,6 +252,52 @@ class AiModelGateway {
       request: request,
       credential: credential,
     );
+  }
+
+  void _requireSelectionUnchanged(
+    AiResolvedTaskModel original,
+    AiResolvedTaskModel current,
+  ) {
+    if (original.provider?.providerId != current.provider?.providerId ||
+        original.credentialRef != current.credentialRef ||
+        !_sameDatabaseRow(
+          original.provider?.toDatabaseRow(),
+          current.provider?.toDatabaseRow(),
+        )) {
+      throw const AiModelGatewayException('AI_PROVIDER_SELECTION_CHANGED');
+    }
+    if (original.requestedTaskKind != current.requestedTaskKind ||
+        original.selectionMode != current.selectionMode ||
+        original.adapterId != current.adapterId ||
+        original.protocolId != current.protocolId ||
+        !_sameDatabaseRow(
+          original.modelConfig?.toDatabaseRow(),
+          current.modelConfig?.toDatabaseRow(),
+        ) ||
+        !_sameDatabaseRow(
+          original.localAsset?.toDatabaseRow(),
+          current.localAsset?.toDatabaseRow(),
+        )) {
+      throw const AiModelGatewayException('AI_MODEL_SELECTION_CHANGED');
+    }
+  }
+
+  bool _sameDatabaseRow(
+    Map<String, Object?>? original,
+    Map<String, Object?>? current,
+  ) {
+    if (identical(original, current)) return true;
+    if (original == null || current == null ||
+        original.length != current.length) {
+      return false;
+    }
+    for (final entry in original.entries) {
+      if (!current.containsKey(entry.key) ||
+          current[entry.key] != entry.value) {
+        return false;
+      }
+    }
+    return true;
   }
 
   void _requireCloudAccess() {

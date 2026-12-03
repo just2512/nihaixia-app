@@ -1,8 +1,8 @@
 # AI-MODEL-GATEWAY-20261128 — Stage 2 统一门禁与 Model Gateway
 
-> 状态：IN_PROGRESS / Batch 1 merged，Batch 2 in progress
-> Master 基线：979b928c4c1abf2b36d3d044aabc22e50d9d9926
-> Owner：Remote（运行时实现）；Integration（台账与 Fork License inventory 单写）
+> 状态：IN_PROGRESS / Stage 2 Gateway 已合入；本轮补充异步阶段配置快照复验
+> 历史 Stage 2 Batch 1 基线：979b928c4c1abf2b36d3d044aabc22e50d9d9926；本轮加固基线：e4120b38850eae03c0db3ed97a1957cc161049c5
+> Owner：Remote（全部仓库代码、测试、构建、文档、台账、DEP5/inventory、PR、CI 与合并）；Local（仅 Find N2 真机操作与 TRACE）
 > 依据：完整模型开发方案 §5.3、§5.5、§10、§14、§15、§16
 
 ## 1. 任务目标
@@ -16,7 +16,7 @@
 - Stage 1 已合并：master 基线 56baacebd08e8e90e818471ba558ceff209b9ca7，PR #629 与 post-merge Push CI 已闭环。
 - Native Gate enable 时序修复已在 Stage 2 Batch 1 开始前进入主线；PR #641 只复用既有 AiModelAccessPlatform 合同。Stage 2 不拥有 MainActivity.kt、native_ai_access_gate_architecture_test.dart 或 AiModelAccessGate.kt。
 - 实施代码分支必须在 PR #633 合并后重新读取最新 master，并 fast-forward/rebase 到新 SHA；当前登记基线不是未来代码分支的永久基线。
-- Architecture 负责五层架构规范；Audit 负责 AI 能力审计规范；Integration 单写执行台账。
+- Architecture / Audit 是规范文档而非执行角色。Remote 是唯一仓库执行与提交主体，负责代码、测试、构建、文档、台账、DEP5/inventory、PR、CI 和合并；Local 只负责 Find N2 真机操作与 TRACE。不得设置 Integration / Architecture 第三执行角色。
 
 ## 3. 文件所有权
 
@@ -92,6 +92,31 @@ PR 最终 HEAD 五项门禁必须全部 SUCCESS：Branch validation、Flutter re
 - 不清除 Provider/Model/Selection、Vault secrets、模型资产、历史、索引或 License Token。
 - 若授权/Native 同步结果 UNKNOWN，维持关闭状态，不重放请求。
 
-## 9. 当前状态
+## 9. 历史实施状态与当前主线基线
 
-IN_PROGRESS。Stage 2 Batch 1 已由 PR #641 合并，merge commit / master 基线为 979b928c4c1abf2b36d3d044aabc22e50d9d9926。Batch 1 实现 AI 总开关、AiRuntimeAccessCoordinator 与 EntitlementService 授权事实源收敛；最终 PR HEAD 的五项门禁全部 SUCCESS。当前 Batch 2 从该最新 master 建立独立分支 work/stage2-ai-model-resolver-gateway-transport-20261129，新增 AiTaskModelResolver、AiModelGateway、AiHttpTransport 与三组针对性测试。Batch 2 只做请求编排与通用安全 HTTP 传输基础，不注册 Provider Adapter、不解析 SSE、不发真实供应商请求；这些仍属于 Stage 3。六个新增路径同步纳入 inventory/DEP5/清单，权属证据继续 REQUIRED。当前 Batch 2 尚待最终 HEAD 五项门禁及合并后 master Push CI。
+- Stage 2 Batch 1 的运行时访问协调器与 AI 总开关已进入主线，提交 `979b928c4c1abf2b36d3d044aabc22e50d9d9926`。
+- Stage 2 Batch 2 的 Resolver、Gateway 与 HTTPS transport 已进入主线，提交 `cf3308f86e8b4d560efd0697c6f6a06e77297871`。
+- 后续 Gateway 已加入 Cloud Provider/Model 选择绑定（`40fb8f227a76c4209f00f72ac60bff00830a57f4`）、Native/Cloud access readiness 分离（`423082e57400de7bb952545f8144fff1a0bb8194`）及 Token budget fail-closed（合并提交 `5523d9ae93888f368c6bd17b4a8a20c53cbbde57`）。这些是已经存在的主线基础，不再按 Batch 2 未合并处理。
+- 当前加固以 `master@e4120b38850eae03c0db3ed97a1957cc161049c5` 为基线，处理 Vault read / Token preflight 等 await 期间 Provider、ModelConfig 或 Local asset 配置发生变化时，Gateway 仍可能使用旧的 `AiResolvedTaskModel` 派发的问题。
+- 此前登记的 `work/stage2-ai-model-resolver-gateway-transport-20261129` 是历史实现分支，不是当前执行分支。当前代码状态、提交、PR 与门禁以执行台账最新记录为准。
+
+## 10. 2026-12-03 异步阶段 TaskSelection / ModelConfig 快照复验
+
+### 10.1 缺陷
+
+Gateway 原先在调用开始时解析一次 `AiResolvedTaskModel`，随后异步读取 Vault 凭证并执行 token-budget preflight。结束时只重新检查 AI access / entitlement，却直接把最初的 `resolved` 交给 Adapter。用户若在 await 期间修改 Provider `baseUrl` / `credentialRef`、同 ID 的 ModelConfig、TaskSelection 或 Local asset，旧路由或旧 Token budget 仍可能被派发。原有“preflight 期间关闭 AI”测试只覆盖授权变化，不覆盖模型配置变化。
+
+### 10.2 修复
+
+- 在最终 access re-check 和 Adapter dispatch 之前，重新执行同一 `taskKind` 的完整 `AiTaskModelResolver.resolve`。
+- 比较两次解析得到的 Provider、ModelConfig、Local asset 数据库快照，以及 selection mode、adapter、protocol 和 credentialRef；Provider 快照变化返回 `AI_PROVIDER_SELECTION_CHANGED`，模型/资产/任务路由变化返回 `AI_MODEL_SELECTION_CHANGED`。
+- 第二次解析失败时映射原有稳定 Resolver error 并 fail closed；任何变化均不调用 Adapter，不切换 Provider，不回退 Local。
+- 将该复验放在异步 Vault read 与 token preflight 之后，避免 Adapter 使用过期路由快照或旧模型预算证据。
+
+### 10.3 自动回归
+
+- Provider 同 ID 但 `baseUrl` 在异步 preflight 等待期间更新：必须 `AI_PROVIDER_SELECTION_CHANGED`，Adapter calls = 0。
+- ModelConfig 同 ID 但 `modelIdentifier` 在异步 preflight 等待期间更新：必须 `AI_MODEL_SELECTION_CHANGED`，Adapter calls = 0。
+- 既有“等待期间 AI 总开关关闭”回归继续验证 `AI_DISABLED`，既有预算 UNKNOWN、权限、Vault 与 Adapter 路径测试不得删除或弱化。
+
+本任务分支：`fix/ai-gateway-recheck-task-selection-before-dispatch-20261203`，基线 `e4120b38850eae03c0db3ed97a1957cc161049c5`。最终 SHA 与 CI 证据以对应 PR 记录为准；Find N2 设备验收仍由 Local 单独执行，Gateway 单元测试不替代真机 TRACE。
