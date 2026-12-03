@@ -1452,3 +1452,9 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored HTTP stream size-bound and pre-listen cancellation regression task card; ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-GENERATIVE-TOKEN-BUDGET-GATEWAY-20261203.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 3 Gateway-level generative token-budget enforcement task specification; exact source/test paths are pre-existing registered fork paths. Ownership evidence remains required.
