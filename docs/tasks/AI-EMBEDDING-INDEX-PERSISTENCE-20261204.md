@@ -2,9 +2,9 @@
 
 > Status: IN_PROGRESS / schema v10, generation/vector persistence and atomic activation implemented; exact-HEAD CI pending
 > Owner: Remote (all repository code, tests, schema migration, docs, DEP5/license inventory, PR and CI); Local (Find N2 device TRACE only)
-> Parent: PR #690, `feat/ai-embedding-index-generation-model-20261203@187a059399b9b87dafe28e9e773cd8e459449f4f`
+> Parent: PR #690 squash merge `9019d4398c663d864de4b37744c59712765241f3`
 > Branch: `feat/ai-embedding-vector-index-store-v1-20261204`
-> Parent master baseline: `a0d8a475d14ee6a14d4ebddfb5e617c28e24bf18`
+> Parent master baseline: `9019d4398c663d864de4b37744c59712765241f3`
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §§11, 13.4, 14 Stage 7, 14.1, 14.2, 15
 
 ## Scope and dependency
@@ -52,6 +52,8 @@ The final count and result are taken from the workflow on this PR's final HEAD; 
 ## CI correction record
 
 The first post-rebase CI attempt failed at Dart parse time in `ai_vector_index_store.dart`: malformed SHA-256 RegExp declarations and duplicate trailing source fragments were found. Remote replaced the service with one complete 598-line class implementation in commit `adaf99acabb56f7652e7950448f392c94cf6801a`. The preceding CI SHA is FAIL; the corrected source requires fresh exact-HEAD analysis and tests.
+
+A second Branch validation attempt on HEAD `d7fd4d31c7242f0b1ddecd26b716fb2b9e09d1a9` then found that the reconstructed `AiEmbeddingVectorRecord` constructor used initializing formals but the class omitted its 14 backing field declarations. Remote added the explicit source/locator/hash/vector fields in commit `84bec75ed9483caee12c076a9f0ac00b5401c222`. The prior Branch validation result remains FAIL for its own SHA; fresh exact-HEAD analysis and tests are required.
 
 ## Acceptance
 
