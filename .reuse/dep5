@@ -1564,3 +1564,19 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Provider-bound Cloud reasoning consent settings UI task card. Existing screen and Widget test paths were already registered on master; ownership evidence remains required.
+
+Files:
+ lib/models/ai_embedding_index_generation.dart
+ test/ai_embedding_chunk_identity_test.dart
+ docs/tasks/AI-EMBEDDING-INDEX-20261128.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored deterministic embedding chunk identity model, SHA-256 regression tests and Stage 7 task card. This slice does not add IndexGeneration persistence or change Core-2 retrieval; ownership evidence remains required.
+
+Files:
+ lib/models/ai_embedding_chunk_identity.dart
+ test/ai_embedding_index_generation_test.dart
+ docs/tasks/AI-EMBEDDING-INDEX-20261128.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored deterministic embedding chunk identity model, SHA-256 regression tests and Stage 7 task card. This slice does not add IndexGeneration persistence or change Core-2 retrieval; ownership evidence remains required.
