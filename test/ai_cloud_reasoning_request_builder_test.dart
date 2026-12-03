@@ -283,56 +283,56 @@ void main() {
     test(
       'rejects references not produced by the supplied knowledge result',
       () {
-      final forgedRequest = _request(
-        ranked: const [
-          ReasoningEvidenceReference(
-            evidenceId: 'invented-evidence-id',
-            sourceId: 'local-source-1',
-          ),
-        ],
-        known: const ['invented-evidence-id'],
-      );
+        final forgedRequest = _request(
+          ranked: const [
+            ReasoningEvidenceReference(
+              evidenceId: 'invented-evidence-id',
+              sourceId: 'local-source-1',
+            ),
+          ],
+          known: const ['invented-evidence-id'],
+        );
 
-      expect(
-        () => AiCloudReasoningRequestBuilder.build(
-          selectedProviderId: 'provider-a',
-          consent: _consent,
-          reasoningRequest: forgedRequest,
-          knowledge: _knowledge(),
-          roleContext: '当前角色：学习助手。',
-          sessionState: null,
-        ),
-        throwsA(
-          isA<AiCloudReasoningRequestException>().having(
-            (error) => error.code,
-            'code',
-            'AI_CLOUD_EVIDENCE_REQUEST_MAPPING_MISMATCH',
+        expect(
+          () => AiCloudReasoningRequestBuilder.build(
+            selectedProviderId: 'provider-a',
+            consent: _consent,
+            reasoningRequest: forgedRequest,
+            knowledge: _knowledge(),
+            roleContext: '当前角色：学习助手。',
+            sessionState: null,
           ),
-        ),
-      );
+          throwsA(
+            isA<AiCloudReasoningRequestException>().having(
+              (error) => error.code,
+              'code',
+              'AI_CLOUD_EVIDENCE_REQUEST_MAPPING_MISMATCH',
+            ),
+          ),
+        );
       },
     );
 
     test(
       'rejects known evidence IDs absent from the supplied knowledge result',
       () {
-      expect(
-        () => AiCloudReasoningRequestBuilder.build(
-          selectedProviderId: 'provider-a',
-          consent: _consent,
-          reasoningRequest: _request(known: const ['invented-evidence-id']),
-          knowledge: _knowledge(),
-          roleContext: '当前角色：学习助手。',
-          sessionState: null,
-        ),
-        throwsA(
-          isA<AiCloudReasoningRequestException>().having(
-            (error) => error.code,
-            'code',
-            'AI_CLOUD_KNOWN_EVIDENCE_CANDIDATE_UNKNOWN',
+        expect(
+          () => AiCloudReasoningRequestBuilder.build(
+            selectedProviderId: 'provider-a',
+            consent: _consent,
+            reasoningRequest: _request(known: const ['invented-evidence-id']),
+            knowledge: _knowledge(),
+            roleContext: '当前角色：学习助手。',
+            sessionState: null,
           ),
-        ),
-      );
+          throwsA(
+            isA<AiCloudReasoningRequestException>().having(
+              (error) => error.code,
+              'code',
+              'AI_CLOUD_KNOWN_EVIDENCE_CANDIDATE_UNKNOWN',
+            ),
+          ),
+        );
       },
     );
 
