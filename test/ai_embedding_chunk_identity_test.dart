@@ -1,9 +1,11 @@
+import 'dart:convert';
+
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/models/ai_embedding_chunk_identity.dart';
 
-const _snapshotA = 'a' * 64;
-const _snapshotB = 'b' * 64;
+const _snapshotA = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const _snapshotB = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
 
 AiEmbeddingChunkIdentity _identity({
   String sourceId = 'source:book-a:chapter-1',
@@ -77,7 +79,7 @@ void main() {
       const content = '  甲。\r\n乙。 ';
       final value = _identity(content: content);
 
-      expect(value.contentHash, sha256.convert(content.codeUnits).toString());
+      expect(value.contentHash, sha256.convert(utf8.encode(content)).toString());
       expect(value.contentHash, isNot(_identity(content: content.trim()).contentHash));
     });
 
