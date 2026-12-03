@@ -5491,3 +5491,39 @@ PR HEAD 门禁证据：
 - **重复 PR 去重证据：** #650/#658 的 Gateway、Coordinator 和两项测试文件在两个分支的 blob SHA 完全相同；#651/#659 的新分支保留旧 Adapter 行为，并增加 Usage tuple 原子一致性检查与对应回归测试。关闭的是旧 PR，不删除旧分支、提交或审计历史。
 - **不再允许的阻塞状态：** 不得把 Fork License、DEP5、共享架构/计划/台账、Gradle 接线或 PR 合并写成等待 Integration/Architecture/第三方。它们由 Remote 实际执行；Local 的唯一待办是设备执行与真实 TRACE。当前各开放 PR 仍需按各自最终 SHA 完成原有五项门禁，门禁未完成不是第三方依赖。
 - **门禁快照：** #667 在上一 SHA `2261778529510b027d5113c22a6a5f1429795512` 的五项门禁曾全部 SUCCESS；随后为消除计划文档残留的 Architecture 角色并明确 instrumentation runner 用途又追加了文档/Gradle 注释提交，故该旧 SHA 的 PASS 不继承到最新 HEAD。最新 HEAD 必须重新完成五项验收后才可转 Ready/合并。
+
+
+## 162. 2026-12-03 Stage 3 Cloud privacy hardening 与当前 CI 基线
+
+### 162.1 主线与 #682 合并后状态
+
+- **主线基线：** `master@3a8aa7a5681c23b9a18c0ec68f6fe593896e4973`，为 PR #682 的 squash merge commit。本节所有状态以该 SHA 和下列精确 PR HEAD 为依据。
+- **PR #682：** [Provider-bound Cloud data-scope consent UI](https://github.com/just2512/nihaixia-app/pull/682)，最终 HEAD `00210538ba4bdfa924041aa195463e48461dde21`，基于当时 master `cfd0b7729dd824ffbd92a7ea590fac6d771194bb`。最终 PR HEAD 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License 五项门禁全部 SUCCESS；Squash merge 为 `3a8aa7a5681c23b9a18c0ec68f6fe593896e4973`。合并内容是 Provider 级用户文本/会话状态/知识数据范围授权 UI 与相应 Widget 回归，不代表真实云端请求已接入助手主屏。
+- **#682 合并后 Push CI：** Push Fork License run `47117803677` SUCCESS；Push Flutter run `47117803788` 的 Flutter regression job `144293425243` SUCCESS；Android arm64 verification job `144299187525` 最近一次观测为 IN_PROGRESS。Push 事件中 PR-only Branch validation 为 SKIPPED，不计 PASS；Android job 未到终态前不得记录完整 Push 验收完成。
+
+### 162.2 本轮新代码 PR #683 — Provider Knowledge scope 绕过防护
+
+- **分支/基线：** `fix/ai-cloud-knowledge-scope-role-context-guard-20261203`，基于 `master@3a8aa7a5681c23b9a18c0ec68f6fe593896e4973`；PR [#683](https://github.com/just2512/nihaixia-app/pull/683)，最终 HEAD `0ac0cadc43c4141175b4e2626809b5ca9d104202`，相对该基线 ahead 3 / behind 0。
+- **实际代码改动：** `lib/services/ai_cloud_reasoning_request_builder.dart` 将 `roleContext` 约束为角色指令，并在 `allowKnowledge=false` 时检测到完整 `knowledge.modelContextText` 被重复拼入该字段则以 `AI_CLOUD_KNOWLEDGE_SCOPE_NOT_AUTHORIZED` fail closed；不静默删除内容、不切换 Provider、不回退 Local。
+- **新增回归：** `test/ai_cloud_reasoning_request_builder_test.dart` 构造无 ranked evidence、但本地知识正文被拼入 roleContext 的场景，验证请求在派发前拒绝。任务卡 `docs/tasks/AI-CLOUD-REASONING-PRIVACY-BOUNDARY-20261202.md` 已记录缺口和未来调用方必须分离 role instructions 与知识正文的合同。
+- **最终变更集合：** 仅上述生产实现、对应测试、既有任务卡 3 paths；共 58 additions / 1 deletion。生产修复提交 `11ef395fdef68b15e61da40dd223f6085cc41707`；测试提交 `354ebd7e689bb56e6d4ae6003c00381e3873201f`；任务卡提交/最终 HEAD `0ac0cadc43c4141175b4e2626809b5ca9d104202`。
+- **精确 HEAD CI 快照：** Fork License run `47119125746` / job `144298087826` SUCCESS；Flutter workflow `47119126108` 的 Branch validation job `144298090162` SUCCESS，Flutter full regression job `144298089347` 最近一次观测为 IN_PROGRESS；Android arm64/JVM 与 PR required gate 尚未取得本轮可核验终态。旧 SHA 或其他 PR 的 PASS 不继承到此 HEAD。Remote 未执行本地 Flutter/Android 命令；本会话无在线本地设备/工作站连接。
+- **当前合并状态：** PR #683 OPEN、mergeable，尚未合并。五项门禁没有全部取得 SUCCESS 前不得合并；如果后续修改 HEAD，必须以新 SHA 重新取证。
+
+### 162.3 Stage 3 当前真实接线缺口与下一项代码任务
+
+- **现有调用链：** Provider/Model/TaskSelection 配置、Provider-scoped consent、Cloud reasoning Dispatcher、Gateway、Chat Completions Adapter、响应解析已有独立实现与测试；但 `LocalAiInterviewScreen` 当前发送入口仍调用既有 `LocalAiService` Native E4B 路径，尚未接入 Cloud invocation service。服务类存在不等于 App 用户请求链已连接。
+- **下一项 Remote 代码任务：** 在接入屏幕前，先完成可验证的模型级 Token budget preflight。当前 `AiModelGateway` 只定义可注入的 `AiTokenBudgetEvidenceProvider`；`AiTokenBudgetPolicy` 要求 token count 绑定精确 `modelConfigId/modelIdentifier`、Provider 或 tokenizer identity/revision，并显式提供 protocol overhead。它不会按字符估算；没有有效证据返回 `TOKEN_BUDGET_UNKNOWN` 并拒绝 dispatch。当前 Chat Completions Adapter 的 `usage` 是响应后的供应商统计，不能替代发送前预检。
+- **实现边界：** 按方案 §9.2/§14 Stage 3，只能接入有可核验合同的精确 Tokenizer 或该 Provider/Model 的正式 preflight/count 接口；预检必须使用本次最终序列化请求、精确模型与 Provider，且不得记录/保留 prompt、API Key。对不支持预检的模型继续 UNKNOWN/不可派发；不按字符比例推算、不自动切换供应商、不自动退回 Local。完成这一前置后，再单独建立 Cloud text screen route，限定纯文本和明确用户选择。
+- **当前能力状态：** Cloud Chat Completions 的协议 adapter/stream parser 与 mock 合同不构成真实账户 E2E；Provider API Key 未在用户设备 Vault 中录入，账户权限、配额、真实 context/tokenizer 与供应商 SSE 行为仍 UNKNOWN。任何本地/云端 runtime 切换仍须用户可见、显式确认。
+
+### 162.4 双执行主体与设备验收边界
+
+- **唯一执行主体：** Remote 负责仓库生产代码、测试、构建配置、架构活动、执行台账、DEP5/inventory、PR、CI 与合并；Local 负责 Find N2 真机操作、设备 TRACE 和唯一设备交接记录。Integration/Architecture 不构成第三执行角色，也不作为等待条件。
+- **Find N2 状态：** 本轮未连接在线 Local 设备；E4B、Local Embedding/Reranker、Activity/process restart、折叠屏和其他设备行为没有新增 TRACE，全部保持各自 MISSING / UNKNOWN / LOCAL ONLY。云端 CI、代码审查、桌面测试或 instrumentation APK 编译不能替代真机验收。
+- **收尾顺序：** 先完成云端代码、自动化测试、文档与适用 CI，再统一提交 Find N2 本地验收；设备未测不阻断云端，但任何 UNKNOWN 均不得提升为 PASS。
+
+### 162.5 旧台账 PR #668
+
+- Draft PR [#668](https://github.com/just2512/nihaixia-app/pull/668) 的 HEAD `316db568ad52a3c1f7480b06bf5f1ec133cad46f` 以 `9cc193775685a73ef20f8d8e90738bc585628a38` 为旧 base；相对本节主线 ahead 1 / behind 22，仅修改本台账。其历史双执行主体纠偏内容可保留作记录，但旧基线和 PR/CI 快照不能作为当前状态。
+- 本节是在当前 master 最新文件上重新读取并更新的 §162，待本 PR 的新 SHA 验收后，Remote 应关闭旧 #668（未合并）并在其 PR 线程注明由当前基线的台账刷新替代；不把 #668 的旧 SHA 或旧 CI 继承到新 PR。
