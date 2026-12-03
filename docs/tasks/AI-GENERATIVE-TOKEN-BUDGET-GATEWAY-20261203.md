@@ -39,12 +39,14 @@ This PR adds the enforcement contract and Gateway gate only. It does not invent 
 - Missing count evidence or overhead: \`TOKEN_BUDGET_UNKNOWN\`, no Adapter call.
 - AI access disabled while asynchronous token preflight is pending: final access recheck blocks dispatch.
 
-## Acceptance
+## Original acceptance gate — satisfied by merged PR #673
 
-Keep Draft until Branch validation including \`test/ai_model_gateway_test.dart\`, Flutter regression, Android arm64/JVM, PR required gate and Fork License all report SUCCESS on the exact final HEAD. This PR does not claim a concrete tokenizer implementation, a real Provider preflight endpoint, live Provider E2E or Find N2 device acceptance.
+The original Gateway-enforcement acceptance required the focused Gateway tests, Flutter regression, Android arm64/JVM, PR required gate and Fork License all to report SUCCESS on one exact final HEAD. All five were satisfied on PR #673 final HEAD `75273aac1b2ebe1ce248d07a9ebe783f8816797c`; the exact job/run evidence is recorded in the 2026-12-03 closeout section below.
+
+This acceptance completes only the deterministic Gateway enforcement slice. It does not claim a concrete tokenizer implementation, a real Provider preflight endpoint, live Provider E2E or Find N2 device acceptance.
 
 
-## Rebase after PR #672
+## Historical rebase before PR #673
 
 - Updated base: `master@40fb8f227a76c4209f00f72ac60bff00830a57f4`, now includes the Provider/Model selection pin checks from PR #672.
 - This branch retains its injected token-evidence preflight and fail-closed generation budget behavior; the Gateway `invoke` API and tests now also preserve the exact Provider/Model selection snapshot contract.
