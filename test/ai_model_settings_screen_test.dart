@@ -125,10 +125,7 @@ void main() {
 
   setUp(() async {
     _pendingOutsideFakeAsync.clear();
-    _outsideFakeAsyncQueue.clear();
-    _outsideFakeAsyncWakeup = null;
-    _outsideFakeAsyncStopping = false;
-    _outsideFakeAsyncSequence = 0;
+    _outsideFakeAsyncTail = Future<void>.value();
     directory = await Directory.systemTemp.createTemp('ai-model-settings-');
     DatabaseHelper.configureTestDatabase(
       'ai-model-settings.db',
@@ -147,7 +144,6 @@ void main() {
     // Do not close/reset the test database while a queued screen operation is
     // still running, including when an assertion above failed.
     await _drainPendingOutsideFakeAsync();
-    await _stopOutsideFakeAsyncWorker();
     await DatabaseHelper.closeTestDatabase();
     if (await directory.exists()) {
       await directory.delete(recursive: true);
