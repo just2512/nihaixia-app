@@ -1529,3 +1529,12 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Remote-owned license registration for the exact new paths on PR #657; ownership evidence remains required.
+
+Files:
+ lib/models/ai_cloud_reasoning_consent.dart
+ lib/data/ai_cloud_reasoning_consent_repository.dart
+ test/ai_cloud_reasoning_consent_repository_test.dart
+ docs/tasks/AI-CLOUD-REASONING-CONSENT-STORE-20261203.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Provider-bound Cloud reasoning consent model, persistent per-Provider data-scope repository and regression tests. Consent stores only Provider identity and Boolean scopes; no API secret, credentialRef, prompt, session or evidence content is stored. Ownership evidence remains required.
