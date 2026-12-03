@@ -63,19 +63,13 @@ class AiTaskModelResolver {
   final AiModelConfigRepository _repository;
   final AiCredentialVault _credentialVault;
 
-  Future<AiResolvedTaskModel> resolve(AiTaskKind requestedTaskKind) async {
-    final AiTaskModelSelection? selection;
-    try {
-      selection = await _repository.getTaskSelection(requestedTaskKind);
-    } on Object {
-      throw const AiTaskModelResolutionException(
-        'AI_TASK_SELECTION_UNAVAILABLE',
-      );
-    }
-
-    // An absent retrieval-task selection preserves the existing deterministic
-    // retrieval/ranking path. Generative tasks never silently inherit.
+  Future<AiResolvedTaskModel> resolve(
+    AiTaskKind requestedTaskKind,
+  ) async {
+    final selection = await _readSelection(requestedTaskKind);
     if (selection == null) {
+      // An absent retrieval-task selection preserves the existing deterministic
+      // retrieval/ranking path. Generative tasks never silently inherit.
       if (_canRemainDeterministic(requestedTaskKind)) {
         return AiResolvedTaskModel(
           requestedTaskKind: requestedTaskKind,
@@ -84,7 +78,41 @@ class AiTaskModelResolver {
       }
       throw const AiTaskModelResolutionException('AI_MODEL_NOT_CONFIGURED');
     }
+    return _resolveSelection(requestedTaskKind, selection);
+  }
 
+  /// Resolves an explicitly configured task selection, or returns null only
+  /// when no selection row exists.
+  ///
+  /// This is the routing probe for callers that preserve a legacy runtime when
+  /// the user has not configured TaskSelection. A malformed, unavailable,
+  /// disabled, or otherwise invalid explicit selection still throws the same
+  /// stable error as [resolve]; it must never be mistaken for "unconfigured"
+  /// and must not trigger an automatic Local/Cloud fallback.
+  Future<AiResolvedTaskModel?> resolveIfConfigured(
+    AiTaskKind requestedTaskKind,
+  ) async {
+    final selection = await _readSelection(requestedTaskKind);
+    if (selection == null) return null;
+    return _resolveSelection(requestedTaskKind, selection);
+  }
+
+  Future<AiTaskModelSelection?> _readSelection(
+    AiTaskKind requestedTaskKind,
+  ) async {
+    try {
+      return await _repository.getTaskSelection(requestedTaskKind);
+    } on Object {
+      throw const AiTaskModelResolutionException(
+        'AI_TASK_SELECTION_UNAVAILABLE',
+      );
+    }
+  }
+
+  Future<AiResolvedTaskModel> _resolveSelection(
+    AiTaskKind requestedTaskKind,
+    AiTaskModelSelection selection,
+  ) async {
     if (selection.taskKind != requestedTaskKind) {
       throw const AiTaskModelResolutionException(
         'AI_TASK_SELECTION_KIND_MISMATCH',
@@ -106,15 +134,7 @@ class AiTaskModelResolver {
             'AI_TASK_CANNOT_INHERIT_TEXT_REASONING',
           );
         }
-        final AiTaskModelSelection? textSelection;
-        try {
-          textSelection =
-              await _repository.getTaskSelection(AiTaskKind.textReasoning);
-        } on Object {
-          throw const AiTaskModelResolutionException(
-            'AI_TEXT_REASONING_SELECTION_UNAVAILABLE',
-          );
-        }
+        final textSelection = await _readSelection(AiTaskKind.textReasoning);
         if (textSelection == null ||
             textSelection.selectionMode !=
                 AiTaskModelSelectionMode.explicit) {
