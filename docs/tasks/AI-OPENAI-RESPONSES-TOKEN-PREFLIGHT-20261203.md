@@ -1,6 +1,6 @@
 # OpenAI Responses exact token preflight
 
-- Base: `master@a0d8a475d14ee6a14d4ebddfb5e617c28e24bf18`
+- Base: `master@9019d4398c663d864de4b37744c59712765241f3` (post-PR #690 squash merge)
 - Branch: `feat/ai-openai-responses-token-preflight-20261203`
 - Scope: Stage 3 explicit text protocol module; not App chat-screen wiring or live Provider acceptance.
 
