@@ -5528,3 +5528,16 @@ PR HEAD 门禁证据：
 
 - PR #684 (`docs/ai-stage3-live-closeout-master-3a8aa7a-20261203`, HEAD `a8dcf77243d49b69dd3ea9b73d6011fb8b2b0a41`) was based on pre-#683 master `3a8aa7a5681c23b9a18c0ec68f6fe593896e4973`; after #683 merge its base is one commit behind the new master. GitHub currently reports the PR as mergeable, but its content/CI snapshot predates #683's merge and is stale; it must not be merged as the current closeout record. Its CI and ledger snapshot must not be carried forward. The present PR is rebuilt on `master@e4120b38850eae03c0db3ed97a1957cc161049c5` and supersedes #684.
 - PR #668 (`docs/remote-two-actor-closeout-20261202`, HEAD `316db568ad52a3c1f7480b06bf5f1ec133cad46f`) was based on old master `9cc193775685a73ef20f8d8e90738bc585628a38`; it is 22 commits behind the prior master snapshot and is superseded by this current-basis ledger refresh. The earlier correction comment remains part of its audit history.
+
+
+## 163. 2026-12-03 Stage 7 Batch 1 — immutable IndexGeneration contract
+
+- **基线：** `master@a0d8a475d14ee6a14d4ebddfb5e617c28e24bf18`。本批次在已合并的 ChunkIdentity（PR #675）及 Cloud Embedding protocol adapter（PR #662）之上继续，不重复移植旧分支。
+- **PR：** #undefined — [Stage 7 immutable IndexGeneration model](https://github.com/just2512/nihaixia-app/pull/undefined)；分支 `feat/ai-embedding-index-generation-model-20261203`。最终 HEAD 及门禁结果以该 PR 当前 head SHA 为准；每次文件更新都会使前一 SHA 的 CI 证据失效。
+- **生产代码：** `lib/models/ai_embedding_index_generation.dart` 新增不可变 generation identity：generation/model IDs、model fingerprint、dimension/normalization、成对 tokenizer ID/revision、chunkingVersion、canonical lowercase SHA-256 sourceSnapshotHash、indexSchemaVersion、status、UTC createdAt。
+- **状态机：** `BUILDING -> VALIDATING -> ACTIVE`；`BUILDING/VALIDATING -> FAILED`；`ACTIVE -> RETIRED`。EMPTY 是无 generation row，不是可存储 status。ACTIVE/RETIRED 记录必须含非 UNKNOWN model fingerprint 与 pinned tokenizer identity。
+- **测试：** `test/ai_embedding_index_generation_test.dart` 当前包含 16 项纯模型单测，覆盖身份保留、JSON round-trip、UTC、元数据、hash/维度验证、Token identity、合法/非法 lifecycle、ACTIVE/RETIRED 前置条件。
+- **许可证：** 新 model/test 已写入 `.reuse/dep5`、`docs/fork-license-file-inventory.json`、`docs/fork-license-file-inventory.md`；原任务卡保持登记。
+- **本批次验收边界：** 尚未提交 SQLite schema migration、VectorIndexStore、atomic active pointer、rollback、crash recovery 或 AssistantKnowledgeContext 集成。没有声称数据库可持久化或真实索引切换已完成。
+- **下一批：** 在本模型通过当前 SHA 五项门禁并合并后，再单独实施 IndexGeneration schema migration 与 staged write/atomic active promotion；在新 generation BUILDING/VALIDATING 期间旧 ACTIVE 必须继续可查询。必须覆盖 source/model change、crash、disk full、partial write、rollback，再单独接入 retrieval。
+- **设备边界：** Find N2 尚未执行这批或其他 Stage 7 设备 TRACE，保持 LOCAL ONLY / UNKNOWN；不得用 Flutter/Android CI 代替真机验收。
