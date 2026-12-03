@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
+import 'package:nihaisha_app/data/ai_cloud_reasoning_consent_repository.dart';
 import 'package:nihaisha_app/data/database_helper.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
