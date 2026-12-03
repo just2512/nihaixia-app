@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
@@ -19,6 +20,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 /// the next pump.
 final List<Future<void>> _pendingOutsideFakeAsync = [];
 Future<void> _outsideFakeAsyncTail = Future<void>.value();
+int _outsideFakeAsyncSequence = 0;
 
 Future<T?> _runOutsideFakeAsync<T>(
   WidgetTester tester,
