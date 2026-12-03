@@ -69,7 +69,7 @@ Base: `master@a0d8a475d14ee6a14d4ebddfb5e617c28e24bf18`.
 - Added `lib/models/ai_embedding_index_generation.dart` as an immutable, persistence-agnostic model. It freezes generationId, modelConfigId/modelFingerprint, vector dimension/normalization, paired tokenizerId/tokenizerRevision, chunkingVersion, canonical lowercase SHA-256 sourceSnapshotHash, indexSchemaVersion, status and UTC createdAt.
 - Lifecycle transitions are explicit and fail closed: BUILDING -> VALIDATING -> ACTIVE; BUILDING/VALIDATING may become FAILED; ACTIVE may become RETIRED. EMPTY remains absence of a stored generation, not a persisted status.
 - ACTIVE requires a concrete model fingerprint and pinned tokenizer identity; UNKNOWN or incomplete tokenizer identity cannot become ACTIVE.
-- Added strict JSON serialization/deserialization and 15 focused tests for identity preservation, UTC timestamps, metadata validation, JSON round-trip, legal/illegal lifecycle transitions and activation preconditions.
+- Added strict JSON serialization/deserialization and 16 focused tests for identity preservation, UTC timestamps, metadata validation, JSON round-trip, legal/illegal lifecycle transitions and activation preconditions.
 - Added the new model and test to `.reuse/dep5` and both Fork License inventory formats.
 
 ### Deliberately not included in this slice
