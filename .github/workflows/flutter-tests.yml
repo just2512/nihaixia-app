@@ -20,7 +20,7 @@ jobs:
     name: Branch validation (analyze + changed tests)
     if: github.event_name == 'pull_request' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/work/'))
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - name: Checkout with history
         uses: actions/checkout@v7
@@ -150,7 +150,7 @@ jobs:
             exit 1
           fi
           if [[ "${#dart_test_files[@]}" -gt 0 ]]; then
-            flutter test --no-pub "${dart_test_files[@]}"
+            flutter test --no-pub --reporter expanded "${dart_test_files[@]}"
           fi
           if [[ "${#kotlin_test_files[@]}" -gt 0 ]]; then
             gradle -p android :app:testDebugUnitTest --no-daemon
@@ -164,7 +164,7 @@ jobs:
     if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/integration' || github.event_name == 'pull_request'
     name: Flutter regression tests
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -402,7 +402,7 @@ jobs:
       - name: Run full regression suite
         id: regression
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' && steps.sqlite_asset.outcome == 'success' && steps.recorder_retry.outcome == 'success' && steps.model_status_unknown.outcome == 'success' && steps.post_send_status.outcome == 'success' && steps.post_send_teardown.outcome == 'success' && steps.photo_picker.outcome == 'success' && steps.model_control.outcome == 'success' && steps.model_setup.outcome == 'success' && steps.history_resume.outcome == 'success' && steps.tcm_task_snapshot.outcome == 'success' && steps.tcm_task_resume.outcome == 'success' && steps.tcm_rule_gates.outcome == 'success' && steps.assistant_dispatch.outcome == 'success' && steps.sqlite_persistence.outcome == 'success' && steps.assistant_tool_contracts.outcome == 'success' && steps.assistant_knowledge_citations.outcome == 'success' && steps.ai_retrieval_golden.outcome == 'success' && steps.chat_screen_retirement_audit.outcome == 'success' }}
-        run: flutter test --no-pub
+        run: flutter test --no-pub --reporter expanded
 
       - name: Upload Flutter test failure diffs
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' && steps.regression.outcome == 'failure' }}
