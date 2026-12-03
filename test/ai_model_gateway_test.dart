@@ -556,9 +556,9 @@ void main() {
     expect(adapter.calls, 1);
     expect(failedNative.enabled, isFalse);
     // Configuration creation already performed one collision check. This
-    // request adds an initial existence check, one call-scoped secret read,
-    // and a final existence check after asynchronous work.
-    expect(storage.readCount, readsBeforeRequest + 3);
+    // request adds the initial existence check, initial secret read, final
+    // secret re-read, and final existence check after asynchronous work.
+    expect(storage.readCount, readsBeforeRequest + 4);
     failedCoordinator.dispose();
   });
 
@@ -653,9 +653,9 @@ void main() {
     expect(adapter.lastCredential, 'transient-provider-secret');
     expect(adapter.lastModel?.credentialRef, credentialRef);
     expect(adapter.lastModel?.provider?.providerId, 'provider-1');
-    // Two reads check existence (before and after async work); the third
-    // reads the secret only for this dispatch.
-    expect(storage.readCount, readsBeforeRequest + 3);
+    // Two reads check reference existence and two read the secret: once for
+    // preflight and once immediately before dispatch.
+    expect(storage.readCount, readsBeforeRequest + 4);
   });
 
   test('rechecks AI access after delayed Vault read before adapter dispatch', () async {
@@ -689,9 +689,9 @@ void main() {
     );
     expect(adapter.calls, 0,
         reason: 'AI disabled while Vault read is pending must block dispatch');
-    // The second existence check still runs after the delayed secret read,
-    // before the final disabled-access check prevents dispatch.
-    expect(storage.readCount, readsBeforeRequest + 3);
+    // The final secret re-read and second Resolver existence check still run
+    // after the delayed initial read, before disabled access blocks dispatch.
+    expect(storage.readCount, readsBeforeRequest + 4);
     expect(nativeAccess.enabled, isFalse);
     expect(credentialRef, isNotEmpty);
   });
@@ -995,6 +995,48 @@ void main() {
         ),
       );
       expect(adapter.calls, 0);
+    },
+  );
+  test(
+    'rejects a credential rotated during asynchronous token preflight',
+    () async {
+      final credentialRef = await saveCloudTextConfiguration();
+      final adapter = _RecordingAdapter();
+      final preflightStarted = Completer<void>();
+      final releasePreflight = Completer<void>();
+      final evidenceProvider = _TestAiTokenBudgetEvidenceProvider(
+        beforeReturn: () async {
+          if (!preflightStarted.isCompleted) preflightStarted.complete();
+          await releasePreflight.future;
+        },
+      );
+      final pending = gateway(
+        adapters: [adapter],
+        tokenBudgetEvidenceProvider: evidenceProvider,
+      ).invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'do not dispatch with a credential rotated during preflight',
+      );
+
+      await preflightStarted.future;
+      await vault.replaceCredential(
+        credentialRef,
+        'rotated-provider-secret',
+      );
+      releasePreflight.complete();
+
+      await expectLater(
+        pending,
+        throwsA(
+          isA<AiModelGatewayException>().having(
+            (error) => error.code,
+            'code',
+            'AI_CREDENTIAL_CHANGED',
+          ),
+        ),
+      );
+      expect(adapter.calls, 0);
+      expect(adapter.lastCredential, isNull);
     },
   );
 }
