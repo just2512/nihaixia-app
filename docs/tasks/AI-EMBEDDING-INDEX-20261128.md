@@ -1,8 +1,8 @@
 # AI-EMBEDDING-INDEX-20261128 — deterministic chunk identity sub-slice
 
-> Status: IN_PROGRESS / Stage 7 foundation slice
-> Owner: Remote
-> Base: master \`5bffdd8f085850eaa63c678250d1cd11755ae476\`
+> Status: IN_PROGRESS / IndexGeneration immutable domain model and lifecycle contract implemented; persistence and VectorIndexStore remain pending
+> Owner: Remote (all repository code, tests, build, docs, DEP5/license inventory, PR and CI); Local (Find N2 device TRACE only)
+> Base: master `a0d8a475d14ee6a14d4ebddfb5e617c28e24bf18`
 > Branch: \`work/ai-embedding-chunk-identity-master-5bffdd8-20261203\`
 > Plan: \`docs/ai-local-cloud-model-development-plan.md\` §§11, 12, 13.4, 14 Stage 7, 14.1, 14.2, 15
 
@@ -58,3 +58,28 @@ Keep Draft until Branch validation including this test, Flutter regression, Andr
 - This PR remains the deterministic source-chunk identity foundation only; it does not add DatabaseHelper/schema migration, IndexGeneration persistence, VectorIndexStore, active-generation switching or Core-2 retrieval wiring.
 - Shared DEP5 and inventory reports were rebuilt from current master and extended only with the three files owned by this PR.
 - All five gates must be re-run on this exact final HEAD; prior results are historical only.
+
+
+## 2026-12-03 Stage 7 Batch 1 — immutable IndexGeneration domain model
+
+Base: `master@a0d8a475d14ee6a14d4ebddfb5e617c28e24bf18`.
+
+### Implemented
+
+- Added `lib/models/ai_embedding_index_generation.dart` as an immutable, persistence-agnostic model. It freezes generationId, modelConfigId/modelFingerprint, vector dimension/normalization, paired tokenizerId/tokenizerRevision, chunkingVersion, canonical lowercase SHA-256 sourceSnapshotHash, indexSchemaVersion, status and UTC createdAt.
+- Lifecycle transitions are explicit and fail closed: BUILDING -> VALIDATING -> ACTIVE; BUILDING/VALIDATING may become FAILED; ACTIVE may become RETIRED. EMPTY remains absence of a stored generation, not a persisted status.
+- ACTIVE requires a concrete model fingerprint and pinned tokenizer identity; UNKNOWN or incomplete tokenizer identity cannot become ACTIVE.
+- Added strict JSON serialization/deserialization and 15 focused tests for identity preservation, UTC timestamps, metadata validation, JSON round-trip, legal/illegal lifecycle transitions and activation preconditions.
+- Added the new model and test to `.reuse/dep5` and both Fork License inventory formats.
+
+### Deliberately not included in this slice
+
+- No database schema/migration changes.
+- No VectorIndexStore implementation, active-generation pointer, transaction, rollback or crash-recovery logic.
+- No edits to shared `AssistantKnowledgeContext` or current Local/Cloud retrieval paths.
+
+### Next batch
+
+Define and migrate the durable IndexGeneration row schema, then implement staged-generation writes and atomic active-generation promotion in VectorIndexStore. The old ACTIVE generation must remain queryable while a new generation is BUILDING/VALIDATING. Add crash, disk-full, model-change, source-change and rollback tests before any retrieval integration.
+
+Local Find N2 runtime/device acceptance remains LOCAL ONLY / UNKNOWN and is not inferred from this pure model test suite.
