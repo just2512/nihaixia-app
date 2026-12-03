@@ -48,6 +48,13 @@ void main() {
       rows.map((row) => row['name']).toSet(),
       {'ai_embedding_index_generations', 'ai_embedding_vectors'},
     );
+    final generationColumns = await db.rawQuery(
+      'PRAGMA table_info(ai_embedding_index_generations)',
+    );
+    expect(
+      generationColumns.map((row) => row['name']),
+      containsAll(['expected_vector_count', 'expected_manifest_checksum']),
+    );
   });
 
   test('upgrades schema version 9 without deleting existing user data',
@@ -115,7 +122,11 @@ void main() {
     await store.createGeneration(generation);
 
     await expectLater(
-      store.markValidating(generation.generationId),
+      _markValidating(
+        generation,
+        store,
+        expectedVectors: [_vector('missing-chunk', [0.6, 0.8])],
+      ),
       throwsStateError,
     );
 
@@ -171,6 +182,30 @@ void main() {
     expect(await store.countVectors(generation.generationId), 0);
   });
 
+  test('rejects missing or rebound source/chunk rows against the expected manifest',
+      () async {
+    final generation = _buildingGeneration(dimension: 2);
+    await store.createGeneration(generation);
+    await store.addVectors(
+      generationId: generation.generationId,
+      vectors: [_vector('stored-chunk', [0.6, 0.8])],
+    );
+
+    await expectLater(
+      _markValidating(
+        generation,
+        store,
+        expectedVectors: [_vector('expected-chunk', [0.6, 0.8])],
+      ),
+      throwsStateError,
+    );
+
+    expect(
+      (await store.getGeneration(generation.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.building,
+    );
+  });
+
   test('does not allow vector writes after a generation enters VALIDATING',
       () async {
     final generation = _buildingGeneration(dimension: 2);
@@ -179,7 +214,11 @@ void main() {
       generationId: generation.generationId,
       vectors: [_vector('chunk-a', [0.6, 0.8])],
     );
-    await store.markValidating(generation.generationId);
+    await _markValidating(
+      generation,
+      store,
+      expectedVectors: [_vector('chunk-a', [0.6, 0.8])],
+    );
 
     await expectLater(
       store.addVectors(
@@ -203,7 +242,11 @@ void main() {
       generationId: second.generationId,
       vectors: [_vector('chunk-second', [0.8, 0.6])],
     );
-    await store.markValidating(second.generationId);
+    await _markValidating(
+      second,
+      store,
+      expectedVectors: [_vector('chunk-second', [0.8, 0.6])],
+    );
     final activated = await store.activateGeneration(second.generationId);
 
     final previous = await store.getGeneration(first.generationId);
@@ -266,7 +309,11 @@ void main() {
       generationId: unknown.generationId,
       vectors: [_vector('unknown-chunk', [0.6, 0.8])],
     );
-    await store.markValidating(unknown.generationId);
+    await _markValidating(
+      unknown,
+      store,
+      expectedVectors: [_vector('unknown-chunk', [0.6, 0.8])],
+    );
 
     await expectLater(
       store.activateGeneration(unknown.generationId),
@@ -310,6 +357,21 @@ void main() {
   });
 }
 
+Future<void> _markValidating(
+  AiEmbeddingIndexGeneration generation,
+  AiVectorIndexStore store, {
+  required List<AiEmbeddingVectorRecord> expectedVectors,
+}) async {
+  await store.markValidating(
+    generation.generationId,
+    expectedVectorCount: expectedVectors.length,
+    expectedManifestChecksum: AiVectorIndexStore.computeManifestChecksum(
+      generation: generation,
+      vectors: expectedVectors,
+    ),
+  );
+}
+
 Future<void> _stageAndActivate(
   AiEmbeddingIndexGeneration generation,
   AiVectorIndexStore store,
@@ -320,7 +382,11 @@ Future<void> _stageAndActivate(
     generationId: generation.generationId,
     vectors: [_vector(chunkId, [0.6, 0.8])],
   );
-  await store.markValidating(generation.generationId);
+  await _markValidating(
+    generation,
+    store,
+    expectedVectors: [_vector(chunkId, [0.6, 0.8])],
+  );
   await store.activateGeneration(generation.generationId);
 }
 
