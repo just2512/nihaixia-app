@@ -1464,3 +1464,11 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored persisted TaskSelection invalid-combination regression task card; ownership evidence remains required.
+
+Files:
+ lib/services/ai_cloud_reasoning_response_adapter.dart
+ test/ai_cloud_reasoning_response_adapter_test.dart
+ docs/tasks/AI-CLOUD-REASONING-RESPONSE-ADAPTER-20261203.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored provider-neutral cloud reasoning response adapter reusing the strict ReasoningResponseCodec with request-local evidence binding; no tool authorization or action execution is added. Ownership evidence remains required.
