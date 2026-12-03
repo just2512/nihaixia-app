@@ -190,6 +190,71 @@ void main() {
     }
   });
 
+  test('resolveIfConfigured returns null only when no Text Reasoning selection exists', () async {
+    expect(
+      await resolver.resolveIfConfigured(AiTaskKind.textReasoning),
+      isNull,
+    );
+    // The strict resolver retains its previous fail-closed behavior for the
+    // same absent generative selection.
+    await expectLater(
+      resolver.resolve(AiTaskKind.textReasoning),
+      throwsA(
+        isA<AiTaskModelResolutionException>().having(
+          (error) => error.code,
+          'code',
+          'AI_MODEL_NOT_CONFIGURED',
+        ),
+      ),
+    );
+  });
+
+  test('resolveIfConfigured resolves the selected Cloud model without changing runtime semantics', () async {
+    final credentialRef = await saveCredential();
+    await saveCloudSelection(credentialRef: credentialRef);
+
+    final resolved = await resolver.resolveIfConfigured(AiTaskKind.textReasoning);
+
+    expect(resolved, isNotNull);
+    expect(resolved?.requestedTaskKind, AiTaskKind.textReasoning);
+    expect(resolved?.modelConfig?.modelConfigId, 'cloud-text-1');
+    expect(resolved?.modelConfig?.runtimeKind, AiRuntimeKind.cloud);
+    expect(resolved?.provider?.providerId, 'provider-1');
+  });
+
+  test('resolveIfConfigured does not treat an invalid explicit selection as unconfigured', () async {
+    await saveProvider();
+    await repository.saveModelConfig(cloudText());
+    await repository.saveTaskSelection(
+      AiTaskModelSelection(
+        taskKind: AiTaskKind.textReasoning,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfigId: 'cloud-text-1',
+      ),
+    );
+
+    // Simulate a stale/corrupted persisted selection after the repository's
+    // normal write-time validation has completed.
+    final db = await DatabaseHelper.instance.database;
+    await db.update(
+      'ai_task_model_selections',
+      {'model_config_id': 'missing-model'},
+      where: 'task_key = ?',
+      whereArgs: [AiTaskKind.textReasoning.key],
+    );
+
+    await expectLater(
+      resolver.resolveIfConfigured(AiTaskKind.textReasoning),
+      throwsA(
+        isA<AiTaskModelResolutionException>().having(
+          (error) => error.code,
+          'code',
+          'AI_MODEL_CONFIG_NOT_FOUND',
+        ),
+      ),
+    );
+  });
+
   test('explicit cloud configuration is re-resolved with opaque credential reference', () async {
     final credentialRef = await saveCredential();
     await saveCloudSelection(credentialRef: credentialRef);

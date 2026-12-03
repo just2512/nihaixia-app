@@ -1546,3 +1546,9 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored explicit Cloud task selection, Provider-bound consent loading and Dispatcher invocation composition with fail-closed no-fallback tests. No real token preflight or App chat-screen wiring is included. Ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-TASK-MODEL-RESOLVER-OPTIONAL-SELECTION-20261203.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored TaskSelection resolution task card documenting absent-versus-invalid routing semantics. Resolver/test implementation paths were previously registered on master; ownership evidence remains required.
