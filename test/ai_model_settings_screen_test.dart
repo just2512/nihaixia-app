@@ -39,6 +39,24 @@ Future<void> _drainPendingOutsideFakeAsync() async {
   _pendingOutsideFakeAsync.clear();
 }
 
+Future<void> _runRepositoryWrite(
+  WidgetTester tester,
+  Future<void> Function() operation,
+) async {
+  await _runOutsideFakeAsync(tester, operation);
+}
+
+Future<T> _runRepositoryRead<T>(
+  WidgetTester tester,
+  Future<T> Function() operation,
+) async {
+  final result = await _runOutsideFakeAsync(tester, operation);
+  if (result == null) {
+    throw StateError('Repository read returned null unexpectedly');
+  }
+  return result;
+}
+
 /// Wait for asynchronous SQLite/Vault screen loading before settling.
 /// pumpAndSettle cannot finish while an indeterminate progress spinner is
 /// visible, because that animation continuously schedules frames.
