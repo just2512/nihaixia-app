@@ -1529,3 +1529,9 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Remote-owned license registration for the exact new paths on PR #657; ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-CLOUD-TYPED-RESPONSE-RESOLUTION-20261203.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 3 task card for the typed Cloud reasoning response to App-owned source-resolution seam. No production screen or Native behavior changes are included; ownership evidence remains required.
