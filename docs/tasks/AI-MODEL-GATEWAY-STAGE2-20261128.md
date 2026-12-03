@@ -1,7 +1,7 @@
 # AI-MODEL-GATEWAY-20261128 — Stage 2 统一门禁与 Model Gateway
 
-> 状态：IN_PROGRESS / Stage 2 Gateway 已合入；本轮补充异步阶段配置快照复验
-> 历史 Stage 2 Batch 1 基线：979b928c4c1abf2b36d3d044aabc22e50d9d9926；本轮加固基线：e4120b38850eae03c0db3ed97a1957cc161049c5
+> 状态：IN_PROGRESS / #686 配置快照复验已合并；本轮补充 Vault 同 ref Secret rotation 防护
+> 历史 Stage 2 Batch 1 基线：979b928c4c1abf2b36d3d044aabc22e50d9d9926；#686 合并基线：e4120b38850eae03c0db3ed97a1957cc161049c5；本轮 Secret rotation 加固基线：d0db3a2c6cd5532985dea315134f8bd7a5f3d66e
 > Owner：Remote（全部仓库代码、测试、构建、文档、台账、DEP5/inventory、PR、CI 与合并）；Local（仅 Find N2 真机操作与 TRACE）
 > 依据：完整模型开发方案 §5.3、§5.5、§10、§14、§15、§16
 
@@ -97,7 +97,7 @@ PR 最终 HEAD 五项门禁必须全部 SUCCESS：Branch validation、Flutter re
 - Stage 2 Batch 1 的运行时访问协调器与 AI 总开关已进入主线，提交 `979b928c4c1abf2b36d3d044aabc22e50d9d9926`。
 - Stage 2 Batch 2 的 Resolver、Gateway 与 HTTPS transport 已进入主线，提交 `cf3308f86e8b4d560efd0697c6f6a06e77297871`。
 - 后续 Gateway 已加入 Cloud Provider/Model 选择绑定（`40fb8f227a76c4209f00f72ac60bff00830a57f4`）、Native/Cloud access readiness 分离（`423082e57400de7bb952545f8144fff1a0bb8194`）及 Token budget fail-closed（合并提交 `5523d9ae93888f368c6bd17b4a8a20c53cbbde57`）。这些是已经存在的主线基础，不再按 Batch 2 未合并处理。
-- 当前加固以 `master@e4120b38850eae03c0db3ed97a1957cc161049c5` 为基线，处理 Vault read / Token preflight 等 await 期间 Provider、ModelConfig 或 Local asset 配置发生变化时，Gateway 仍可能使用旧的 `AiResolvedTaskModel` 派发的问题。
+- 上一轮 TaskSelection / ModelConfig 异步复验以 `master@e4120b38850eae03c0db3ed97a1957cc161049c5` 为基线，已通过 PR #686 合并为 `d0db3a2c6cd5532985dea315134f8bd7a5f3d66e`；本轮在该新主线上补充同一 credentialRef 下的 Vault secret 轮换复验。
 - 此前登记的 `work/stage2-ai-model-resolver-gateway-transport-20261129` 是历史实现分支，不是当前执行分支。当前代码状态、提交、PR 与门禁以执行台账最新记录为准。
 
 ## 10. 2026-12-03 异步阶段 TaskSelection / ModelConfig 快照复验
@@ -120,3 +120,24 @@ Gateway 原先在调用开始时解析一次 `AiResolvedTaskModel`，随后异�
 - 既有“等待期间 AI 总开关关闭”回归继续验证 `AI_DISABLED`，既有预算 UNKNOWN、权限、Vault 与 Adapter 路径测试不得删除或弱化。
 
 本任务分支：`fix/ai-gateway-recheck-task-selection-before-dispatch-20261203`，基线 `e4120b38850eae03c0db3ed97a1957cc161049c5`。最终 SHA 与 CI 证据以对应 PR 记录为准；Find N2 设备验收仍由 Local 单独执行，Gateway 单元测试不替代真机 TRACE。
+
+## 11. 2026-12-03 同一 Vault reference 下的 Secret rotation 复验
+
+### 11.1 缺陷
+
+`AiCredentialVault.replaceCredential(reference, newSecret)` 明确允许在保持 opaque credentialRef 不变的情况下替换 secret。Gateway 原本在 Token preflight 前读取一次 secret，preflight 完成后只通过 Resolver 检查 credentialRef 是否仍存在；如果用户在等待期间轮换了相同 reference 对应的 secret，原 Gateway 仍可能把旧 secret 交给 Adapter。#686 的 Provider/ModelConfig/Local asset 数据库快照比较不会发现同一 Vault reference 后面的 value 已变化。
+
+### 11.2 修复
+
+- 保持初始 secret 仅用于该次 Token preflight；preflight 完成后、最终 TaskSelection 复解析和 Access 检查前，按原 reference 从 Vault 重新读取当前 secret。
+- 两次 secret 只在调用期内存中比较；若值变化，返回稳定错误 `AI_CREDENTIAL_CHANGED`，Adapter 不得被调用。错误、日志和诊断信息不得包含 secret 值。
+- 将 Vault read 错误映射集中到 `_readCredential`：invalid reference、unknown/deleted reference、storage unavailable 保持稳定错误码；不自动重试、不回退、不更换 Provider。
+- 最终 Vault 读取位于 TaskSelection 复解析之前，确保配置快照复验仍是派发前最后一段异步状态确认。
+
+### 11.3 自动回归
+
+- Token preflight 人为挂起时，通过 `replaceCredential` 在同一 reference 下替换 secret；释放 preflight 后必须 `AI_CREDENTIAL_CHANGED` 且 Adapter calls = 0。
+- 正常未轮换路径继续把当前 secret 作为调用期参数传给 Adapter；读取次数断言明确覆盖初始 existence、初始 secret、派发前 secret、最终 existence，不删除或弱化现有 Gateway/Token budget/Provider/Model 竞态用例。
+- 不声称可阻止 Vault 最后一次读取完成之后、网络调用真正发出之前的并发轮换；该检查只保证在 Gateway 可观察的异步 preflight 窗口内不使用已过期 secret。
+
+本任务分支：`fix/ai-gateway-detect-vault-secret-rotation-before-dispatch-20261203`，基线 `master@d0db3a2c6cd5532985dea315134f8bd7a5f3d66e`。本分支最终 HEAD 的门禁与测试证据待当前 PR 核验；设备行为仍为 LOCAL ONLY / UNKNOWN。
