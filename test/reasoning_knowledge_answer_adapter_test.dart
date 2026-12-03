@@ -6,6 +6,7 @@ import 'package:nihaisha_app/models/reasoning_request.dart';
 import 'package:nihaisha_app/models/session_state_snapshot.dart';
 import 'package:nihaisha_app/services/ai_context_resolver.dart';
 import 'package:nihaisha_app/services/assistant_knowledge_context.dart';
+import 'package:nihaisha_app/services/ai_cloud_reasoning_response_adapter.dart';
 import 'package:nihaisha_app/services/reasoning_knowledge_answer_adapter.dart';
 
 AssistantKnowledgeSourceReference source(String id) =>
@@ -398,6 +399,73 @@ void main() {
       expect(result.answerText, isNot(contains('source-1')));
       expect(result.answerText, isNot(contains('evidence-1')));
       expect(result.answerText, isNot(contains('assets/data/test.json')));
+    });
+
+    test('resolves Cloud Dispatcher decoded output through App-owned source mapping', () {
+      final context = knowledge(sources: [source('source-1'), source('source-unused')]);
+      final requestValue = request(context);
+      final decoded = const AiCloudReasoningResponseAdapter().decode(
+        completionContent: payload(),
+        request: requestValue,
+      );
+
+      expect(decoded.isUsable, isTrue);
+      final result =
+          ReasoningKnowledgeAnswerAdapter.resolveDecodedConversationAnswer(
+        decoded: decoded,
+        request: requestValue,
+        knowledge: context,
+      );
+
+      expect(result.isUsable, isTrue);
+      expect(result.answerText, contains('基于本地证据的解释'));
+      expect(result.sourceIds, ['source-1']);
+      expect(result.answerText, isNot(contains('source-1')));
+      expect(result.answerText, isNot(contains('evidence-1')));
+      expect(result.answerText, isNot(contains('assets/data/test.json')));
+    });
+
+    test('typed Cloud result still fails closed when App source cannot be resolved', () {
+      final requestContext = knowledge(sources: [source('source-1')]);
+      final requestValue = request(requestContext);
+      final decoded = const AiCloudReasoningResponseAdapter().decode(
+        completionContent: payload(),
+        request: requestValue,
+      );
+
+      final result =
+          ReasoningKnowledgeAnswerAdapter.resolveDecodedConversationAnswer(
+        decoded: decoded,
+        request: requestValue,
+        knowledge: knowledge(sources: [source('other-source')]),
+      );
+
+      expect(result.isUsable, isFalse);
+      expect(result.failureCode, 'REASONING_RESPONSE_SOURCE_NOT_RESOLVED');
+      expect(result.answerText, isEmpty);
+      expect(result.sourceIds, isEmpty);
+    });
+
+    test('typed Cloud result cannot bypass the tools-mode rejection', () {
+      final context = knowledge(sources: [source('source-1')]);
+      final normalRequest = request(context);
+      final decoded = const AiCloudReasoningResponseAdapter().decode(
+        completionContent: payload(),
+        request: normalRequest,
+      );
+
+      final result =
+          ReasoningKnowledgeAnswerAdapter.resolveDecodedConversationAnswer(
+        decoded: decoded,
+        request: request(context, mode: 'tools'),
+        knowledge: context,
+      );
+
+      expect(result.isUsable, isFalse);
+      expect(
+        result.failureCode,
+        'REASONING_CONVERSATION_PATH_EXECUTION_MODE_FORBIDDEN',
+      );
     });
 
     test('fails closed on empty, invalid JSON and mismatched request IDs', () {
