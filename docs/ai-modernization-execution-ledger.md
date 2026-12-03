@@ -5526,5 +5526,5 @@ PR HEAD 门禁证据：
 
 ### 162.5 Superseded ledger PRs
 
-- PR #684 (`docs/ai-stage3-live-closeout-master-3a8aa7a-20261203`, HEAD `a8dcf77243d49b69dd3ea9b73d6011fb8b2b0a41`) was based on pre-#683 master `3a8aa7a5681c23b9a18c0ec68f6fe593896e4973`; after #683 merge it is one commit behind and non-mergeable. Its CI and ledger snapshot must not be carried forward. The present PR is rebuilt on `master@e4120b38850eae03c0db3ed97a1957cc161049c5` and supersedes #684.
+- PR #684 (`docs/ai-stage3-live-closeout-master-3a8aa7a-20261203`, HEAD `a8dcf77243d49b69dd3ea9b73d6011fb8b2b0a41`) was based on pre-#683 master `3a8aa7a5681c23b9a18c0ec68f6fe593896e4973`; after #683 merge its base is one commit behind the new master. GitHub currently reports the PR as mergeable, but its content/CI snapshot predates #683's merge and is stale; it must not be merged as the current closeout record. Its CI and ledger snapshot must not be carried forward. The present PR is rebuilt on `master@e4120b38850eae03c0db3ed97a1957cc161049c5` and supersedes #684.
 - PR #668 (`docs/remote-two-actor-closeout-20261202`, HEAD `316db568ad52a3c1f7480b06bf5f1ec133cad46f`) was based on old master `9cc193775685a73ef20f8d8e90738bc585628a38`; it is 22 commits behind the prior master snapshot and is superseded by this current-basis ledger refresh. The earlier correction comment remains part of its audit history.
