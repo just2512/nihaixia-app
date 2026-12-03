@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nihaixia/models/ai_embedding_index_generation.dart';
+import 'package:nihaisha_app/models/ai_embedding_index_generation.dart';
 
 void main() {
   group('AiEmbeddingIndexGeneration', () {
