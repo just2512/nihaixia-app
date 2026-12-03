@@ -111,3 +111,10 @@ The previous exact HEAD `f61b784e7c181e72e42ef962383b2fb8dc855469` did not show 
 ## 2026-12-03 repository wrapper preservation
 
 - The next exact-HEAD Branch validation confirmed the worker removal but caught that the range replacement had also removed the existing `_runRepositoryRead` and `_runRepositoryWrite` wrappers used by the 11 UI tests. Both wrappers are now restored unchanged and delegate to the direct synchronous `WidgetTester.runAsync` executor. No UI assertions or tests were removed.
+
+
+## 2026-12-03 dynamic-drain follow-up
+
+- Exact-HEAD CI on `558e5d73be163f5ed0faf84b358ed33edd2559e6` proved `WidgetTester.runAsync` starts operations synchronously. It then found `ConcurrentModificationError` in `_drainPendingOutsideFakeAsync`: awaiting one Future allowed the screen to append follow-up SQLite/Vault Futures while a `for-in` iterator was active.
+- The drain now uses an index and re-reads the live list length after each awaited Future, so chained operations are included before the list is cleared. No custom worker, queue scheduler, Completer, test skip or timeout increase is used.
+- Fresh changed-test and full Flutter CI is required on the new commit.

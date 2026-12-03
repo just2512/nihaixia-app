@@ -28,7 +28,12 @@ Future<T?> _runOutsideFakeAsync<T>(
 }
 
 Future<void> _drainPendingOutsideFakeAsync() async {
-  for (final pending in _pendingOutsideFakeAsync) {
+  // Await one operation at a time and re-check the live list length: a screen
+  // load can enqueue a Vault/SQLite follow-up while an earlier Future settles.
+  // A for-in iterator would throw ConcurrentModificationError in that case.
+  var nextPending = 0;
+  while (nextPending < _pendingOutsideFakeAsync.length) {
+    final pending = _pendingOutsideFakeAsync[nextPending++];
     try {
       await pending;
     } catch (_) {
