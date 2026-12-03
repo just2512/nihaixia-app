@@ -1,32 +1,15 @@
 import 'dart:convert';
 
 import '../models/ai_cloud_text_request.dart';
+import '../models/ai_cloud_reasoning_consent.dart' as consent_model;
 import '../models/reasoning_request.dart';
 import '../models/session_state_snapshot.dart';
 import 'assistant_knowledge_context.dart';
 import 'reasoning_knowledge_answer_adapter.dart';
 import 'reasoning_request_prompt_formatter.dart';
 
-/// Explicit, provider-bound permission to include data in one cloud request.
-///
-/// This is an in-memory boundary contract. It does not persist consent or claim
-/// that the settings UI has collected it; production wiring must obtain these
-/// values from the user's provider-specific settings before dispatch.
-class AiCloudReasoningConsent {
-  const AiCloudReasoningConsent({
-    required this.providerId,
-    required this.confirmedProviderId,
-    required this.allowUserText,
-    required this.allowSessionState,
-    required this.allowKnowledge,
-  });
-
-  final String providerId;
-  final String confirmedProviderId;
-  final bool allowUserText;
-  final bool allowSessionState;
-  final bool allowKnowledge;
-}
+/// Backward-compatible request-builder name for the shared consent model.
+typedef AiCloudReasoningConsent = consent_model.AiCloudReasoningConsent;
 
 class AiCloudReasoningRequestException implements Exception {
   const AiCloudReasoningRequestException(this.code);
