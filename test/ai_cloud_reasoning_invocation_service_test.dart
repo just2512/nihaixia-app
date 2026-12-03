@@ -384,7 +384,15 @@ void main() {
       final service = AiCloudReasoningInvocationService(
         resolveTextModel: () async => _resolvedCloud(),
         loadConsent: (_) async => _consent(),
-        dispatch: (_) async {
+        dispatch: ({
+          required selectedProviderId,
+          required selectedModelConfigId,
+          required consent,
+          required reasoningRequest,
+          required knowledge,
+          required roleContext,
+          required sessionState,
+        }) async {
           calls++;
           throw const AiCloudReasoningDispatchException(
             'TOKEN_BUDGET_UNKNOWN',
