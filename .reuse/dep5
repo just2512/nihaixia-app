@@ -1492,3 +1492,10 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored provider-neutral cloud reasoning response adapter reusing the strict ReasoningResponseCodec with request-local evidence binding; no tool authorization or action execution is added. Ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-HTTP-STREAM-DEADLINE-20261202.md
+ test/ai_http_transport_stream_deadline_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored regression test and task card for AiHttpTransport.postStream absolute response deadline and upstream cancellation. No production transport change or real Provider call is included; ownership evidence remains required.
