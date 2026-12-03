@@ -1,9 +1,9 @@
 # AI-GENERATIVE-TOKEN-BUDGET-GATEWAY-20261203 — enforce token budget before dispatch
 
-> Status: IN_PROGRESS / Gateway enforcement and regression coverage
+> Status: GATEWAY ENFORCEMENT MERGED (#673) / CONCRETE MODEL-BOUND TOKEN COUNTER MISSING
 > Owner: Remote
-> Base: master \`13256a56452cdcc5f10d6e4fad9f606d12dc6668\`
-> Branch: \`work/ai-gateway-token-budget-preflight-master-13256-20261203\`
+> Historical base: master \`13256a56452cdcc5f10d6e4fad9f606d12dc6668\`
+> Historical merged branch: \`work/ai-gateway-token-budget-preflight-master-13256-20261203\`
 > Plan: \`docs/ai-local-cloud-model-development-plan.md\` §§9, 14 Stage 3, 15
 
 ## Goal
@@ -51,3 +51,13 @@ Keep Draft until Branch validation including \`test/ai_model_gateway_test.dart\`
 - Added regression coverage proving changed Provider or Model selections fail before the Vault secret read and before Adapter dispatch.
 - Shared DEP5 and inventory reports were rebuilt from current master and extended only with this PR's task card. The prior #672 task entry and all earlier master records remain present.
 - All five gates must be re-run on the new combined Gateway HEAD; prior #673 SHA results are historical only.
+
+
+## 2026-12-03 current closeout — Gateway enforcement merged
+
+- PR [#673](https://github.com/just2512/nihaixia-app/pull/673) is MERGED at `5523d9ae93888f368c6bd17b4a8a20c53cbbde57`; final PR HEAD `75273aac1b2ebe1ce248d07a9ebe783f8816797c`.
+- Exact final HEAD gates: Branch validation job `143981636269` SUCCESS; Flutter regression job `143981635928` SUCCESS; Android arm64/JVM job `143985320692` SUCCESS; PR required gate job `143987347721` SUCCESS; Fork License run `47026809476` SUCCESS.
+- Gateway now fails generative dispatch with `TOKEN_BUDGET_UNKNOWN` before Vault read / Adapter dispatch when no `AiTokenBudgetEvidenceProvider` is registered. With a provider, evidence is verified against the exact selected model and explicit protocol overhead, then access is rechecked before dispatch.
+- **Not implemented:** there is still no production `AiTokenBudgetEvidenceProvider`, concrete pinned Tokenizer runtime/asset, or provider-specific preflight adapter. Tests use an injected fake evidence provider only. The App chat screen has no Cloud invocation wiring. The Chat Completions response `usage` is post-hoc and cannot be used as pre-dispatch evidence.
+- Do not create another Gateway enforcement PR. The next code task is a concrete, version-pinned token-count source for an explicitly supported model/provider. Until such a source has a verifiable tokenizer or published preflight contract, keep affected generative calls blocked as `TOKEN_BUDGET_UNKNOWN`; do not estimate from characters, silently truncate, default to a provider, or fallback to Local.
+- Once a real preflight source is merged and covered, wire the Cloud invocation to the explicit user-selected task model in `LocalAiInterviewScreen` as a separate change; pass role instructions and provider-scoped knowledge/session data independently, and keep attachments/tools excluded from the text-only path.
