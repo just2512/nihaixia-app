@@ -280,7 +280,9 @@ void main() {
       );
     });
 
-    test('rejects references not produced by the supplied knowledge result', () {
+    test(
+      'rejects references not produced by the supplied knowledge result',
+      () {
       final forgedRequest = _request(
         ranked: const [
           ReasoningEvidenceReference(
@@ -308,9 +310,12 @@ void main() {
           ),
         ),
       );
-    });
+      },
+    );
 
-    test('rejects known evidence IDs absent from the supplied knowledge result', () {
+    test(
+      'rejects known evidence IDs absent from the supplied knowledge result',
+      () {
       expect(
         () => AiCloudReasoningRequestBuilder.build(
           selectedProviderId: 'provider-a',
@@ -328,7 +333,8 @@ void main() {
           ),
         ),
       );
-    });
+      },
+    );
 
     test('refuses references whose App source mapping is missing', () {
       expect(

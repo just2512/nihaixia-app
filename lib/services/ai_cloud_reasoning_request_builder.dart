@@ -88,7 +88,8 @@ class AiCloudReasoningRequestBuilder {
       );
     }
     final knowledgeSourceByEvidenceId = {
-      for (final item in knowledge.rankedEvidence) item.evidenceId: item.sourceId,
+      for (final item in knowledge.rankedEvidence)
+        item.evidenceId: item.sourceId,
     };
     if (ranked.any(
       (item) => knowledgeSourceByEvidenceId[item.evidenceId] != item.sourceId,
