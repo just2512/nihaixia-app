@@ -229,8 +229,18 @@ void main() {
       AiTaskModelSelection(
         taskKind: AiTaskKind.textReasoning,
         selectionMode: AiTaskModelSelectionMode.explicit,
-        modelConfigId: 'missing-model',
+        modelConfigId: 'cloud-text-1',
       ),
+    );
+
+    // Simulate a stale/corrupted persisted selection after the repository's
+    // normal write-time validation has completed.
+    final db = await DatabaseHelper.instance.database;
+    await db.update(
+      'ai_task_model_selections',
+      {'model_config_id': 'missing-model'},
+      where: 'task_key = ?',
+      whereArgs: [AiTaskKind.textReasoning.key],
     );
 
     await expectLater(
