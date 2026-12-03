@@ -1499,3 +1499,11 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored regression test and task card for AiHttpTransport.postStream absolute response deadline and upstream cancellation. No production transport change or real Provider call is included; ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-MODEL-SETTINGS-UI-20261129.md
+ lib/screens/ai_model_settings_screen.dart
+ test/ai_model_settings_screen_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Remote-owned license registration for the exact new paths on PR #657; ownership evidence remains required.

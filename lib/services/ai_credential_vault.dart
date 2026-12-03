@@ -88,6 +88,7 @@ class AiCredentialVault {
       : this._(
           platform: defaultTargetPlatform,
           isWeb: kIsWeb,
+          serializeAcrossInstances: true,
         );
 
   /// Test-only factory for injecting a deterministic storage seam.
@@ -103,13 +104,16 @@ class AiCredentialVault {
           storage: storage,
           platform: platform,
           isWeb: isWeb,
+          serializeAcrossInstances: false,
         );
 
   AiCredentialVault._({
     AiCredentialVaultStorage? storage,
     required TargetPlatform platform,
     required bool isWeb,
+    required bool serializeAcrossInstances,
   })  : _platform = platform,
+        _serializeAcrossInstances = serializeAcrossInstances,
         _storage = storage ??
             _createDefaultStorage(
               platform,
@@ -131,16 +135,27 @@ class AiCredentialVault {
   // fix. Serialize Vault operations across instances in this Dart isolate.
   static Future<void> _operationTail = Future<void>.value();
 
+  // Injected test storage is isolated per Vault instance. Sharing the
+  // production queue across widget-test fake-async zones can strand a Future
+  // on a previous test's zone and make later Vault reads wait indefinitely.
+  final bool _serializeAcrossInstances;
+  Future<void> _instanceOperationTail = Future<void>.value();
+
   Future<T> _serialize<T>(Future<T> Function() operation) {
-    final result = Completer<T>();
-    _operationTail = _operationTail.then((_) async {
-      try {
-        result.complete(await operation());
-      } catch (error, stackTrace) {
-        result.completeError(error, stackTrace);
-      }
-    });
-    return result.future;
+    final currentTail = _serializeAcrossInstances
+        ? _operationTail
+        : _instanceOperationTail;
+    final result = currentTail.then((_) => operation());
+    final nextTail = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace __) {},
+    );
+    if (_serializeAcrossInstances) {
+      _operationTail = nextTail;
+    } else {
+      _instanceOperationTail = nextTail;
+    }
+    return result;
   }
 
   static final RegExp _referencePattern =
