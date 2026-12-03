@@ -539,6 +539,8 @@ void main() {
       taskModelResolver: resolver,
       credentialVault: vault,
       adapterRegistry: AiModelTaskAdapterRegistry([adapter]),
+      tokenBudgetEvidenceProvider:
+          const _TestAiTokenBudgetEvidenceProvider(),
     );
 
     expect(failedCoordinator.canUseAi, isFalse);
