@@ -170,9 +170,59 @@ class ReasoningKnowledgeAnswerAdapter {
       allowedCapabilityIds: const <String>{},
       expectedAttachmentType: request.attachmentType?.name,
     );
+    return _resolveDecodedAndResolve(
+      decoded: decoded,
+      request: request,
+      knowledge: knowledge,
+      requireEvidenceForAnswer: requireEvidenceForAnswer,
+    );
+  }
+
+  /// Resolves a Cloud Dispatcher result that has already passed the strict
+  /// ReasoningResponseCodec through AiCloudReasoningResponseAdapter.
+  ///
+  /// This deliberately reuses the same App-owned evidence/source mapping and
+  /// internal-provenance leak checks as the Native raw-response path. The
+  /// method does not decode untrusted JSON or grant tool capabilities.
+  static ReasoningKnowledgeAnswerResult resolveDecodedConversationAnswer({
+    required ReasoningResponseDecodeResult decoded,
+    required ReasoningRequest request,
+    required AssistantKnowledgeContextResult knowledge,
+  }) {
+    if (request.mode == 'tools' || request.allowedCapabilityIds.isNotEmpty) {
+      return _failure('REASONING_CONVERSATION_PATH_EXECUTION_MODE_FORBIDDEN');
+    }
+    return _resolveDecodedAndResolve(
+      decoded: decoded,
+      request: request,
+      knowledge: knowledge,
+      requireEvidenceForAnswer: request.rankedEvidence.isNotEmpty,
+    );
+  }
+
+  static ReasoningKnowledgeAnswerResult _resolveDecodedAndResolve({
+    required ReasoningResponseDecodeResult decoded,
+    required ReasoningRequest request,
+    required AssistantKnowledgeContextResult knowledge,
+    required bool requireEvidenceForAnswer,
+  }) {
     final response = decoded.response;
     if (!decoded.isUsable || response == null) {
       return ReasoningKnowledgeAnswerResult(decodeResult: decoded);
+    }
+    if (response.requestId != request.requestId ||
+        response.status != decoded.status) {
+      return _failure('REASONING_RESPONSE_DECODE_BINDING_MISMATCH');
+    }
+    if (response.referencedEvidenceIds.toSet().length !=
+            response.referencedEvidenceIds.length ||
+        response.referencedEvidenceIds.any(
+          (id) => !request.rankedEvidenceIds.contains(id),
+        ) ||
+        response.omittedEvidenceIds.any(
+          (id) => !request.knownEvidenceIds.contains(id),
+        )) {
+      return _failure('REASONING_RESPONSE_EVIDENCE_BINDING_INVALID');
     }
     if (response.actionProposal != null ||
         response.responseKind == ReasoningResponseKind.actionProposal) {
