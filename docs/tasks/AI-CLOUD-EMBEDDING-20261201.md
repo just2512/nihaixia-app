@@ -1,6 +1,6 @@
 # AI-CLOUD-EMBEDDING-20261201 — Stage 6 Cloud Embedding Adapter
 
-> Status: IN_PROGRESS / isolated protocol adapter implementation
+> Status: IN_PROGRESS / protocol Adapter + provider-bound Gateway invocation service; live Provider E2E pending
 > Owner: Remote
 > Base: master \`8dcd6bbe9417ecd670e65f00891dd5b9357bb4ea\`
 > Branch: \`work/ai-cloud-embedding-adapter-master-8dcd6bb-20261201\`
@@ -10,7 +10,7 @@
 
 Implement one provider-neutral adapter for the OpenAI-compatible Embeddings HTTP protocol. Stage 6 Cloud Embedding is independently implementable after the Stage 1 configuration contract and Stage 2 Gateway/transport contracts; it does not depend on Stage 3 text generation or Local Stage 5 runtime completion.
 
-This PR is only the isolated protocol adapter and its behavior tests. It does not register or invoke the adapter through the App Gateway. The Stage 2 Cloud/Native Gate correction remains separately tracked by PR #658. The adapter must not be treated as an in-App request path until a later integration task registers it behind the current Gateway.
+This change retains the provider-neutral protocol Adapter and adds `AiCloudEmbeddingInvocationService`. The invocation service resolves only `AiTaskKind.embedding`, loads Provider-bound consent from the existing consent repository, checks the exact data scope (`userText` or `knowledge`), and calls the single `AiModelGateway` boundary with expected Provider and ModelConfig IDs. The Gateway remains responsible for entitlement/AI switch, credential access, current-selection revalidation and Adapter dispatch. This prevents the protocol Adapter from becoming a parallel dispatch path. The Stage 2 Cloud/Native Gate correction remains separately tracked by PR #658.
 
 ## 2. Owned paths
 
@@ -36,13 +36,13 @@ No changes to shared DTOs, schema/migrations, \`main.dart\`, Gateway/Coordinator
 
 ## 4. Tests
 
-Tests cover exact request host/path/model/input, arbitrary provider identity, index-order restoration, L2 normalization, no-normalization preservation, adapter/protocol mismatch before dispatch, batch and token limits, missing/duplicate/out-of-range indexes, dimension mismatch, non-finite/zero vectors, HTTP 429 without retry/body leakage, unsupported content type and missing/malformed usage UNKNOWN.
+Adapter tests cover exact request host/path/model/input, arbitrary provider identity, index-order restoration, L2 normalization, no-normalization preservation, adapter/protocol mismatch before dispatch, batch and token limits, missing/duplicate/out-of-range indexes, dimension mismatch, non-finite/zero vectors, HTTP 429 without retry/body leakage, unsupported content type and missing/malformed usage UNKNOWN. Invocation-service tests cover exact task selection, Provider/Model ID pinning, Provider-bound consent, independent userText/knowledge scopes, unsupported protocol rejection before consent/dispatch, stable resolver errors, absent/mismatched consent and invalid Gateway result types.
 
 - Missing or whitespace-only credentials are rejected before HTTP dispatch; nonblank credential contents are passed unchanged. A focused test must include leading/trailing whitespace around a nonblank value and assert the Authorization header retains the exact original contents.
 
 ## 5. Explicit exclusions
 
-- No Gateway registry registration, App request assembly, UI changes, database migration or shared DTO changes.
+- No App screen/DI caller registration, UI changes, database migration or shared DTO changes. `AiOpenAiEmbeddingAdapter` must still be registered in the injected `AiModelTaskAdapterRegistry` by the owning App composition before a real call can succeed.
 - No Cloud Embedding real-account E2E or model fingerprint assertion beyond the configured model identity; the provider's actual model-space equivalence remains unproven.
 - No VectorIndexStore, chunking, index generation, retrieval fusion or Golden snapshot changes.
 - No Cloud Reranker adapter; it remains a separate Task ID/PR.
@@ -51,4 +51,4 @@ Tests cover exact request host/path/model/input, arbitrary provider identity, in
 
 ## 6. Acceptance
 
-Final PR HEAD must pass all five gates on the exact SHA: Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License. SKIPPED/CANCELLED is not PASS. After merge, recheck latest master SHA and master Push CI. Provider protocol mocks do not establish a real provider account request or a reusable vector space.
+Final PR HEAD must pass all five gates on the exact SHA: Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License. SKIPPED/CANCELLED is not PASS. After merge, recheck latest master SHA and master Push CI. Provider protocol mocks do not establish a real provider account request or a reusable vector space. The invocation service is the Gateway/consent composition boundary; App DI registration and a real provider call remain separate acceptance items.
