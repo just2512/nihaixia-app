@@ -195,7 +195,8 @@ class AiEmbeddingIndexGeneration {
       _requireNonBlank(tokenizerRevision!, 'tokenizerRevision');
     }
 
-    if (status == AiEmbeddingIndexGenerationStatus.active) {
+    if (status == AiEmbeddingIndexGenerationStatus.active ||
+        status == AiEmbeddingIndexGenerationStatus.retired) {
       _validateActivationIdentity();
     }
   }
