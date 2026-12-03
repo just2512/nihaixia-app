@@ -100,14 +100,12 @@ class _TestAiTokenBudgetEvidenceProvider
     this.protocolOverheadTokens = 8,
     this.includeEvidence = true,
     this.beforeReturn,
-    this.fail = false,
   });
 
   final int? promptTokens;
   final int? protocolOverheadTokens;
   final bool includeEvidence;
   final Future<void> Function()? beforeReturn;
-  final bool fail;
 
   @override
   Future<AiTokenBudgetPreflight> preflight({
@@ -116,7 +114,6 @@ class _TestAiTokenBudgetEvidenceProvider
     String? credential,
   }) async {
     if (beforeReturn != null) await beforeReturn!();
-    if (fail) throw StateError('test-only token evidence failure');
     final config = model.modelConfig;
     if (!includeEvidence || config == null) {
       return AiTokenBudgetPreflight(
