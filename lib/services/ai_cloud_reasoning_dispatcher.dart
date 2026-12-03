@@ -6,7 +6,6 @@ import '../models/session_state_snapshot.dart';
 import 'ai_cloud_reasoning_request_builder.dart';
 import 'ai_cloud_reasoning_response_adapter.dart';
 import 'ai_model_gateway.dart';
-import 'reasoning_response_codec.dart';
 import 'ai_openai_chat_completions_adapter.dart';
 import 'assistant_knowledge_context.dart';
 
