@@ -176,17 +176,7 @@ class AiModelGateway {
       if (reference == null || reference.isEmpty) {
         throw const AiModelGatewayException('AI_CREDENTIAL_MISSING');
       }
-      try {
-        credential = await _credentialVault.readCredential(reference);
-      } on AiCredentialVaultInvalidReferenceException {
-        throw const AiModelGatewayException(
-          'AI_CREDENTIAL_REFERENCE_INVALID',
-        );
-      } on AiCredentialVaultUnknownReferenceException {
-        throw const AiModelGatewayException('AI_CREDENTIAL_MISSING');
-      } on Object {
-        throw const AiModelGatewayException('AI_CREDENTIAL_UNAVAILABLE');
-      }
+      credential = await _readCredential(reference);
     }
 
     if (taskKind.isGenerative) {
@@ -224,6 +214,22 @@ class AiModelGateway {
       }
     }
 
+    // The Vault can replace a secret behind the same opaque reference. Re-read
+    // it after async token preflight so a rotation during that wait cannot
+    // dispatch with the stale call-start secret. Secret values are compared
+    // only in memory and never included in errors or diagnostics.
+    if (resolved.provider != null) {
+      final reference = resolved.credentialRef;
+      if (reference == null || reference.isEmpty) {
+        throw const AiModelGatewayException('AI_CREDENTIAL_MISSING');
+      }
+      final latestCredential = await _readCredential(reference);
+      if (latestCredential != credential) {
+        throw const AiModelGatewayException('AI_CREDENTIAL_CHANGED');
+      }
+      credential = latestCredential;
+    }
+
     // Vault reads and token preflight are asynchronous. Re-resolve the complete
     // task selection immediately before dispatch so a Provider/Model/asset edit
     // during either operation cannot send this request with a stale route or
@@ -254,8 +260,21 @@ class AiModelGateway {
     );
   }
 
-  void _requireSelectionUnchanged(
-    AiResolvedTaskModel original,
+  Future<String> _readCredential(String reference) async {
+    try {
+      return await _credentialVault.readCredential(reference);
+    } on AiCredentialVaultInvalidReferenceException {
+      throw const AiModelGatewayException(
+        'AI_CREDENTIAL_REFERENCE_INVALID',
+      );
+    } on AiCredentialVaultUnknownReferenceException {
+      throw const AiModelGatewayException('AI_CREDENTIAL_MISSING');
+    } on Object {
+      throw const AiModelGatewayException('AI_CREDENTIAL_UNAVAILABLE');
+    }
+  }
+
+  void _requireSelectionUnchanged(    AiResolvedTaskModel original,
     AiResolvedTaskModel current,
   ) {
     if (original.provider?.providerId != current.provider?.providerId ||
