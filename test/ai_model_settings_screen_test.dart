@@ -73,21 +73,37 @@ Future<void> _pumpUntilUiSettled(WidgetTester tester) async {
     tester.testTextInput.hide();
     await tester.pump(const Duration(milliseconds: 300));
   }
-  await _drainPendingOutsideFakeAsync();
-  // All real SQLite/Vault operations have completed above. Advance exactly
-  // one widget frame to deliver their setState continuations; repeated polling
-  // pumps can overlap the test binding's own frame lifecycle.
-  if (find.byType(CircularProgressIndicator).evaluate().isNotEmpty) {
+  // Repository completion callbacks resume in the widget test zone.
+  // Pump once after each drain so screen continuations can update state and
+  // enqueue any follow-up Vault/SQLite work (for example credential rollback).
+  // Then drain those follow-ups before asserting or reading persisted state.
+  const maxSettlePasses = 12;
+  var settled = false;
+  for (var pass = 0; pass < maxSettlePasses; pass++) {
+    await _drainPendingOutsideFakeAsync();
     await tester.pump();
+    final hasPendingOperations = _pendingOutsideFakeAsync.isNotEmpty;
+    final isLoading =
+        find.byType(CircularProgressIndicator).evaluate().isNotEmpty;
+    if (!hasPendingOperations && !isLoading) {
+      settled = true;
+      break;
+    }
   }
+  expect(
+    settled,
+    isTrue,
+    reason:
+        'AI model settings must finish chained SQLite/Vault operations and UI updates',
+  );
   expect(
     find.byType(CircularProgressIndicator),
     findsNothing,
     reason: 'AI model settings must finish loading SQLite/Vault state',
   );
   // AlertDialog TextFields may keep cursor blink frames scheduled even
-  // after the keyboard is hidden; the bounded transition pump above is the
-  // completion barrier for dialog states.
+  // after the keyboard is hidden; settle only after all async work and one
+  // explicit UI frame have completed.
   if (find.byType(AlertDialog).evaluate().isEmpty) {
     await tester.pumpAndSettle();
   }

@@ -118,3 +118,10 @@ The previous exact HEAD `f61b784e7c181e72e42ef962383b2fb8dc855469` did not show 
 - Exact-HEAD CI on `558e5d73be163f5ed0faf84b358ed33edd2559e6` proved `WidgetTester.runAsync` starts operations synchronously. It then found `ConcurrentModificationError` in `_drainPendingOutsideFakeAsync`: awaiting one Future allowed the screen to append follow-up SQLite/Vault Futures while a `for-in` iterator was active.
 - The drain now uses an index and re-reads the live list length after each awaited Future, so chained operations are included before the list is cleared. No custom worker, queue scheduler, Completer, test skip or timeout increase is used.
 - Fresh changed-test and full Flutter CI is required on the new commit.
+
+
+## 2026-12-03 UI continuation and chained-operation barrier
+
+- Exact-HEAD test logs on `6af02fe4762dd5d237c46a7d2a8843d856cc68f3` showed the live SQLite/Vault Futures were completing, but `_pumpUntilUiSettled` did not pump after those Futures settled unless a progress spinner was still present. That left a just-closed provider dialog mounted (the API key `EditableText` still existed) and allowed provider-delete error handling / credential-reference restoration to run after the test read persisted state.
+- `_pumpUntilUiSettled` now uses a bounded 12-pass drain/pump loop: drain all currently registered Futures, pump one UI frame to deliver completion continuations, then repeat if those continuations enqueue more SQLite/Vault operations or the loading indicator remains. It fails explicitly if the screen does not converge within the bound.
+- No assertion was removed, no per-test timeout was increased, and no production screen/repository logic was modified.
