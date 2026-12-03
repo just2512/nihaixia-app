@@ -57,6 +57,28 @@ void main() {
     );
   });
 
+  test('database rejects VALIDATING state without a persisted manifest seal',
+      () async {
+    final generation = _buildingGeneration();
+    await store.createGeneration(generation);
+    final db = await DatabaseHelper.instance.database;
+
+    await expectLater(
+      db.update(
+        'ai_embedding_index_generations',
+        {'status': 'validating'},
+        where: 'generation_id = ?',
+        whereArgs: [generation.generationId],
+      ),
+      throwsA(isA<DatabaseException>()),
+    );
+
+    expect(
+      (await store.getGeneration(generation.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.building,
+    );
+  });
+
   test('upgrades schema version 9 without deleting existing user data',
       () async {
     final legacyPath = p.join(directory.path, 'legacy-v9.db');
