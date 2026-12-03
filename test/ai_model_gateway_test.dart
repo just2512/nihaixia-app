@@ -581,6 +581,8 @@ void main() {
     final result = await gateway(adapters: [adapter]).invoke(
       taskKind: AiTaskKind.textReasoning,
       request: {'text': 'hello'},
+      expectedProviderId: 'provider-1',
+      expectedModelConfigId: 'cloud-text-1',
     );
 
     expect(result, 'adapter-result');
@@ -627,6 +629,59 @@ void main() {
     expect(storage.readCount, readsBeforeRequest + 2);
     expect(nativeAccess.enabled, isFalse);
     expect(credentialRef, isNotEmpty);
+  });
+
+  test('rejects a changed Provider before reading its Vault secret or invoking an adapter', () async {
+    await saveCloudTextConfiguration();
+    final readsBeforeRequest = storage.readCount;
+    final adapter = _RecordingAdapter();
+
+    await expectLater(
+      gateway(adapters: [adapter]).invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'must-stay-with-confirmed-provider',
+        expectedProviderId: 'provider-b',
+        expectedModelConfigId: 'cloud-text-1',
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'AI_PROVIDER_SELECTION_CHANGED',
+        ),
+      ),
+    );
+
+    // Resolver only checks credential-reference existence. The secret value
+    // itself is not read and no Adapter call is made after a scope mismatch.
+    expect(storage.readCount, readsBeforeRequest + 1);
+    expect(adapter.calls, 0);
+    expect(adapter.lastCredential, isNull);
+  });
+
+  test('rejects a changed ModelConfig on the same Provider before dispatch', () async {
+    await saveCloudTextConfiguration();
+    final readsBeforeRequest = storage.readCount;
+    final adapter = _RecordingAdapter();
+
+    await expectLater(
+      gateway(adapters: [adapter]).invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'must-stay-with-confirmed-model',
+        expectedProviderId: 'provider-1',
+        expectedModelConfigId: 'cloud-text-other',
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'AI_MODEL_SELECTION_CHANGED',
+        ),
+      ),
+    );
+
+    expect(storage.readCount, readsBeforeRequest + 1);
+    expect(adapter.calls, 0);
   });
 
   test('duplicate adapter contracts fail as ambiguous instead of choosing one', () async {
