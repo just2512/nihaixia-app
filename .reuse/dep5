@@ -1464,3 +1464,11 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored persisted TaskSelection invalid-combination regression task card; ownership evidence remains required.
+
+Files:
+ lib/services/ai_cloud_reasoning_request_builder.dart
+ test/ai_cloud_reasoning_request_builder_test.dart
+ docs/tasks/AI-CLOUD-REASONING-PRIVACY-BOUNDARY-20261202.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored provider-bound cloud reasoning data-scope request builder, stable refusal semantics, regression tests and task card. No persistent consent store or live network dispatch is included; ownership evidence remains required.
