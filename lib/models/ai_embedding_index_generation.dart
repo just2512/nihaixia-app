@@ -122,18 +122,14 @@ class AiEmbeddingIndexGeneration {
     final normalizationName = _requiredString(json, 'normalization');
     final statusName = _requiredString(json, 'status');
 
-    final normalization = AiEmbeddingNormalization.values
-        .where((value) => value.name == normalizationName)
-        .firstOrNull;
+    final normalization = _normalizationFromName(normalizationName);
     if (normalization == null) {
       throw FormatException(
         'Unsupported embedding normalization: $normalizationName',
       );
     }
 
-    final status = AiEmbeddingIndexGenerationStatus.values
-        .where((value) => value.name == statusName)
-        .firstOrNull;
+    final status = _statusFromName(statusName);
     if (status == null) {
       throw FormatException(
         'Unsupported embedding generation status: $statusName',
@@ -217,6 +213,20 @@ class AiEmbeddingIndexGeneration {
         'A generation requires a pinned tokenizer identity before activation',
       );
     }
+  }
+
+  static AiEmbeddingNormalization? _normalizationFromName(String name) {
+    for (final value in AiEmbeddingNormalization.values) {
+      if (value.name == name) return value;
+    }
+    return null;
+  }
+
+  static AiEmbeddingIndexGenerationStatus? _statusFromName(String name) {
+    for (final value in AiEmbeddingIndexGenerationStatus.values) {
+      if (value.name == name) return value;
+    }
+    return null;
   }
 
   static bool _isUnknown(String value) =>
