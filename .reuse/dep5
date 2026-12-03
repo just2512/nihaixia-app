@@ -1538,3 +1538,9 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Provider-bound Cloud reasoning consent model, persistent per-Provider data-scope repository and regression tests. Consent stores only Provider identity and Boolean scopes; no API secret, credentialRef, prompt, session or evidence content is stored. Ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-PROVIDER-CLOUD-REASONING-CONSENT-UI-20261203.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Provider-bound Cloud reasoning consent settings UI task card. Existing screen and Widget test paths were already registered on master; ownership evidence remains required.

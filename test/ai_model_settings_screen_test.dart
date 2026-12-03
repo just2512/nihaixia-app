@@ -292,6 +292,99 @@ void main() {
     expect(find.textContaining('删除供应商失败'), findsOneWidget);
   });
 
+  _boundedTestWidgets(
+      'provider consent dialog persists independent data scopes and revoke clears grant',
+      (tester) async {
+    final provider = AiProviderConfig(
+      providerId: 'provider-consent-ui',
+      displayName: 'Consent UI Provider',
+      protocolAdapterId: 'test-cloud-text-v1',
+      baseUrl: 'https://consent-ui.example.test/v1',
+    );
+    await _runRepositoryWrite(tester, () => repository.saveProvider(provider));
+
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+        asyncExecutor: <T>(operation) =>
+            _queueScreenOperation<T>(tester, operation),
+      ),
+    ));
+    await _pumpUntilUiSettled(tester);
+
+    expect(find.text('云端数据范围：未授权'), findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('provider-consent-provider-consent-ui')),
+    );
+    await _pumpUntilUiSettled(tester);
+
+    expect(find.text('本轮用户输入文本（必需）'), findsOneWidget);
+    expect(find.text('会话状态快照'), findsOneWidget);
+    expect(find.text('本轮检索知识片段'), findsOneWidget);
+    expect(find.byKey(const ValueKey('provider-consent-user-text')), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('provider-consent-session-state')),
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('save-cloud-consent')));
+    await _pumpUntilUiSettled(tester);
+
+    final consentRepository = AiCloudReasoningConsentRepository();
+    final granted = await _runOutsideFakeAsync(
+      tester,
+      () => consentRepository.loadForProvider(provider),
+    );
+    expect(granted?.allowUserText, isTrue);
+    expect(granted?.allowSessionState, isTrue);
+    expect(granted?.allowKnowledge, isFalse);
+    expect(find.textContaining('会话状态已允许'), findsOneWidget);
+
+    await tester.tap(
+      find.byKey(const ValueKey('provider-consent-provider-consent-ui')),
+    );
+    await _pumpUntilUiSettled(tester);
+    expect(find.byKey(const ValueKey('revoke-cloud-consent')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('revoke-cloud-consent')));
+    await _pumpUntilUiSettled(tester);
+
+    final revoked = await _runOutsideFakeAsync(
+      tester,
+      () => consentRepository.loadForProvider(provider),
+    );
+    expect(revoked, isNull);
+    expect(find.text('云端数据范围：未授权'), findsOneWidget);
+  });
+
+  _boundedTestWidgets(
+      'disabled provider cannot open Cloud reasoning consent dialog',
+      (tester) async {
+    final provider = AiProviderConfig(
+      providerId: 'provider-consent-disabled',
+      displayName: 'Disabled Consent Provider',
+      protocolAdapterId: 'test-cloud-text-v1',
+      baseUrl: 'https://consent-disabled.example.test/v1',
+      enabled: false,
+    );
+    await _runRepositoryWrite(tester, () => repository.saveProvider(provider));
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+        asyncExecutor: <T>(operation) =>
+            _queueScreenOperation<T>(tester, operation),
+      ),
+    ));
+    await _pumpUntilUiSettled(tester);
+
+    expect(find.text('云端数据范围：供应商已停用（授权不生效）'), findsOneWidget);
+    final button = tester.widget<OutlinedButton>(
+      find.byKey(const ValueKey('provider-consent-provider-consent-disabled')),
+    );
+    expect(button.onPressed, isNull);
+  });
+
   _boundedTestWidgets('retrieval tasks expose deterministic option, never chat inheritance',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
