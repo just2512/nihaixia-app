@@ -9,7 +9,7 @@
 
 ## Scope and dependency
 
-This is the persistence half of Stage 7. PR #690 supplies the immutable `AiEmbeddingIndexGeneration` domain contract. The current master already contains the Cloud Embedding Adapter (`AiOpenAiEmbeddingAdapter`); Stage 7's required Stage 5/6 adapter dependency is therefore present. This PR is stacked on PR #690 because that model contract is a direct compile-time dependency; it must not be merged ahead of #690.
+This is the persistence half of Stage 7. PR #690 supplied the immutable `AiEmbeddingIndexGeneration` domain contract and is already squash-merged into `master@9019d4398c663d864de4b37744c59712765241f3`. This PR was rebuilt on that post-merge master as a child-only change. The current master also contains the Cloud Embedding Adapter (`AiOpenAiEmbeddingAdapter`); Stage 7's required Stage 5/6 adapter dependency is present.
 
 Before implementation, the current master database schema was verified as version 9. No other currently open PR owns `lib/data/database_helper.dart`. This task advances it sequentially to version 10 and does not rewrite prior migrations.
 
@@ -49,6 +49,10 @@ The final count and result are taken from the workflow on this PR's final HEAD; 
 - No Local Embedding/Reranker runtime is claimed; Find N2 hardware acceptance remains LOCAL ONLY / MISSING / UNKNOWN until Local supplies actual device TRACE.
 - This PR does not complete Stage 7 Core-2 integration. A subsequent bounded PR must connect the store to the existing source/chunking and retrieval contract, prove source/backlink preservation and run the plan's golden retrieval regressions before enabling the new index by default.
 
+## CI correction record
+
+The first post-rebase CI attempt failed at Dart parse time in `ai_vector_index_store.dart`: malformed SHA-256 RegExp declarations and duplicate trailing source fragments were found. Remote replaced the service with one complete 598-line class implementation in commit `adaf99acabb56f7652e7950448f392c94cf6801a`. The preceding CI SHA is FAIL; the corrected source requires fresh exact-HEAD analysis and tests.
+
 ## Acceptance
 
-Keep this PR unmerged until Branch validation (analysis + changed tests), Flutter regression, Android arm64/JVM, PR required gate and Fork License all report SUCCESS on the exact final HEAD. SKIPPED is not PASS. After PR #690 is merged, retarget/rebase this PR onto the then-current master, rerun all five gates on its new final HEAD, merge, then verify post-merge master Push CI. Device work remains separate and cannot be substituted with CI or UNKNOWN relabeling.
+Keep this PR unmerged until Branch validation (analysis + changed tests), Flutter regression, Android arm64/JVM, PR required gate and Fork License all report SUCCESS on the exact final HEAD. SKIPPED is not PASS. This PR is already based on post-#690 master. Rerun all five gates on its exact final HEAD, merge only after all SUCCESS, then verify post-merge master Push CI. Device work remains separate and cannot be substituted with CI or UNKNOWN relabeling.
