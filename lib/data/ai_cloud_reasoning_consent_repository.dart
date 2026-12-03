@@ -18,9 +18,8 @@ class AiCloudReasoningConsentException implements Exception {
 /// Stores Provider-bound data scopes in user_settings, without persisting
 /// credentialRef, secrets, prompt content, session state or evidence text.
 class AiCloudReasoningConsentRepository {
-  AiCloudReasoningConsentRepository({
-    DatabaseHelper databaseHelper = DatabaseHelper.instance,
-  }) : _databaseHelper = databaseHelper;
+  AiCloudReasoningConsentRepository({DatabaseHelper? databaseHelper})
+      : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
 
   static const String _keyPrefix = 'ai_cloud_reasoning_consent_v1:';
   static const int _schemaVersion = 1;
