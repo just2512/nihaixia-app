@@ -1,0 +1,135 @@
+import 'dart:convert';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:nihaisha_app/models/ai_cloud_text_request.dart';
+import 'package:nihaisha_app/models/ai_model_config.dart';
+import 'package:nihaisha_app/models/ai_provider_config.dart';
+import 'package:nihaisha_app/models/ai_task_model_selection.dart';
+import 'package:nihaisha_app/services/ai_http_transport.dart';
+import 'package:nihaisha_app/services/ai_openai_responses_adapter.dart';
+import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
+import 'package:nihaisha_app/services/ai_token_budget_policy.dart';
+
+class _Client extends http.BaseClient {
+  _Client(this.handler);
+  final Future<http.StreamedResponse> Function(http.BaseRequest) handler;
+  final requests=<http.Request>[];
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requests.add(request as http.Request);
+    return handler(request);
+  }
+  @override
+  void close() {}
+}
+http.StreamedResponse _reply(Map<String,Object?> body) => http.StreamedResponse(
+  Stream.value(utf8.encode(jsonEncode(body))),200,
+  headers:const {'content-type':'application/json; charset=utf-8'},
+);
+AiResolvedTaskModel _model({String adapter='openai-responses',String protocol='openai-responses-v1'}) {
+  final provider=AiProviderConfig(
+    providerId:'provider-a',displayName:'OpenAI fixture',
+    protocolAdapterId:adapter,baseUrl:'https://api.openai.com/v1',
+    credentialRef:'aicred:v1:opaque',
+  );
+  final config=AiModelConfig(
+    modelConfigId:'model-a',displayName:'Model',
+    taskKind:AiTaskKind.textReasoning,runtimeKind:AiRuntimeKind.cloud,
+    modelIdentifier:'gpt-6.2-astra',providerId:provider.providerId,
+    apiProtocolId:protocol,contextWindowTokens:128000,maxOutputTokens:2048,
+  );
+  return AiResolvedTaskModel(
+    requestedTaskKind:AiTaskKind.textReasoning,
+    selectionMode:AiTaskModelSelectionMode.explicit,
+    modelConfig:config,provider:provider,credentialRef:provider.credentialRef,
+  );
+}
+AiCloudTextRequest _request()=>AiCloudTextRequest(messages:const [
+  AiCloudTextMessage(role:AiCloudTextRole.system,content:'Only return App JSON.'),
+  AiCloudTextMessage(role:AiCloudTextRole.user,content:'解释阴阳。'),
+]);
+void main() {
+  group('AiOpenAiResponsesAdapter',() {
+    test('uses the exact input_tokens endpoint and binds count to model',() async {
+      final client=_Client((_) async=>_reply({'object':'response.input_tokens','input_tokens':37}));
+      final adapter=AiOpenAiResponsesAdapter(transport:AiHttpTransport(client:client));
+      final result=await adapter.preflight(model:_model(),request:_request(),credential:'secret');
+      final sent=client.requests.single;
+      final body=jsonDecode(sent.body) as Map<String,Object?>;
+      expect(sent.url.path,'/v1/responses/input_tokens');
+      expect(sent.headers['authorization'],'Bearer secret');
+      expect(body['model'],'gpt-6.2-astra');
+      expect(body['instructions'],'Only return App JSON.');
+      expect(body['input'],[{'role':'user','content':'解释阴阳。'}]);
+      expect(body.containsKey('max_output_tokens'),isFalse);
+      expect(result.evidence?.source,AiTokenCountSource.providerPreflight);
+      expect(result.evidence?.providerId,'provider-a');
+      expect(result.evidence?.modelConfigId,'model-a');
+      expect(result.evidence?.promptTokens,37);
+      expect(result.protocolOverheadTokens,0);
+    });
+    test('preflight and generation send the same counted input payload',() async {
+      final bodies=<Map<String,Object?>>[], paths=<String>[];
+      final client=_Client((request) async {
+        final req=request as http.Request;
+        bodies.add(jsonDecode(req.body) as Map<String,Object?>);
+        paths.add(req.url.path);
+        if(req.url.path.endsWith('/input_tokens')) return _reply({'object':'response.input_tokens','input_tokens':37});
+        return _reply({
+          'object':'response','status':'completed',
+          'output':[{'type':'message','role':'assistant','status':'completed','content':[{'type':'output_text','text':'{"ok":true}'}]}],
+          'usage':{'input_tokens':37,'output_tokens':8,'total_tokens':45},
+        });
+      });
+      final adapter=AiOpenAiResponsesAdapter(transport:AiHttpTransport(client:client));
+      final model=_model(), request=_request();
+      final counted=await adapter.preflight(model:model,request:request,credential:'secret');
+      final result=await adapter.invoke(model:model,request:request,credential:'secret') as AiOpenAiResponsesResponse;
+      final generated=Map<String,Object?>.from(bodies.last)..remove('max_output_tokens')..remove('store');
+      expect(bodies.first,generated);
+      expect(paths,['/v1/responses/input_tokens','/v1/responses']);
+      expect(counted.evidence?.promptTokens,37);
+      expect(result.content,'{"ok":true}');
+      expect(result.usage?.totalTokens,45);
+    });
+    test('rejects Chat Completions selection without HTTP request',() async {
+      final client=_Client((_) async=>_reply({'object':'response.input_tokens','input_tokens':37}));
+      final adapter=AiOpenAiResponsesAdapter(transport:AiHttpTransport(client:client));
+      await expectLater(adapter.preflight(
+        model:_model(adapter:'openai-chat-completions',protocol:'openai-chat-completions-v1'),
+        request:_request(),credential:'secret',
+      ),throwsA(isA<AiOpenAiResponsesException>().having((e)=>e.code,'code','AI_OPENAI_RESPONSES_MODEL_CONTRACT_MISMATCH')));
+      expect(client.requests,isEmpty);
+    });
+    test('malformed count does not become evidence',() async {
+      final client=_Client((_) async=>_reply({'object':'response.input_tokens','input_tokens':'37'}));
+      final adapter=AiOpenAiResponsesAdapter(transport:AiHttpTransport(client:client));
+      await expectLater(adapter.preflight(model:_model(),request:_request(),credential:'secret'),
+        throwsA(isA<AiOpenAiResponsesException>().having((e)=>e.code,'code','AI_OPENAI_RESPONSES_TOKEN_COUNT_INVALID')));
+    });
+    test('unsupported assistant history fails before network',() async {
+      final client=_Client((_) async=>_reply({'object':'response.input_tokens','input_tokens':37}));
+      final adapter=AiOpenAiResponsesAdapter(transport:AiHttpTransport(client:client));
+      final request=AiCloudTextRequest(messages:const [
+        AiCloudTextMessage(role:AiCloudTextRole.user,content:'first'),
+        AiCloudTextMessage(role:AiCloudTextRole.assistant,content:'prior'),
+        AiCloudTextMessage(role:AiCloudTextRole.user,content:'second'),
+      ]);
+      await expectLater(adapter.preflight(model:_model(),request:request,credential:'secret'),
+        throwsA(isA<AiOpenAiResponsesException>().having((e)=>e.code,'code','AI_OPENAI_RESPONSES_ASSISTANT_HISTORY_UNSUPPORTED')));
+      expect(client.requests,isEmpty);
+    });
+    test('tool output is rejected rather than executed',() async {
+      final client=_Client((_) async=>_reply({'object':'response','status':'completed','output':[{'type':'function_call','name':'unsafe'}]}));
+      final adapter=AiOpenAiResponsesAdapter(transport:AiHttpTransport(client:client));
+      await expectLater(adapter.invoke(model:_model(),request:_request(),credential:'secret'),
+        throwsA(isA<AiOpenAiResponsesException>().having((e)=>e.code,'code','AI_OPENAI_RESPONSES_NON_TEXT_OUTPUT_UNSUPPORTED')));
+    });
+    test('incomplete output fails closed',() async {
+      final client=_Client((_) async=>_reply({'object':'response','status':'incomplete','output':[]}));
+      final adapter=AiOpenAiResponsesAdapter(transport:AiHttpTransport(client:client));
+      await expectLater(adapter.invoke(model:_model(),request:_request(),credential:'secret'),
+        throwsA(isA<AiOpenAiResponsesException>().having((e)=>e.code,'code','AI_OPENAI_RESPONSES_OUTPUT_INCOMPLETE')));
+    });
+  });
+}

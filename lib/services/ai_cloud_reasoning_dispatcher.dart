@@ -1,4 +1,5 @@
 import '../models/ai_cloud_text_request.dart';
+import '../models/ai_cloud_text_response.dart';
 import '../models/ai_model_config.dart';
 import '../models/reasoning_request.dart';
 import '../models/reasoning_response.dart';
@@ -7,6 +8,7 @@ import 'ai_cloud_reasoning_request_builder.dart';
 import 'ai_cloud_reasoning_response_adapter.dart';
 import 'ai_model_gateway.dart';
 import 'ai_openai_chat_completions_adapter.dart';
+import 'ai_openai_responses_adapter.dart';
 import 'assistant_knowledge_context.dart';
 
 typedef AiCloudReasoningGatewayInvoker = Future<Object?> Function({
@@ -35,7 +37,7 @@ class AiCloudReasoningDispatchResult {
   });
 
   final ReasoningResponseDecodeResult decoded;
-  final AiOpenAiChatCompletionsUsage? usage;
+  final AiCloudTextUsage? usage;
 
   bool get isUsable => decoded.isUsable;
 }
@@ -110,9 +112,11 @@ class AiCloudReasoningDispatcher {
       throw AiCloudReasoningDispatchException(error.code);
     } on AiOpenAiChatCompletionsException catch (error) {
       throw AiCloudReasoningDispatchException(error.code);
+    } on AiOpenAiResponsesException catch (error) {
+      throw AiCloudReasoningDispatchException(error.code);
     }
 
-    if (rawResult is! AiOpenAiChatCompletionsResponse) {
+    if (rawResult is! AiCloudTextCompletionResponse) {
       throw const AiCloudReasoningDispatchException(
         'AI_CLOUD_REASONING_RESPONSE_TYPE_INVALID',
       );
