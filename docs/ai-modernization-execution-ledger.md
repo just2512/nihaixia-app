@@ -5491,3 +5491,40 @@ PR HEAD 门禁证据：
 - **重复 PR 去重证据：** #650/#658 的 Gateway、Coordinator 和两项测试文件在两个分支的 blob SHA 完全相同；#651/#659 的新分支保留旧 Adapter 行为，并增加 Usage tuple 原子一致性检查与对应回归测试。关闭的是旧 PR，不删除旧分支、提交或审计历史。
 - **不再允许的阻塞状态：** 不得把 Fork License、DEP5、共享架构/计划/台账、Gradle 接线或 PR 合并写成等待 Integration/Architecture/第三方。它们由 Remote 实际执行；Local 的唯一待办是设备执行与真实 TRACE。当前各开放 PR 仍需按各自最终 SHA 完成原有五项门禁，门禁未完成不是第三方依赖。
 - **门禁快照：** #667 在上一 SHA `2261778529510b027d5113c22a6a5f1429795512` 的五项门禁曾全部 SUCCESS；随后为消除计划文档残留的 Architecture 角色并明确 instrumentation runner 用途又追加了文档/Gradle 注释提交，故该旧 SHA 的 PASS 不继承到最新 HEAD。最新 HEAD 必须重新完成五项验收后才可转 Ready/合并。
+
+
+## 162. 2026-12-03 Stage 3 Cloud privacy and execution closeout — final correction
+
+### 162.1 Current master and merged work
+
+- **Current master baseline:** `e4120b38850eae03c0db3ed97a1957cc161049c5`, the squash merge of PR #683. This section supersedes earlier §162 draft snapshots written before the #683 merge.
+- **PR #682:** Provider-bound Cloud data-scope consent UI merged at `3a8aa7a5681c23b9a18c0ec68f6fe593896e4973`. Exact PR HEAD `00210538ba4bdfa924041aa195463e48461dde21` passed Branch validation `144280103121`, Flutter regression `144280102685`, Android arm64/JVM `144284105051`, PR required gate `144286541588`, Fork License run `47114040851`. Post-merge Push Flutter `144293425243`, Android arm64/JVM `144299187525`, and Fork License run `47117803677` all SUCCESS.
+- **PR #673:** Gateway token-budget enforcement merged at `5523d9ae93888f368c6bd17b4a8a20c53cbbde57`, final PR HEAD `75273aac1b2ebe1ce248d07a9ebe783f8816797c`. Its Branch validation `143981636269`, Flutter regression `143981635928`, Android arm64/JVM `143985320692`, PR required gate `143987347721`, Fork License run `47026809476` all SUCCESS. The merged behavior refuses generative dispatch as `TOKEN_BUDGET_UNKNOWN` before Vault/Adapter when no exact evidence provider is installed.
+- **PR #683:** Provider Knowledge-scope role-context bypass fix merged at `e4120b38850eae03c0db3ed97a1957cc161049c5`; exact PR HEAD `0ac0cadc43c4141175b4e2626809b5ca9d104202`, based on `3a8aa7a5681c23b9a18c0ec68f6fe593896e4973`. All five gates SUCCESS on that final HEAD: Branch validation `144298090162`; Flutter full regression `144298089347`; Android arm64/JVM `144302365479`; PR required gate `144305608117`; Fork License job `144298087826` in run `47119125746`.
+- **#683 merged behavior:** `AiCloudReasoningRequestBuilder` treats `roleContext` as role instructions only and fails closed with `AI_CLOUD_KNOWLEDGE_SCOPE_NOT_AUTHORIZED` if the full retrieved `knowledge.modelContextText` is duplicated there while Provider Knowledge consent is disabled. Regression covers unranked retrieved knowledge and passed as part of the focused request-builder suite (10/10). It does not silently strip content, change Provider, or fall back to Local.
+
+### 162.2 Post-#683 Push CI — exact merge SHA
+
+- Push Fork License run `47121468623`: SUCCESS.
+- Push Flutter workflow run `47121468772`: at the time of this update it remains IN_PROGRESS. The earlier PR five-gate PASS is not a substitute for this post-merge Push result. Record the terminal result only after checking this exact merge SHA.
+- No local Flutter/Android command was run in this session. No Find N2 device or workstation was online; all device runtime, GPU/CPU, process restart, folding display and TRACE results remain LOCAL ONLY / MISSING / UNKNOWN.
+
+### 162.3 Stage 3 current gaps — no fake token counting or fake E2E
+
+- **Actual app screen wiring:** `LocalAiInterviewScreen` continues to dispatch through the existing Native `LocalAiService` path. It does not call `AiCloudReasoningInvocationService`, `AiCloudReasoningDispatcher` or `AiModelGateway`; having those service classes and their mock tests does not mean App Cloud chat is wired.
+- **Gateway enforcement is complete; concrete counting is not:** the merged #673 Gateway requires an injected `AiTokenBudgetEvidenceProvider` for generative dispatch. No production provider implementation, pinned tokenizer runtime/asset, or provider-specific preflight adapter is registered in the repository. Existing tests inject a fake evidence provider only.
+- **Model settings fields do not prove execution:** `AiModelConfig` stores optional `tokenizerId` and `tokenizerRevision`, and the model Settings form allows users to enter these strings. There is no production tokenizer implementation that consumes these identifiers. A non-empty ID/revision is metadata, not token-count evidence.
+- **Post-hoc usage is not preflight:** Chat Completions `usage.prompt_tokens` is parsed only after the stream response. It cannot authorize the request that has already been sent. The Gateway must continue to return `TOKEN_BUDGET_UNKNOWN` until a verified pre-dispatch source exists.
+- **Next Remote code task:** implement one real token-count source for an explicitly supported model/protocol only after verifying the tokenizer artifact, exact tokenizer ID/revision, prompt serialization/chat framing and explicit protocol-overhead contract. If the provider supports a formal preflight endpoint, bind it to the exact endpoint/model/request and ensure no prompt/API key retention. Keep unsupported arbitrary models fail-closed; do not infer support from OpenAI-compatible protocol alone.
+- **Following task:** after exact preflight evidence exists, wire `LocalAiInterviewScreen` to the explicit user-selected Cloud text model. Pass role instructions, user text, session state and knowledge through their separate consent scopes. Keep tools, images/audio attachments, Provider fallback and Local fallback outside this text-only route until their own stages.
+
+### 162.4 Two execution actors and final device acceptance boundary
+
+- **Remote** is responsible for all repository work: production code, tests, build configuration, architecture/plan/ledger/task cards, DEP5 and Fork License inventory, PR, CI and merges. **Local** is responsible for Find N2 device operations, real device TRACE and the single device handoff record. Architecture and integration are Remote work activities, not extra actors.
+- Device validation has not been performed in this session. APK compilation, CI tests, mocks, source audit and Desktop CI do not prove Find N2 behavior. Keep E4B, Local Embedding/Reranker, process restart, folding layout and device-specific behavior as MISSING / UNKNOWN / LOCAL ONLY until Local supplies actual TRACE.
+- Final delivery order remains: finish cloud code, automated tests, docs and CI first; then perform one consolidated Find N2 device acceptance pass. Device work does not block independent cloud work, but UNKNOWN never becomes PASS.
+
+### 162.5 Superseded ledger PRs
+
+- PR #684 (`docs/ai-stage3-live-closeout-master-3a8aa7a-20261203`, HEAD `a8dcf77243d49b69dd3ea9b73d6011fb8b2b0a41`) was based on pre-#683 master `3a8aa7a5681c23b9a18c0ec68f6fe593896e4973`; after #683 merge it is one commit behind and non-mergeable. Its CI and ledger snapshot must not be carried forward. The present PR is rebuilt on `master@e4120b38850eae03c0db3ed97a1957cc161049c5` and supersedes #684.
+- PR #668 (`docs/remote-two-actor-closeout-20261202`, HEAD `316db568ad52a3c1f7480b06bf5f1ec133cad46f`) was based on old master `9cc193775685a73ef20f8d8e90738bc585628a38`; it is 22 commits behind the prior master snapshot and is superseded by this current-basis ledger refresh. The earlier correction comment remains part of its audit history.
