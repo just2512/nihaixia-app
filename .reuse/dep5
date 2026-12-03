@@ -1529,3 +1529,11 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Remote-owned license registration for the exact new paths on PR #657; ownership evidence remains required.
+
+Files:
+ lib/services/ai_cloud_reasoning_invocation_service.dart
+ test/ai_cloud_reasoning_invocation_service_test.dart
+ docs/tasks/AI-CLOUD-REASONING-INVOCATION-SERVICE-20261203.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored explicit Cloud task selection, Provider-bound consent loading and Dispatcher invocation composition with fail-closed no-fallback tests. No real token preflight or App chat-screen wiring is included. Ownership evidence remains required.
