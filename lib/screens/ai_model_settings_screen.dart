@@ -371,7 +371,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
             ? '云端数据范围：状态未知'
             : consent == null
                 ? '云端数据范围：未授权'
-                : '云端数据范围：已授权 · 会话状态\${consent.allowSessionState ? '已允许' : '未允许'} · 知识库\${consent.allowKnowledge ? '已允许' : '未允许'}';
+                : '云端数据范围：已授权 · 会话状态${consent.allowSessionState ? '已允许' : '未允许'} · 知识库${consent.allowKnowledge ? '已允许' : '未允许'}';
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -380,9 +380,9 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
             leading: const Icon(Icons.cloud_outlined),
             title: Text(provider.displayName),
             subtitle: Text(
-              '\$enabledLabel · \${provider.protocolAdapterId}\n'
-              '\${provider.baseUrl}\n'
-              '\$keyStatus',
+              '$enabledLabel · ${provider.protocolAdapterId}\n'
+              '${provider.baseUrl}\n'
+              '$keyStatus',
             ),
             isThreeLine: true,
             trailing: PopupMenuButton<String>(
@@ -409,7 +409,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                 ),
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
-                  key: ValueKey('provider-consent-\${provider.providerId}'),
+                  key: ValueKey('provider-consent-${provider.providerId}'),
                   onPressed: !provider.enabled ||
                           _cloudConsentBusy.contains(provider.providerId)
                       ? null
@@ -454,10 +454,10 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('授权对象：\${provider.displayName}'),
+                    Text('授权对象：${provider.displayName}'),
                     const SizedBox(height: 4),
                     SelectableText(
-                      '\${provider.protocolAdapterId}\n\${provider.baseUrl}',
+                      '${provider.protocolAdapterId}\n${provider.baseUrl}',
                     ),
                     const SizedBox(height: 12),
                     const Text(
@@ -552,7 +552,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
       }
       reloadAfterAction = true;
     } catch (error) {
-      _message('保存云端数据授权失败：\${_safeError(error)}');
+      _message('保存云端数据授权失败：${_safeError(error)}');
     } finally {
       if (mounted) {
         setState(() => _cloudConsentBusy.remove(provider.providerId));
@@ -950,6 +950,16 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
       // If a concurrent writer creates a reference while the dialog is open,
       // deleteProvider rejects the delete and the original row/Vault stay intact.
       await _execute(() => _repository.deleteProvider(provider.providerId));
+      var consentCleanupSucceeded = true;
+      try {
+        await _execute(
+          () => _consentRepository.revokeForProvider(provider.providerId),
+        );
+      } catch (_) {
+        // A missing Provider cannot pass loadForProvider identity validation,
+        // but still report if its orphaned local consent row could not be removed.
+        consentCleanupSucceeded = false;
+      }
       if (oldReference != null) {
         try {
           await _execute(() => _vault!.deleteCredential(oldReference));
@@ -958,6 +968,9 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         }
       }
       await _reload();
+      if (!consentCleanupSucceeded) {
+        _message('供应商已删除，但本地授权记录清理状态未知。');
+      }
     } catch (error) {
       _message('删除供应商失败：' + _safeError(error));
     }
