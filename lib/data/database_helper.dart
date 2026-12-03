@@ -450,11 +450,24 @@ class DatabaseHelper implements AssistantConversationStore {
           length(source_snapshot_hash) = 64
           AND source_snapshot_hash NOT GLOB '*[^0-9a-f]*'
         ),
+        expected_vector_count INTEGER CHECK(expected_vector_count IS NULL OR expected_vector_count > 0),
+        expected_manifest_checksum TEXT CHECK(
+          expected_manifest_checksum IS NULL
+          OR (
+            length(expected_manifest_checksum) = 64
+            AND expected_manifest_checksum NOT GLOB '*[^0-9a-f]*'
+          )
+        ),
         index_schema_version INTEGER NOT NULL CHECK(index_schema_version > 0),
         status TEXT NOT NULL CHECK(status IN (
           'building', 'validating', 'active', 'failed', 'retired'
         )),
         created_at TEXT NOT NULL,
+        CHECK(
+          (expected_vector_count IS NULL AND expected_manifest_checksum IS NULL)
+          OR
+          (expected_vector_count IS NOT NULL AND expected_manifest_checksum IS NOT NULL)
+        ),
         CHECK(
           (tokenizer_id IS NULL AND tokenizer_revision IS NULL)
           OR
