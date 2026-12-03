@@ -125,3 +125,10 @@ The previous exact HEAD `f61b784e7c181e72e42ef962383b2fb8dc855469` did not show 
 - Exact-HEAD test logs on `6af02fe4762dd5d237c46a7d2a8843d856cc68f3` showed the live SQLite/Vault Futures were completing, but `_pumpUntilUiSettled` did not pump after those Futures settled unless a progress spinner was still present. That left a just-closed provider dialog mounted (the API key `EditableText` still existed) and allowed provider-delete error handling / credential-reference restoration to run after the test read persisted state.
 - `_pumpUntilUiSettled` now uses a bounded 12-pass drain/pump loop: drain all currently registered Futures, pump one UI frame to deliver completion continuations, then repeat if those continuations enqueue more SQLite/Vault operations or the loading indicator remains. It fails explicitly if the screen does not converge within the bound.
 - No assertion was removed, no per-test timeout was increased, and no production screen/repository logic was modified.
+
+
+## 2026-12-03 deterministic FakeAsync handoff
+
+- Exact-HEAD run on \`7562f7649a449183ab4f787b49742159a81ae65f\` showed that directly sharing one \`tester.runAsync\` Future between screen state code and the test drain could let screen error/rollback continuations arrive after the assertion read, and \`pumpAndSettle\` advanced the success SnackBar beyond its assertion window.
+- Test-owned direct Repository/Vault reads continue to call and await \`tester.runAsync\`. Screen-injected executor operations now enter a FIFO queue; \`_pumpUntilUiSettled\` runs each operation with \`tester.runAsync\`, completes its \`Completer\` back inside the FakeAsync test zone, pumps one frame, and repeats for any queued reload/credential rollback. There is no background worker and no completion from a foreign zone.
+- Removed the helper final \`pumpAndSettle\` so result SnackBars remain observable. Existing screen assertions and per-test two-minute timeouts are unchanged. Fresh exact-HEAD changed tests and full regression are required.

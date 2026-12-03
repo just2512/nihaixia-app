@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -11,78 +13,61 @@ import 'package:nihaisha_app/screens/ai_model_settings_screen.dart';
 import 'package:nihaisha_app/services/ai_credential_vault.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-/// Execute SQLite/Vault operations outside the widget-test FakeAsync zone.
-///
-/// Call WidgetTester.runAsync synchronously at the executor boundary. Deferring
-/// it through Future.then or a long-lived worker can strand the completion
-/// callback in the widget test's FakeAsync zone.
-final List<Future<dynamic>> _pendingOutsideFakeAsync = [];
-
+/// Execute a one-off test-owned SQLite/Vault operation in real async time.
 Future<T?> _runOutsideFakeAsync<T>(
   WidgetTester tester,
   Future<T> Function() operation,
+) =>
+    tester.runAsync(operation);
+
+/// Queue screen-owned work so the widget test zone controls completion.
+/// No background worker runs: only _drainPendingOutsideFakeAsync executes
+/// these closures, and it completes each screen Future in the FakeAsync zone.
+final List<Future<void> Function()> _pendingScreenOperations = [];
+
+Future<T?> _queueScreenOperation<T>(
+  WidgetTester tester,
+  Future<T> Function() operation,
 ) {
-  final result = tester.runAsync(operation);
-  _pendingOutsideFakeAsync.add(result);
-  return result;
+  final completion = Completer<T?>();
+  _pendingScreenOperations.add(() async {
+    try {
+      completion.complete(await tester.runAsync(operation));
+    } catch (error, stackTrace) {
+      completion.completeError(error, stackTrace);
+    }
+  });
+  return completion.future;
 }
 
 Future<void> _drainPendingOutsideFakeAsync() async {
-  // Await one operation at a time and re-check the live list length: a screen
-  // load can enqueue a Vault/SQLite follow-up while an earlier Future settles.
-  // A for-in iterator would throw ConcurrentModificationError in that case.
-  var nextPending = 0;
-  while (nextPending < _pendingOutsideFakeAsync.length) {
-    final pending = _pendingOutsideFakeAsync[nextPending++];
-    try {
-      await pending;
-    } catch (_) {
-      // The operation's caller observes its failure; teardown still closes
-      // SQLite and removes the temporary test directory.
-    }
+  while (_pendingScreenOperations.isNotEmpty) {
+    final execute = _pendingScreenOperations.removeAt(0);
+    await execute();
   }
-  _pendingOutsideFakeAsync.clear();
-}
-
-Future<void> _runRepositoryWrite(
-  WidgetTester tester,
-  Future<void> Function() operation,
-) async {
-  await _runOutsideFakeAsync(tester, operation);
-}
-
-Future<T> _runRepositoryRead<T>(
-  WidgetTester tester,
-  Future<T> Function() operation,
-) async {
-  final result = await _runOutsideFakeAsync(tester, operation);
-  if (result == null) {
-    throw StateError('Repository read returned null unexpectedly');
-  }
-  return result;
 }
 
 /// Wait for asynchronous SQLite/Vault screen loading before settling.
 /// pumpAndSettle cannot finish while an indeterminate progress spinner is
 /// visible, because that animation continuously schedules frames.
 Future<void> _pumpUntilUiSettled(WidgetTester tester) async {
-  // A focused TextField keeps scheduling cursor frames, so pumpAndSettle is
-  // not suitable here. Hide the test keyboard and advance beyond the dialog
-  // transition before awaiting persistence and controller cleanup.
+  // A focused TextField keeps scheduling cursor frames; hide the keyboard and
+  // finish the dialog transition before draining screen operations.
   if (find.byType(AlertDialog).evaluate().isNotEmpty) {
     tester.testTextInput.hide();
     await tester.pump(const Duration(milliseconds: 300));
   }
-  // Repository completion callbacks resume in the widget test zone.
-  // Pump once after each drain so screen continuations can update state and
-  // enqueue any follow-up Vault/SQLite work (for example credential rollback).
-  // Then drain those follow-ups before asserting or reading persisted state.
+
+  // Run queued screen IO outside FakeAsync, then complete its Future inside
+  // FakeAsync. Pumping delivers the screen's setState/catch/finally callback;
+  // any follow-up reload or credential rollback is queued for the next pass.
+  // Do not use pumpAndSettle: it can advance result SnackBars until they vanish.
   const maxSettlePasses = 12;
   var settled = false;
   for (var pass = 0; pass < maxSettlePasses; pass++) {
     await _drainPendingOutsideFakeAsync();
     await tester.pump();
-    final hasPendingOperations = _pendingOutsideFakeAsync.isNotEmpty;
+    final hasPendingOperations = _pendingScreenOperations.isNotEmpty;
     final isLoading =
         find.byType(CircularProgressIndicator).evaluate().isNotEmpty;
     if (!hasPendingOperations && !isLoading) {
@@ -101,12 +86,6 @@ Future<void> _pumpUntilUiSettled(WidgetTester tester) async {
     findsNothing,
     reason: 'AI model settings must finish loading SQLite/Vault state',
   );
-  // AlertDialog TextFields may keep cursor blink frames scheduled even
-  // after the keyboard is hidden; settle only after all async work and one
-  // explicit UI frame have completed.
-  if (find.byType(AlertDialog).evaluate().isEmpty) {
-    await tester.pumpAndSettle();
-  }
 }
 
 void _boundedTestWidgets(
@@ -133,7 +112,7 @@ void main() {
   });
 
   setUp(() async {
-    _pendingOutsideFakeAsync.clear();
+    _pendingScreenOperations.clear();
     directory = await Directory.systemTemp.createTemp('ai-model-settings-');
     DatabaseHelper.configureTestDatabase(
       'ai-model-settings.db',
@@ -164,7 +143,7 @@ void main() {
       home: AiModelSettingsScreen(
         repository: repository,
         credentialVault: vault,
-        asyncExecutor: <T>(operation) => _runOutsideFakeAsync<T>(tester, operation),
+        asyncExecutor: <T>(operation) => _queueScreenOperation<T>(tester, operation),
       ),
     ));
     await _pumpUntilUiSettled(tester);
@@ -222,7 +201,7 @@ void main() {
       home: AiModelSettingsScreen(
         repository: repository,
         credentialVault: vault,
-        asyncExecutor: <T>(operation) => _runOutsideFakeAsync<T>(tester, operation),
+        asyncExecutor: <T>(operation) => _queueScreenOperation<T>(tester, operation),
       ),
     ));
     await _pumpUntilUiSettled(tester);
@@ -275,7 +254,7 @@ void main() {
       home: AiModelSettingsScreen(
         repository: repository,
         credentialVault: vault,
-        asyncExecutor: <T>(operation) => _runOutsideFakeAsync<T>(tester, operation),
+        asyncExecutor: <T>(operation) => _queueScreenOperation<T>(tester, operation),
       ),
     ));
     await _pumpUntilUiSettled(tester);
@@ -341,7 +320,7 @@ void main() {
       home: AiModelSettingsScreen(
         repository: repository,
         credentialVault: vault,
-        asyncExecutor: <T>(operation) => _runOutsideFakeAsync<T>(tester, operation),
+        asyncExecutor: <T>(operation) => _queueScreenOperation<T>(tester, operation),
       ),
     ));
     await _pumpUntilUiSettled(tester);
@@ -369,7 +348,7 @@ void main() {
       home: AiModelSettingsScreen(
         repository: repository,
         credentialVault: vault,
-        asyncExecutor: <T>(operation) => _runOutsideFakeAsync<T>(tester, operation),
+        asyncExecutor: <T>(operation) => _queueScreenOperation<T>(tester, operation),
       ),
     ));
     await _pumpUntilUiSettled(tester);
@@ -441,7 +420,7 @@ void main() {
       home: AiModelSettingsScreen(
         repository: repository,
         credentialVault: vault,
-        asyncExecutor: <T>(operation) => _runOutsideFakeAsync<T>(tester, operation),
+        asyncExecutor: <T>(operation) => _queueScreenOperation<T>(tester, operation),
       ),
     ));
     await _pumpUntilUiSettled(tester);
@@ -590,7 +569,7 @@ void main() {
       home: AiModelSettingsScreen(
         repository: repository,
         credentialVault: vault,
-        asyncExecutor: <T>(operation) => _runOutsideFakeAsync<T>(tester, operation),
+        asyncExecutor: <T>(operation) => _queueScreenOperation<T>(tester, operation),
       ),
     ));
     await _pumpUntilUiSettled(tester);
@@ -652,7 +631,7 @@ void main() {
       home: AiModelSettingsScreen(
         repository: repository,
         credentialVault: vault,
-        asyncExecutor: <T>(operation) => _runOutsideFakeAsync<T>(tester, operation),
+        asyncExecutor: <T>(operation) => _queueScreenOperation<T>(tester, operation),
       ),
     ));
     await _pumpUntilUiSettled(tester);
@@ -750,7 +729,7 @@ void main() {
       home: AiModelSettingsScreen(
         repository: repository,
         credentialVault: vault,
-        asyncExecutor: <T>(operation) => _runOutsideFakeAsync<T>(tester, operation),
+        asyncExecutor: <T>(operation) => _queueScreenOperation<T>(tester, operation),
       ),
     ));
     await _pumpUntilUiSettled(tester);
@@ -928,7 +907,7 @@ void main() {
       home: AiModelSettingsScreen(
         repository: repository,
         credentialVault: vault,
-        asyncExecutor: <T>(operation) => _runOutsideFakeAsync<T>(tester, operation),
+        asyncExecutor: <T>(operation) => _queueScreenOperation<T>(tester, operation),
       ),
     ));
     await _pumpUntilUiSettled(tester);
@@ -1012,7 +991,7 @@ void main() {
       home: AiModelSettingsScreen(
         repository: repository,
         credentialVault: vault,
-        asyncExecutor: <T>(operation) => _runOutsideFakeAsync<T>(tester, operation),
+        asyncExecutor: <T>(operation) => _queueScreenOperation<T>(tester, operation),
       ),
     ));
     await _pumpUntilUiSettled(tester);
@@ -1045,7 +1024,7 @@ void main() {
       home: AiModelSettingsScreen(
         repository: repository,
         credentialVault: vault,
-        asyncExecutor: <T>(operation) => _runOutsideFakeAsync<T>(tester, operation),
+        asyncExecutor: <T>(operation) => _queueScreenOperation<T>(tester, operation),
       ),
     ));
     await _pumpUntilUiSettled(tester);
