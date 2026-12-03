@@ -254,6 +254,37 @@ void main() {
       expect(concurrentStorage.values, hasLength(3));
     });
 
+    test('isolates unrelated injected stores from each other', () async {
+      final blockedStorage = _BlockingCredentialStorage();
+      final independentStorage = _MemoryCredentialStorage();
+      final blockedVault = AiCredentialVault.forTesting(
+        storage: blockedStorage,
+        platform: TargetPlatform.windows,
+      );
+      final independentVault = AiCredentialVault.forTesting(
+        storage: independentStorage,
+        platform: TargetPlatform.android,
+      );
+
+      final blockedCreate = blockedVault.createCredential('blocked-secret');
+      await blockedStorage.firstReadStarted.future;
+
+      final independentReference = await independentVault
+          .createCredential('independent-secret')
+          .timeout(const Duration(seconds: 1));
+      expect(
+        await independentVault.readCredential(independentReference),
+        'independent-secret',
+      );
+
+      blockedStorage.releaseFirstRead.complete();
+      final blockedReference = await blockedCreate;
+      expect(
+        await blockedVault.readCredential(blockedReference),
+        'blocked-secret',
+      );
+    });
+
     test('excludes namespaced secure storage files from Android backups', () {
       const secureStoragePreferences = <String>[
         'nihaixia_ai_credentials_v1.xml',
@@ -358,6 +389,33 @@ class _MemoryCredentialStorage implements AiCredentialVaultStorage {
   Future<void> delete({required String key}) async {
     final failure = deleteFailure;
     if (failure != null) throw failure;
+    values.remove(key);
+  }
+}
+
+class _BlockingCredentialStorage implements AiCredentialVaultStorage {
+  final Completer<void> firstReadStarted = Completer<void>();
+  final Completer<void> releaseFirstRead = Completer<void>();
+  final Map<String, String> values = <String, String>{};
+  bool _blockFirstRead = true;
+
+  @override
+  Future<String?> read({required String key}) async {
+    if (_blockFirstRead) {
+      _blockFirstRead = false;
+      firstReadStarted.complete();
+      await releaseFirstRead.future;
+    }
+    return values[key];
+  }
+
+  @override
+  Future<void> write({required String key, required String value}) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete({required String key}) async {
     values.remove(key);
   }
 }
