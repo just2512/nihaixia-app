@@ -3,6 +3,7 @@ import 'ai_credential_vault.dart';
 import 'ai_runtime_access_coordinator.dart';
 import 'entitlement_service.dart';
 import 'ai_task_model_resolver.dart';
+import 'ai_token_budget_policy.dart';
 
 /// One task adapter registered for an exact runtime/protocol contract.
 ///
@@ -15,6 +16,33 @@ abstract interface class AiModelTaskAdapter {
   Set<AiTaskKind> get supportedTasks;
 
   Future<Object?> invoke({
+    required AiResolvedTaskModel model,
+    required Object request,
+    String? credential,
+  });
+}
+
+/// Exact token-budget evidence supplied by a model-specific tokenizer,
+/// Provider preflight endpoint, or selected Local Runtime.
+///
+/// The provider receives the same request and short-lived credential that will
+/// be dispatched. It must not log or retain request contents or credentials.
+class AiTokenBudgetPreflight {
+  const AiTokenBudgetPreflight({
+    required this.evidence,
+    required this.protocolOverheadTokens,
+  });
+
+  const AiTokenBudgetPreflight.unknown()
+      : evidence = null,
+        protocolOverheadTokens = null;
+
+  final AiTokenCountEvidence? evidence;
+  final int? protocolOverheadTokens;
+}
+
+abstract interface class AiTokenBudgetEvidenceProvider {
+  Future<AiTokenBudgetPreflight> preflight({
     required AiResolvedTaskModel model,
     required Object request,
     String? credential,
@@ -62,15 +90,21 @@ class AiModelGateway {
     required AiTaskModelResolver taskModelResolver,
     required AiCredentialVault credentialVault,
     required AiModelTaskAdapterRegistry adapterRegistry,
+    AiTokenBudgetEvidenceProvider? tokenBudgetEvidenceProvider,
+    AiTokenBudgetPolicy tokenBudgetPolicy = const AiTokenBudgetPolicy(),
   })  : _accessCoordinator = accessCoordinator,
         _taskModelResolver = taskModelResolver,
         _credentialVault = credentialVault,
-        _adapterRegistry = adapterRegistry;
+        _adapterRegistry = adapterRegistry,
+        _tokenBudgetEvidenceProvider = tokenBudgetEvidenceProvider,
+        _tokenBudgetPolicy = tokenBudgetPolicy;
 
   final AiRuntimeAccessCoordinator _accessCoordinator;
   final AiTaskModelResolver _taskModelResolver;
   final AiCredentialVault _credentialVault;
   final AiModelTaskAdapterRegistry _adapterRegistry;
+  final AiTokenBudgetEvidenceProvider? _tokenBudgetEvidenceProvider;
+  final AiTokenBudgetPolicy _tokenBudgetPolicy;
 
   Future<Object?> invoke({
     required AiTaskKind taskKind,
@@ -110,6 +144,12 @@ class AiModelGateway {
       throw const AiModelGatewayException('AI_ADAPTER_NOT_REGISTERED');
     }
 
+    // Generative calls must have a model-bound token counter before touching
+    // the secret or dispatching. Unknown budgets are not treated as zero.
+    if (taskKind.isGenerative && _tokenBudgetEvidenceProvider == null) {
+      throw const AiModelGatewayException('TOKEN_BUDGET_UNKNOWN');
+    }
+
     String? credential;
     if (resolved.provider != null) {
       final reference = resolved.credentialRef;
@@ -129,8 +169,44 @@ class AiModelGateway {
       }
     }
 
-    // Re-check after all asynchronous resolution and Vault work. Cloud
-    // requests must not depend on Native acknowledgement; Local requests must.
+    if (taskKind.isGenerative) {
+      final model = resolved.modelConfig;
+      final evidenceProvider = _tokenBudgetEvidenceProvider;
+      if (model == null || evidenceProvider == null) {
+        throw const AiModelGatewayException('TOKEN_BUDGET_UNKNOWN');
+      }
+
+      final AiTokenBudgetPreflight preflight;
+      try {
+        preflight = await evidenceProvider.preflight(
+          model: resolved,
+          request: request,
+          credential: credential,
+        );
+      } on Object {
+        throw const AiModelGatewayException('TOKEN_BUDGET_UNKNOWN');
+      }
+
+      final AiTokenBudgetDecision decision;
+      try {
+        decision = _tokenBudgetPolicy.evaluate(
+          model: model,
+          tokenEvidence: preflight.evidence,
+          protocolOverheadTokens: preflight.protocolOverheadTokens,
+        );
+      } on Object {
+        throw const AiModelGatewayException('TOKEN_BUDGET_UNKNOWN');
+      }
+      if (!decision.canDispatch) {
+        throw AiModelGatewayException(
+          decision.errorCode ?? 'TOKEN_BUDGET_UNKNOWN',
+        );
+      }
+    }
+
+    // Re-check after all asynchronous resolution, Vault and token preflight
+    // work. Cloud requests must not depend on Native acknowledgement; Local
+    // requests must. A settings/entitlement change during preflight fails closed.
     if (requiresNativeGate) {
       _requireNativeAccess();
     } else {
