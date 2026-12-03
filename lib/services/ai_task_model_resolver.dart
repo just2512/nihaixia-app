@@ -98,13 +98,14 @@ class AiTaskModelResolver {
   }
 
   Future<AiTaskModelSelection?> _readSelection(
-    AiTaskKind requestedTaskKind,
-  ) async {
+    AiTaskKind requestedTaskKind, {
+    String unavailableCode = 'AI_TASK_SELECTION_UNAVAILABLE',
+  }) async {
     try {
       return await _repository.getTaskSelection(requestedTaskKind);
     } on Object {
       throw const AiTaskModelResolutionException(
-        'AI_TASK_SELECTION_UNAVAILABLE',
+        unavailableCode,
       );
     }
   }
@@ -134,7 +135,10 @@ class AiTaskModelResolver {
             'AI_TASK_CANNOT_INHERIT_TEXT_REASONING',
           );
         }
-        final textSelection = await _readSelection(AiTaskKind.textReasoning);
+        final textSelection = await _readSelection(
+          AiTaskKind.textReasoning,
+          unavailableCode: 'AI_TEXT_REASONING_SELECTION_UNAVAILABLE',
+        );
         if (textSelection == null ||
             textSelection.selectionMode !=
                 AiTaskModelSelectionMode.explicit) {
