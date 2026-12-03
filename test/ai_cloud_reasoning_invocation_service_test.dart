@@ -172,7 +172,15 @@ void main() {
       final service = AiCloudReasoningInvocationService(
         resolveTextModel: () async => _resolvedCloud(),
         loadConsent: (_) async => null,
-        dispatch: (_) async {
+        dispatch: ({
+          required selectedProviderId,
+          required selectedModelConfigId,
+          required consent,
+          required reasoningRequest,
+          required knowledge,
+          required roleContext,
+          required sessionState,
+        }) async {
           calls++;
           return _dispatchResult();
         },
@@ -203,7 +211,15 @@ void main() {
           providerId: 'provider-b',
           confirmedProviderId: 'provider-b',
         ),
-        dispatch: (_) async {
+        dispatch: ({
+          required selectedProviderId,
+          required selectedModelConfigId,
+          required consent,
+          required reasoningRequest,
+          required knowledge,
+          required roleContext,
+          required sessionState,
+        }) async {
           calls++;
           return _dispatchResult();
         },
@@ -239,7 +255,15 @@ void main() {
           consentLoads++;
           return _consent();
         },
-        dispatch: (_) async {
+        dispatch: ({
+          required selectedProviderId,
+          required selectedModelConfigId,
+          required consent,
+          required reasoningRequest,
+          required knowledge,
+          required roleContext,
+          required sessionState,
+        }) async {
           calls++;
           return _dispatchResult();
         },
@@ -273,7 +297,15 @@ void main() {
           consentLoads++;
           return _consent();
         },
-        dispatch: (_) async {
+        dispatch: ({
+          required selectedProviderId,
+          required selectedModelConfigId,
+          required consent,
+          required reasoningRequest,
+          required knowledge,
+          required roleContext,
+          required sessionState,
+        }) async {
           calls++;
           return _dispatchResult();
         },
@@ -306,7 +338,15 @@ void main() {
           return _resolvedCloud();
         },
         loadConsent: (_) async => _consent(),
-        dispatch: (_) async {
+        dispatch: ({
+          required selectedProviderId,
+          required selectedModelConfigId,
+          required consent,
+          required reasoningRequest,
+          required knowledge,
+          required roleContext,
+          required sessionState,
+        }) async {
           calls++;
           return _dispatchResult();
         },
