@@ -469,6 +469,10 @@ class DatabaseHelper implements AssistantConversationStore {
           (expected_vector_count IS NOT NULL AND expected_manifest_checksum IS NOT NULL)
         ),
         CHECK(
+          status NOT IN ('validating', 'active', 'retired')
+          OR expected_vector_count IS NOT NULL
+        ),
+        CHECK(
           (tokenizer_id IS NULL AND tokenizer_revision IS NULL)
           OR
           (tokenizer_id IS NOT NULL AND length(trim(tokenizer_id)) > 0
