@@ -14,7 +14,7 @@ void main() {
       expect(generation.tokenizerId, 'sentencepiece');
       expect(generation.tokenizerRevision, 'rev-2026-11');
       expect(generation.chunkingVersion, 'core2-paragraph-v3');
-      expect(generation.sourceSnapshotHash, 'a' * 64);
+      expect(generation.sourceSnapshotHash, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
       expect(generation.indexSchemaVersion, 2);
       expect(generation.status, AiEmbeddingIndexGenerationStatus.building);
       expect(generation.createdAt.isUtc, isTrue);
@@ -174,7 +174,7 @@ void main() {
           tokenizerId: null,
           tokenizerRevision: null,
           chunkingVersion: 'core2-paragraph-v3',
-          sourceSnapshotHash: 'a' * 64,
+          sourceSnapshotHash: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
           indexSchemaVersion: 2,
           status: AiEmbeddingIndexGenerationStatus.active,
           createdAt: DateTime.utc(2026, 12, 3),
@@ -223,7 +223,7 @@ AiEmbeddingIndexGeneration _buildingGeneration({
   int dimension = 768,
   String? tokenizerId = 'sentencepiece',
   String? tokenizerRevision = 'rev-2026-11',
-  String sourceSnapshotHash = 'a' * 64,
+  String sourceSnapshotHash = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   int indexSchemaVersion = 2,
   DateTime? createdAt,
 }) {
