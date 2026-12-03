@@ -1458,3 +1458,9 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored SSE stream leading UTF-8 BOM fix task card and byte-level regression scope. Ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-GATEWAY-PIN-CLOUD-SELECTION-20261202.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Gateway provider/model selection pinning task card and acceptance contract. No user data scope is persisted and no provider fallback is introduced; ownership evidence remains required.
