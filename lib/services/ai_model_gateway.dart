@@ -75,6 +75,8 @@ class AiModelGateway {
   Future<Object?> invoke({
     required AiTaskKind taskKind,
     required Object request,
+    String? expectedProviderId,
+    String? expectedModelConfigId,
   }) async {
     await _accessCoordinator.synchronize();
     _requireCloudAccess();
@@ -89,6 +91,24 @@ class AiModelGateway {
     if (resolved.deterministicUnconfigured) {
       throw const AiModelGatewayException(
         'AI_TASK_REMAINS_DETERMINISTIC_UNCONFIGURED',
+      );
+    }
+
+    // Bind provider-scoped consent and prompt assembly to the exact selection
+    // resolved for this call. A settings change between prompt creation and
+    // Gateway dispatch must not silently send the same data to another vendor.
+    if (expectedProviderId != null &&
+        (expectedProviderId.trim().isEmpty ||
+            resolved.provider?.providerId != expectedProviderId)) {
+      throw const AiModelGatewayException(
+        'AI_PROVIDER_SELECTION_CHANGED',
+      );
+    }
+    if (expectedModelConfigId != null &&
+        (expectedModelConfigId.trim().isEmpty ||
+            resolved.modelConfig?.modelConfigId != expectedModelConfigId)) {
+      throw const AiModelGatewayException(
+        'AI_MODEL_SELECTION_CHANGED',
       );
     }
 
