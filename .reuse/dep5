@@ -1492,3 +1492,11 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored provider-neutral cloud reasoning response adapter reusing the strict ReasoningResponseCodec with request-local evidence binding; no tool authorization or action execution is added. Ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-MODEL-SETTINGS-UI-20261129.md
+ lib/screens/ai_model_settings_screen.dart
+ test/ai_model_settings_screen_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Remote-owned license registration for the exact new paths on PR #657; ownership evidence remains required.
