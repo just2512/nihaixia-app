@@ -207,6 +207,43 @@ void main() {
       expect(prompt, contains('解释本轮资料的核心观点'));
     });
 
+    test(
+      'refuses knowledge content duplicated into role context without scope',
+      () {
+        const consent = AiCloudReasoningConsent(
+          providerId: 'provider-a',
+          confirmedProviderId: 'provider-a',
+          allowUserText: true,
+          allowSessionState: false,
+          allowKnowledge: false,
+        );
+        final knowledge = _knowledge(
+          includeEvidence: false,
+          text: '仅供本地使用的检索摘录：这段内容不得发送到云端。',
+        );
+        final roleContext =
+            '当前角色：学习助手。\n${knowledge.modelContextText}';
+
+        expect(knowledge.modelContextText, isNotEmpty);
+        expect(
+          () => AiCloudReasoningRequestBuilder.build(
+            selectedProviderId: 'provider-a',
+            consent: consent,
+            reasoningRequest: _request(),
+            knowledge: knowledge,
+            roleContext: roleContext,
+            sessionState: null,
+          ),
+          throwsA(
+            isA<AiCloudReasoningRequestException>().having(
+              (error) => error.code,
+              'code',
+              'AI_CLOUD_KNOWLEDGE_SCOPE_NOT_AUTHORIZED',
+            ),
+          ),
+        );
+      },
+    );
     test('refuses ranked evidence when knowledge scope is disabled', () {
       const consent = AiCloudReasoningConsent(
         providerId: 'provider-a',

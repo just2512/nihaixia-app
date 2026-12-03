@@ -86,8 +86,9 @@ class AiCloudReasoningRequestBuilder {
       );
     }
 
+    final retrievedModelContext = knowledge.modelContextText.trim();
     final modelContext =
-        consent.allowKnowledge ? knowledge.modelContextText.trim() : '';
+        consent.allowKnowledge ? retrievedModelContext : '';
     if (ranked.isNotEmpty && modelContext.isEmpty) {
       throw const AiCloudReasoningRequestException(
         'AI_CLOUD_KNOWLEDGE_CONTENT_MISSING',
@@ -99,10 +100,22 @@ class AiCloudReasoningRequestBuilder {
       );
     }
 
+    // roleContext is intended for role instructions only. A caller must not
+    // smuggle the retrieved knowledge block through this separate field when
+    // the optional Knowledge scope is disabled. This catches the existing
+    // Local screen's legacy prompt composition, where the same sanitized
+    // retrieval text is appended to its role context.
     final normalizedRoleContext = roleContext.trim();
     if (normalizedRoleContext.isEmpty) {
       throw const AiCloudReasoningRequestException(
         'AI_CLOUD_ROLE_CONTEXT_REQUIRED',
+      );
+    }
+    if (!consent.allowKnowledge &&
+        retrievedModelContext.isNotEmpty &&
+        normalizedRoleContext.contains(retrievedModelContext)) {
+      throw const AiCloudReasoningRequestException(
+        'AI_CLOUD_KNOWLEDGE_SCOPE_NOT_AUTHORIZED',
       );
     }
 

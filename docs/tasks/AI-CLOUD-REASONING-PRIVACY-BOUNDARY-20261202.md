@@ -50,3 +50,10 @@ The first exact-HEAD run executed 8 tests successfully and found one test-orderi
 ## Rebase closeout — 2026-12-02
 
 Rebased to master after Cloud Reranker integration at `d4a82f6dbccd43ad195ddceb96117053708f411a`. The cloud request boundary remains an assembly-only helper; it does not send data or connect a provider until persistent provider-specific consent and data-scope settings are available. Only the three exact files owned by this PR are added beyond current master.
+
+
+## Provider-scope role-context correction — 2026-12-03
+
+A follow-up source review found that the legacy Local screen places the sanitized retrieval block (`knowledge.modelContextText`) inside its composed `roleContext`. The Cloud builder separately suppresses the explicit knowledge message when `allowKnowledge` is false, but an unranked retrieval result could still arrive through `roleContext`. The builder now treats `roleContext` as role instructions only and fails closed when it contains the complete sanitized retrieval block without Knowledge consent.
+
+The regression uses a knowledge result with no ranked evidence, so it exercises the exact gap not covered by the existing ranked-evidence guard. No content is silently stripped, and no fallback is introduced. The future Cloud screen call site must pass role instructions without embedding retrieval text; allowed Knowledge content is supplied through the separately scoped knowledge argument.
