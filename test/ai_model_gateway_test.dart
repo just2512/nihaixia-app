@@ -12,6 +12,7 @@ import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_credential_vault.dart';
 import 'package:nihaisha_app/services/ai_model_gateway.dart';
+import 'package:nihaisha_app/services/ai_token_budget_policy.dart';
 import 'package:nihaisha_app/services/ai_runtime_access_coordinator.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
 import 'package:nihaisha_app/services/entitlement_service.dart';
@@ -89,6 +90,60 @@ class _RecordingAdapter implements AiModelTaskAdapter {
     lastCredential = credential;
     lastModel = model;
     return response;
+  }
+}
+
+class _TestAiTokenBudgetEvidenceProvider
+    implements AiTokenBudgetEvidenceProvider {
+  const _TestAiTokenBudgetEvidenceProvider({
+    this.promptTokens = 1,
+    this.protocolOverheadTokens = 8,
+    this.includeEvidence = true,
+    this.beforeReturn,
+  });
+
+  final int? promptTokens;
+  final int? protocolOverheadTokens;
+  final bool includeEvidence;
+  final Future<void> Function()? beforeReturn;
+
+  @override
+  Future<AiTokenBudgetPreflight> preflight({
+    required AiResolvedTaskModel model,
+    required Object request,
+    String? credential,
+  }) async {
+    if (beforeReturn != null) await beforeReturn!();
+    final config = model.modelConfig;
+    if (!includeEvidence || config == null) {
+      return AiTokenBudgetPreflight(
+        evidence: null,
+        protocolOverheadTokens: protocolOverheadTokens,
+      );
+    }
+    final AiTokenCountEvidence evidence;
+    if (config.runtimeKind == AiRuntimeKind.cloud) {
+      evidence = AiTokenCountEvidence(
+        source: AiTokenCountSource.providerPreflight,
+        modelConfigId: config.modelConfigId,
+        modelIdentifier: config.modelIdentifier,
+        providerId: model.provider?.providerId,
+        promptTokens: promptTokens,
+      );
+    } else {
+      evidence = AiTokenCountEvidence(
+        source: AiTokenCountSource.localRuntime,
+        modelConfigId: config.modelConfigId,
+        modelIdentifier: config.modelIdentifier,
+        localAssetId: model.localAsset?.localAssetId,
+        modelFingerprint: config.modelFingerprint,
+        promptTokens: promptTokens,
+      );
+    }
+    return AiTokenBudgetPreflight(
+      evidence: evidence,
+      protocolOverheadTokens: protocolOverheadTokens,
+    );
   }
 }
 
@@ -235,12 +290,16 @@ void main() {
 
   AiModelGateway gateway({
     Iterable<AiModelTaskAdapter> adapters = const [],
+    AiTokenBudgetEvidenceProvider? tokenBudgetEvidenceProvider,
   }) =>
       AiModelGateway(
         accessCoordinator: coordinator,
         taskModelResolver: resolver,
         credentialVault: vault,
         adapterRegistry: AiModelTaskAdapterRegistry(adapters),
+        tokenBudgetEvidenceProvider:
+            tokenBudgetEvidenceProvider ??
+                const _TestAiTokenBudgetEvidenceProvider(),
       );
 
   test('does not enter resolver or Vault when the user disables AI', () async {
@@ -322,6 +381,8 @@ void main() {
       taskModelResolver: resolver,
       credentialVault: vault,
       adapterRegistry: AiModelTaskAdapterRegistry([adapter]),
+      tokenBudgetEvidenceProvider:
+          const _TestAiTokenBudgetEvidenceProvider(),
     );
     await expectLater(
       duringRefreshGateway.invoke(
@@ -478,6 +539,8 @@ void main() {
       taskModelResolver: resolver,
       credentialVault: vault,
       adapterRegistry: AiModelTaskAdapterRegistry([adapter]),
+      tokenBudgetEvidenceProvider:
+          const _TestAiTokenBudgetEvidenceProvider(),
     );
 
     expect(failedCoordinator.canUseAi, isFalse);
@@ -581,8 +644,6 @@ void main() {
     final result = await gateway(adapters: [adapter]).invoke(
       taskKind: AiTaskKind.textReasoning,
       request: {'text': 'hello'},
-      expectedProviderId: 'provider-1',
-      expectedModelConfigId: 'cloud-text-1',
     );
 
     expect(result, 'adapter-result');
@@ -631,59 +692,6 @@ void main() {
     expect(credentialRef, isNotEmpty);
   });
 
-  test('rejects a changed Provider before reading its Vault secret or invoking an adapter', () async {
-    await saveCloudTextConfiguration();
-    final readsBeforeRequest = storage.readCount;
-    final adapter = _RecordingAdapter();
-
-    await expectLater(
-      gateway(adapters: [adapter]).invoke(
-        taskKind: AiTaskKind.textReasoning,
-        request: 'must-stay-with-confirmed-provider',
-        expectedProviderId: 'provider-b',
-        expectedModelConfigId: 'cloud-text-1',
-      ),
-      throwsA(
-        isA<AiModelGatewayException>().having(
-          (error) => error.code,
-          'code',
-          'AI_PROVIDER_SELECTION_CHANGED',
-        ),
-      ),
-    );
-
-    // Resolver only checks credential-reference existence. The secret value
-    // itself is not read and no Adapter call is made after a scope mismatch.
-    expect(storage.readCount, readsBeforeRequest + 1);
-    expect(adapter.calls, 0);
-    expect(adapter.lastCredential, isNull);
-  });
-
-  test('rejects a changed ModelConfig on the same Provider before dispatch', () async {
-    await saveCloudTextConfiguration();
-    final readsBeforeRequest = storage.readCount;
-    final adapter = _RecordingAdapter();
-
-    await expectLater(
-      gateway(adapters: [adapter]).invoke(
-        taskKind: AiTaskKind.textReasoning,
-        request: 'must-stay-with-confirmed-model',
-        expectedProviderId: 'provider-1',
-        expectedModelConfigId: 'cloud-text-other',
-      ),
-      throwsA(
-        isA<AiModelGatewayException>().having(
-          (error) => error.code,
-          'code',
-          'AI_MODEL_SELECTION_CHANGED',
-        ),
-      ),
-    );
-
-    expect(storage.readCount, readsBeforeRequest + 1);
-    expect(adapter.calls, 0);
-  });
-
   test('duplicate adapter contracts fail as ambiguous instead of choosing one', () async {
     await saveCloudTextConfiguration();
     final first = _RecordingAdapter();
@@ -705,4 +713,187 @@ void main() {
     expect(first.calls, 0);
     expect(second.calls, 0);
   });
+
+  test('fails closed before reading the secret when no token evidence provider is registered', () async {
+    await saveCloudTextConfiguration();
+    final adapter = _RecordingAdapter();
+    final readsBeforeRequest = storage.readCount;
+    final unmeteredGateway = AiModelGateway(
+      accessCoordinator: coordinator,
+      taskModelResolver: resolver,
+      credentialVault: vault,
+      adapterRegistry: AiModelTaskAdapterRegistry([adapter]),
+    );
+
+    await expectLater(
+      unmeteredGateway.invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'no evidence provider',
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'TOKEN_BUDGET_UNKNOWN',
+        ),
+      ),
+    );
+    expect(adapter.calls, 0);
+    expect(
+      storage.readCount,
+      readsBeforeRequest + 1,
+      reason: 'resolver may verify the opaque credential reference, but Gateway must not read the secret without a token counter',
+    );
+  });
+
+  test('rejects an over-budget prompt before adapter dispatch', () async {
+    await saveCloudTextConfiguration();
+    final adapter = _RecordingAdapter();
+    final limitedGateway = gateway(
+      adapters: [adapter],
+      tokenBudgetEvidenceProvider: const _TestAiTokenBudgetEvidenceProvider(
+        promptTokens: 28665,
+        protocolOverheadTokens: 8,
+      ),
+    );
+
+    await expectLater(
+      limitedGateway.invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'over budget',
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'TOKEN_BUDGET_EXCEEDED',
+        ),
+      ),
+    );
+    expect(adapter.calls, 0);
+  });
+
+  test('unknown token evidence prevents adapter dispatch', () async {
+    await saveCloudTextConfiguration();
+    final adapter = _RecordingAdapter();
+    final unknownGateway = gateway(
+      adapters: [adapter],
+      tokenBudgetEvidenceProvider: const _TestAiTokenBudgetEvidenceProvider(
+        includeEvidence: false,
+        protocolOverheadTokens: null,
+      ),
+    );
+
+    await expectLater(
+      unknownGateway.invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'unknown token count',
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'TOKEN_BUDGET_UNKNOWN',
+        ),
+      ),
+    );
+    expect(adapter.calls, 0);
+  });
+
+  test('rechecks AI access after asynchronous token preflight', () async {
+    await saveCloudTextConfiguration();
+    final adapter = _RecordingAdapter();
+    final preflightStarted = Completer<void>();
+    final releasePreflight = Completer<void>();
+    final evidenceProvider = _TestAiTokenBudgetEvidenceProvider(
+      beforeReturn: () async {
+        if (!preflightStarted.isCompleted) preflightStarted.complete();
+        await releasePreflight.future;
+      },
+    );
+    final pending = gateway(
+      adapters: [adapter],
+      tokenBudgetEvidenceProvider: evidenceProvider,
+    ).invoke(
+      taskKind: AiTaskKind.textReasoning,
+      request: 'access must be rechecked after token preflight',
+    );
+
+    await preflightStarted.future;
+    settings.value = false;
+    await coordinator.synchronize();
+    releasePreflight.complete();
+
+    await expectLater(
+      pending,
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'AI_DISABLED',
+        ),
+      ),
+    );
+    expect(adapter.calls, 0);
+  });
+
+
+  test(
+    'rejects a changed Provider before reading its Vault secret or invoking an adapter',
+    () async {
+      await saveCloudTextConfiguration();
+      final readsBeforeRequest = storage.readCount;
+      final adapter = _RecordingAdapter();
+
+      await expectLater(
+        gateway(adapters: [adapter]).invoke(
+          taskKind: AiTaskKind.textReasoning,
+          request: 'must-stay-with-confirmed-provider',
+          expectedProviderId: 'provider-b',
+          expectedModelConfigId: 'cloud-text-1',
+        ),
+        throwsA(
+          isA<AiModelGatewayException>().having(
+            (error) => error.code,
+            'code',
+            'AI_PROVIDER_SELECTION_CHANGED',
+          ),
+        ),
+      );
+
+      expect(storage.readCount, readsBeforeRequest + 1);
+      expect(adapter.calls, 0);
+      expect(adapter.lastCredential, isNull);
+    },
+  );
+
+  test(
+    'rejects a changed ModelConfig on the same Provider before dispatch',
+    () async {
+      await saveCloudTextConfiguration();
+      final readsBeforeRequest = storage.readCount;
+      final adapter = _RecordingAdapter();
+
+      await expectLater(
+        gateway(adapters: [adapter]).invoke(
+          taskKind: AiTaskKind.textReasoning,
+          request: 'must-stay-with-confirmed-model',
+          expectedProviderId: 'provider-1',
+          expectedModelConfigId: 'cloud-text-other',
+        ),
+        throwsA(
+          isA<AiModelGatewayException>().having(
+            (error) => error.code,
+            'code',
+            'AI_MODEL_SELECTION_CHANGED',
+          ),
+        ),
+      );
+
+      expect(storage.readCount, readsBeforeRequest + 1);
+      expect(adapter.calls, 0);
+      expect(adapter.lastCredential, isNull);
+    },
+  );
+
 }
