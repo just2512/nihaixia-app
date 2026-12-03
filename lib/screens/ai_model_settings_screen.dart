@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../data/ai_model_config_repository.dart';
+import '../data/ai_cloud_reasoning_consent_repository.dart';
 import '../models/ai_local_model_asset.dart';
 import '../models/ai_model_config.dart';
 import '../models/ai_provider_config.dart';
+import '../models/ai_cloud_reasoning_consent.dart';
 import '../models/ai_task_model_selection.dart';
 import '../services/ai_credential_vault.dart';
 import '../utils/fold_aware_routes.dart';
@@ -12,6 +14,8 @@ typedef AiModelSettingsAsyncExecutor = Future<T?> Function<T>(
   Future<T> Function() operation,
 );
 
+enum _CloudConsentDialogAction { save, revoke }
+
 /// App-wide Provider, Model and task configuration UI.
 /// It never probes a provider, discovers models, sends test requests or routes automatically.
 class AiModelSettingsScreen extends StatefulWidget {
@@ -19,13 +23,16 @@ class AiModelSettingsScreen extends StatefulWidget {
     super.key,
     AiModelConfigRepository? repository,
     AiCredentialVault? credentialVault,
+    AiCloudReasoningConsentRepository? consentRepository,
     AiModelSettingsAsyncExecutor? asyncExecutor,
   })  : _repository = repository,
         _credentialVault = credentialVault,
+        _consentRepository = consentRepository,
         _asyncExecutor = asyncExecutor;
 
   final AiModelConfigRepository? _repository;
   final AiCredentialVault? _credentialVault;
+  final AiCloudReasoningConsentRepository? _consentRepository;
   final AiModelSettingsAsyncExecutor? _asyncExecutor;
 
   @override
@@ -39,6 +46,8 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
 
   late final AiModelConfigRepository _repository =
       widget._repository ?? AiModelConfigRepository();
+  late final AiCloudReasoningConsentRepository _consentRepository =
+      widget._consentRepository ?? AiCloudReasoningConsentRepository();
 
   AiCredentialVault? _vault;
   String? _vaultError;
@@ -48,6 +57,9 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
   List<AiLocalModelAsset> _assets = const [];
   List<AiTaskModelSelection> _selections = const [];
   final Map<String, bool?> _credentialExists = {};
+  final Map<String, AiCloudReasoningConsent?> _cloudConsents = {};
+  final Map<String, bool> _cloudConsentReadSucceeded = {};
+  final Set<String> _cloudConsentBusy = {};
 
   @override
   void initState() {
@@ -97,6 +109,20 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
           }
         }
       }
+      final cloudConsents = <String, AiCloudReasoningConsent?>{};
+      final cloudConsentReadSucceeded = <String, bool>{};
+      for (final provider in providers) {
+        try {
+          cloudConsents[provider.providerId] =
+              await _execute<AiCloudReasoningConsent?>(
+            () => _consentRepository.loadForProvider(provider),
+          );
+          cloudConsentReadSucceeded[provider.providerId] = true;
+        } catch (_) {
+          cloudConsents[provider.providerId] = null;
+          cloudConsentReadSucceeded[provider.providerId] = false;
+        }
+      }
       if (!mounted) return;
       setState(() {
         _providers = providers;
@@ -106,6 +132,12 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         _credentialExists
           ..clear()
           ..addAll(credentials);
+        _cloudConsents
+          ..clear()
+          ..addAll(cloudConsents);
+        _cloudConsentReadSucceeded
+          ..clear()
+          ..addAll(cloudConsentReadSucceeded);
         _loading = false;
       });
     } catch (error) {
@@ -330,28 +362,203 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                 ? 'API Key 缺失'
                 : '凭证状态未知';
     final enabledLabel = provider.enabled ? '已启用' : '已停用';
+    final consent = _cloudConsents[provider.providerId];
+    final consentKnown =
+        _cloudConsentReadSucceeded[provider.providerId] == true;
+    final consentStatus = !provider.enabled
+        ? '云端数据范围：供应商已停用（授权不生效）'
+        : !consentKnown
+            ? '云端数据范围：状态未知'
+            : consent == null
+                ? '云端数据范围：未授权'
+                : '云端数据范围：已授权 · 会话状态${consent.allowSessionState ? '已允许' : '未允许'} · 知识库${consent.allowKnowledge ? '已允许' : '未允许'}';
     return Card(
-      child: ListTile(
-        leading: const Icon(Icons.cloud_outlined),
-        title: Text(provider.displayName),
-        subtitle: Text(
-          enabledLabel + ' · ' + provider.protocolAdapterId + '\n' +
-              provider.baseUrl + '\n' + keyStatus,
-        ),
-        isThreeLine: true,
-        trailing: PopupMenuButton<String>(
-          tooltip: '供应商操作',
-          onSelected: (value) {
-            if (value == 'edit') _editProvider(provider);
-            if (value == 'delete') _deleteProvider(provider);
-          },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'edit', child: Text('编辑')),
-            PopupMenuItem(value: 'delete', child: Text('删除')),
-          ],
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.cloud_outlined),
+            title: Text(provider.displayName),
+            subtitle: Text(
+              '$enabledLabel · ${provider.protocolAdapterId}\n'
+              '${provider.baseUrl}\n'
+              '$keyStatus',
+            ),
+            isThreeLine: true,
+            trailing: PopupMenuButton<String>(
+              tooltip: '供应商操作',
+              onSelected: (value) {
+                if (value == 'edit') _editProvider(provider);
+                if (value == 'delete') _deleteProvider(provider);
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'edit', child: Text('编辑')),
+                PopupMenuItem(value: 'delete', child: Text('删除')),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    consentStatus,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  key: ValueKey('provider-consent-${provider.providerId}'),
+                  onPressed: !provider.enabled ||
+                          _cloudConsentBusy.contains(provider.providerId)
+                      ? null
+                      : () => _manageCloudReasoningConsent(provider),
+                  icon: const Icon(Icons.privacy_tip_outlined),
+                  label: const Text('数据范围授权'),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
+  }
+
+  Future<void> _manageCloudReasoningConsent(
+    AiProviderConfig provider,
+  ) async {
+    if (!provider.enabled ||
+        _cloudConsentBusy.contains(provider.providerId)) {
+      return;
+    }
+    setState(() => _cloudConsentBusy.add(provider.providerId));
+    var reloadAfterAction = false;
+    try {
+      final existing = await _execute<AiCloudReasoningConsent?>(
+        () => _consentRepository.loadForProvider(provider),
+      );
+      if (!mounted) return;
+
+      var allowSessionState = existing?.allowSessionState ?? false;
+      var allowKnowledge = existing?.allowKnowledge ?? false;
+      final action = await showFoldAwareDialog<_CloudConsentDialogAction>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('云端数据范围授权'),
+            content: SizedBox(
+              width: 480,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('授权对象：${provider.displayName}'),
+                    const SizedBox(height: 4),
+                    SelectableText(
+                      '${provider.protocolAdapterId}\n${provider.baseUrl}',
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      '本授权绑定当前供应商 ID、协议和 HTTPS 地址。'
+                      '修改供应商协议或地址后，原授权自动失效。',
+                    ),
+                    const SizedBox(height: 12),
+                    CheckboxListTile(
+                      key: const ValueKey('provider-consent-user-text'),
+                      contentPadding: EdgeInsets.zero,
+                      value: true,
+                      onChanged: null,
+                      title: const Text('本轮用户输入文本（必需）'),
+                      subtitle: const Text(
+                        '当前云端文本推理必须发送本轮问题；需要停止发送时，请撤销本授权。',
+                      ),
+                      controlAffinity: ListTileControlAffinity.leading,
+                    ),
+                    SwitchListTile(
+                      key: const ValueKey('provider-consent-session-state'),
+                      contentPadding: EdgeInsets.zero,
+                      value: allowSessionState,
+                      onChanged: (value) =>
+                          setDialogState(() => allowSessionState = value),
+                      title: const Text('会话状态快照'),
+                      subtitle: const Text(
+                        '允许发送本轮 App 生成的有界结构化会话状态；默认关闭。',
+                      ),
+                    ),
+                    SwitchListTile(
+                      key: const ValueKey('provider-consent-knowledge'),
+                      contentPadding: EdgeInsets.zero,
+                      value: allowKnowledge,
+                      onChanged: (value) =>
+                          setDialogState(() => allowKnowledge = value),
+                      title: const Text('本轮检索知识片段'),
+                      subtitle: const Text(
+                        '允许发送本轮检索并排序后的知识片段；默认关闭。',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'API Key 和 credentialRef 不属于数据范围授权内容，不会写入授权记录。'
+                      '图片/音频附件及工具调用当前不在此授权范围内。',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, null),
+                child: const Text('取消'),
+              ),
+              if (existing != null)
+                TextButton(
+                  key: const ValueKey('revoke-cloud-consent'),
+                  onPressed: () => Navigator.pop(
+                    dialogContext,
+                    _CloudConsentDialogAction.revoke,
+                  ),
+                  child: const Text('撤销授权'),
+                ),
+              FilledButton(
+                key: const ValueKey('save-cloud-consent'),
+                onPressed: () => Navigator.pop(
+                  dialogContext,
+                  _CloudConsentDialogAction.save,
+                ),
+                child: const Text('保存授权'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (action == null) return;
+      if (action == _CloudConsentDialogAction.revoke) {
+        await _execute(
+          () => _consentRepository.revokeForProvider(provider.providerId),
+        );
+        _message('已撤销该供应商的云端数据范围授权。');
+      } else {
+        await _execute(
+          () => _consentRepository.saveForProvider(
+            provider,
+            allowUserText: true,
+            allowSessionState: allowSessionState,
+            allowKnowledge: allowKnowledge,
+          ),
+        );
+        _message('云端数据范围授权已保存；未进行网络请求。');
+      }
+      reloadAfterAction = true;
+    } catch (error) {
+      _message('保存云端数据授权失败：${_safeError(error)}');
+    } finally {
+      if (mounted) {
+        setState(() => _cloudConsentBusy.remove(provider.providerId));
+      }
+      if (reloadAfterAction && mounted) await _reload();
+    }
   }
 
   Widget _modelTile(AiModelConfig model) {
@@ -743,6 +950,16 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
       // If a concurrent writer creates a reference while the dialog is open,
       // deleteProvider rejects the delete and the original row/Vault stay intact.
       await _execute(() => _repository.deleteProvider(provider.providerId));
+      var consentCleanupSucceeded = true;
+      try {
+        await _execute(
+          () => _consentRepository.revokeForProvider(provider.providerId),
+        );
+      } catch (_) {
+        // A missing Provider cannot pass loadForProvider identity validation,
+        // but still report if its orphaned local consent row could not be removed.
+        consentCleanupSucceeded = false;
+      }
       if (oldReference != null) {
         try {
           await _execute(() => _vault!.deleteCredential(oldReference));
@@ -751,6 +968,9 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         }
       }
       await _reload();
+      if (!consentCleanupSucceeded) {
+        _message('供应商已删除，但本地授权记录清理状态未知。');
+      }
     } catch (error) {
       _message('删除供应商失败：' + _safeError(error));
     }
