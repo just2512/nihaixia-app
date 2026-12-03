@@ -104,9 +104,7 @@ class AiTaskModelResolver {
     try {
       return await _repository.getTaskSelection(requestedTaskKind);
     } on Object {
-      throw const AiTaskModelResolutionException(
-        unavailableCode,
-      );
+      throw AiTaskModelResolutionException(unavailableCode);
     }
   }
 
