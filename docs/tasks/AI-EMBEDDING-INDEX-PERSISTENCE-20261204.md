@@ -1,0 +1,54 @@
+# AI-EMBEDDING-INDEX-PERSISTENCE-20261204 — Stage 7 Batch 2
+
+> Status: IN_PROGRESS / schema v10, generation/vector persistence and atomic activation implemented; exact-HEAD CI pending
+> Owner: Remote (all repository code, tests, schema migration, docs, DEP5/license inventory, PR and CI); Local (Find N2 device TRACE only)
+> Parent: PR #690, `feat/ai-embedding-index-generation-model-20261203@187a059399b9b87dafe28e9e773cd8e459449f4f`
+> Branch: `feat/ai-embedding-vector-index-store-v1-20261204`
+> Parent master baseline: `a0d8a475d14ee6a14d4ebddfb5e617c28e24bf18`
+> Plan: `docs/ai-local-cloud-model-development-plan.md` §§11, 13.4, 14 Stage 7, 14.1, 14.2, 15
+
+## Scope and dependency
+
+This is the persistence half of Stage 7. PR #690 supplies the immutable `AiEmbeddingIndexGeneration` domain contract. The current master already contains the Cloud Embedding Adapter (`AiOpenAiEmbeddingAdapter`); Stage 7's required Stage 5/6 adapter dependency is therefore present. This PR is stacked on PR #690 because that model contract is a direct compile-time dependency; it must not be merged ahead of #690.
+
+Before implementation, the current master database schema was verified as version 9. No other currently open PR owns `lib/data/database_helper.dart`. This task advances it sequentially to version 10 and does not rewrite prior migrations.
+
+## Owned paths
+
+- `lib/data/database_helper.dart` — schema version 10 and the v9-to-v10 additive migration.
+- `lib/services/ai_vector_index_store.dart` — generation/vector persistence, validation and atomic active-generation switching.
+- `test/ai_vector_index_store_test.dart` — FFI-backed schema, migration, vector and lifecycle regressions.
+- `docs/tasks/AI-EMBEDDING-INDEX-PERSISTENCE-20261204.md`.
+- Exact Fork License and DEP5 registration for the three new paths; the existing DatabaseHelper path remains under its existing mapping.
+
+No other task may concurrently change `DatabaseHelper`, these store files or the shared Stage 7 Core-2 surface while this PR is active.
+
+## Production behavior
+
+- Adds `ai_embedding_index_generations` and `ai_embedding_vectors` tables through both fresh-database creation and the v9-to-v10 migration. Existing user tables and rows are not cleared or rewritten.
+- Persists vectors as Float32 little-endian BLOBs with source ID/version, material kind, title, source key/label, optional asset/chapter locator, local backlink plus its availability flag, content completeness, chunk ID, content hash and generation identity. Original source text remains in the existing local source store and is not duplicated in the vector table.
+- Enforces vector dimension, finite numeric values, and L2 unit normalization when that normalization is declared.
+- Accepts vector writes only while the generation is BUILDING. Batch inserts run in a transaction; an invalid row or duplicate chunk ID rolls back the entire batch.
+- BUILDING -> VALIDATING requires a non-empty generation whose stored vector dimensions and byte lengths match its immutable model/index contract.
+- VALIDATING -> ACTIVE is one SQLite transaction. The previous ACTIVE generation becomes RETIRED in the same transaction before the new generation is promoted. The partial unique index prevents multiple ACTIVE generations.
+- Activation requires the immutable model fingerprint and tokenizer identity already enforced by `AiEmbeddingIndexGeneration`. UNKNOWN cannot replace an existing active index.
+- Failed staged generations remain isolated; the previous active generation stays queryable. Only FAILED or RETIRED generations may be deleted.
+- Active snapshot reads use one database transaction and bind every vector query to exactly one generation ID. The snapshot restores the stored local source projection fields without inventing verification status; any future verification state must be resolved from the existing source record.
+
+## Focused automated coverage
+
+The new FFI test file covers schema creation, v9 migration with sentinel data preservation, Float32 little-endian encoding/decoding, empty-validation rejection, batch rollback, NaN/Infinity and L2 rejection, writes after VALIDATING, atomic active-generation replacement, failed-stage preservation, UNKNOWN activation refusal, and terminal-generation deletion rules.
+
+The final count and result are taken from the workflow on this PR's final HEAD; no local Flutter command is claimed.
+
+## Explicitly outside this PR
+
+- No chunk segmentation/source snapshot algorithm changes; `AiEmbeddingChunkIdentity` remains the existing identity contract.
+- No embedding HTTP call is added here; this store receives already-validated vectors from its caller.
+- No `AssistantKnowledgeContext`, VectorIndex query/retrieval path, ranking behavior, golden retrieval fixture, UI, Provider/Gateway or Native code is changed.
+- No Local Embedding/Reranker runtime is claimed; Find N2 hardware acceptance remains LOCAL ONLY / MISSING / UNKNOWN until Local supplies actual device TRACE.
+- This PR does not complete Stage 7 Core-2 integration. A subsequent bounded PR must connect the store to the existing source/chunking and retrieval contract, prove source/backlink preservation and run the plan's golden retrieval regressions before enabling the new index by default.
+
+## Acceptance
+
+Keep this PR unmerged until Branch validation (analysis + changed tests), Flutter regression, Android arm64/JVM, PR required gate and Fork License all report SUCCESS on the exact final HEAD. SKIPPED is not PASS. After PR #690 is merged, retarget/rebase this PR onto the then-current master, rerun all five gates on its new final HEAD, merge, then verify post-merge master Push CI. Device work remains separate and cannot be substituted with CI or UNKNOWN relabeling.

@@ -5541,3 +5541,50 @@ PR HEAD 门禁证据：
 - **本批次验收边界：** 尚未提交 SQLite schema migration、VectorIndexStore、atomic active pointer、rollback、crash recovery 或 AssistantKnowledgeContext 集成。没有声称数据库可持久化或真实索引切换已完成。
 - **下一批：** 在本模型通过当前 SHA 五项门禁并合并后，再单独实施 IndexGeneration schema migration 与 staged write/atomic active promotion；在新 generation BUILDING/VALIDATING 期间旧 ACTIVE 必须继续可查询。必须覆盖 source/model change、crash、disk full、partial write、rollback，再单独接入 retrieval。
 - **设备边界：** Find N2 尚未执行这批或其他 Stage 7 设备 TRACE，保持 LOCAL ONLY / UNKNOWN；不得用 Flutter/Android CI 代替真机验收。
+
+## 163. 2026-12-04 Stage 7 IndexGeneration persistence — two-actor execution and exact-HEAD corrections
+
+### 163.1 Current master and post-merge baseline evidence
+
+- **Current master baseline:** `a0d8a475d14ee6a14d4ebddfb5e617c28e24bf18`. The repository default branch is `master`; do not query or base work on a nonexistent `main` branch.
+- **Master Push CI for this exact SHA:** Flutter workflow run `47136211912` SUCCESS; Fork License workflow run `47136211784` SUCCESS. These are the two Push workflows returned for this SHA. They are not substitutes for the five PR gates on later heads.
+- **Current database baseline:** `DatabaseHelper` schema version 9. The Cloud Embedding Adapter `AiOpenAiEmbeddingAdapter` already exists on master, so Stage 7's requirement for at least one Stage 5/6 Adapter is met. No currently open PR at the time of this branch creation owns `lib/data/database_helper.dart`.
+
+### 163.2 PR #689 — exact Responses token-preflight compile correction
+
+- Initial failure on HEAD `0924d26e74320f7754efc3830ca51385297f590f`: Branch validation and Flutter regression failed because `test/ai_openai_responses_adapter_test.dart` referenced `AiTokenCountSource` without importing its declaring `ai_token_budget_policy.dart` library. Android arm64/JVM and Fork License succeeded on that earlier head.
+- Remote added the direct import in commit `665b93b2097deac2c5bbf6e4c48e70187a38ff5f`. The subsequent Branch validation then exposed an unused `ai_model_gateway.dart` import warning in that test; Remote removed that unused import in commit `ae832bf82318dbb74e1c46478cf7a4003906ff73`.
+- **Current exact HEAD:** `ae832bf82318dbb74e1c46478cf7a4003906ff73`. Fork License run `47222940974` SUCCESS. Flutter workflow run `47222941145` was IN_PROGRESS at this ledger update; Branch validation and Flutter regression jobs were both IN_PROGRESS. Android arm64/JVM and PR required gate have not yet been recorded as SUCCESS on this HEAD. Do not merge until all five gates on this exact HEAD are SUCCESS.
+
+### 163.3 PR #690 — IndexGeneration domain contract and license inventory repair
+
+- **Current exact HEAD:** `187a059399b9b87dafe28e9e773cd8e459449f4f`, based directly on master SHA `a0d8a475d14ee6a14d4ebddfb5e617c28e24bf18`.
+- Initial Fork License failure was a real metadata defect: the JSON counter recorded 1,105 changed paths while the actual branch diff contained 1,107. The `.reuse/dep5` tail also had duplicate/wrong chunk-model and test path mappings.
+- Remote recomputed the inventory from its actual entries: 1,107 changed (942 added, 165 modified, 15 deleted); classifications are Fork Commercial 584, Apache+Fork 159, knowledge-base excluded 363 and third-party excluded 1. The two IndexGeneration paths are in the Markdown main table, JSON inventory and a single exact DEP5 paragraph. DEP5 was programmatically checked for 1,107 unique mappings and zero duplicates.
+- Fork License run `47222111773` SUCCESS; Branch validation job `144666778660` SUCCESS. Flutter regression job `144666779139` was IN_PROGRESS at this ledger update. Android arm64/JVM and PR required gate must still be checked on the final HEAD before merge.
+- This PR contributes the immutable generation domain model and lifecycle contract only. It does not add database persistence, VectorIndexStore, active pointer, transactions, rollback or Core-2 retrieval wiring.
+
+### 163.4 PR #691 — Stage 7 Batch 2 persistence implementation
+
+- **Branch:** `feat/ai-embedding-vector-index-store-v1-20261204`, stacked on PR #690's exact head `187a059399b9b87dafe28e9e773cd8e459449f4f`. PR #691 is Draft and must not merge before its parent #690.
+- **Current branch HEAD at registration:** `d8e8e2f118ec36bdd666cacb746c2f7f27a57693`. PR: https://github.com/just2512/nihaixia-app/pull/691.
+- **Production code:** schema v9 -> v10; additive `ai_embedding_index_generations` and `ai_embedding_vectors` tables; `AiVectorIndexStore` staged writes and validation; atomic old-ACTIVE -> RETIRED / new-VALIDATING -> ACTIVE switch; Float32 little-endian vector persistence; dimension, finite-value and L2 checks; one-transaction active snapshot reads; terminal-generation cleanup.
+- **Tests:** 11 FFI-backed tests cover fresh schema, v9 migration with sentinel data preservation, Float32 storage, empty validation, transactional batch rollback, invalid numeric/normalization values, write-state boundary, atomic active switch, preservation of old active generation after failed build, UNKNOWN activation refusal and terminal cleanup.
+- **License coverage:** only the three new task-card/service/test paths were added to the 1,107-path parent inventory. Updated counts are 1,110 changed (945 added, 165 modified, 15 deleted); Fork Commercial 587, Apache+Fork 159, knowledge-base excluded 363, third-party excluded 1. DEP5 has 1,110 unique paths and zero duplicate mappings.
+- **Validation:** no local Flutter/Android command was run. PR #691 was just opened as Draft and had no associated workflow runs returned at the last check; exact-HEAD CI must be checked after workflow creation. The PR does not change AssistantKnowledgeContext, chunking, ranking or the default retrieval path.
+- **Device boundary:** Find N2 runtime and TRACE were not executed. E4B, Local Embedding/Reranker runtime and folding/thermal/resource behavior remain LOCAL ONLY / MISSING / UNKNOWN. CI does not upgrade them to PASS.
+
+### 163.5 Ownership and next execution
+
+- Repository responsibilities remain exactly two actors: **Remote** owns repository code, tests, migrations, Gradle/build, architecture/plan/ledger/task cards, DEP5/inventory, PR, CI and merge; **Local** owns Find N2 device execution, real TRACE and the device handoff record. Architecture and integration are Remote activities, not extra roles.
+- Do not merge #689, #690 or #691 from partial gates. #691 is stacked on #690; after #690 merges and its master Push CI is verified, rebase/retarget #691 onto that then-current master, refresh the inventory against the shared upstream baseline, and rerun all five gates on its new exact HEAD.
+- After #691 is accepted, the next Stage 7 code boundary is the separate Core-2 integration: consume the active generation without mixing generations, preserve sourceId/locator/verification status and prove golden retrieval parity. That follow-up owns AssistantKnowledgeContext and retrieval files; it must not run concurrently with another change to those shared paths. Until those proofs pass, the new index remains unconnected to the default retrieval path.
+## 164. 2026-12-04 PR #690 merge and Stage 7 persistence rebase
+
+- PR #690 exact final HEAD `187a059399b9b87dafe28e9e773cd8e459449f4f` passed all five required gates: Branch validation `144666778660` SUCCESS; Flutter regression `144666779139` SUCCESS; Android arm64/JVM `144670501014` SUCCESS; PR required gate `144672764989` SUCCESS; Fork License run `47222111773` SUCCESS.
+- PR #690 was squash-merged into `master` as `9019d4398c663d864de4b37744c59712765241f3`. The resulting master Push runs are Flutter `47223945272` and Fork License `47223945262`; both were IN_PROGRESS when this entry was written. They must complete SUCCESS on the merge SHA before the next dependent PR is treated as mergeable.
+- PR #691's first persistence implementation was extended to retain the §7.2 source projection fields alongside vectors: `materialKind`, `title`, `sourceKey`, `sourceLabel`, optional `assetId`/`chapterPath`, `localBacklink`, `hasLocalBacklink`, and `contentCompleteness`, in addition to sourceId/sourceVersion/chunkId/contentHash. The original source text remains in the existing source store; the vector table is not a second content database. No verification status is invented; a future integration must resolve it from the source record.
+- The schema v10 vector table, store DTO, write mapping, read snapshot and 11 FFI regressions were updated consistently. Metadata round-trip assertions were added to the active snapshot test. These changes are repository code and test changes but have not yet been executed locally or by CI on the new parent-mainline head.
+- PR #691 original feature HEAD before rebase: `fe4acc0e9cc6938d4dbff5fc5179fe0704327cd1`. Compare against PR #690 base `187a059399b9b87dafe28e9e773cd8e459449f4f` confirmed exactly eight child-owned paths: `.reuse/dep5`, execution ledger, JSON/Markdown inventories, the new Stage 7 persistence task card, `lib/data/database_helper.dart`, `lib/services/ai_vector_index_store.dart`, and `test/ai_vector_index_store_test.dart`. The parent model and its tests are not in the child-only diff.
+- The child branch is being rebuilt from the post-squash master SHA `9019d4398c663d864de4b37744c59712765241f3` by transplanting only those eight child-owned path contents, then moving the PR head with an expected-SHA lease and retargeting the PR to `master`. This avoids carrying the 16 parent PR commits as duplicate child history. The new PR HEAD must receive fresh five-gate CI; no pre-rebase evidence carries over.
+- Local/Remote ownership remains two actors only. Remote performs repository rebase/transplant, docs, inventory, PR and CI. Local is reserved for Find N2 execution and real device TRACE after cloud completion. No device result is inferred.
