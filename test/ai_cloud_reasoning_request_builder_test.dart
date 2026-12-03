@@ -280,6 +280,62 @@ void main() {
       );
     });
 
+    test(
+      'rejects references not produced by the supplied knowledge result',
+      () {
+        final forgedRequest = _request(
+          ranked: const [
+            ReasoningEvidenceReference(
+              evidenceId: 'invented-evidence-id',
+              sourceId: 'local-source-1',
+            ),
+          ],
+          known: const ['invented-evidence-id'],
+        );
+
+        expect(
+          () => AiCloudReasoningRequestBuilder.build(
+            selectedProviderId: 'provider-a',
+            consent: _consent,
+            reasoningRequest: forgedRequest,
+            knowledge: _knowledge(),
+            roleContext: '当前角色：学习助手。',
+            sessionState: null,
+          ),
+          throwsA(
+            isA<AiCloudReasoningRequestException>().having(
+              (error) => error.code,
+              'code',
+              'AI_CLOUD_EVIDENCE_REQUEST_MAPPING_MISMATCH',
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'rejects known evidence IDs absent from the supplied knowledge result',
+      () {
+        expect(
+          () => AiCloudReasoningRequestBuilder.build(
+            selectedProviderId: 'provider-a',
+            consent: _consent,
+            reasoningRequest: _request(known: const ['invented-evidence-id']),
+            knowledge: _knowledge(),
+            roleContext: '当前角色：学习助手。',
+            sessionState: null,
+          ),
+          throwsA(
+            isA<AiCloudReasoningRequestException>().having(
+              (error) => error.code,
+              'code',
+              'AI_CLOUD_KNOWN_EVIDENCE_CANDIDATE_UNKNOWN',
+            ),
+          ),
+        );
+      },
+    );
+
     test('refuses references whose App source mapping is missing', () {
       expect(
         () => AiCloudReasoningRequestBuilder.build(
@@ -328,24 +384,33 @@ void main() {
       }
     });
 
-    test('refuses model context without request-local ranked evidence', () {
-      expect(
-        () => AiCloudReasoningRequestBuilder.build(
-          selectedProviderId: 'provider-a',
-          consent: _consent,
-          reasoningRequest: _request(),
-          knowledge: _knowledge(),
-          roleContext: '当前角色：学习助手。',
-          sessionState: null,
-        ),
-        throwsA(
-          isA<AiCloudReasoningRequestException>().having(
-            (error) => error.code,
-            'code',
-            'AI_CLOUD_KNOWLEDGE_WITHOUT_RANKED_EVIDENCE',
-          ),
-        ),
+    test('allows provider-authorized knowledge without ranked evidence', () {
+      final knowledge = AssistantKnowledgeContextResult(
+        text: '用户授权的个人学习笔记：阴阳互根，不代表资料已被权威性核验。',
+        sources: const [],
+        status: AssistantKnowledgeRetrievalStatus.retrieved,
+        knownEvidenceIds: const [],
+        rankedEvidence: const [],
       );
+
+      final cloud = AiCloudReasoningRequestBuilder.build(
+        selectedProviderId: 'provider-a',
+        consent: _consent,
+        reasoningRequest: _request(),
+        knowledge: knowledge,
+        roleContext: '当前角色：学习助手。',
+        sessionState: null,
+      );
+
+      final prompt = cloud.messages
+          .map((message) => message.content)
+          .join('\n');
+      expect(prompt, contains('用户授权的个人学习笔记'));
+      expect(prompt, contains('rankedEvidence 只是本轮来源追溯和引用范围'));
+      expect(prompt, contains('该列表为空时不得编造来源引用'));
+      expect(prompt, isNot(contains('【本轮已完整提供、允许引用的证据 ID】')));
+      expect(prompt, isNot(contains('evidenceId=')));
+      expect(cloud.messages.last.content, _request().userText);
     });
 
     test('rejects a snapshot belonging to a different conversation', () {

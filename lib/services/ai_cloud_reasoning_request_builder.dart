@@ -26,7 +26,9 @@ class AiCloudReasoningRequestBuilder {
       '你是 App 的语言推理层，只能解释本轮明确提供的信息。'
       '必须严格遵守后续 App 元数据中的 JSON responseContract：'
       '只返回一个 JSON 对象，不要使用 Markdown 代码围栏，不要输出 JSON 以外的文字。'
+      'rankedEvidence 只是本轮来源追溯和引用范围，不代表资料真实性、权威性或事实正确性评分；'
       '只能引用本轮 rankedEvidence 中实际提供的 evidenceId；'
+      '该列表为空时不得编造来源引用，但仍可解释本轮已获授权提供的知识正文。'
       '不得生成 sourceId、路径、书目版本或未提供的资料。'
       '不得提出工具动作，不得声称已执行、保存或核验任何操作。'
       '信息不足时返回 INSUFFICIENT_EVIDENCE，并明确 unknowns。';
@@ -85,6 +87,25 @@ class AiCloudReasoningRequestBuilder {
         'AI_CLOUD_EVIDENCE_SOURCE_MAPPING_MISSING',
       );
     }
+    final knowledgeSourceByEvidenceId = {
+      for (final item in knowledge.rankedEvidence)
+        item.evidenceId: item.sourceId,
+    };
+    if (ranked.any(
+      (item) => knowledgeSourceByEvidenceId[item.evidenceId] != item.sourceId,
+    )) {
+      throw const AiCloudReasoningRequestException(
+        'AI_CLOUD_EVIDENCE_REQUEST_MAPPING_MISMATCH',
+      );
+    }
+    final knowledgeEvidenceIds = knowledge.knownEvidenceIds.toSet();
+    if (reasoningRequest.knownEvidenceIds.any(
+      (evidenceId) => !knowledgeEvidenceIds.contains(evidenceId),
+    )) {
+      throw const AiCloudReasoningRequestException(
+        'AI_CLOUD_KNOWN_EVIDENCE_CANDIDATE_UNKNOWN',
+      );
+    }
 
     final retrievedModelContext = knowledge.modelContextText.trim();
     final modelContext =
@@ -92,11 +113,6 @@ class AiCloudReasoningRequestBuilder {
     if (ranked.isNotEmpty && modelContext.isEmpty) {
       throw const AiCloudReasoningRequestException(
         'AI_CLOUD_KNOWLEDGE_CONTENT_MISSING',
-      );
-    }
-    if (modelContext.isNotEmpty && ranked.isEmpty) {
-      throw const AiCloudReasoningRequestException(
-        'AI_CLOUD_KNOWLEDGE_WITHOUT_RANKED_EVIDENCE',
       );
     }
 
