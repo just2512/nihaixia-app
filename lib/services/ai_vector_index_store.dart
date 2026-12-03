@@ -456,7 +456,22 @@ class AiVectorIndexStore {
         'vectorF32LeBase64': base64Encode(bytes),
       };
     }).toList(growable: false);
-    return sha256.convert(utf8.encode(jsonEncode(manifest))).toString();
+    final generationManifest = <String, Object?>{
+      'generationId': generation.generationId,
+      'modelConfigId': generation.modelConfigId,
+      'modelFingerprint': generation.modelFingerprint,
+      'dimension': generation.dimension,
+      'normalization': generation.normalization.name,
+      'tokenizerId': generation.tokenizerId,
+      'tokenizerRevision': generation.tokenizerRevision,
+      'chunkingVersion': generation.chunkingVersion,
+      'sourceSnapshotHash': generation.sourceSnapshotHash,
+      'indexSchemaVersion': generation.indexSchemaVersion,
+      'vectors': manifest,
+    };
+    return sha256
+        .convert(utf8.encode(jsonEncode(generationManifest)))
+        .toString();
   }
 
   static final RegExp _sha256Pattern = RegExp(r'^[0-9a-f]{64}
