@@ -14,69 +14,82 @@ import 'package:nihaisha_app/services/ai_credential_vault.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// Execute real SQLite/Vault futures outside the widget test fake-async zone.
-/// WidgetTester.runAsync is itself guarded: overlapping calls, or a worker kept
-/// alive while the test pumps frames, conflict with the widget-test binding.
-/// Serialize each finite operation and let every runAsync Future settle before
-/// the next pump.
+/// Keep one runAsync worker alive for the whole test. Start runAsync
+/// synchronously from the executor call and avoid deferring it via Future.then
+/// inside FakeAsync.
 final List<Future<void>> _pendingOutsideFakeAsync = [];
-Future<void> _outsideFakeAsyncTail = Future<void>.value();
+final List<Future<void> Function()> _outsideFakeAsyncQueue = [];
+Completer<void>? _outsideFakeAsyncWakeup;
+Future<void>? _outsideFakeAsyncWorker;
+bool _outsideFakeAsyncStopping = false;
 int _outsideFakeAsyncSequence = 0;
 
 Future<T?> _runOutsideFakeAsync<T>(
   WidgetTester tester,
   Future<T> Function() operation,
 ) {
+  final completer = Completer<T?>();
   final operationId = ++_outsideFakeAsyncSequence;
-  debugPrintSynchronously('AI_SETTINGS_TRACE outside:$operationId queued');
-  final tracked = _outsideFakeAsyncTail.then<T?>((_) async {
+  _outsideFakeAsyncQueue.add(() async {
     debugPrintSynchronously('AI_SETTINGS_TRACE outside:$operationId started');
     try {
-      final result = await tester.runAsync<T>(operation);
+      completer.complete(await operation());
+      debugPrintSynchronously('AI_SETTINGS_TRACE outside:$operationId completed');
+    } catch (error, stackTrace) {
       debugPrintSynchronously(
-        'AI_SETTINGS_TRACE outside:$operationId completed null=${result == null}',
+        'AI_SETTINGS_TRACE outside:$operationId failed type=\${error.runtimeType}',
       );
-      return result;
-    } catch (error) {
-      debugPrintSynchronously(
-        'AI_SETTINGS_TRACE outside:$operationId failed type=${error.runtimeType}',
-      );
-      rethrow;
+      completer.completeError(error, stackTrace);
     }
   });
-  final settled = tracked.then<void>(
+  debugPrintSynchronously('AI_SETTINGS_TRACE outside:$operationId queued');
+  final settled = completer.future.then<void>(
     (_) {},
     onError: (Object _, StackTrace __) {},
   );
-  _outsideFakeAsyncTail = settled;
   _pendingOutsideFakeAsync.add(settled);
-  return tracked;
+  // Start the sole worker synchronously at the enqueue site.
+  _outsideFakeAsyncWorker ??= tester.runAsync(_drainOutsideFakeAsyncQueue);
+  final wakeup = _outsideFakeAsyncWakeup;
+  if (wakeup != null && !wakeup.isCompleted) wakeup.complete();
+  return completer.future;
 }
 
-/// Await every real async operation started by the screen before pumping the
-/// fake-async widget clock. The list may grow while earlier work settles.
+Future<void> _drainOutsideFakeAsyncQueue() async {
+  while (true) {
+    if (_outsideFakeAsyncQueue.isNotEmpty) {
+      final operation = _outsideFakeAsyncQueue.removeAt(0);
+      await operation();
+      continue;
+    }
+    if (_outsideFakeAsyncStopping) return;
+    final wakeup = Completer<void>();
+    _outsideFakeAsyncWakeup = wakeup;
+    await wakeup.future;
+  }
+}
+
+Future<void> _stopOutsideFakeAsyncWorker() async {
+  _outsideFakeAsyncStopping = true;
+  final wakeup = _outsideFakeAsyncWakeup;
+  if (wakeup != null && !wakeup.isCompleted) wakeup.complete();
+  final worker = _outsideFakeAsyncWorker;
+  if (worker != null) await worker;
+  _outsideFakeAsyncWorker = null;
+  _outsideFakeAsyncWakeup = null;
+  _outsideFakeAsyncStopping = false;
+}
+
 Future<void> _drainPendingOutsideFakeAsync() async {
   var nextPending = 0;
   debugPrintSynchronously(
-    'AI_SETTINGS_TRACE drain begin pending=${_pendingOutsideFakeAsync.length}',
+    'AI_SETTINGS_TRACE drain begin pending=\${_pendingOutsideFakeAsync.length}',
   );
-  while (true) {
-    while (nextPending < _pendingOutsideFakeAsync.length) {
-      debugPrintSynchronously('AI_SETTINGS_TRACE drain await index=$nextPending');
-      await _pendingOutsideFakeAsync[nextPending++];
-      debugPrintSynchronously('AI_SETTINGS_TRACE drain settled index=${nextPending - 1}');
-    }
-    // AiModelSettingsScreen._execute is an async wrapper around the injected
-    // executor. Its caller may enqueue the next Vault read only after that
-    // wrapper's continuation resumes, which can occur after the tracked
-    // executor Future has settled. Let those microtask continuations run and
-    // require two stable checkpoints before the first widget pump.
-    await Future<void>.value();
-    if (nextPending != _pendingOutsideFakeAsync.length) continue;
-    await Future<void>.value();
-    if (nextPending == _pendingOutsideFakeAsync.length) break;
+  while (nextPending < _pendingOutsideFakeAsync.length) {
+    await _pendingOutsideFakeAsync[nextPending++];
   }
-  debugPrintSynchronously('AI_SETTINGS_TRACE drain complete');
   _pendingOutsideFakeAsync.clear();
+  debugPrintSynchronously('AI_SETTINGS_TRACE drain complete');
 }
 
 Future<void> _runRepositoryWrite(
@@ -153,7 +166,10 @@ void main() {
 
   setUp(() async {
     _pendingOutsideFakeAsync.clear();
-    _outsideFakeAsyncTail = Future<void>.value();
+    _outsideFakeAsyncQueue.clear();
+    _outsideFakeAsyncWakeup = null;
+    _outsideFakeAsyncStopping = false;
+    _outsideFakeAsyncSequence = 0;
     directory = await Directory.systemTemp.createTemp('ai-model-settings-');
     DatabaseHelper.configureTestDatabase(
       'ai-model-settings.db',
@@ -172,6 +188,7 @@ void main() {
     // Do not close/reset the test database while a queued screen operation is
     // still running, including when an assertion above failed.
     await _drainPendingOutsideFakeAsync();
+    await _stopOutsideFakeAsyncWorker();
     await DatabaseHelper.closeTestDatabase();
     if (await directory.exists()) {
       await directory.delete(recursive: true);
