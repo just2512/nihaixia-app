@@ -2,7 +2,7 @@
 
 > Status: IN_PROGRESS / protocol adapter + Gateway invocation composition
 > Owner: Remote
-> Base: master `10caed73d8856b157e4e81cb5a78206ee5b296c5`
+> Base: master `b6aa3edfbd7babb21ef6a2ca0ed0a93530c56892`
 > Branch: `feat/ai-cloud-reranker-gateway-invocation-20261204`
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §8, §13.5, §14, §14.1, §15
 
@@ -79,4 +79,9 @@ All five CI gates must succeed on the exact final PR HEAD before merge; after me
 
 ## Current rebase closeout — 2026-12-04
 
-The branch was rebased onto the exact current master baseline 10caed73d8856b157e4e81cb5a78206ee5b296c5 after PR #689 merged. The 2026-12-04 commit SHA and prior-base CI evidence do not transfer; all five required gates must be green on the final PR head. The PR stays Draft because production Gateway adapter registration and the App invocation path remain unimplemented.
+The branch was rebased onto the exact current master baseline b6aa3edfbd7babb21ef6a2ca0ed0a93530c56892 after PR #689 merged. The 2026-12-04 commit SHA and prior-base CI evidence do not transfer; all five required gates must be green on the final PR head. The PR stays Draft because production Gateway adapter registration and the App invocation path remain unimplemented.
+
+
+## Current master rebase — 2026-12-04
+
+After PR #696 merged, this branch was rebased directly onto master@b6aa3edfbd7babb21ef6a2ca0ed0a93530c56892. Prior-base CI evidence does not transfer. The PR remains Draft because production App Gateway adapter registration and the actual invocation call site are still not implemented. No App availability is claimed.
