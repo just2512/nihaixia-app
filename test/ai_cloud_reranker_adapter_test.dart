@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
+import 'package:nihaisha_app/models/ai_cloud_reasoning_consent.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
@@ -480,4 +481,250 @@ void main() {
       expect(calls, 0);
     });
   });
+
+  group('AiCloudRerankerInvocationService', () {
+    AiCloudReasoningConsent consent({
+      String providerId = 'user-provider',
+      String? confirmedProviderId,
+      bool allowUserText = true,
+      bool allowKnowledge = true,
+    }) =>
+        AiCloudReasoningConsent(
+          providerId: providerId,
+          confirmedProviderId: confirmedProviderId ?? providerId,
+          allowUserText: allowUserText,
+          allowSessionState: false,
+          allowKnowledge: allowKnowledge,
+        );
+
+    AiCloudRerankerResponse response() =>
+        AiCloudRerankerResponse(
+          orderedCandidateIds: const ['candidate-b', 'candidate-a'],
+        );
+
+    test('loads selected Provider consent and pins exact Provider and Model', () async {
+      String? dispatchedProviderId;
+      String? dispatchedModelConfigId;
+      AiCloudRerankerRequest? dispatchedRequest;
+      AiCloudReasoningConsent? dispatchedConsent;
+      final service = AiCloudRerankerInvocationService(
+        resolveRerankingModel: () async => _resolved(),
+        loadConsent: (provider) async {
+          expect(provider.providerId, 'user-provider');
+          return consent();
+        },
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudRerankerRequest request,
+        }) async {
+          dispatchedProviderId = selectedProviderId;
+          dispatchedModelConfigId = selectedModelConfigId;
+          dispatchedConsent = consent;
+          dispatchedRequest = request;
+          return response();
+        },
+      );
+
+      final request = _request();
+      final result = await service.rerank(request: request);
+
+      expect(result.orderedCandidateIds, ['candidate-b', 'candidate-a']);
+      expect(dispatchedProviderId, 'user-provider');
+      expect(dispatchedModelConfigId, 'reranker-model');
+      expect(dispatchedRequest, same(request));
+      expect(dispatchedConsent?.confirmedProviderId, 'user-provider');
+    });
+
+    test('requires user-text consent for the rerank query', () async {
+      var dispatchCalls = 0;
+      final service = AiCloudRerankerInvocationService(
+        resolveRerankingModel: () async => _resolved(),
+        loadConsent: (_) async => consent(allowUserText: false),
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudRerankerRequest request,
+        }) async {
+          dispatchCalls++;
+          return response();
+        },
+      );
+
+      await expectLater(
+        service.rerank(request: _request()),
+        throwsA(isA<AiCloudRerankerInvocationException>().having(
+          (error) => error.code,
+          'code',
+          'AI_CLOUD_RERANKER_USER_TEXT_SCOPE_NOT_AUTHORIZED',
+        )),
+      );
+      expect(dispatchCalls, 0);
+    });
+
+    test('requires knowledge consent for candidate excerpts', () async {
+      var dispatchCalls = 0;
+      final service = AiCloudRerankerInvocationService(
+        resolveRerankingModel: () async => _resolved(),
+        loadConsent: (_) async => consent(allowKnowledge: false),
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudRerankerRequest request,
+        }) async {
+          dispatchCalls++;
+          return response();
+        },
+      );
+
+      await expectLater(
+        service.rerank(request: _request()),
+        throwsA(isA<AiCloudRerankerInvocationException>().having(
+          (error) => error.code,
+          'code',
+          'AI_CLOUD_RERANKER_KNOWLEDGE_SCOPE_NOT_AUTHORIZED',
+        )),
+      );
+      expect(dispatchCalls, 0);
+    });
+
+    test('rejects absent or Provider-mismatched consent without dispatch', () async {
+      var dispatchCalls = 0;
+      final noConsent = AiCloudRerankerInvocationService(
+        resolveRerankingModel: () async => _resolved(),
+        loadConsent: (_) async => null,
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudRerankerRequest request,
+        }) async {
+          dispatchCalls++;
+          return response();
+        },
+      );
+      await expectLater(
+        noConsent.rerank(request: _request()),
+        throwsA(isA<AiCloudRerankerInvocationException>().having(
+          (error) => error.code,
+          'code',
+          'AI_CLOUD_RERANKER_CONSENT_REQUIRED',
+        )),
+      );
+
+      final mismatchedConsent = AiCloudRerankerInvocationService(
+        resolveRerankingModel: () async => _resolved(),
+        loadConsent: (_) async => consent(
+          providerId: 'other-provider',
+          confirmedProviderId: 'user-provider',
+        ),
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudRerankerRequest request,
+        }) async {
+          dispatchCalls++;
+          return response();
+        },
+      );
+      await expectLater(
+        mismatchedConsent.rerank(request: _request()),
+        throwsA(isA<AiCloudRerankerInvocationException>().having(
+          (error) => error.code,
+          'code',
+          'AI_CLOUD_RERANKER_PROVIDER_CONSENT_MISMATCH',
+        )),
+      );
+      expect(dispatchCalls, 0);
+    });
+
+    test('rejects unsupported protocol before loading consent or dispatch', () async {
+      var consentLoads = 0;
+      var dispatchCalls = 0;
+      final service = AiCloudRerankerInvocationService(
+        resolveRerankingModel: () async =>
+            _resolved(providerProtocol: 'different-adapter'),
+        loadConsent: (_) async {
+          consentLoads++;
+          return consent();
+        },
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudRerankerRequest request,
+        }) async {
+          dispatchCalls++;
+          return response();
+        },
+      );
+
+      await expectLater(
+        service.rerank(request: _request()),
+        throwsA(isA<AiCloudRerankerInvocationException>().having(
+          (error) => error.code,
+          'code',
+          'AI_CLOUD_RERANKER_PROTOCOL_UNSUPPORTED',
+        )),
+      );
+      expect(consentLoads, 0);
+      expect(dispatchCalls, 0);
+    });
+
+    test('preserves stable task-resolution errors and does not dispatch', () async {
+      var dispatchCalls = 0;
+      final service = AiCloudRerankerInvocationService(
+        resolveRerankingModel: () async {
+          throw const AiTaskModelResolutionException('AI_MODEL_CONFIG_NOT_FOUND');
+        },
+        loadConsent: (_) async => consent(),
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudRerankerRequest request,
+        }) async {
+          dispatchCalls++;
+          return response();
+        },
+      );
+
+      await expectLater(
+        service.rerank(request: _request()),
+        throwsA(isA<AiCloudRerankerInvocationException>().having(
+          (error) => error.code,
+          'code',
+          'AI_MODEL_CONFIG_NOT_FOUND',
+        )),
+      );
+      expect(dispatchCalls, 0);
+    });
+
+    test('rejects a non-Reranker Gateway result', () async {
+      final service = AiCloudRerankerInvocationService(
+        resolveRerankingModel: () async => _resolved(),
+        loadConsent: (_) async => consent(),
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudRerankerRequest request,
+        }) async => 'not-a-reranker-response',
+      );
+
+      await expectLater(
+        service.rerank(request: _request()),
+        throwsA(isA<AiCloudRerankerInvocationException>().having(
+          (error) => error.code,
+          'code',
+          'AI_CLOUD_RERANKER_GATEWAY_RESPONSE_INVALID',
+        )),
+      );
+    });
+  });
+
 }
