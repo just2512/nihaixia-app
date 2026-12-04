@@ -2,7 +2,7 @@
 
 > Status: IN_PROGRESS / protocol adapter + Gateway invocation composition
 > Owner: Remote
-> Base: master `70a28d7f4b686ecd9b8949b621ba0f86f608c44e`
+> Base: master `10caed73d8856b157e4e81cb5a78206ee5b296c5`
 > Branch: `feat/ai-cloud-reranker-gateway-invocation-20261204`
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §8, §13.5, §14, §14.1, §15
 
@@ -75,3 +75,8 @@ Seven tests cover exact Provider/Model pinning and request preservation, user-te
 - Local Find N2 evidence remains LOCAL ONLY / MISSING / UNKNOWN until an actual device TRACE.
 
 All five CI gates must succeed on the exact final PR HEAD before merge; after merge, verify the exact master Push CI. Previous SHA results do not transfer.
+
+
+## Current rebase closeout — 2026-12-04
+
+The branch was rebased onto the exact current master baseline 10caed73d8856b157e4e81cb5a78206ee5b296c5 after PR #689 merged. The 2026-12-04 commit SHA and prior-base CI evidence do not transfer; all five required gates must be green on the final PR head. The PR stays Draft because production Gateway adapter registration and the App invocation path remain unimplemented.
