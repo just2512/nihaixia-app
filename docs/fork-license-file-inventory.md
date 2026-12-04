@@ -1150,8 +1150,8 @@
 | docs/tasks/LOCAL-SQLITE-NATIVE-ASSET-PREWARM-20261204.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | tool/prewarm_sqlite_android_assets.py | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | tool/test_prewarmsqlite_android_assets.py | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-- Changed paths: 1,132 (added 967, modified 165); deleted paths: 15.
-- Classification: Apache 2.0 + Fork dual-license 159; Fork commercial candidates 609; knowledge-base excluded 363; third-party excluded 1.
+- Changed paths: 1135 (added 970, modified 165); deleted paths: 15.
+- Classification: Apache 2.0 + Fork dual-license 159; Fork commercial candidates 612; knowledge-base excluded 363; third-party excluded 1.
 - .reuse/dep5 对每个非许可元数据的变更路径逐项精确登记；知识库与第三方排除项使用 NOASSERTION，不产生新的授权。
 - 自动检查以共同上游基线为比较点，在实际 PR HEAD 上重算新增、修改、重命名和删除；许可元数据本身从待授权文件集合排除。未来新增、修改或删除文件若未同步更新清单和 DEP5，CI 失败。
 - 清单和 SPDX 映射证明工程分类完整性，不代替贡献者权属/再许可权证明，也不构成法律意见。
@@ -1163,3 +1163,6 @@
 | docs/evidence/find-n2-embedding-trace-20261204.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | docs/tasks/AI-CANDIDATE-EVIDENCE-PROVENANCE-20261204.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | test/ai_evidence_provenance_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| docs/tasks/AI-CLOUD-RERANKER-REQUEST-BUILDER-20261204.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| lib/services/ai_cloud_reranker_request_builder.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_cloud_reranker_request_builder_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
