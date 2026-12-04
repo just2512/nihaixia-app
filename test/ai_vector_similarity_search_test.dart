@@ -220,6 +220,27 @@ void main() {
       );
     });
 
+    test('rejects an ACTIVE stored L2 vector outside the declared tolerance', () {
+      expect(
+        () => search.rank(
+          snapshot: _snapshotOf(
+            [_record(values: [0.8, 0.8])],
+            generation: _generation(normalization: AiEmbeddingNormalization.l2),
+          ),
+          query: _query(
+            normalization: AiEmbeddingNormalization.l2,
+            values: [1, 0],
+          ),
+          limit: 1,
+        ),
+        throwsA(isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_QUERY_VECTOR_NORMALIZATION_MISMATCH',
+        )),
+      );
+    });
+
     test('rejects NaN and infinity in query vectors', () {
       for (final values in [
         [double.nan, 0],

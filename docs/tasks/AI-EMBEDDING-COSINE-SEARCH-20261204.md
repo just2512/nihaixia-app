@@ -23,7 +23,7 @@ Implement the isolated query-side similarity calculation for one already-loaded 
 - Only a snapshot whose generation status is ACTIVE is accepted.
 - Query model fingerprint, vector dimension and normalization must exactly match the generation. Missing/UNKNOWN or mismatched identity fails closed.
 - Query and stored vectors are rounded to IEEE-754 Float32 before scoring, matching the precision persisted by VectorIndexStore.
-- Non-finite, Float32-overflow, zero-norm, dimension mismatch, duplicate chunk ID and invalid L2 normalization inputs are rejected.
+- Non-finite, Float32-overflow, zero-norm, dimension mismatch, duplicate chunk ID and invalid L2 normalization inputs in both query and stored vectors are rejected.
 - Cosine similarity is an internal ranking score, not confidence. Original sourceId, sourceVersion, chunkId, title, backlink and completeness metadata are returned unchanged.
 - Sorting is descending cosine similarity with deterministic sourceId/sourceVersion/chunkId tie-breakers; topK is applied after sorting.
 - The store's atomic loadActiveSnapshot() remains the required production source of a single-generation snapshot.
