@@ -2,7 +2,7 @@
 
 > Status: IN_PROGRESS / verified prewarm tool and CI integration implemented; exact-HEAD CI pending
 > Owner: Remote (download/cache tooling, workflow integration, tests, DEP5/Fork inventory and PR)
-> Baseline: master f424516af96f194c73acbf35095afd7f2166c66d
+> Baseline: master 132eacbe03465263d170d3a120edbcee4e8f212d
 > User-reported failure: sqlite3 3.5.2 native-assets hook closed while downloading libsqlite3.arm.android.so from GitHub release-assets.
 
 ## 1. Root cause and exact asset identity
@@ -32,11 +32,19 @@ From the Flutter project root, after flutter pub get --enforce-lockfile and befo
 
     python tool/prewarm_sqlite_android_assets.py --architectures arm arm64
 
-For an explicitly arm64-only build:
+For Find N2, prefer the explicit arm64-only path. It targets the device ABI and avoids asking the hook for the unrelated 32-bit ARM asset:
 
     python tool/prewarm_sqlite_android_assets.py --architectures arm64
+    cd android
+    .\gradlew.bat :app:connectedDebugAndroidTest -PciArm64Only=true -Ptarget-platform=android-arm64 -Pandroid.testInstrumentationRunnerArguments.modelPath=/sdcard/Android/data/com.nihaisha.nihaisha_app/files/embeddinggemma-2-text-270m.litertlm
 
-Do not run flutter clean after prewarming, because it may remove .dart_tool cache output. Do not modify the model/test wiring to work around an asset download failure. Continue with the original instrumentation build/install/am instrument procedure after the verified cache is in place.
+The ciArm64Only Gradle property disables ABI splits for this local command; it does not bypass or replace the sqlite3 hook. The hook still resolves and validates the ARM64 asset in the normal way. The prewarm helper places the verified bytes in the exact shared cache path so the hook can reuse them without a network download.
+
+For a deliberate universal/multi-ABI Android build, keep the default both-ABI prewarm:
+
+    python tool/prewarm_sqlite_android_assets.py --architectures arm arm64
+
+Do not run flutter clean after prewarming, because it may remove .dart_tool cache output. Do not modify pubspec, the package URL, upstream assets or checksum behavior to work around a download failure. Local remains responsible for preserving the actual instrumentation output and all six raw Find N2 TRACE values.
 
 ## 4. CI integration
 
@@ -44,10 +52,14 @@ The same script replaces duplicate Android prewarm shell blocks in the Branch va
 
 ## 5. Acceptance
 
-- Current PR baseline after rebase: master@f424516af96f194c73acbf35095afd7f2166c66d (post-#696 Stage 7 chunker merge).
+- Current PR baseline after rebase: master@132eacbe03465263d170d3a120edbcee4e8f212d (post-#696 Stage 7 chunker merge).
 
 - Python unit tests must pass without network access.
 - Dry run must resolve the two exact hook cache paths from the current pubspec.lock.
 - On CI, the prewarm step must report exact size and digest for each requested ABI before Flutter static analysis / Android instrumentation APK compile.
 - Fork License and the full five required PR gates must pass on the final SHA.
 - Find N2 TRACE remains UNKNOWN until Local runs the real instrumentation APKs and supplies the six raw TRACE records. A successful cache prewarm is not device TRACE evidence.
+
+## Current master rebase — 2026-12-04
+
+The PR branch is rebased onto exact current master 132eacbe03465263d170d3a120edbcee4e8f212d. The license inventory preserves the merged Stage 7 cosine-search paths and registers only this PR's three SQLite-prewarm paths. Exact-HEAD CI must be regenerated; prior PR SHA evidence does not transfer.
