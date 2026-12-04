@@ -2,7 +2,7 @@
 
 > Status: IN_PROGRESS / verified prewarm tool and CI integration implemented; exact-HEAD CI pending
 > Owner: Remote (download/cache tooling, workflow integration, tests, DEP5/Fork inventory and PR)
-> Baseline: master 10caed73d8856b157e4e81cb5a78206ee5b296c5
+> Baseline: master b6aa3edfbd7babb21ef6a2ca0ed0a93530c56892
 > User-reported failure: sqlite3 3.5.2 native-assets hook closed while downloading libsqlite3.arm.android.so from GitHub release-assets.
 
 ## 1. Root cause and exact asset identity
@@ -43,6 +43,8 @@ Do not run flutter clean after prewarming, because it may remove .dart_tool cach
 The same script replaces duplicate Android prewarm shell blocks in the Branch validation and Android arm64 workflow jobs. This ensures CI and Local use one source list, one locked-version guard, one manifest and one verification rule. The separate Linux x64 host asset prewarm remains unchanged.
 
 ## 5. Acceptance
+
+- Current PR baseline after rebase: master@b6aa3edfbd7babb21ef6a2ca0ed0a93530c56892 (post-#696 Stage 7 chunker merge).
 
 - Python unit tests must pass without network access.
 - Dry run must resolve the two exact hook cache paths from the current pubspec.lock.
