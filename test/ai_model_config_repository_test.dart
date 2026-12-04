@@ -72,14 +72,16 @@ void main() {
         tokenizerRevision: 'rev-1',
       );
 
-  test('creates schema v9 tables without API key columns', () async {
+  test('creates schema v10 tables without API key columns', () async {
     final db = await DatabaseHelper.instance.database;
-    expect(await db.getVersion(), 9);
+    expect(await db.getVersion(), 10);
     for (final table in [
       'ai_provider_configs',
       'ai_local_model_assets',
       'ai_model_configs',
       'ai_task_model_selections',
+      'ai_embedding_index_generations',
+      'ai_embedding_vectors',
     ]) {
       final rows = await db.rawQuery(
         "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
@@ -528,7 +530,7 @@ void main() {
     expect((await repository.getModelConfig('legacy-e4b-text'))?.enabled, isFalse);
   });
 
-  test('migrates v8 to v9 and preserves data across rollback/re-upgrade',
+  test('migrates v8 to v10 and preserves data across rollback/re-upgrade',
       () async {
     final legacyPath = directory.path + '/legacy.db';
     final legacy = await databaseFactoryFfi.openDatabase(
@@ -610,7 +612,7 @@ void main() {
       directoryPath: directory.path,
     );
     final upgraded = await DatabaseHelper.instance.database;
-    expect(await upgraded.getVersion(), 9);
+    expect(await upgraded.getVersion(), 10);
     expect(
       (await upgraded.query(
         'user_settings',
@@ -639,6 +641,8 @@ void main() {
         'ai_local_model_assets',
         'ai_model_configs',
         'ai_task_model_selections',
+      'ai_embedding_index_generations',
+      'ai_embedding_vectors',
       ]),
     );
     await upgraded.insert('ai_provider_configs', {
@@ -654,7 +658,7 @@ void main() {
     });
     await DatabaseHelper.closeTestDatabase();
 
-    // Simulate opening the v9 database with an older v8 app. The old app does
+    // Simulate opening the v10 database with an older v8 app. The old app does
     // not know these tables and must leave them and their rows untouched.
     final rolledBack = await databaseFactoryFfi.openDatabase(
       legacyPath,
@@ -690,14 +694,14 @@ void main() {
     await rolledBack.close();
 
     // Re-upgrading must be idempotent: CREATE TABLE/INDEX IF NOT EXISTS keeps
-    // the v9 rows instead of failing on objects left by the v8 app.
+    // the v10 rows instead of failing on objects left by the v8 app.
     DatabaseHelper.configureTestDatabase(
       'legacy.db',
       factory: databaseFactoryFfi,
       directoryPath: directory.path,
     );
     final reupgraded = await DatabaseHelper.instance.database;
-    expect(await reupgraded.getVersion(), 9);
+    expect(await reupgraded.getVersion(), 10);
     expect(
       (await reupgraded.query(
         'user_settings',

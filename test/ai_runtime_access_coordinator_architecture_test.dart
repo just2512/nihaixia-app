@@ -25,7 +25,7 @@ void main() {
 
     expect(settings, contains("'ai_enabled'"));
     expect(settings, contains('bool _aiEnabled = true'));
-    expect(database, contains('version: 9'));
+    expect(database, contains('version: 10'));
     expect(settings, isNot(contains('CREATE TABLE')));
   });
 }

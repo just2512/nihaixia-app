@@ -32,7 +32,7 @@ class DatabaseHelper implements AssistantConversationStore {
     return factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 9,
+        version: 10,
         onCreate: _createDB,
         onUpgrade: _upgradeDB,
       ),
@@ -204,6 +204,7 @@ class DatabaseHelper implements AssistantConversationStore {
     ''');
 
     await _createAiModelConfigTables(db);
+    await _createAiEmbeddingIndexTables(db);
   }
 
   Future<void> _upgradeDB(Database db, int oldVersion, int newVersion) async {
@@ -326,6 +327,9 @@ class DatabaseHelper implements AssistantConversationStore {
     if (oldVersion < 9) {
       await _createAiModelConfigTables(db);
     }
+    if (oldVersion < 10) {
+      await _createAiEmbeddingIndexTables(db);
+    }
   }
 
   Future<void> _createAiModelConfigTables(Database db) async {
@@ -429,6 +433,103 @@ class DatabaseHelper implements AssistantConversationStore {
     await db.execute(
       'CREATE INDEX IF NOT EXISTS ai_task_model_selections_model_idx ON ai_task_model_selections(model_config_id)',
     );
+  }
+
+  Future<void> _createAiEmbeddingIndexTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ai_embedding_index_generations(
+        generation_id TEXT PRIMARY KEY,
+        model_config_id TEXT NOT NULL,
+        model_fingerprint TEXT NOT NULL,
+        dimension INTEGER NOT NULL CHECK(dimension > 0),
+        normalization TEXT NOT NULL CHECK(normalization IN ('none', 'l2')),
+        tokenizer_id TEXT,
+        tokenizer_revision TEXT,
+        chunking_version TEXT NOT NULL,
+        source_snapshot_hash TEXT NOT NULL CHECK(
+          length(source_snapshot_hash) = 64
+          AND source_snapshot_hash NOT GLOB '*[^0-9a-f]*'
+        ),
+        expected_vector_count INTEGER CHECK(expected_vector_count IS NULL OR expected_vector_count > 0),
+        expected_manifest_checksum TEXT CHECK(
+          expected_manifest_checksum IS NULL
+          OR (
+            length(expected_manifest_checksum) = 64
+            AND expected_manifest_checksum NOT GLOB '*[^0-9a-f]*'
+          )
+        ),
+        index_schema_version INTEGER NOT NULL CHECK(index_schema_version > 0),
+        status TEXT NOT NULL CHECK(status IN (
+          'building', 'validating', 'active', 'failed', 'retired'
+        )),
+        created_at TEXT NOT NULL,
+        CHECK(
+          (expected_vector_count IS NULL AND expected_manifest_checksum IS NULL)
+          OR
+          (expected_vector_count IS NOT NULL AND expected_manifest_checksum IS NOT NULL)
+        ),
+        CHECK(
+          status NOT IN ('validating', 'active', 'retired')
+          OR expected_vector_count IS NOT NULL
+        ),
+        CHECK(
+          (tokenizer_id IS NULL AND tokenizer_revision IS NULL)
+          OR
+          (tokenizer_id IS NOT NULL AND length(trim(tokenizer_id)) > 0
+            AND tokenizer_revision IS NOT NULL
+            AND length(trim(tokenizer_revision)) > 0)
+        ),
+        CHECK(
+          status NOT IN ('active', 'retired')
+          OR (
+            lower(model_fingerprint) <> 'unknown'
+            AND tokenizer_id IS NOT NULL
+            AND lower(tokenizer_id) <> 'unknown'
+            AND tokenizer_revision IS NOT NULL
+            AND lower(tokenizer_revision) <> 'unknown'
+          )
+        )
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS ai_embedding_vectors(
+        generation_id TEXT NOT NULL,
+        source_id TEXT NOT NULL,
+        source_version TEXT NOT NULL,
+        material_kind TEXT NOT NULL,
+        title TEXT NOT NULL,
+        source_key TEXT NOT NULL,
+        source_label TEXT NOT NULL,
+        asset_id TEXT,
+        chapter_path TEXT,
+        local_backlink TEXT NOT NULL,
+        has_local_backlink INTEGER NOT NULL CHECK(has_local_backlink IN (0, 1)),
+        content_completeness TEXT NOT NULL CHECK(
+          content_completeness IN ('complete', 'truncated', 'unknown')
+        ),
+        chunk_id TEXT NOT NULL,
+        content_hash TEXT NOT NULL CHECK(
+          length(content_hash) = 64
+          AND content_hash NOT GLOB '*[^0-9a-f]*'
+        ),
+        dimension INTEGER NOT NULL CHECK(dimension > 0),
+        vector_f32le BLOB NOT NULL,
+        PRIMARY KEY(generation_id, chunk_id)
+      )
+    ''');
+    await db.execute('''
+      CREATE UNIQUE INDEX IF NOT EXISTS ai_embedding_index_one_active
+      ON ai_embedding_index_generations(status)
+      WHERE status = 'active'
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS ai_embedding_index_model_status_idx
+      ON ai_embedding_index_generations(model_config_id, status)
+    ''');
+    await db.execute('''
+      CREATE INDEX IF NOT EXISTS ai_embedding_vectors_source_idx
+      ON ai_embedding_vectors(generation_id, source_id, source_version)
+    ''');
   }
 
   Future<int> insertBookmark(Bookmark bookmark) async {
