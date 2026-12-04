@@ -2,7 +2,7 @@
 
 > Status: IN_PROGRESS / verified prewarm tool and CI integration implemented; exact-HEAD CI pending
 > Owner: Remote (download/cache tooling, workflow integration, tests, DEP5/Fork inventory and PR)
-> Baseline: master b6aa3edfbd7babb21ef6a2ca0ed0a93530c56892
+> Baseline: master f424516af96f194c73acbf35095afd7f2166c66d
 > User-reported failure: sqlite3 3.5.2 native-assets hook closed while downloading libsqlite3.arm.android.so from GitHub release-assets.
 
 ## 1. Root cause and exact asset identity
@@ -44,7 +44,7 @@ The same script replaces duplicate Android prewarm shell blocks in the Branch va
 
 ## 5. Acceptance
 
-- Current PR baseline after rebase: master@b6aa3edfbd7babb21ef6a2ca0ed0a93530c56892 (post-#696 Stage 7 chunker merge).
+- Current PR baseline after rebase: master@f424516af96f194c73acbf35095afd7f2166c66d (post-#696 Stage 7 chunker merge).
 
 - Python unit tests must pass without network access.
 - Dry run must resolve the two exact hook cache paths from the current pubspec.lock.
