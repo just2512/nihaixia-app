@@ -62,7 +62,7 @@ class AiCloudRerankerRequest {
 /// A validated complete permutation of the request-scoped candidate IDs.
 class AiCloudRerankerResponse {
   AiCloudRerankerResponse({required List<String> orderedCandidateIds})
-      : orderedCandidateIds = List<String>.unmodifiable(orderedCandidateIds);
+    : orderedCandidateIds = List<String>.unmodifiable(orderedCandidateIds);
 
   final List<String> orderedCandidateIds;
 }
@@ -167,11 +167,13 @@ class AiOrderedCandidateIdsRerankerAdapter implements AiModelTaskAdapter {
       'model': config.modelIdentifier,
       'query': request.query,
       'candidates': request.candidates
-          .map((candidate) => {
-                'id': candidate.id,
-                'title': candidate.title,
-                'text': candidate.text,
-              })
+          .map(
+            (candidate) => {
+              'id': candidate.id,
+              'title': candidate.title,
+              'text': candidate.text,
+            },
+          )
           .toList(growable: false),
     };
 
@@ -230,7 +232,9 @@ class AiOrderedCandidateIdsRerankerAdapter implements AiModelTaskAdapter {
       );
     }
 
-    final inputIds = request.candidates.map((candidate) => candidate.id).toSet();
+    final inputIds = request.candidates
+        .map((candidate) => candidate.id)
+        .toSet();
     final outputIds = ids.toSet();
     if (outputIds.length != ids.length) {
       throw const AiCloudRerankerException(
@@ -295,8 +299,8 @@ class AiCloudRerankerInvocationException implements Exception {
   String toString() => 'AiCloudRerankerInvocationException($code)';
 }
 
-typedef AiCloudRerankerConsentLoader = Future<AiCloudReasoningConsent?>
-    Function(AiProviderConfig provider);
+typedef AiCloudRerankerConsentLoader =
+    Future<AiCloudReasoningConsent?> Function(AiProviderConfig provider);
 
 typedef AiCloudRerankerDispatch = Future<Object?> Function({
   required String selectedProviderId,
@@ -314,12 +318,10 @@ typedef AiCloudRerankerDispatch = Future<Object?> Function({
 /// adapter dispatch.
 class AiCloudRerankerInvocationService {
   AiCloudRerankerInvocationService({
-    required Future<AiResolvedTaskModel> Function() resolveRerankingModel,
-    required AiCloudRerankerConsentLoader loadConsent,
-    required AiCloudRerankerDispatch dispatch,
-  })  : _resolveRerankingModel = resolveRerankingModel,
-        _loadConsent = loadConsent,
-        _dispatch = dispatch;
+    required this._resolveRerankingModel,
+    required this._loadConsent,
+    required this._dispatch,
+  });
 
   factory AiCloudRerankerInvocationService.fromDependencies({
     required AiTaskModelResolver taskModelResolver,
@@ -330,19 +332,20 @@ class AiCloudRerankerInvocationService {
       resolveRerankingModel: () =>
           taskModelResolver.resolve(AiTaskKind.reranking),
       loadConsent: consentRepository.loadForProvider,
-      dispatch: ({
-        required String selectedProviderId,
-        required String selectedModelConfigId,
-        required AiCloudReasoningConsent consent,
-        required AiCloudRerankerRequest request,
-      }) {
-        return gateway.invoke(
-          taskKind: AiTaskKind.reranking,
-          request: request,
-          expectedProviderId: selectedProviderId,
-          expectedModelConfigId: selectedModelConfigId,
-        );
-      },
+      dispatch:
+          ({
+            required String selectedProviderId,
+            required String selectedModelConfigId,
+            required AiCloudReasoningConsent consent,
+            required AiCloudRerankerRequest request,
+          }) {
+            return gateway.invoke(
+              taskKind: AiTaskKind.reranking,
+              request: request,
+              expectedProviderId: selectedProviderId,
+              expectedModelConfigId: selectedModelConfigId,
+            );
+          },
     );
   }
 
@@ -461,4 +464,3 @@ class AiCloudRerankerInvocationService {
     return result;
   }
 }
-
