@@ -33,7 +33,7 @@ Implement the isolated query-side similarity calculation for one already-loaded 
 - No query embedding Adapter invocation or production query-model selection is added.
 - No source-text hydration or verification-status inference is added.
 - No AssistantKnowledgeContext, CandidateEvidence, deterministic evidence pipeline, legacy retrieval, or default app path is changed.
-- No generated model fingerprint, model dimension, normalization support, or Find N2 runtime behavior is claimed.
+- This ranker does not generate or infer a model fingerprint. The separate Stage 5 Local Embedding engine has OBSERVED / PASS (6/6), including dimension 768 and L2 normalization; that TRACE does not validate the vector index/query path or this ranker on Find N2.
 - The current adapter must supply exact, evidenced model fingerprint/dimension/normalization before this ranker is invoked.
 
 ## Acceptance
@@ -41,4 +41,4 @@ Implement the isolated query-side similarity calculation for one already-loaded 
 - Focused unit tests plus Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License must pass on the exact final PR HEAD. SKIPPED is not PASS.
 - After upstream PR #689/#696 prerequisites land, rebase this stacked PR to current master and rerun all five gates.
 - Existing retrieval golden snapshot remains unchanged because no existing retrieval path is called.
-- Find N2 runtime testing remains Local-only; UNKNOWN until real device TRACE.
+- Stage 5 Local Embedding engine: OBSERVED / PASS (6/6) at `docs/evidence/find-n2-embedding-trace-20261204.md`; production query/vector retrieval remains LOCAL ONLY / NOT RUN, and Local Reranker remains MISSING / UNKNOWN.
