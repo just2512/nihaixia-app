@@ -73,6 +73,10 @@ def read_locked_sqlite_version(lock_file: Path) -> str:
         if line.strip() != "sqlite3:" or not line.startswith("  "):
             continue
         for candidate in lines[index + 1 :]:
+            # Package entries are YAML siblings at two-space indentation;
+            # nested metadata/fields are indented at least four spaces.
+            if candidate.startswith("  ") and not candidate.startswith("    "):
+                break
             if candidate and not candidate.startswith(" "):
                 break
             match = re.match(r"""^\s+version:\s*["']?([^"'\s]+)""", candidate)

@@ -42,6 +42,19 @@ class SqliteAndroidAssetPrewarmTests(unittest.TestCase):
         with self.assertRaisesRegex(PrewarmError, "not 3.5.2"):
             prewarm(self.root, ("arm",), opener=lambda *_: None)
 
+    def test_does_not_borrow_version_from_the_next_package_block(self) -> None:
+        path = self.root / "pubspec.lock"
+        path.write_text(
+            "packages:\n"
+            "  sqlite3:\n"
+            "    dependency: transitive\n"
+            "  stack_trace:\n"
+            "    version: 1.12.2\n",
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(PrewarmError, "no locked version"):
+            read_locked_sqlite_version(path)
+
     def test_requires_sqlite3_entry_in_lockfile(self) -> None:
         path = self.root / "pubspec.lock"
         path.write_text("packages:\n  stack_trace:\n    version: 1.12.2\n", encoding="utf-8")
