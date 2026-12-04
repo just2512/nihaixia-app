@@ -28,6 +28,9 @@ AiResolvedTaskModel _resolved({
   int maxBatch = 4,
   int maxInput = 128,
   String modelId = 'embedding-model-v1',
+  String? modelFingerprint,
+  String? tokenizerId,
+  String? tokenizerRevision,
   AiTaskKind task = AiTaskKind.embedding,
   bool providerEnabled = true,
   bool modelEnabled = true,
@@ -50,6 +53,9 @@ AiResolvedTaskModel _resolved({
     providerId: configProviderId ?? provider.providerId,
     enabled: modelEnabled,
     apiProtocolId: apiProtocol,
+    modelFingerprint: modelFingerprint,
+    tokenizerId: tokenizerId,
+    tokenizerRevision: tokenizerRevision,
     maxInputTokens: maxInput,
     embeddingDimension: dimension,
     embeddingNormalization: normalization,
@@ -100,6 +106,47 @@ class AiCloudEmbeddingAdapterErrorMatcher extends Matcher {
 
 void main() {
   group('AiOpenAiEmbeddingAdapter', () {
+    test('rejects a changed pinned model space before HTTP dispatch', () async {
+      var dispatched = false;
+      final client = _ResponseClient((request) async {
+        dispatched = true;
+        return http.StreamedResponse(
+          Stream.value(utf8.encode(jsonEncode(_payload()))),
+          200,
+          headers: const {'content-type': 'application/json'},
+        );
+      });
+      final transport = AiHttpTransport(client: client);
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final expected = AiCloudEmbeddingModelIdentity.fromResolved(
+        _resolved(
+          modelFingerprint: 'fingerprint-a',
+          tokenizerId: 'tokenizer-a',
+          tokenizerRevision: 'revision-1',
+        ),
+      );
+
+      await expectLater(
+        adapter.invoke(
+          model: _resolved(
+            baseUrl: 'https://changed.example.test/v1',
+            modelFingerprint: 'fingerprint-a',
+            tokenizerId: 'tokenizer-a',
+            tokenizerRevision: 'revision-1',
+          ),
+          request: AiCloudEmbeddingRequest(
+            inputs: const ['index chunk'],
+            tokenCounts: const [2],
+            expectedModelIdentity: expected,
+          ),
+          credential: 'secret',
+        ),
+        throwsA(adapterError('AI_CLOUD_EMBEDDING_MODEL_SELECTION_CHANGED')),
+      );
+      expect(dispatched, isFalse);
+    });
+
     test('sends selected model and exact inputs, restores index order and L2 normalizes', () async {
       http.BaseRequest? captured;
       final client = _ResponseClient((request) async {
@@ -739,6 +786,58 @@ void main() {
 
 
   group('AiCloudEmbeddingInvocationService', () {
+    test('rejects a changed pinned model space before loading consent', () async {
+      final expected = AiCloudEmbeddingModelIdentity.fromResolved(
+        _resolved(
+          modelFingerprint: 'fingerprint-a',
+          tokenizerId: 'tokenizer-a',
+          tokenizerRevision: 'revision-1',
+        ),
+      );
+      var consentLoads = 0;
+      var dispatches = 0;
+      final service = AiCloudEmbeddingInvocationService(
+        resolveEmbeddingModel: () async => _resolved(
+          modelFingerprint: 'fingerprint-b',
+          tokenizerId: 'tokenizer-a',
+          tokenizerRevision: 'revision-1',
+        ),
+        loadConsent: (provider) async {
+          consentLoads++;
+          return null;
+        },
+        dispatch: ({
+          required selectedProviderId,
+          required selectedModelConfigId,
+          required consent,
+          required request,
+        }) async {
+          dispatches++;
+          return null;
+        },
+      );
+
+      await expectLater(
+        service.embed(
+          request: AiCloudEmbeddingRequest(
+            inputs: const ['index chunk'],
+            tokenCounts: const [2],
+            expectedModelIdentity: expected,
+          ),
+          dataScope: AiCloudEmbeddingDataScope.knowledge,
+        ),
+        throwsA(
+          isA<AiCloudEmbeddingInvocationException>().having(
+            (error) => error.code,
+            'code',
+            'AI_CLOUD_EMBEDDING_MODEL_SELECTION_CHANGED',
+          ),
+        ),
+      );
+      expect(consentLoads, 0);
+      expect(dispatches, 0);
+    });
+
     AiCloudReasoningConsent consent({
       String providerId = 'user-provider',
       String? confirmedProviderId,

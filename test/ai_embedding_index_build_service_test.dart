@@ -1,0 +1,564 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nihaisha_app/data/database_helper.dart';
+import 'package:nihaisha_app/models/ai_embedding_index_generation.dart';
+import 'package:nihaisha_app/models/ai_model_config.dart';
+import 'package:nihaisha_app/models/ai_provider_config.dart';
+import 'package:nihaisha_app/models/ai_task_model_selection.dart';
+import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
+import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
+import 'package:nihaisha_app/services/ai_embedding_index_build_service.dart';
+import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
+import 'package:nihaisha_app/services/ai_vector_index_store.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+class _FixedTokenCounter implements AiEmbeddingTokenCounter {
+  _FixedTokenCounter({
+    this.tokenizerId = 'tokenizer-a',
+    this.tokenizerRevision = 'revision-1',
+    this.count = 1,
+  });
+
+  @override
+  final String tokenizerId;
+
+  @override
+  final String tokenizerRevision;
+
+  final int count;
+
+  @override
+  Future<int> countTokens(String text) async => count;
+}
+
+AiResolvedTaskModel _resolved({
+  String providerId = 'provider-a',
+  String modelConfigId = 'embedding-config-a',
+  String modelIdentifier = 'embedding-model-v1',
+  String modelFingerprint = 'fingerprint-a',
+  String tokenizerId = 'tokenizer-a',
+  String tokenizerRevision = 'revision-1',
+  int dimension = 2,
+  int maxInputTokens = 8,
+  int maxBatchItems = 2,
+  String normalization = 'l2',
+}) {
+  final provider = AiProviderConfig(
+    providerId: providerId,
+    displayName: 'Provider A',
+    protocolAdapterId: AiOpenAiEmbeddingAdapter.adapterIdentity,
+    baseUrl: 'https://api.example.test/v1',
+    credentialRef: 'aicred:v1:opaque',
+    enabled: true,
+  );
+  final model = AiModelConfig(
+    modelConfigId: modelConfigId,
+    displayName: 'Embedding A',
+    taskKind: AiTaskKind.embedding,
+    runtimeKind: AiRuntimeKind.cloud,
+    modelIdentifier: modelIdentifier,
+    providerId: providerId,
+    apiProtocolId: AiOpenAiEmbeddingAdapter.protocolIdentity,
+    enabled: true,
+    modelFingerprint: modelFingerprint,
+    tokenizerId: tokenizerId,
+    tokenizerRevision: tokenizerRevision,
+    maxInputTokens: maxInputTokens,
+    embeddingDimension: dimension,
+    embeddingNormalization: normalization,
+    maxBatchItems: maxBatchItems,
+  );
+  return AiResolvedTaskModel(
+    requestedTaskKind: AiTaskKind.embedding,
+    selectionMode: AiTaskModelSelectionMode.explicit,
+    modelConfig: model,
+    provider: provider,
+    credentialRef: provider.credentialRef,
+  );
+}
+
+AiEmbeddingSourceDocument _source({
+  required String sourceId,
+  String content = '甲乙丙丁戊己庚辛',
+}) =>
+    AiEmbeddingSourceDocument.create(
+      sourceId: sourceId,
+      sourceVersion: 'source-v1',
+      materialKind: 'classic_text',
+      title: '条文 $sourceId',
+      sourceKey: 'shanghan',
+      sourceLabel: '伤寒论讲稿',
+      localBacklink: 'shanghan:passage:assets/shanghan/clause_001.md',
+      hasLocalBacklink: true,
+      contentCompleteness: 'complete',
+      content: content,
+      assetId: 'assets/shanghan/clause_001.md',
+    );
+
+AiCloudEmbeddingResponse _response(
+  AiCloudEmbeddingRequest request, {
+  String? reportedModel,
+  bool omitReportedModel = false,
+  int? dimension,
+  String? normalization,
+}) =>
+    AiCloudEmbeddingResponse(
+      embeddings: List<List<double>>.generate(
+        request.inputs.length,
+        (_) => const [0.6, 0.8],
+      ),
+      dimension: dimension ?? request.expectedModelIdentity!.dimension,
+      normalization:
+          normalization ?? request.expectedModelIdentity!.normalization,
+      reportedModel: omitReportedModel
+          ? null
+          : reportedModel ?? request.expectedModelIdentity!.modelIdentifier,
+      usage: null,
+    );
+
+void main() {
+  late Directory directory;
+  late AiVectorIndexStore store;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+  });
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('ai-index-build-');
+    DatabaseHelper.configureTestDatabase(
+      'index-build.db',
+      factory: databaseFactoryFfi,
+      directoryPath: directory.path,
+    );
+    store = AiVectorIndexStore();
+  });
+
+  tearDown(() async {
+    await DatabaseHelper.closeTestDatabase();
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+  });
+
+  AiEmbeddingIndexBuildService service({
+    AiResolvedTaskModel Function()? model,
+    AiEmbeddingIndexBatchExecutor? executor,
+    AiEmbeddingTokenCounter? tokenCounter,
+    int maxCodeUnits = 4,
+  }) {
+    return AiEmbeddingIndexBuildService(
+      store: store,
+      resolveEmbeddingModel: () async => (model ?? _resolved)(),
+      embedBatch: executor ??
+          ({
+            required AiCloudEmbeddingRequest request,
+            required AiCloudEmbeddingDataScope dataScope,
+          }) async {
+            expect(dataScope, AiCloudEmbeddingDataScope.knowledge);
+            return _response(request);
+          },
+      tokenCounter: tokenCounter ?? _FixedTokenCounter(),
+      chunker: AiEmbeddingChunker(maxCodeUnits: maxCodeUnits),
+      clock: () => DateTime.utc(2026, 12, 4),
+    );
+  }
+
+  test('chunks, embeds in bounded batches and atomically activates one generation',
+      () async {
+    final requests = <AiCloudEmbeddingRequest>[];
+    final scopes = <AiCloudEmbeddingDataScope>[];
+    final builder = service(
+      executor: ({
+        required AiCloudEmbeddingRequest request,
+        required AiCloudEmbeddingDataScope dataScope,
+      }) async {
+        requests.add(request);
+        scopes.add(dataScope);
+        return _response(request);
+      },
+    );
+
+    final result = await builder.build(
+      generationId: 'generation-a',
+      sources: [
+        _source(sourceId: 'source-b'),
+        _source(sourceId: 'source-a'),
+      ],
+    );
+
+    expect(result.sourceCount, 2);
+    expect(result.chunkCount, 4);
+    expect(result.batchCount, 2);
+    expect(result.generation.status, AiEmbeddingIndexGenerationStatus.active);
+    expect(requests, hasLength(2));
+    expect(requests.every((request) => request.inputs.length == 2), isTrue);
+    expect(
+      scopes,
+      everyElement(AiCloudEmbeddingDataScope.knowledge),
+    );
+    expect(
+      requests.every((request) => request.expectedModelIdentity != null),
+      isTrue,
+    );
+
+    final snapshot = await store.loadActiveSnapshot();
+    expect(snapshot, isNotNull);
+    final activeSnapshot = snapshot!;
+    expect(activeSnapshot.generation.generationId, 'generation-a');
+    expect(activeSnapshot.vectors, hasLength(4));
+    expect(
+      activeSnapshot.vectors.map((record) => record.sourceId).toSet(),
+      {'source-a', 'source-b'},
+    );
+  });
+
+  test('source snapshot hash is independent of caller source order', () async {
+    final builder = service();
+    final first = await builder.build(
+      generationId: 'generation-order-a',
+      sources: [
+        _source(sourceId: 'source-b'),
+        _source(sourceId: 'source-a'),
+      ],
+    );
+    final second = await builder.build(
+      generationId: 'generation-order-b',
+      sources: [
+        _source(sourceId: 'source-a'),
+        _source(sourceId: 'source-b'),
+      ],
+    );
+
+    expect(
+      second.generation.sourceSnapshotHash,
+      first.generation.sourceSnapshotHash,
+    );
+    expect(
+      await store.getGeneration('generation-order-a'),
+      isNotNull,
+    );
+    expect(
+      (await store.getGeneration('generation-order-a'))!.status,
+      AiEmbeddingIndexGenerationStatus.retired,
+    );
+    expect(
+      (await store.loadActiveSnapshot())!.generation.generationId,
+      'generation-order-b',
+    );
+  });
+
+  test('UNKNOWN model fingerprint fails before creating a generation',
+      () async {
+    final builder = service(
+      model: () => _resolved(modelFingerprint: 'UNKNOWN'),
+    );
+
+    await expectLater(
+      builder.build(
+        generationId: 'generation-unknown-model',
+        sources: [_source(sourceId: 'source-a')],
+      ),
+      throwsA(
+        isA<AiCloudEmbeddingException>().having(
+          (error) => error.code,
+          'code',
+          'AI_CLOUD_EMBEDDING_MODEL_IDENTITY_UNKNOWN',
+        ),
+      ),
+    );
+    expect(await store.getGeneration('generation-unknown-model'), isNull);
+  });
+
+  test('selection drift before generation creation fails closed', () async {
+    var resolverCalls = 0;
+    var embedCalls = 0;
+    final builder = AiEmbeddingIndexBuildService(
+      store: store,
+      resolveEmbeddingModel: () async {
+        resolverCalls++;
+        return resolverCalls == 1
+            ? _resolved()
+            : _resolved(providerId: 'provider-b');
+      },
+      embedBatch: ({
+        required AiCloudEmbeddingRequest request,
+        required AiCloudEmbeddingDataScope dataScope,
+      }) async {
+        embedCalls++;
+        return _response(request);
+      },
+      tokenCounter: _FixedTokenCounter(),
+      chunker: const AiEmbeddingChunker(maxCodeUnits: 4),
+    );
+
+    await expectLater(
+      builder.build(
+        generationId: 'generation-selection-drift',
+        sources: [_source(sourceId: 'source-a')],
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_BUILD_MODEL_SELECTION_CHANGED',
+        ),
+      ),
+    );
+    expect(resolverCalls, 2);
+    expect(embedCalls, 0);
+    expect(await store.getGeneration('generation-selection-drift'), isNull);
+  });
+
+  test('tokenizer identity mismatch fails before creating a generation',
+      () async {
+    final builder = service(
+      tokenCounter: _FixedTokenCounter(
+        tokenizerId: 'different-tokenizer',
+      ),
+    );
+
+    await expectLater(
+      builder.build(
+        generationId: 'generation-tokenizer-mismatch',
+        sources: [_source(sourceId: 'source-a')],
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_BUILD_TOKENIZER_IDENTITY_MISMATCH',
+        ),
+      ),
+    );
+    expect(await store.getGeneration('generation-tokenizer-mismatch'), isNull);
+  });
+
+  test('tokenizer revision mismatch fails before creating a generation',
+      () async {
+    final builder = service(
+      tokenCounter: _FixedTokenCounter(tokenizerRevision: 'revision-2'),
+    );
+
+    await expectLater(
+      builder.build(
+        generationId: 'generation-tokenizer-revision-mismatch',
+        sources: [_source(sourceId: 'source-a')],
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_BUILD_TOKENIZER_IDENTITY_MISMATCH',
+        ),
+      ),
+    );
+    expect(
+      await store.getGeneration('generation-tokenizer-revision-mismatch'),
+      isNull,
+    );
+  });
+
+  test('over-limit exact token count fails before creating a generation',
+      () async {
+    var embedCalls = 0;
+    final builder = service(
+      tokenCounter: _FixedTokenCounter(count: 9),
+      executor: ({
+        required AiCloudEmbeddingRequest request,
+        required AiCloudEmbeddingDataScope dataScope,
+      }) async {
+        embedCalls++;
+        return _response(request);
+      },
+    );
+
+    await expectLater(
+      builder.build(
+        generationId: 'generation-token-limit',
+        sources: [_source(sourceId: 'source-a')],
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_BUILD_INPUT_LIMIT_EXCEEDED',
+        ),
+      ),
+    );
+    expect(embedCalls, 0);
+    expect(await store.getGeneration('generation-token-limit'), isNull);
+  });
+
+  test('missing Provider-reported model identity fails and preserves old ACTIVE',
+      () async {
+    await _seedActiveGeneration(store, 'generation-old');
+    final builder = service(
+      executor: ({
+        required AiCloudEmbeddingRequest request,
+        required AiCloudEmbeddingDataScope dataScope,
+      }) async =>
+          _response(request, omitReportedModel: true),
+    );
+
+    await expectLater(
+      builder.build(
+        generationId: 'generation-new',
+        sources: [_source(sourceId: 'source-a')],
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_BUILD_PROVIDER_MODEL_IDENTITY_UNKNOWN',
+        ),
+      ),
+    );
+
+    expect(
+      (await store.getGeneration('generation-new'))!.status,
+      AiEmbeddingIndexGenerationStatus.failed,
+    );
+    expect(
+      (await store.loadActiveSnapshot())!.generation.generationId,
+      'generation-old',
+    );
+  });
+
+  test('failure in a later batch marks staged generation FAILED and keeps old ACTIVE',
+      () async {
+    await _seedActiveGeneration(store, 'generation-old');
+    var calls = 0;
+    final builder = service(
+      model: () => _resolved(maxBatchItems: 1),
+      executor: ({
+        required AiCloudEmbeddingRequest request,
+        required AiCloudEmbeddingDataScope dataScope,
+      }) async {
+        calls++;
+        if (calls == 2) {
+          throw StateError('TEST_SECOND_BATCH_FAILURE');
+        }
+        return _response(request);
+      },
+    );
+
+    await expectLater(
+      builder.build(
+        generationId: 'generation-failed',
+        sources: [
+          _source(sourceId: 'source-a', content: '甲乙丙丁戊己庚辛'),
+        ],
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'TEST_SECOND_BATCH_FAILURE',
+        ),
+      ),
+    );
+
+    expect(calls, 2);
+    expect(
+      (await store.getGeneration('generation-failed'))!.status,
+      AiEmbeddingIndexGenerationStatus.failed,
+    );
+    expect(
+      await store.countVectors('generation-failed'),
+      1,
+    );
+    expect(
+      (await store.loadActiveSnapshot())!.generation.generationId,
+      'generation-old',
+    );
+  });
+
+  test('rejects duplicate source IDs before model resolution or persistence',
+      () async {
+    var resolverCalls = 0;
+    final builder = AiEmbeddingIndexBuildService(
+      store: store,
+      resolveEmbeddingModel: () async {
+        resolverCalls++;
+        return _resolved();
+      },
+      embedBatch: ({
+        required AiCloudEmbeddingRequest request,
+        required AiCloudEmbeddingDataScope dataScope,
+      }) async =>
+          _response(request),
+      tokenCounter: _FixedTokenCounter(),
+      chunker: const AiEmbeddingChunker(maxCodeUnits: 4),
+    );
+
+    await expectLater(
+      builder.build(
+        generationId: 'generation-duplicate-source',
+        sources: [
+          _source(sourceId: 'same-source'),
+          _source(sourceId: 'same-source'),
+        ],
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_BUILD_DUPLICATE_SOURCE_ID',
+        ),
+      ),
+    );
+    expect(resolverCalls, 0);
+    expect(await store.getGeneration('generation-duplicate-source'), isNull);
+  });
+}
+
+Future<void> _seedActiveGeneration(
+  AiVectorIndexStore store,
+  String generationId,
+) async {
+  final generation = AiEmbeddingIndexGeneration(
+    generationId: generationId,
+    modelConfigId: 'embedding-config-a',
+    modelFingerprint: 'fingerprint-a',
+    dimension: 2,
+    normalization: AiEmbeddingNormalization.l2,
+    tokenizerId: 'tokenizer-a',
+    tokenizerRevision: 'revision-1',
+    chunkingVersion: AiEmbeddingChunker.defaultChunkingVersion,
+    sourceSnapshotHash: List<String>.filled(64, 'a').join(),
+    indexSchemaVersion: AiEmbeddingIndexBuildService.indexSchemaVersion,
+    status: AiEmbeddingIndexGenerationStatus.building,
+    createdAt: DateTime.utc(2026, 12, 4),
+  );
+  final vector = AiEmbeddingVectorRecord(
+    sourceId: 'old-source',
+    sourceVersion: 'source-v1',
+    materialKind: 'classic_text',
+    title: 'Old source',
+    sourceKey: 'shanghan',
+    sourceLabel: '伤寒论讲稿',
+    localBacklink: 'shanghan:passage:assets/shanghan/clause_001.md',
+    hasLocalBacklink: true,
+    contentCompleteness: 'complete',
+    chunkId: 'old-chunk-id',
+    contentHash: List<String>.filled(64, 'b').join(),
+    values: const [0.6, 0.8],
+  );
+  await store.createGeneration(generation);
+  await store.addVectors(
+    generationId: generationId,
+    vectors: [vector],
+  );
+  final checksum = AiVectorIndexStore.computeManifestChecksum(
+    generation: generation,
+    vectors: [vector],
+  );
+  await store.markValidating(
+    generationId,
+    expectedVectorCount: 1,
+    expectedManifestChecksum: checksum,
+  );
+  await store.activateGeneration(generationId);
+}
