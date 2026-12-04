@@ -5625,3 +5625,42 @@ PR HEAD 门禁证据：
 - Remote added explicit declarations for sourceId, sourceVersion, materialKind, title, sourceKey, sourceLabel, assetId, chapterPath, localBacklink, hasLocalBacklink, contentCompleteness, chunkId, contentHash and values in commit `84bec75ed9483caee12c076a9f0ac00b5401c222`.
 - The task card then recorded both parser and DTO-field failures, corrected its parent/base references to the post-#690 merge SHA `9019d4398c663d864de4b37744c59712765241f3`, and documented this second fix. Task-card commit: `2a686483ccc8d2d3a81fc52b01490f5aa44f9a1f`.
 - The new PR HEAD after this ledger write must be read back from GitHub and is the only SHA eligible for future PASS claims. Previous Branch validation on `d7fd4d31...` remains FAIL; no local Dart/Flutter command has been executed.
+
+
+## 170. 2026-12-04 current remote execution correction — PR #692 merge, #691 supersession, #693 replacement and #694 parallel Stage 6 work
+
+### 170.1 Current master and completed integration
+
+- Current \`master\` is \`70a28d7f4b686ecd9b8949b621ba0f86f608c44e\`, the squash merge of PR #692.
+- PR #692 Cloud Embedding invocation composition was merged only after all five gates passed on exact HEAD \`3e27aadd9383bea51b6bbaa3cf54c99363eb5a9d\`: Branch validation \`144683254225\` SUCCESS; Flutter regression \`144683254866\` SUCCESS; Android arm64/JVM \`144687628302\` SUCCESS; PR required gate \`144689930123\` SUCCESS; Fork License \`144683254044\` SUCCESS.
+- Post-merge master Push on \`70a28d7f4b686ecd9b8949b621ba0f86f608c44e\`: Fork License run \`47290532969\` SUCCESS. Flutter Push run \`47290532977\` was IN_PROGRESS at the observation point; its terminal result must be read from this exact run. A master Push Branch validation SKIPPED by workflow condition is not counted as PASS.
+
+### 170.2 PR #691 failure classification and closure
+
+- The original Stage 7 persistence PR #691, HEAD \`cdf1a816b4bb99d72eb78a8cd648f3294ff7e468\`, failed Branch validation and Flutter preflight in the Headless executor import-graph AST parser. Android arm64/JVM and Fork License were SUCCESS on that SHA; PR required gate was FAILURE.
+- Exact log evidence from job \`144684313850\` and Flutter job \`144684314327\` showed an unterminated SHA-256 RegExp around service line 80, cascading parser diagnostics, plus a stray \`);\` around line 612. The source also contained a duplicated second copy of the store/snapshot declarations. This was a source-structure defect, not a third-party or device blocker.
+- PR #691 was explicitly commented as superseded and closed. Its failed SHA and CI remain FAIL in history and are not rewritten as PASS.
+
+### 170.3 Replacement PR #693 — Stage 7 persistence
+
+- Branch: \`fix/ai-vector-index-store-ast-20261204\`. Base: exact post-#692 master \`70a28d7f4b686ecd9b8949b621ba0f86f608c44e\`. PR: [#693](https://github.com/just2512/nihaixia-app/pull/693).
+- Exact changed paths: \`.reuse/dep5\`, execution ledger, Fork License JSON/Markdown inventory, Stage 7 task card, \`lib/data/database_helper.dart\`, \`lib/services/ai_vector_index_store.dart\`, and \`test/ai_vector_index_store_test.dart\`. No Core-2/AssistantKnowledgeContext or Native files are part of this PR.
+- Corrected store source contains one declaration each of \`AiEmbeddingVectorRecord\`, \`AiActiveEmbeddingIndexSnapshot\` and \`AiVectorIndexStore\`; SHA-256 validation and the canonical-text helper are restored inside the record class. Schema v10, staged vector persistence and atomic generation activation remain bounded to the persistence layer. The focused FFI suite contains 13 regressions.
+- Replacement code commit \`b3f54ae8315d58f68bee465145d6f79feade4af7\`; test-file commit \`051e976a11e32fab769de33f349a96e3101d5a0b\`. The task-card and ledger closeout commits subsequently move the PR HEAD; always obtain its live final SHA before using check evidence.
+- On the pre-closeout code HEAD \`051e976a11e32fab769de33f349a96e3101d5a0b\`, Branch validation was SUCCESS and Fork License was SUCCESS; Flutter full regression was IN_PROGRESS. The documentation closeout updates change the commit SHA, therefore all five gates must run again on the final PR HEAD. Merge only when Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License all report SUCCESS for that exact SHA.
+
+### 170.4 Independent Stage 6 Cloud Reranker invocation — PR #694
+
+- Branch: \`feat/ai-cloud-reranker-gateway-invocation-20261204\`; baseline \`master@70a28d7f4b686ecd9b8949b621ba0f86f608c44e\`; PR [#694](https://github.com/just2512/nihaixia-app/pull/694), Draft.
+- Exact changed paths are limited to the already-registered Reranker task card, \`lib/services/ai_cloud_reranker_adapter.dart\` and \`test/ai_cloud_reranker_adapter_test.dart\`. The existing DEP5 and Fork License inventory already register all three paths; this work does not modify shared inventories or the ledger concurrently with PR #693.
+- Adds \`AiCloudRerankerInvocationService\`: exact selected reranking task/model/provider/protocol validation; persisted consent bound to the same Provider; requires both user-text and knowledge scopes because the request includes the query and candidate excerpts; dispatches only through \`AiModelGateway\` with expected Provider and ModelConfig IDs; validates the Gateway returns the Reranker DTO.
+- Seven added invocation tests cover exact selection pinning, both consent scopes, absent/mismatched consent, unsupported protocol before dispatch, stable resolver errors and invalid Gateway response type. Existing adapter protocol tests remain.
+- Explicitly not completed by #694: production Gateway adapter registration, App call-site/UI, live account E2E, retrieval/Core-2 wiring or ranking benefit. Those are separate tasks and must not be inferred from this composition service.
+- Exact PR HEAD at registration: \`41d4dc29a16a415d81184ac3b7dcb167283eba63\`; later task-card/code commits supersede that SHA. Its Flutter and Fork License workflows started; final gate results must be read from the live final HEAD. Keep Draft and do not merge until all five exact-HEAD gates are SUCCESS and remaining production wiring scope is separately scheduled.
+
+### 170.5 Ownership and device acceptance
+
+- There remain exactly two execution actors: **Remote** owns every repository modification, tests, schema/build work, task cards, shared execution ledger, DEP5/inventory, PR, CI and merge; **Local** owns Find N2 device execution, real TRACE and the single device handoff record. No Integration, Architecture or other third role is created.
+- PR #693 owns the current ledger, schema and shared license inventory paths; PR #694 deliberately avoids those files. One active modifier per file is preserved.
+- No Find N2 device TRACE was produced in this session. Local E/R runtime, E4B and device behavior stay LOCAL ONLY / MISSING / UNKNOWN. CI and desktop status are not device evidence.
+- Finish cloud source, automated tests, documentation and CI first. Then perform the consolidated Find N2 acceptance. UNKNOWN must not be relabeled PASS.
