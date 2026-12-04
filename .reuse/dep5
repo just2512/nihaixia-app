@@ -1579,3 +1579,12 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 7 transactional Embedding VectorIndexStore, additive schema migration and FFI regression tests. No retrieval path is enabled; ownership evidence remains required.
+
+Files:
+ lib/models/ai_cloud_text_response.dart
+ lib/services/ai_openai_responses_adapter.dart
+ test/ai_openai_responses_adapter_test.dart
+ docs/tasks/AI-OPENAI-RESPONSES-TOKEN-PREFLIGHT-20261203.md
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Responses text protocol Adapter, provider input-token preflight, normalized result types, mock transport tests and task specification. No live Provider availability or App chat-screen wiring is claimed; ownership evidence remains required.
