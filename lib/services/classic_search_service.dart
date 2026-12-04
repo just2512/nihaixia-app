@@ -8,6 +8,7 @@ import '../data/minggua_data.dart';
 import 'gzip_codec_stub.dart' if (dart.library.io) 'gzip_codec_io.dart';
 
 /// 经典（讲稿 + 古籍原文）全文检索。
+
 ///
 /// 索引是构建期产物 `assets/guji/classic_index.json.gz`
 /// （生成脚本 `tool/build_classic_search_index.py`），覆盖：
@@ -74,6 +75,36 @@ class ClassicHit {
           chapterIndex! >= 0);
 }
 
+
+/// Full-text catalog projection for offline Embedding index construction.
+/// Content is the complete normalized body from the generated classic index;
+/// source identity and backlinks remain identical to [ClassicHit].
+class ClassicSourceCatalogEntry {
+  const ClassicSourceCatalogEntry({
+    required this.sourceId,
+    required this.sourceKey,
+    required this.sourceLabel,
+    required this.materialKind,
+    required this.title,
+    required this.content,
+    required this.localBacklink,
+    this.assetId,
+    this.chapterPath,
+  });
+
+  final String sourceId;
+  final String sourceKey;
+  final String sourceLabel;
+  final String materialKind;
+  final String title;
+  final String content;
+  final String localBacklink;
+  final String? assetId;
+  final String? chapterPath;
+
+  bool get hasLocalBacklink =>
+      localBacklink.isNotEmpty && localBacklink != 'MISSING';
+}
 
 /// Exact asset-backed reader destination for assistant citations. The source ID
 /// is a reader module ID plus an exact asset path; display titles are never
@@ -426,6 +457,76 @@ class ClassicSearchService {
           parts[3].trim().isNotEmpty;
     }
     return false;
+  }
+
+  /// Loads the complete source catalog used by Stage 7 Embedding.
+  ///
+  /// Unlike [search], this method does not filter by a query or apply the
+  /// display hit limit. It projects every entry from the same generated
+  /// full-text index, preserving canonical source IDs and reader backlinks.
+  /// The indexed body is complete as produced by
+  /// tool/build_classic_search_index.py; it is normalized searchable text,
+  /// not the byte-for-byte original Markdown/TXT asset.
+  static Future<List<ClassicSourceCatalogEntry>> loadSourceCatalog() async {
+    await ensureLoaded();
+    final entries = _entries!;
+    final seenSourceIds = <String>{};
+    final sources = <ClassicSourceCatalogEntry>[];
+
+    for (final entry in entries) {
+      final assetId = entry.asset;
+      final bookId = entry.bookId;
+      final chapterIndex = entry.chapterIndex;
+      final String sourceId;
+      final String localBacklink;
+      final String? sourceAssetId;
+      final String? chapterPath;
+      final String materialKind;
+
+      if (assetId != null && assetId.trim().isNotEmpty) {
+        sourceId = '${entry.source}:$assetId';
+        localBacklink = assetId;
+        sourceAssetId = assetId;
+        chapterPath = null;
+        materialKind = 'lecture';
+      } else if (entry.source == 'guji' &&
+          bookId != null &&
+          bookId.trim().isNotEmpty &&
+          chapterIndex != null &&
+          chapterIndex >= 0) {
+        sourceId = '${entry.source}:$bookId:$chapterIndex';
+        localBacklink = 'guji:$bookId#chapter:$chapterIndex';
+        sourceAssetId = null;
+        chapterPath = '$bookId#chapter=$chapterIndex';
+        materialKind = 'classic_text';
+      } else {
+        throw StateError('CLASSIC_SOURCE_CATALOG_IDENTITY_MISSING');
+      }
+
+      if (!seenSourceIds.add(sourceId)) {
+        throw StateError('CLASSIC_SOURCE_CATALOG_DUPLICATE_SOURCE_ID');
+      }
+      if (entry.title.trim().isEmpty || entry.text.trim().isEmpty) {
+        throw StateError('CLASSIC_SOURCE_CATALOG_CONTENT_MISSING');
+      }
+
+      sources.add(
+        ClassicSourceCatalogEntry(
+          sourceId: sourceId,
+          sourceKey: entry.source,
+          sourceLabel: _labelOf(entry.source, bookId),
+          materialKind: materialKind,
+          title: entry.title,
+          content: entry.text,
+          localBacklink: localBacklink,
+          assetId: sourceAssetId,
+          chapterPath: chapterPath,
+        ),
+      );
+    }
+
+    sources.sort((left, right) => left.sourceId.compareTo(right.sourceId));
+    return List.unmodifiable(sources);
   }
 
   /// 检索：标题命中优先，其次正文命中；正文命中给出关键词上下文摘要。
