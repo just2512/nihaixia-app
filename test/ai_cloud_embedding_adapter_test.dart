@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:nihaisha_app/models/ai_model_config.dart';
+import 'package:nihaisha_app/models/ai_cloud_reasoning_consent.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
@@ -690,4 +691,286 @@ void main() {
       }
     });
   });
+
+
+  group('AiCloudEmbeddingInvocationService', () {
+    AiCloudReasoningConsent consent({
+      String providerId = 'user-provider',
+      String? confirmedProviderId,
+      bool allowUserText = true,
+      bool allowKnowledge = true,
+    }) =>
+        AiCloudReasoningConsent(
+          providerId: providerId,
+          confirmedProviderId: confirmedProviderId ?? providerId,
+          allowUserText: allowUserText,
+          allowSessionState: false,
+          allowKnowledge: allowKnowledge,
+        );
+
+    AiCloudEmbeddingResponse response() => AiCloudEmbeddingResponse(
+          embeddings: const [
+            [0.6, 0.8],
+          ],
+          dimension: 2,
+          normalization: 'l2',
+          reportedModel: 'embedding-model-v1',
+          usage: const AiCloudEmbeddingUsage(
+            promptTokens: 3,
+            totalTokens: 3,
+          ),
+        );
+
+    test('loads exact selected Provider consent before Gateway dispatch', () async {
+      String? dispatchedProviderId;
+      String? dispatchedModelConfigId;
+      AiCloudEmbeddingRequest? dispatchedRequest;
+      AiCloudReasoningConsent? dispatchedConsent;
+      final service = AiCloudEmbeddingInvocationService(
+        resolveEmbeddingModel: () async => _resolved(),
+        loadConsent: (provider) async {
+          expect(provider.providerId, 'user-provider');
+          return consent();
+        },
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudEmbeddingRequest request,
+        }) async {
+          dispatchedProviderId = selectedProviderId;
+          dispatchedModelConfigId = selectedModelConfigId;
+          dispatchedConsent = consent;
+          dispatchedRequest = request;
+          return response();
+        },
+      );
+
+      final request = _request(inputs: const ['source query'], tokenCounts: const [5]);
+      final result = await service.embed(
+        request: request,
+        dataScope: AiCloudEmbeddingDataScope.userText,
+      );
+
+      expect(result.embeddings, [
+        [0.6, 0.8],
+      ]);
+      expect(dispatchedProviderId, 'user-provider');
+      expect(dispatchedModelConfigId, 'embedding-model');
+      expect(dispatchedRequest, same(request));
+      expect(dispatchedConsent?.confirmedProviderId, 'user-provider');
+    });
+
+    test('requires user-text consent for query embedding', () async {
+      var dispatchCalls = 0;
+      final service = AiCloudEmbeddingInvocationService(
+        resolveEmbeddingModel: () async => _resolved(),
+        loadConsent: (_) async => consent(allowUserText: false),
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudEmbeddingRequest request,
+        }) async {
+          dispatchCalls++;
+          return response();
+        },
+      );
+
+      await expectLater(
+        service.embed(
+          request: _request(),
+          dataScope: AiCloudEmbeddingDataScope.userText,
+        ),
+        throwsA(isA<AiCloudEmbeddingInvocationException>().having(
+          (error) => error.code,
+          'code',
+          'AI_CLOUD_EMBEDDING_USER_TEXT_SCOPE_NOT_AUTHORIZED',
+        )),
+      );
+      expect(dispatchCalls, 0);
+    });
+
+    test('requires knowledge consent before indexing source chunks', () async {
+      var dispatchCalls = 0;
+      final service = AiCloudEmbeddingInvocationService(
+        resolveEmbeddingModel: () async => _resolved(),
+        loadConsent: (_) async => consent(allowKnowledge: false),
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudEmbeddingRequest request,
+        }) async {
+          dispatchCalls++;
+          return response();
+        },
+      );
+
+      await expectLater(
+        service.embed(
+          request: _request(inputs: const ['knowledge source'], tokenCounts: const [8]),
+          dataScope: AiCloudEmbeddingDataScope.knowledge,
+        ),
+        throwsA(isA<AiCloudEmbeddingInvocationException>().having(
+          (error) => error.code,
+          'code',
+          'AI_CLOUD_EMBEDDING_KNOWLEDGE_SCOPE_NOT_AUTHORIZED',
+        )),
+      );
+      expect(dispatchCalls, 0);
+    });
+
+    test('rejects absent or Provider-mismatched consent without dispatch', () async {
+      var dispatchCalls = 0;
+      final noConsent = AiCloudEmbeddingInvocationService(
+        resolveEmbeddingModel: () async => _resolved(),
+        loadConsent: (_) async => null,
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudEmbeddingRequest request,
+        }) async {
+          dispatchCalls++;
+          return response();
+        },
+      );
+      await expectLater(
+        noConsent.embed(
+          request: _request(),
+          dataScope: AiCloudEmbeddingDataScope.userText,
+        ),
+        throwsA(isA<AiCloudEmbeddingInvocationException>().having(
+          (error) => error.code,
+          'code',
+          'AI_CLOUD_EMBEDDING_CONSENT_REQUIRED',
+        )),
+      );
+
+      final mismatchedConsent = AiCloudEmbeddingInvocationService(
+        resolveEmbeddingModel: () async => _resolved(),
+        loadConsent: (_) async => consent(
+          providerId: 'other-provider',
+          confirmedProviderId: 'user-provider',
+        ),
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudEmbeddingRequest request,
+        }) async {
+          dispatchCalls++;
+          return response();
+        },
+      );
+      await expectLater(
+        mismatchedConsent.embed(
+          request: _request(),
+          dataScope: AiCloudEmbeddingDataScope.userText,
+        ),
+        throwsA(isA<AiCloudEmbeddingInvocationException>().having(
+          (error) => error.code,
+          'code',
+          'AI_CLOUD_EMBEDDING_PROVIDER_CONSENT_MISMATCH',
+        )),
+      );
+      expect(dispatchCalls, 0);
+    });
+
+    test('rejects an unsupported provider protocol before loading consent', () async {
+      var consentLoads = 0;
+      var dispatchCalls = 0;
+      final service = AiCloudEmbeddingInvocationService(
+        resolveEmbeddingModel: () async =>
+            _resolved(providerProtocol: 'different-adapter'),
+        loadConsent: (_) async {
+          consentLoads++;
+          return consent();
+        },
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudEmbeddingRequest request,
+        }) async {
+          dispatchCalls++;
+          return response();
+        },
+      );
+
+      await expectLater(
+        service.embed(
+          request: _request(),
+          dataScope: AiCloudEmbeddingDataScope.userText,
+        ),
+        throwsA(isA<AiCloudEmbeddingInvocationException>().having(
+          (error) => error.code,
+          'code',
+          'AI_CLOUD_EMBEDDING_PROTOCOL_UNSUPPORTED',
+        )),
+      );
+      expect(consentLoads, 0);
+      expect(dispatchCalls, 0);
+    });
+
+    test('keeps task-resolution errors stable and does not dispatch', () async {
+      var dispatchCalls = 0;
+      final service = AiCloudEmbeddingInvocationService(
+        resolveEmbeddingModel: () async {
+          throw const AiTaskModelResolutionException('AI_MODEL_CONFIG_NOT_FOUND');
+        },
+        loadConsent: (_) async => consent(),
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudEmbeddingRequest request,
+        }) async {
+          dispatchCalls++;
+          return response();
+        },
+      );
+
+      await expectLater(
+        service.embed(
+          request: _request(),
+          dataScope: AiCloudEmbeddingDataScope.userText,
+        ),
+        throwsA(isA<AiCloudEmbeddingInvocationException>().having(
+          (error) => error.code,
+          'code',
+          'AI_MODEL_CONFIG_NOT_FOUND',
+        )),
+      );
+      expect(dispatchCalls, 0);
+    });
+
+    test('rejects a non-Embedding result returned by the Gateway contract', () async {
+      final service = AiCloudEmbeddingInvocationService(
+        resolveEmbeddingModel: () async => _resolved(),
+        loadConsent: (_) async => consent(),
+        dispatch: ({
+          required String selectedProviderId,
+          required String selectedModelConfigId,
+          required AiCloudReasoningConsent consent,
+          required AiCloudEmbeddingRequest request,
+        }) async =>
+            'not-an-embedding-response',
+      );
+
+      await expectLater(
+        service.embed(
+          request: _request(),
+          dataScope: AiCloudEmbeddingDataScope.userText,
+        ),
+        throwsA(isA<AiCloudEmbeddingInvocationException>().having(
+          (error) => error.code,
+          'code',
+          'AI_CLOUD_EMBEDDING_GATEWAY_RESPONSE_INVALID',
+        )),
+      );
+    });
+  });
+
 }

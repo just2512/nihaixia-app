@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import '../models/ai_model_config.dart';
+import '../models/ai_cloud_reasoning_consent.dart';
+import '../data/ai_cloud_reasoning_consent_repository.dart';
 import '../models/ai_provider_config.dart';
 import '../services/ai_model_gateway.dart';
 import '../services/ai_http_transport.dart';
@@ -328,3 +330,182 @@ class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
     return null;
   }
 }
+
+/// The data category of one explicit Cloud Embedding batch.
+/// Query text and indexed knowledge are authorized independently.
+enum AiCloudEmbeddingDataScope { userText, knowledge }
+
+class AiCloudEmbeddingInvocationException implements Exception {
+  const AiCloudEmbeddingInvocationException(this.code);
+
+  final String code;
+
+  @override
+  String toString() => 'AiCloudEmbeddingInvocationException($code)';
+}
+
+typedef AiCloudEmbeddingConsentLoader = Future<AiCloudReasoningConsent?>
+    Function(AiProviderConfig provider);
+
+typedef AiCloudEmbeddingDispatch = Future<Object?> Function({
+  required String selectedProviderId,
+  required String selectedModelConfigId,
+  required AiCloudReasoningConsent consent,
+  required AiCloudEmbeddingRequest request,
+});
+
+/// Provider-bound consent and task selection in front of the single
+/// AiModelGateway boundary.
+///
+/// This service does not read credentials, perform HTTP, retry, change
+/// Provider/Model selection or fall back to another runtime. [fromDependencies]
+/// routes through the current Gateway, which re-resolves the exact task and
+/// owns ai_access, entitlement, AI switch, Credential Vault and Adapter checks.
+class AiCloudEmbeddingInvocationService {
+  AiCloudEmbeddingInvocationService({
+    required Future<AiResolvedTaskModel> Function() resolveEmbeddingModel,
+    required AiCloudEmbeddingConsentLoader loadConsent,
+    required AiCloudEmbeddingDispatch dispatch,
+  })  : _resolveEmbeddingModel = resolveEmbeddingModel,
+        _loadConsent = loadConsent,
+        _dispatch = dispatch;
+
+  factory AiCloudEmbeddingInvocationService.fromDependencies({
+    required AiTaskModelResolver taskModelResolver,
+    required AiCloudReasoningConsentRepository consentRepository,
+    required AiModelGateway gateway,
+  }) {
+    return AiCloudEmbeddingInvocationService(
+      resolveEmbeddingModel: () =>
+          taskModelResolver.resolve(AiTaskKind.embedding),
+      loadConsent: consentRepository.loadForProvider,
+      dispatch: ({
+        required String selectedProviderId,
+        required String selectedModelConfigId,
+        required AiCloudReasoningConsent consent,
+        required AiCloudEmbeddingRequest request,
+      }) {
+        return gateway.invoke(
+          taskKind: AiTaskKind.embedding,
+          request: request,
+          expectedProviderId: selectedProviderId,
+          expectedModelConfigId: selectedModelConfigId,
+        );
+      },
+    );
+  }
+
+  final Future<AiResolvedTaskModel> Function() _resolveEmbeddingModel;
+  final AiCloudEmbeddingConsentLoader _loadConsent;
+  final AiCloudEmbeddingDispatch _dispatch;
+
+  Future<AiCloudEmbeddingResponse> embed({
+    required AiCloudEmbeddingRequest request,
+    required AiCloudEmbeddingDataScope dataScope,
+  }) async {
+    final AiResolvedTaskModel resolved;
+    try {
+      resolved = await _resolveEmbeddingModel();
+    } on AiTaskModelResolutionException catch (error) {
+      throw AiCloudEmbeddingInvocationException(error.code);
+    } on Object {
+      throw const AiCloudEmbeddingInvocationException(
+        'AI_CLOUD_EMBEDDING_TASK_SELECTION_UNAVAILABLE',
+      );
+    }
+
+    if (resolved.requestedTaskKind != AiTaskKind.embedding) {
+      throw const AiCloudEmbeddingInvocationException(
+        'AI_CLOUD_EMBEDDING_TASK_KIND_MISMATCH',
+      );
+    }
+    final model = resolved.modelConfig;
+    if (model == null || model.taskKind != AiTaskKind.embedding) {
+      throw const AiCloudEmbeddingInvocationException(
+        'AI_CLOUD_EMBEDDING_MODEL_NOT_CONFIGURED',
+      );
+    }
+    if (!model.enabled) {
+      throw const AiCloudEmbeddingInvocationException(
+        'AI_CLOUD_EMBEDDING_MODEL_DISABLED',
+      );
+    }
+    if (model.runtimeKind != AiRuntimeKind.cloud) {
+      // This is an explicit Cloud entry point, not an auto-routing policy.
+      throw const AiCloudEmbeddingInvocationException(
+        'AI_CLOUD_EMBEDDING_SELECTED_MODEL_NOT_CLOUD',
+      );
+    }
+
+    final provider = resolved.provider;
+    if (provider == null ||
+        !provider.enabled ||
+        model.providerId != provider.providerId) {
+      throw const AiCloudEmbeddingInvocationException(
+        'AI_CLOUD_EMBEDDING_PROVIDER_SELECTION_INVALID',
+      );
+    }
+    if (provider.protocolAdapterId !=
+            AiOpenAiEmbeddingAdapter.adapterIdentity ||
+        model.apiProtocolId != AiOpenAiEmbeddingAdapter.protocolIdentity) {
+      throw const AiCloudEmbeddingInvocationException(
+        'AI_CLOUD_EMBEDDING_PROTOCOL_UNSUPPORTED',
+      );
+    }
+
+    final AiCloudReasoningConsent? consent;
+    try {
+      consent = await _loadConsent(provider);
+    } on Object {
+      throw const AiCloudEmbeddingInvocationException(
+        'AI_CLOUD_EMBEDDING_CONSENT_UNAVAILABLE',
+      );
+    }
+    if (consent == null) {
+      throw const AiCloudEmbeddingInvocationException(
+        'AI_CLOUD_EMBEDDING_CONSENT_REQUIRED',
+      );
+    }
+    if (consent.providerId != provider.providerId ||
+        consent.confirmedProviderId != provider.providerId) {
+      throw const AiCloudEmbeddingInvocationException(
+        'AI_CLOUD_EMBEDDING_PROVIDER_CONSENT_MISMATCH',
+      );
+    }
+    if (dataScope == AiCloudEmbeddingDataScope.userText &&
+        !consent.allowUserText) {
+      throw const AiCloudEmbeddingInvocationException(
+        'AI_CLOUD_EMBEDDING_USER_TEXT_SCOPE_NOT_AUTHORIZED',
+      );
+    }
+    if (dataScope == AiCloudEmbeddingDataScope.knowledge &&
+        !consent.allowKnowledge) {
+      throw const AiCloudEmbeddingInvocationException(
+        'AI_CLOUD_EMBEDDING_KNOWLEDGE_SCOPE_NOT_AUTHORIZED',
+      );
+    }
+
+    final Object? result;
+    try {
+      result = await _dispatch(
+        selectedProviderId: provider.providerId,
+        selectedModelConfigId: model.modelConfigId,
+        consent: consent,
+        request: request,
+      );
+    } on AiModelGatewayException {
+      rethrow;
+    } on Object {
+      throw const AiCloudEmbeddingInvocationException(
+        'AI_CLOUD_EMBEDDING_DISPATCH_FAILED',
+      );
+    }
+    if (result is! AiCloudEmbeddingResponse) {
+      throw const AiCloudEmbeddingInvocationException(
+        'AI_CLOUD_EMBEDDING_GATEWAY_RESPONSE_INVALID',
+      );
+    }
+    return result;
+  }
+}
+
