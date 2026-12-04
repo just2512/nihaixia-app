@@ -9,7 +9,7 @@
 
 ## Scope and dependency
 
-This is the persistence half of Stage 7. PR #690 supplied the immutable `AiEmbeddingIndexGeneration` domain contract and was squash-merged at `9019d4398c663d864de4b37744c59712765241f3`. PR #692 subsequently merged the Cloud Embedding Adapter at `70a28d7f4b686ecd9b8949b621ba0f86f608c44e`. The failed first attempt #691 was superseded and closed; PR #693 is a replacement rebuilt directly on this latest master, carrying only the eight Stage 7 persistence-owned paths.
+This is the persistence half of Stage 7. PR #690 supplied the immutable `AiEmbeddingIndexGeneration` domain contract and was squash-merged at `9019d4398c663d864de4b37744c59712765241f3`. PR #692 subsequently merged the Cloud Embedding Adapter at `70a28d7f4b686ecd9b8949b621ba0f86f608c44e`. The failed first attempt #691 was superseded and closed; PR #693 is a replacement rebuilt directly on this latest master, carrying the eight Stage 7 persistence paths plus three existing schema-compatibility regression files.
 
 Before implementation, the current master database schema was verified as version 9. No other currently open PR owns `lib/data/database_helper.dart`. This task advances it sequentially to version 10 and does not rewrite prior migrations.
 
@@ -18,6 +18,9 @@ Before implementation, the current master database schema was verified as versio
 - `lib/data/database_helper.dart` — schema version 10 and the v9-to-v10 additive migration.
 - `lib/services/ai_vector_index_store.dart` — generation/vector persistence, validation and atomic active-generation switching.
 - `test/ai_vector_index_store_test.dart` — FFI-backed schema, migration, vector and lifecycle regressions.
+- `test/ai_model_config_repository_test.dart` — keep fresh-schema and v8-to-v10 migration expectations aligned with the current schema.
+- `test/ai_runtime_access_coordinator_architecture_test.dart` — keep the no-extra-schema assertion aligned with the schema version introduced by Stage 7.
+- `test/assistant_tool_invocation_ledger_storage_test.dart` — retain transcript migration coverage against the current schema version.
 - `docs/tasks/AI-EMBEDDING-INDEX-PERSISTENCE-20261204.md`.
 - Exact Fork License and DEP5 registration for the three new paths; the existing DatabaseHelper path remains under its existing mapping.
 
@@ -68,3 +71,14 @@ Keep this PR unmerged until Branch validation (analysis + changed tests), Flutte
 - On PR #693 HEAD \`051e976a11e32fab769de33f349a96e3101d5a0b\`, Branch validation passed and Fork License passed; Flutter regression was still running at the observation point. Those statuses are historical for that exact SHA only. The ledger/task-card closeout commits change PR HEAD, so all five gates must be freshly checked on the final PR HEAD.
 - No PR #690 parent branch or third actor is awaited. Remote owns the source, tests, migration, task card, ledger, license metadata, PR and CI. Local owns only Find N2 device TRACE. The default retrieval path is still not connected to this persistence store.
 - Merge only after Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License all report SUCCESS on the exact final HEAD; then verify master Push CI. Device acceptance remains LOCAL ONLY / MISSING / UNKNOWN.
+
+
+## 2026-12-04 — schema v10 dependent-regression correction
+
+The first full Flutter run on PR #693 HEAD `f41679b53b84a17681fa8b9ed52e0427864f8986` failed exactly four pre-existing regression cases because they hard-coded schema version 9 after this task correctly advanced DatabaseHelper to version 10:
+
+- `ai_model_config_repository_test.dart`: fresh schema and v8-to-current migration expected 9 instead of 10.
+- `ai_runtime_access_coordinator_architecture_test.dart`: source assertion expected the literal `version: 9`.
+- `assistant_tool_invocation_ledger_storage_test.dart`: transcript migration expected version 9.
+
+The production v9-to-v10 migration is unchanged. The three affected tests now assert v10; the config migration checks that both index-generation and vector tables exist after the v8-to-v10 upgrade. No tests were removed, skipped, weakened or renamed to evade the failures. All acceptance results must be re-run on the new final PR HEAD.
