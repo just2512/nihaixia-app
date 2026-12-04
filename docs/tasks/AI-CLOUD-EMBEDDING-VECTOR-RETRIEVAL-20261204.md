@@ -2,7 +2,8 @@
 
 > Status: IN_PROGRESS / isolated Cloud query orchestration implemented; exact-HEAD CI pending
 > Owner: Remote (query service, tests, task card, PR and CI); Local (Find N2 device execution only)
-> Base: stacked on Stage 7 Batch 7 mapper PR #707 at `b334993c6996d25a59e5bf46394d0a90b64b8f65`
+> Base: `master@b2ac7710bcdd4e1c4bd0f74da22c948aab53a77e` (post-PR #707 squash merge)
+> Branch: `feat/ai-cloud-embedding-vector-query-master-20261204`
 > Plan: `docs/ai-local-cloud-model-development-plan.md` ??5, 7.1, 7.3 steps 1-8, 13.4, 14 Stage 7, 15
 
 ## Scope
@@ -48,5 +49,5 @@ The branch is stacked on #707 because it consumes that PR's strict source-to-evi
 ## Acceptance
 
 - Exact targeted Flutter tests/analyzer and all five required PR gates must pass on the final PR HEAD. SKIPPED is not PASS.
-- This PR remains dependent on #707; after #707 merges, rebuild this branch from latest master by cherry-picking only this batch commit, add its own DEP5/Fork inventory/ledger registration, and rerun all five gates on the clean master-based PR.
+- PR #707 has been squash-merged into the base recorded above. This branch was rebuilt from that exact master SHA by cherry-picking only Batch 8 commit `e51e022051abe59f1cb878120079be885125a125`; its diff contains only this task card, query service and focused test. All five gates must pass on this clean master-based PR HEAD.
 - No App production call site or Find N2 device query-path result is claimed.
