@@ -13,13 +13,12 @@ import 'package:nihaisha_app/services/ai_vector_index_store.dart';
 
 class _FixedTokenCounter implements AiEmbeddingTokenCounter {
   const _FixedTokenCounter({
-    this.tokenizerId = 'tokenizer-v1',
     this.tokenizerRevision = 'revision-1',
     this.count = 5,
   });
 
   @override
-  final String tokenizerId;
+  final String tokenizerId = 'tokenizer-v1';
 
   @override
   final String tokenizerRevision;
@@ -33,6 +32,7 @@ class _FixedTokenCounter implements AiEmbeddingTokenCounter {
 AiResolvedTaskModel _resolved({
   String modelConfigId = 'embedding-config-1',
   String modelFingerprint = 'embedding-fingerprint-v1',
+  String tokenizerId = 'tokenizer-v1',
   String tokenizerRevision = 'revision-1',
   String modelIdentifier = 'embedding-model-v1',
   String normalization = 'l2',
