@@ -2,7 +2,7 @@
 
 > Status: IN_PROGRESS / protocol Adapter + provider-bound Gateway invocation service; live Provider E2E pending
 > Owner: Remote
-> Base: master \`10caed73d8856b157e4e81cb5a78206ee5b296c5\`
+> Base: master \`b6aa3edfbd7babb21ef6a2ca0ed0a93530c56892\`
 > Branch: \`fix/ai-cloud-embedding-response-model-binding-20261204\`
 > Plan: \`docs/ai-local-cloud-model-development-plan.md\` §7, §13.4, §14, §14.1, §15
 
@@ -63,4 +63,4 @@ A missing `model` field remains accepted as a protocol response only with `repor
 
 ## Current rebase closeout — 2026-12-04
 
-The branch was rebased onto exact current master baseline 10caed73d8856b157e4e81cb5a78206ee5b296c5 after PR #689 merged. Previous-base CI evidence does not transfer. Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License must all pass on the final PR head. This patch does not claim real Provider E2E, model-space equivalence, index activation or Find N2 runtime evidence.
+The branch was rebased onto exact current master baseline b6aa3edfbd7babb21ef6a2ca0ed0a93530c56892 after PR #689 and PR #696 merged. Previous-base CI evidence does not transfer. Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License must all pass on the final PR head. This patch does not claim real Provider E2E, model-space equivalence, index activation or Find N2 runtime evidence.
