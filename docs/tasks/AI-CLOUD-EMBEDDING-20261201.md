@@ -2,8 +2,8 @@
 
 > Status: IN_PROGRESS / protocol Adapter + provider-bound Gateway invocation service; live Provider E2E pending
 > Owner: Remote
-> Base: master \`8dcd6bbe9417ecd670e65f00891dd5b9357bb4ea\`
-> Branch: \`work/ai-cloud-embedding-adapter-master-8dcd6bb-20261201\`
+> Base: master \`10caed73d8856b157e4e81cb5a78206ee5b296c5\`
+> Branch: \`fix/ai-cloud-embedding-response-model-binding-20261204\`
 > Plan: \`docs/ai-local-cloud-model-development-plan.md\` §7, §13.4, §14, §14.1, §15
 
 ## 1. Goal and dependency boundary
@@ -59,3 +59,8 @@ Final PR HEAD must pass all five gates on the exact SHA: Branch validation, Flut
 The OpenAI-compatible Embeddings response may include a `model` field. The adapter now rejects a non-empty returned model identifier unless it exactly matches the selected `ModelConfig.modelIdentifier`, using `AI_CLOUD_EMBEDDING_RESPONSE_MODEL_MISMATCH`. This prevents an explicit provider-side alias/routing mismatch from being silently accepted into the selected generation's model space.
 
 A missing `model` field remains accepted as a protocol response only with `reportedModel == null` (UNKNOWN); this is not model-identity evidence and cannot independently authorize a generation fingerprint. Tests cover exact match, mismatch rejection and omitted-model UNKNOWN. No live Provider request or index activation is claimed.
+
+
+## Current rebase closeout — 2026-12-04
+
+The branch was rebased onto exact current master baseline 10caed73d8856b157e4e81cb5a78206ee5b296c5 after PR #689 merged. Previous-base CI evidence does not transfer. Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License must all pass on the final PR head. This patch does not claim real Provider E2E, model-space equivalence, index activation or Find N2 runtime evidence.
