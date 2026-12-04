@@ -1,8 +1,8 @@
 # AI-CANDIDATE-EVIDENCE-PROVENANCE-20261204 - Stage 7 provenance contract
 
 > Status: IN_PROGRESS / DTO fields and propagation regression tests implemented; exact-HEAD cloud CI pending
-> Base: `master@a5e5107c03f3d18dd03bf58a9f16927286e3ea7b`
-> Branch: `feat/ai-evidence-provenance-post-704-20261204`
+> Base: `master@b6f05c71147bc5eef86540ad7f11709478b6f5e9`
+> Branch: `feat/ai-evidence-provenance-master-20261204`
 > Owner: Remote (model, tests, task card, DEP5/Fork inventory, ledger, PR and CI); Local (Find N2 device TRACE only)
 > Plan: `docs/ai-local-cloud-model-development-plan.md` section 7.3 and Section 14 Stage 7
 
