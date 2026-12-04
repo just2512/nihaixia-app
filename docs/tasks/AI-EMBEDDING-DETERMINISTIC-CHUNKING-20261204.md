@@ -38,5 +38,5 @@ Close the explicit Stage 7 gap: `AiEmbeddingChunkIdentity` hashes an already seg
 ## Acceptance
 
 - Run the focused tests, Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License on the exact final PR HEAD. SKIPPED is not PASS.
-- Prove exact text reconstruction, stable IDs, sourceVersion/backlink projection and current golden retrieval regressions before any default-path enablement.
+- Prove exact text reconstruction, stable IDs, sourceVersion/backlink/completeness snapshot projection and current golden retrieval regressions before any default-path enablement.
 - Verify Push CI after merge. Device status remains UNKNOWN until actual Find N2 TRACE.

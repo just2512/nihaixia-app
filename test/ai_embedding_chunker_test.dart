@@ -9,6 +9,7 @@ AiEmbeddingSourceDocument _source({
   String title = 'Test chapter',
   String localBacklink = 'guji:book-a#chapter:1',
   bool hasLocalBacklink = true,
+  String contentCompleteness = 'complete',
 }) =>
     AiEmbeddingSourceDocument.create(
       sourceId: sourceId,
@@ -19,7 +20,7 @@ AiEmbeddingSourceDocument _source({
       sourceLabel: 'Test corpus',
       localBacklink: localBacklink,
       hasLocalBacklink: hasLocalBacklink,
-      contentCompleteness: 'complete',
+      contentCompleteness: contentCompleteness,
       content: content,
     );
 
@@ -140,6 +141,34 @@ void main() {
       expect(record.chunkId, chunk.chunkId);
       expect(record.contentHash, chunk.contentHash);
       expect(record.values, [0.6, 0.8]);
+    });
+
+    test('source locator and completeness contribute to snapshot identity', () {
+      const sourceText = 'alpha beta gamma delta';
+      final original = const AiEmbeddingChunker().chunk(
+        _source(content: sourceText),
+      );
+      final rebound = const AiEmbeddingChunker().chunk(
+        _source(
+          content: sourceText,
+          localBacklink: 'guji:book-a#chapter:2',
+        ),
+      );
+      final truncated = const AiEmbeddingChunker().chunk(
+        _source(
+          content: sourceText,
+          contentCompleteness: 'truncated',
+        ),
+      );
+
+      expect(rebound.single.contentHash, original.single.contentHash);
+      expect(truncated.single.contentHash, original.single.contentHash);
+      expect(rebound.single.chunkId, isNot(original.single.chunkId));
+      expect(truncated.single.chunkId, isNot(original.single.chunkId));
+      expect(rebound.single.source.sourceSnapshotHash,
+          isNot(original.single.source.sourceSnapshotHash));
+      expect(truncated.single.source.sourceSnapshotHash,
+          isNot(original.single.source.sourceSnapshotHash));
     });
 
     test('changes identity when chunking version changes', () {
