@@ -5664,3 +5664,13 @@ PR HEAD 门禁证据：
 - PR #693 owns the current ledger, schema and shared license inventory paths; PR #694 deliberately avoids those files. One active modifier per file is preserved.
 - No Find N2 device TRACE was produced in this session. Local E/R runtime, E4B and device behavior stay LOCAL ONLY / MISSING / UNKNOWN. CI and desktop status are not device evidence.
 - Finish cloud source, automated tests, documentation and CI first. Then perform the consolidated Find N2 acceptance. UNKNOWN must not be relabeled PASS.
+
+
+## 171. 2026-12-04 PR #693 schema v10 dependent-regression correction
+
+- **Failing exact HEAD:** `f41679b53b84a17681fa8b9ed52e0427864f8986` on branch `fix/ai-vector-index-store-ast-20261204`. Branch validation job `144901765444` SUCCESS; Flutter run `47291801143` / job `144901765833` FAILURE; Android arm64/JVM job `144905477739` SUCCESS; PR required gate job `144907236079` FAILURE; Fork License run `47291800958` / job `144901722852` SUCCESS.
+- **Failure classification:** the Flutter full suite reported four stale schema-version assertions: two in `ai_model_config_repository_test.dart` (fresh schema and v8 upgrade), one in `ai_runtime_access_coordinator_architecture_test.dart`, and one in `assistant_tool_invocation_ledger_storage_test.dart`. Each compared expected 9 with actual 10. The new schema v10 migration itself did not fail.
+- **Correction:** Remote updates those three existing test files to expect schema v10. The v8-to-v10 migration regression now also asserts creation of `ai_embedding_index_generations` and `ai_embedding_vectors`. Production schema/migration code is not modified by this correction; no test is deleted or weakened.
+- **Task ownership:** these three regression files are added to PR #693's owned path list because they assert the database version advanced by the same Stage 7 migration. The shared Core-2 retrieval surface remains untouched and locked until the persistence PR closes.
+- **Correction commit:** `5200c7d0ca5676932e550f7d39df02781efbba2a` (test and task-card update, parent `f41679b53b84a17681fa8b9ed52e0427864f8986`). The following ledger-bearing commit is its direct child; the branch is moved once after both commits are created so only the final combined tree triggers new CI.
+- The old SHA's FAIL/SUCCESS results remain attached only to `f41679b53b84a17681fa8b9ed52e0427864f8986`. All five gates must report SUCCESS on the final updated PR HEAD before merge. Find N2 device evidence remains LOCAL ONLY / MISSING / UNKNOWN.
