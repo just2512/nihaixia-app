@@ -239,6 +239,15 @@ class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
         'AI_CLOUD_EMBEDDING_RESPONSE_MODEL_INVALID',
       );
     }
+    // A Provider may route an alias to a different embedding model. Never
+    // accept a response that explicitly identifies a different model space
+    // from the one pinned in the selected ModelConfig. An omitted model stays
+    // UNKNOWN and is not evidence of provider-side model identity.
+    if (reportedModel != null && reportedModel != config.modelIdentifier) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_RESPONSE_MODEL_MISMATCH',
+      );
+    }
 
     return AiCloudEmbeddingResponse(
       embeddings: ordered.cast<List<double>>(),

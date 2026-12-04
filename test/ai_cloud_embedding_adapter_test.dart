@@ -125,6 +125,7 @@ void main() {
 
       expect(result.dimension, 2);
       expect(result.normalization, 'l2');
+      expect(result.reportedModel, 'embedding-model-v1');
       expect(result.embeddings, [
         [0.6, 0.8],
         [0.0, 1.0],
@@ -139,6 +140,50 @@ void main() {
       expect(body['input'], ['query one', '资料片段二']);
       expect(body['encoding_format'], 'float');
       expect(body.containsKey('dimensions'), isFalse);
+    });
+
+    test('rejects a provider-reported model different from the selected model', () async {
+      final transport = AiHttpTransport(
+        client: _ResponseClient((_) async => http.StreamedResponse(
+              Stream.value(utf8.encode(jsonEncode(
+                _payload(model: 'provider-routed-other-model'),
+              ))),
+              200,
+              headers: const {'content-type': 'application/json'},
+            )),
+      );
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+
+      await expectLater(
+        adapter.invoke(
+          model: _resolved(modelId: 'embedding-model-v1'),
+          request: _request(),
+          credential: 'secret',
+        ),
+        throwsA(adapterError('AI_CLOUD_EMBEDDING_RESPONSE_MODEL_MISMATCH')),
+      );
+    });
+
+    test('keeps omitted provider model identity UNKNOWN', () async {
+      final payload = _payload()..remove('model');
+      final transport = AiHttpTransport(
+        client: _ResponseClient((_) async => http.StreamedResponse(
+              Stream.value(utf8.encode(jsonEncode(payload))),
+              200,
+              headers: const {'content-type': 'application/json'},
+            )),
+      );
+      addTearDown(transport.close);
+      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+
+      final result = await adapter.invoke(
+        model: _resolved(),
+        request: _request(),
+        credential: 'secret',
+      ) as AiCloudEmbeddingResponse;
+
+      expect(result.reportedModel, isNull);
     });
 
     test('preserves provider vectors when normalization is none', () async {
