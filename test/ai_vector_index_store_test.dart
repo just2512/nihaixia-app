@@ -1,0 +1,455 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nihaisha_app/data/database_helper.dart';
+import 'package:nihaisha_app/models/ai_embedding_index_generation.dart';
+import 'package:nihaisha_app/services/ai_vector_index_store.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+void main() {
+  late Directory directory;
+  late AiVectorIndexStore store;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+  });
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('ai-vector-index-');
+    DatabaseHelper.configureTestDatabase(
+      'vector-index.db',
+      factory: databaseFactoryFfi,
+      directoryPath: directory.path,
+    );
+    store = AiVectorIndexStore();
+  });
+
+  tearDown(() async {
+    await DatabaseHelper.closeTestDatabase();
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+  });
+
+  test('creates schema version 10 and both index tables on a fresh database',
+      () async {
+    final db = await DatabaseHelper.instance.database;
+    final version = await db.getVersion();
+    final rows = await db.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?)",
+      ['ai_embedding_index_generations', 'ai_embedding_vectors'],
+    );
+
+    expect(version, 10);
+    expect(
+      rows.map((row) => row['name']).toSet(),
+      {'ai_embedding_index_generations', 'ai_embedding_vectors'},
+    );
+    final generationColumns = await db.rawQuery(
+      'PRAGMA table_info(ai_embedding_index_generations)',
+    );
+    expect(
+      generationColumns.map((row) => row['name']),
+      containsAll(['expected_vector_count', 'expected_manifest_checksum']),
+    );
+  });
+
+  test('database rejects VALIDATING state without a persisted manifest seal',
+      () async {
+    final generation = _buildingGeneration();
+    await store.createGeneration(generation);
+    final db = await DatabaseHelper.instance.database;
+
+    await expectLater(
+      db.update(
+        'ai_embedding_index_generations',
+        {'status': 'validating'},
+        where: 'generation_id = ?',
+        whereArgs: [generation.generationId],
+      ),
+      throwsA(isA<DatabaseException>()),
+    );
+
+    expect(
+      (await store.getGeneration(generation.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.building,
+    );
+  });
+
+  test('upgrades schema version 9 without deleting existing user data',
+      () async {
+    final legacyPath = p.join(directory.path, 'legacy-v9.db');
+    final legacy = await databaseFactoryFfi.openDatabase(
+      legacyPath,
+      options: OpenDatabaseOptions(
+        version: 9,
+        onCreate: (db, version) async {
+          await db.execute(
+            'CREATE TABLE migration_sentinel(value TEXT NOT NULL)',
+          );
+          await db.insert('migration_sentinel', {'value': 'keep-user-data'});
+        },
+      ),
+    );
+    await legacy.close();
+
+    DatabaseHelper.configureTestDatabase(
+      'legacy-v9.db',
+      factory: databaseFactoryFfi,
+      directoryPath: directory.path,
+    );
+    final upgraded = await DatabaseHelper.instance.database;
+    final preserved = await upgraded.query('migration_sentinel');
+    final indexTables = await upgraded.rawQuery(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?)",
+      ['ai_embedding_index_generations', 'ai_embedding_vectors'],
+    );
+
+    expect(await upgraded.getVersion(), 10);
+    expect(preserved.single['value'], 'keep-user-data');
+    expect(indexTables, hasLength(2));
+  });
+
+  test('stores vectors as Float32 little-endian and reads their source identity',
+      () async {
+    final generation = _buildingGeneration(dimension: 2);
+    await store.createGeneration(generation);
+    await store.addVectors(
+      generationId: generation.generationId,
+      vectors: [_vector('chunk-a', [0.6, 0.8])],
+    );
+
+    final db = await DatabaseHelper.instance.database;
+    final rows = await db.query(
+      'ai_embedding_vectors',
+      columns: ['vector_f32le'],
+      where: 'generation_id = ?',
+      whereArgs: [generation.generationId],
+    );
+    final bytes = rows.single['vector_f32le'] as Uint8List;
+    final data = ByteData.sublistView(bytes);
+
+    expect(bytes, hasLength(8));
+    expect(data.getFloat32(0, Endian.little), closeTo(0.6, 0.00001));
+    expect(data.getFloat32(4, Endian.little), closeTo(0.8, 0.00001));
+    expect(await store.countVectors(generation.generationId), 1);
+  });
+
+  test('rejects an empty validation generation without changing its status',
+      () async {
+    final generation = _buildingGeneration();
+    await store.createGeneration(generation);
+
+    await expectLater(
+      _markValidating(
+        generation,
+        store,
+        expectedVectors: [_vector('missing-chunk', [0.6, 0.8])],
+      ),
+      throwsStateError,
+    );
+
+    expect(
+      (await store.getGeneration(generation.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.building,
+    );
+  });
+
+  test('rolls back an entire vector batch when a later vector is invalid',
+      () async {
+    final generation = _buildingGeneration(dimension: 2);
+    await store.createGeneration(generation);
+
+    await expectLater(
+      store.addVectors(
+        generationId: generation.generationId,
+        vectors: [
+          _vector('chunk-valid', [0.6, 0.8]),
+          _vector('chunk-bad-dimension', [1.0]),
+        ],
+      ),
+      throwsStateError,
+    );
+
+    expect(await store.countVectors(generation.generationId), 0);
+    expect(
+      (await store.getGeneration(generation.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.building,
+    );
+  });
+
+  test('rejects NaN, infinity and non-unit vectors for an L2 generation',
+      () async {
+    final generation = _buildingGeneration(dimension: 2);
+    await store.createGeneration(generation);
+
+    for (final values in [
+      [double.nan, 1.0],
+      [double.infinity, 0.0],
+      [0.5, 0.5],
+      [0.0, 0.0],
+    ]) {
+      await expectLater(
+        store.addVectors(
+          generationId: generation.generationId,
+          vectors: [_vector('chunk-${values.hashCode}', values)],
+        ),
+        throwsStateError,
+      );
+    }
+
+    expect(await store.countVectors(generation.generationId), 0);
+  });
+
+  test('rejects missing or rebound source/chunk rows against the expected manifest',
+      () async {
+    final generation = _buildingGeneration(dimension: 2);
+    await store.createGeneration(generation);
+    await store.addVectors(
+      generationId: generation.generationId,
+      vectors: [_vector('stored-chunk', [0.6, 0.8])],
+    );
+
+    await expectLater(
+      _markValidating(
+        generation,
+        store,
+        expectedVectors: [_vector('expected-chunk', [0.6, 0.8])],
+      ),
+      throwsStateError,
+    );
+
+    expect(
+      (await store.getGeneration(generation.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.building,
+    );
+  });
+
+  test('does not allow vector writes after a generation enters VALIDATING',
+      () async {
+    final generation = _buildingGeneration(dimension: 2);
+    await store.createGeneration(generation);
+    await store.addVectors(
+      generationId: generation.generationId,
+      vectors: [_vector('chunk-a', [0.6, 0.8])],
+    );
+    await _markValidating(
+      generation,
+      store,
+      expectedVectors: [_vector('chunk-a', [0.6, 0.8])],
+    );
+
+    await expectLater(
+      store.addVectors(
+        generationId: generation.generationId,
+        vectors: [_vector('chunk-b', [0.6, 0.8])],
+      ),
+      throwsStateError,
+    );
+
+    expect(await store.countVectors(generation.generationId), 1);
+  });
+
+  test('atomically switches active generation and never mixes vector rows',
+      () async {
+    final first = _buildingGeneration(id: 'generation-1', dimension: 2);
+    await _stageAndActivate(first, store, 'chunk-first');
+
+    final second = _buildingGeneration(id: 'generation-2', dimension: 2);
+    await store.createGeneration(second);
+    await store.addVectors(
+      generationId: second.generationId,
+      vectors: [_vector('chunk-second', [0.8, 0.6])],
+    );
+    await _markValidating(
+      second,
+      store,
+      expectedVectors: [_vector('chunk-second', [0.8, 0.6])],
+    );
+    final activated = await store.activateGeneration(second.generationId);
+
+    final previous = await store.getGeneration(first.generationId);
+    final snapshot = await store.loadActiveSnapshot();
+
+    expect(activated.status, AiEmbeddingIndexGenerationStatus.active);
+    expect(previous?.status, AiEmbeddingIndexGenerationStatus.retired);
+    expect(snapshot?.generation.generationId, 'generation-2');
+    expect(snapshot?.vectors, hasLength(1));
+    expect(snapshot?.vectors.single.chunkId, 'chunk-second');
+    expect(snapshot?.vectors.single.values, [closeTo(0.8, 0.00001), closeTo(0.6, 0.00001)]);
+    expect(snapshot?.vectors.single.sourceId, 'source-1');
+    expect(snapshot?.vectors.single.sourceVersion, 'version-1');
+    expect(snapshot?.vectors.single.materialKind, 'lecture');
+    expect(snapshot?.vectors.single.title, '测试条文');
+    expect(snapshot?.vectors.single.sourceKey, 'shanghan');
+    expect(snapshot?.vectors.single.sourceLabel, '伤寒论讲稿');
+    expect(snapshot?.vectors.single.assetId, 'assets/shanghan/test.md');
+    expect(snapshot?.vectors.single.chapterPath, 'shanghan#chapter:1');
+    expect(snapshot?.vectors.single.localBacklink, 'assets/shanghan/test.md');
+    expect(snapshot?.vectors.single.hasLocalBacklink, isTrue);
+    expect(snapshot?.vectors.single.contentCompleteness, 'unknown');
+  });
+
+  test('a failed staged generation leaves the previous active generation intact',
+      () async {
+    final active = _buildingGeneration(id: 'generation-active');
+    await _stageAndActivate(active, store, 'active-chunk');
+
+    final failed = _buildingGeneration(id: 'generation-failed');
+    await store.createGeneration(failed);
+    await store.addVectors(
+      generationId: failed.generationId,
+      vectors: [_vector('failed-chunk', [0.6, 0.8])],
+    );
+    await store.markFailed(failed.generationId);
+
+    final snapshot = await store.loadActiveSnapshot();
+    expect(snapshot?.generation.generationId, active.generationId);
+    expect(snapshot?.vectors.single.chunkId, 'active-chunk');
+    expect(
+      (await store.getGeneration(failed.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.failed,
+    );
+  });
+
+  test('UNKNOWN model identity cannot activate or retire the current index',
+      () async {
+    final active = _buildingGeneration(id: 'generation-current');
+    await _stageAndActivate(active, store, 'current-chunk');
+
+    final unknown = _buildingGeneration(
+      id: 'generation-unknown',
+      modelFingerprint: 'UNKNOWN',
+      tokenizerId: null,
+      tokenizerRevision: null,
+    );
+    await store.createGeneration(unknown);
+    await store.addVectors(
+      generationId: unknown.generationId,
+      vectors: [_vector('unknown-chunk', [0.6, 0.8])],
+    );
+    await _markValidating(
+      unknown,
+      store,
+      expectedVectors: [_vector('unknown-chunk', [0.6, 0.8])],
+    );
+
+    await expectLater(
+      store.activateGeneration(unknown.generationId),
+      throwsStateError,
+    );
+
+    expect(
+      (await store.getGeneration(active.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.active,
+    );
+    expect(
+      (await store.getGeneration(unknown.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.validating,
+    );
+    expect(
+      (await store.loadActiveSnapshot())?.generation.generationId,
+      active.generationId,
+    );
+  });
+
+  test('only failed or retired generations can be deleted', () async {
+    final active = _buildingGeneration(id: 'generation-active');
+    await _stageAndActivate(active, store, 'active-chunk');
+
+    await expectLater(
+      store.deleteTerminalGeneration(active.generationId),
+      throwsStateError,
+    );
+
+    final failed = _buildingGeneration(id: 'generation-failed');
+    await store.createGeneration(failed);
+    await store.markFailed(failed.generationId);
+    await store.deleteTerminalGeneration(failed.generationId);
+
+    expect(await store.getGeneration(failed.generationId), isNull);
+    expect(await store.countVectors(failed.generationId), 0);
+    expect(
+      (await store.loadActiveSnapshot())?.generation.generationId,
+      active.generationId,
+    );
+  });
+}
+
+Future<void> _markValidating(
+  AiEmbeddingIndexGeneration generation,
+  AiVectorIndexStore store, {
+  required List<AiEmbeddingVectorRecord> expectedVectors,
+}) async {
+  await store.markValidating(
+    generation.generationId,
+    expectedVectorCount: expectedVectors.length,
+    expectedManifestChecksum: AiVectorIndexStore.computeManifestChecksum(
+      generation: generation,
+      vectors: expectedVectors,
+    ),
+  );
+}
+
+Future<void> _stageAndActivate(
+  AiEmbeddingIndexGeneration generation,
+  AiVectorIndexStore store,
+  String chunkId,
+) async {
+  await store.createGeneration(generation);
+  await store.addVectors(
+    generationId: generation.generationId,
+    vectors: [_vector(chunkId, [0.6, 0.8])],
+  );
+  await _markValidating(
+    generation,
+    store,
+    expectedVectors: [_vector(chunkId, [0.6, 0.8])],
+  );
+  await store.activateGeneration(generation.generationId);
+}
+
+AiEmbeddingIndexGeneration _buildingGeneration({
+  String id = 'generation-1',
+  String modelFingerprint = 'sha256-model-fingerprint',
+  String? tokenizerId = 'sentencepiece',
+  String? tokenizerRevision = 'rev-2026-12',
+  int dimension = 2,
+}) {
+  return AiEmbeddingIndexGeneration(
+    generationId: id,
+    modelConfigId: 'embedding-model-1',
+    modelFingerprint: modelFingerprint,
+    dimension: dimension,
+    normalization: AiEmbeddingNormalization.l2,
+    tokenizerId: tokenizerId,
+    tokenizerRevision: tokenizerRevision,
+    chunkingVersion: 'core2-paragraph-v1',
+    sourceSnapshotHash: List<String>.filled(64, 'a').join(),
+    indexSchemaVersion: 1,
+    status: AiEmbeddingIndexGenerationStatus.building,
+    createdAt: DateTime.utc(2026, 12, 4, 12),
+  );
+}
+
+AiEmbeddingVectorRecord _vector(String chunkId, List<double> values) {
+  return AiEmbeddingVectorRecord(
+    sourceId: 'source-1',
+    sourceVersion: 'version-1',
+    materialKind: 'lecture',
+    title: '测试条文',
+    sourceKey: 'shanghan',
+    sourceLabel: '伤寒论讲稿',
+    assetId: 'assets/shanghan/test.md',
+    chapterPath: 'shanghan#chapter:1',
+    localBacklink: 'assets/shanghan/test.md',
+    hasLocalBacklink: true,
+    contentCompleteness: 'unknown',
+    chunkId: chunkId,
+    contentHash: List<String>.filled(64, 'b').join(),
+    values: values,
+  );
+}
