@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nihaisha_app/models/ai_embedding_chunk_identity.dart';
 import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
 
 AiEmbeddingSourceDocument _source({
