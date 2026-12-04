@@ -9,6 +9,7 @@ import 'package:nihaisha_app/services/ai_cloud_reasoning_dispatcher.dart';
 import 'package:nihaisha_app/services/ai_cloud_reasoning_request_builder.dart';
 import 'package:nihaisha_app/services/ai_model_gateway.dart';
 import 'package:nihaisha_app/services/ai_openai_chat_completions_adapter.dart';
+import 'package:nihaisha_app/services/ai_openai_responses_adapter.dart';
 import 'package:nihaisha_app/services/assistant_knowledge_context.dart';
 
 const _consent = AiCloudReasoningConsent(
@@ -430,6 +431,39 @@ void main() {
         ),
       );
       expect(calls, 1);
+    });
+
+    test('accepts typed Responses API result through shared decoder',
+        () async {
+      const usage = AiOpenAiResponsesUsage(
+        promptTokens: 91,
+        completionTokens: 24,
+        totalTokens: 115,
+      );
+      final dispatcher = AiCloudReasoningDispatcher(
+        invokeGateway: ({
+          required taskKind,
+          required request,
+          expectedProviderId,
+          expectedModelConfigId,
+        }) async => AiOpenAiResponsesResponse(
+          content: _answer(),
+          usage: usage,
+        ),
+      );
+      final result = await dispatcher.dispatch(
+        selectedProviderId: 'provider-a',
+        selectedModelConfigId: 'model-a',
+        consent: _consent,
+        reasoningRequest: _request(),
+        knowledge: _knowledge(),
+        roleContext: '当前角色：学习助手。',
+        sessionState: null,
+      );
+      expect(result.decoded.status, ReasoningResponseStatus.completed);
+      expect(result.isUsable, isTrue);
+      expect(result.usage?.promptTokens, 91);
+      expect(result.usage?.completionTokens, 24);
     });
   });
 }

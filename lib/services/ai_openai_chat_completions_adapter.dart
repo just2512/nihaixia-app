@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../models/ai_cloud_text_request.dart';
+import '../models/ai_cloud_text_response.dart';
 import '../models/ai_model_config.dart';
 import '../models/ai_provider_config.dart';
 import '../models/ai_task_model_selection.dart';
@@ -22,7 +23,7 @@ class AiOpenAiChatCompletionsException implements Exception {
 
 /// Provider-reported token usage. Missing fields remain null/UNKNOWN; no
 /// character-based estimate is inferred when a provider omits usage.
-class AiOpenAiChatCompletionsUsage {
+class AiOpenAiChatCompletionsUsage implements AiCloudTextUsage {
   const AiOpenAiChatCompletionsUsage({
     this.promptTokens,
     this.completionTokens,
@@ -35,7 +36,7 @@ class AiOpenAiChatCompletionsUsage {
 }
 
 /// A validated text response plus optional provider-reported usage.
-class AiOpenAiChatCompletionsResponse {
+class AiOpenAiChatCompletionsResponse implements AiCloudTextCompletionResponse {
   const AiOpenAiChatCompletionsResponse({
     required this.content,
     this.usage,
