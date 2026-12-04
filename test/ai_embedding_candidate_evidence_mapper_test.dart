@@ -3,7 +3,6 @@ import 'package:nihaisha_app/models/ai_embedding_index_generation.dart';
 import 'package:nihaisha_app/models/ai_evidence.dart';
 import 'package:nihaisha_app/services/ai_embedding_candidate_evidence_mapper.dart';
 import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
-import 'package:nihaisha_app/services/ai_embedding_index_build_service.dart';
 import 'package:nihaisha_app/services/ai_vector_index_store.dart';
 import 'package:nihaisha_app/services/ai_vector_similarity_search.dart';
 
