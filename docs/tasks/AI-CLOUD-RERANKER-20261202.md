@@ -40,11 +40,11 @@ Cover exact endpoint/model/query/candidate projection; arbitrary user provider/b
 
 ## 5. Explicit exclusions
 
-No Gateway registration, app call-site, index generation, CandidateEvidence transformation, UI, database migration, real provider account E2E, Find N2 runtime, local Reranker or claims of retrieval improvement. Remote-owned Fork License inventory and DEP5 are intentionally untouched and must be registered by Remote before merge.
+No production Gateway adapter registration or app call-site, index generation, CandidateEvidence transformation, UI, database migration, real provider account E2E, Find N2 runtime, local Reranker or claims of retrieval improvement. Remote-owned Fork License inventory and DEP5 are intentionally untouched and must be registered by Remote before merge.
 
 ## 6. Acceptance
 
-Keep Draft. Bind Branch validation (including changed tests), Flutter regression, Android arm64/JVM, PR required gate and Fork License to the exact final PR HEAD. No previous SHA status is inherited. Do not merge until all five gates are SUCCESS and Remote has registered the exact new paths. After merge, verify master Push CI. Device acceptance remains separate and UNKNOWN until Local supplies real Find N2 TRACE.
+Keep the PR in Draft while production adapter registration and the App call site remain out of scope. Bind Branch validation (including changed tests), Flutter regression, Android arm64/JVM, PR required gate and Fork License to the exact final PR HEAD. No previous SHA status is inherited. Do not merge until all five gates are SUCCESS and Remote has registered the exact new paths. After merge, verify master Push CI. Device acceptance remains separate and UNKNOWN until Local supplies real Find N2 TRACE.
 
 
 ## Rebase closeout — 2026-12-02
@@ -54,14 +54,14 @@ Rebased from the prior Stage 6 baseline to the post-#662 master `9c478066886f0c6
 
 ## 7. Gateway invocation and Provider consent composition — 2026-12-04
 
-The same adapter module now contains \`AiCloudRerankerInvocationService\`:
+The same adapter module now contains `AiCloudRerankerInvocationService`:
 
-- Resolves only the explicit \`AiTaskKind.reranking\` selection; it rejects missing, wrong-task, disabled and non-Cloud selections instead of switching runtime.
+- Resolves only the explicit `AiTaskKind.reranking` selection; it rejects missing, wrong-task, disabled and non-Cloud selections instead of switching runtime.
 - Requires the selected Provider to be enabled and bound to the exact selected ModelConfig.
-- Accepts only \`ordered-candidate-ids\` / \`ordered-candidate-ids-v1\` for both Provider adapter and model API/output protocol.
-- Loads persisted consent for that exact Provider. Because a rerank request contains both the user's query and knowledge excerpts, both \`allowUserText\` and \`allowKnowledge\` must be true, and both consent Provider identifiers must equal the selected Provider ID.
-- Dispatches only through \`AiModelGateway.invoke\`, pinning both Provider ID and ModelConfig ID. Gateway remains responsible for \`ai_access\`, the AI switch, Credential Vault, live selection revalidation and adapter dispatch.
-- Requires an \`AiCloudRerankerResponse\`; it does not accept a text/embedding or arbitrary object as a valid rerank result. It does not read secrets, perform HTTP, retry, log payloads, alter CandidateEvidence or fall back to deterministic/local/other-provider execution.
+- Accepts only `ordered-candidate-ids` / `ordered-candidate-ids-v1` for both Provider adapter and model API/output protocol.
+- Loads persisted consent for that exact Provider. Because a rerank request contains both the user's query and knowledge excerpts, both `allowUserText` and `allowKnowledge` must be true, and both consent Provider identifiers must equal the selected Provider ID.
+- Dispatches only through `AiModelGateway.invoke`, pinning both Provider ID and ModelConfig ID. Gateway remains responsible for `ai_access`, the AI switch, Credential Vault, live selection revalidation and adapter dispatch.
+- Requires an `AiCloudRerankerResponse`; it does not accept a text/embedding or arbitrary object as a valid rerank result. It does not read secrets, perform HTTP, retry, log payloads, alter CandidateEvidence or fall back to deterministic/local/other-provider execution.
 
 ### Added invocation tests
 
@@ -69,9 +69,9 @@ Seven tests cover exact Provider/Model pinning and request preservation, user-te
 
 ### Scope and remaining acceptance
 
-- \`AiCloudRerankerAdapter\` is still not registered in the app's production Gateway composition and no App call site/UI invokes this service yet.
+- `AiCloudRerankerAdapter` is still not registered in the app's production Gateway composition and no App call site/UI invokes this service yet.
 - No live provider account E2E, actual knowledge-retrieval integration, ranking behavior improvement or Find N2 local Reranker TRACE is claimed.
-- The existing adapter, test and task-card paths were already present in DEP5 and the Fork License inventory; this batch changes no shared license metadata, AI execution ledger, schema, \`AssistantKnowledgeContext\`, \`VectorIndexStore\` or Native code.
+- The existing adapter, test and task-card paths were already present in DEP5 and the Fork License inventory; this batch changes no shared license metadata, AI execution ledger, schema, `AssistantKnowledgeContext`, `VectorIndexStore` or Native code.
 - Local Find N2 evidence remains LOCAL ONLY / MISSING / UNKNOWN until an actual device TRACE.
 
 All five CI gates must succeed on the exact final PR HEAD before merge; after merge, verify the exact master Push CI. Previous SHA results do not transfer.
