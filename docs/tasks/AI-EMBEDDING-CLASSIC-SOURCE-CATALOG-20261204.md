@@ -37,7 +37,7 @@ The generated index is built by `tool/build_classic_search_index.py` from five l
 - No query embedding, VectorIndexStore writes, generation activation, provider request, or model selection is invoked.
 - Structured Formula/Herb/Acupuncture/MedicalCase repositories, Yi Jing/Minggua sources and the future USER Markdown bookshelf are not included. Their absence from this catalog is explicit, not inferred coverage.
 - No source verification status, print edition, volume/page or original-file byte equivalence is synthesized.
-- Find N2 Local Embedding/Reranker remains LOCAL ONLY / MISSING / UNKNOWN.
+- Find N2 Stage 5 Local Embedding engine is OBSERVED / PASS (6/6), recorded in `docs/evidence/find-n2-embedding-trace-20261204.md`; this does not validate production index build/query mapping. Local Reranker remains LOCAL ONLY / MISSING / UNKNOWN.
 
 ## Automated coverage
 

@@ -1,6 +1,4 @@
-import 'dart:convert';
 
-import 'package:crypto/crypto.dart';
 
 import '../models/ai_embedding_index_generation.dart';
 import '../models/ai_model_config.dart';
@@ -159,7 +157,8 @@ class AiEmbeddingIndexBuildService {
       throw StateError('AI_EMBEDDING_BUILD_MODEL_SELECTION_CHANGED');
     }
 
-    final sourceSnapshotHash = _sourceSnapshotHash(orderedSources);
+    final sourceSnapshotHash =
+        computeAiEmbeddingSourceSnapshotHash(orderedSources);
     final generation = AiEmbeddingIndexGeneration(
       generationId: generationId,
       modelConfigId: modelIdentity.modelConfigId,
@@ -245,21 +244,6 @@ class AiEmbeddingIndexBuildService {
       }
       rethrow;
     }
-  }
-
-  static String _sourceSnapshotHash(
-    List<AiEmbeddingSourceDocument> orderedSources,
-  ) {
-    final manifest = <Object?>[
-      1,
-      for (final source in orderedSources)
-        [
-          source.sourceId,
-          source.sourceVersion,
-          source.sourceSnapshotHash,
-        ],
-    ];
-    return sha256.convert(utf8.encode(jsonEncode(manifest))).toString();
   }
 
   static AiEmbeddingNormalization _normalization(String value) {

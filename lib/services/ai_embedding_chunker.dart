@@ -128,6 +128,34 @@ class AiEmbeddingSourceDocument {
   }
 }
 
+/// Canonical versioned hash for the complete App-owned source inventory.
+///
+/// This identity contract is shared by generation construction and current-
+/// source freshness validation. Enumeration order is canonicalized and
+/// duplicate source IDs fail closed.
+String computeAiEmbeddingSourceSnapshotHash(
+  List<AiEmbeddingSourceDocument> sources,
+) {
+  final orderedSources = List<AiEmbeddingSourceDocument>.of(sources)
+    ..sort((left, right) => left.sourceId.compareTo(right.sourceId));
+  final seenSourceIds = <String>{};
+  for (final source in orderedSources) {
+    if (!seenSourceIds.add(source.sourceId)) {
+      throw StateError('AI_EMBEDDING_SOURCE_SNAPSHOT_DUPLICATE_SOURCE_ID');
+    }
+  }
+  final manifest = <Object?>[
+    1,
+    for (final source in orderedSources)
+      [
+        source.sourceId,
+        source.sourceVersion,
+        source.sourceSnapshotHash,
+      ],
+  ];
+  return sha256.convert(utf8.encode(jsonEncode(manifest))).toString();
+}
+
 /// One exact contiguous slice. Offsets are Dart UTF-16 code-unit offsets.
 class AiEmbeddingTextChunk {
   const AiEmbeddingTextChunk({
