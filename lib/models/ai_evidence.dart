@@ -1,5 +1,5 @@
-/// Runtime retrieval DTOs for the five-layer AI pipeline.
-/// Candidates carry the App-local entry identity and retrieved learning content.
+// Runtime retrieval DTOs for the five-layer AI pipeline.
+// Candidates carry the App-local entry identity and retrieved learning content.
 
 enum CandidateEvidenceBatchStatus {
   retrieved,
@@ -9,18 +9,9 @@ enum CandidateEvidenceBatchStatus {
   partial,
 }
 
-enum CandidateEvidenceOrigin {
-  system,
-  user,
-  appData,
-  unknown,
-}
+enum CandidateEvidenceOrigin { system, user, appData, unknown }
 
-enum CandidateEvidenceCompleteness {
-  complete,
-  truncated,
-  unknown,
-}
+enum CandidateEvidenceCompleteness { complete, truncated, unknown }
 
 class DerivedEvidenceQuery {
   DerivedEvidenceQuery({
@@ -34,10 +25,10 @@ class DerivedEvidenceQuery {
   final List<String> reasons;
 
   DerivedEvidenceQuery copyWith({String? queryId}) => DerivedEvidenceQuery(
-        queryId: queryId ?? this.queryId,
-        query: query,
-        reasons: reasons,
-      );
+    queryId: queryId ?? this.queryId,
+    query: query,
+    reasons: reasons,
+  );
 }
 
 /// One retrieved candidate, before any evidence-ranking decision.
@@ -65,6 +56,8 @@ class CandidateEvidence {
     this.chapterIndex,
     this.chunkId,
     this.chapterPath,
+    this.sourceVersion,
+    this.verificationStatus = 'UNKNOWN',
   });
 
   final String evidenceId;
@@ -89,6 +82,14 @@ class CandidateEvidence {
   final String? bookId;
   final int? chapterIndex;
 
+  /// Version of the exact local source snapshot that produced this evidence.
+  /// Legacy readers may not expose a version; null does not imply stability.
+  final String? sourceVersion;
+
+  /// Verification state supplied by the local source record. Existing readers
+  /// that do not provide one remain UNKNOWN; retrieval never upgrades it.
+  final String verificationStatus;
+
   // Compatibility getters keep the existing classic context formatter
   // unchanged while the DTO boundary is introduced.
   String? get asset => assetId;
@@ -97,10 +98,7 @@ class CandidateEvidence {
 
   /// Copies a candidate into a combined request namespace without changing
   /// its stable source ID or retrieved content.
-  CandidateEvidence copyWith({
-    String? evidenceId,
-    String? queryId,
-  }) =>
+  CandidateEvidence copyWith({String? evidenceId, String? queryId}) =>
       CandidateEvidence(
         evidenceId: evidenceId ?? this.evidenceId,
         sourceId: sourceId,
@@ -121,6 +119,8 @@ class CandidateEvidence {
         chapterIndex: chapterIndex,
         chunkId: chunkId,
         chapterPath: chapterPath,
+        sourceVersion: sourceVersion,
+        verificationStatus: verificationStatus,
       );
 }
 
@@ -132,9 +132,9 @@ class CandidateEvidenceBatch {
     required this.status,
     required List<CandidateEvidence> candidates,
     required List<String> diagnostics,
-  })  : derivedQueries = List.unmodifiable(derivedQueries),
-        candidates = List.unmodifiable(candidates),
-        diagnostics = List.unmodifiable(diagnostics);
+  }) : derivedQueries = List.unmodifiable(derivedQueries),
+       candidates = List.unmodifiable(candidates),
+       diagnostics = List.unmodifiable(diagnostics);
 
   final String requestId;
   final String originalQuery;
