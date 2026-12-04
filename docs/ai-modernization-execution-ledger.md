@@ -5684,3 +5684,37 @@ PR HEAD 门禁证据：
 - **Regression:** a new FFI test uses a `normalization=none` generation and `double.maxFinite`; it asserts the stable error, zero stored vectors and unchanged BUILDING state. No migration, active generation or Core-2 path changed.
 - **Files:** `lib/services/ai_vector_index_store.dart`, `test/ai_vector_index_store_test.dart`, and the Stage 7 task card only. This remains within PR #693's existing ownership.
 - **Prior SHA `0a23dfa7...` must not be marked merge-ready. Re-run all five required gates on the newly pushed final HEAD.
+
+
+## 173. 2026-12-04 Find N2 sqlite3 native asset download diagnosis and cache repair
+
+### 173.1 Local failure and root-cause boundary
+
+- Local reported HttpException: Connection closed while receiving data from the sqlite3 3.5.2 native-assets hook while fetching libsqlite3.arm.android.so. This is a build-time asset download failure; it does not implicate EmbeddingDeviceTraceTest, AndroidJUnitRunner, AndroidX test dependencies, the Find N2 device or the embedding model.
+- The requested libsqlite3.arm.android.so is the 32-bit ARM asset, not the Find N2 arm64-v8a asset. Official immutable GitHub release metadata for sqlite3-3.5.2 identifies:
+  - ARM32 asset ID 521380060, size 1,872,620 bytes, SHA-256 a42fa9d0f5c006d30b000d4904bc497705191c5d7330b178618546004295bb49.
+  - ARM64 asset ID 521380065, size 1,831,784 bytes, SHA-256 0c2d3bfc8c87abceb21ed72a4bb49964121c5fe1a8ef3848d83ba907d01b6161.
+- The existing CI workflow already has a verified SQLite asset prewarm with retry and alternate download endpoints. Its Android APK build explicitly uses --target-platform android-arm64; its instrumentation compile uses -Ptarget-platform=android-arm64. The Local task-card invocation previously omitted that target-platform property, causing the local Gradle task to request additional ABIs including libsqlite3.arm.android.so.
+- For Find N2 acceptance, use the same arm64 target as CI. This is not skipping the SQLite hook: it requests and validates the native asset for the actual device ABI. Do not change pubspec.lock, the sqlite3 package version, dependency source, asset digest, or hook validation.
+
+### 173.2 Remote cache repair evidence
+
+- The connected Windows workspace initially contained a partial .dart_tool/hooks_runner/shared/sqlite3/build/download-a42fa9d0/libsqlite3.so.tmp of 401,984 bytes, consistent with an interrupted transfer.
+- Remote downloaded the official ARM32 release asset through the reachable ghfast.top mirror, then verified the complete file against the immutable release size and SHA-256 above before moving it atomically into .dart_tool/hooks_runner/shared/sqlite3/build/download-a42fa9d0/libsqlite3.so. The partial .tmp was removed.
+- Both cached assets were then independently re-hashed:
+  - download-a42fa9d0/libsqlite3.so: 1,872,620 bytes, SHA-256 matches ARM32 release digest — PASS.
+  - download-0c2d3bfc/libsqlite3.so: 1,831,784 bytes, SHA-256 matches ARM64 release digest — PASS.
+  - No .tmp files remain in the SQLite build cache.
+- This proves the ARM32 artifact is reachable from the connected Windows environment via the verified mirror and the local cache now contains complete, digest-verified ARM32 and ARM64 assets. It does not prove that the Flutter/Gradle instrumentation build has completed.
+
+### 173.3 Local continuation and ownership
+
+Run from the repository's android directory, retaining the existing modelPath argument and adding the target ABI:
+
+    .\gradlew.bat :app:connectedDebugAndroidTest -Ptarget-platform=android-arm64 -Pandroid.testInstrumentationRunnerArguments.modelPath=/sdcard/Android/data/com.nihaisha.nihaisha_app/files/embeddinggemma-2-text-270m.litertlm
+
+If the APK and test APK are built separately, the main APK must likewise be built with flutter build apk --debug --target-platform android-arm64, and the instrumentation APK with :app:assembleDebugAndroidTest -Ptarget-platform=android-arm64.
+
+- The connected Remote Windows environment has no Flutter/Dart CLI, so Remote did not claim a Gradle build or instrumentation PASS. Local remains the sole owner of Find N2 execution, six raw TRACE records and docs/local-real-device-acceptance-handoff.md.
+- The Local-owned task card docs/tasks/LOCAL-EMBED-RUNTIME-POC-20261130.md was not edited by Remote. Local should carry the arm64 target property into its next invocation; Remote owns CI/build workflow and shared execution-ledger updates.
+- Until Local executes the instrumentation test and supplies raw device TRACE, Find N2 runtime status remains LOCAL ONLY / MISSING / UNKNOWN.
