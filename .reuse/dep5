@@ -1611,3 +1611,11 @@ Files:
   test/ai_embedding_index_build_service_test.dart
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
+
+Files:
+ docs/tasks/AI-EMBEDDING-CLASSIC-SOURCE-CATALOG-20261204.md
+ lib/services/ai_embedding_classic_source_catalog.dart
+ test/ai_embedding_classic_source_catalog_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 7 full classic-index source catalog adapter, deterministic AiEmbeddingSourceDocument projection, focused regression tests and task card. It does not alter default retrieval; ownership evidence remains required.
