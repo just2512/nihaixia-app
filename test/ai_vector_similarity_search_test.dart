@@ -243,8 +243,8 @@ void main() {
 
     test('rejects NaN and infinity in query vectors', () {
       for (final values in [
-        [double.nan, 0],
-        [double.infinity, 0],
+        <double>[double.nan, 0.0],
+        <double>[double.infinity, 0.0],
       ]) {
         expect(
           () => search.rank(
