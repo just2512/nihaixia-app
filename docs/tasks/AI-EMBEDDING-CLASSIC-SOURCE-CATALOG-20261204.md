@@ -2,7 +2,8 @@
 
 > Status: IN_PROGRESS / full generated classic-index catalog projection implemented; exact-HEAD CI pending
 > Owner: Remote (source adapter, tests, task card, DEP5/Fork inventory, ledger, PR and CI); Local (Find N2 device TRACE only)
-> Base: stacked on PR #700 `feat/ai-embedding-index-build-20261204@b75366bb378e01961791e4261335b4c26a05b235`
+> Base: `master@a68d7b72fde2be8d1e49d737c858cc74690a9dcc` (post-PR #700 squash merge)
+> Branch: `feat/ai-embedding-classic-source-catalog-master-20261204`
 > Dependency: PR #700 Stage 7 Batch 5 `AiEmbeddingSourceDocument` + deterministic generation builder contract
 > Plan: `docs/ai-local-cloud-model-development-plan.md` ??13.4, 14 Stage 7, 14.1, 14.2, 15
 
@@ -48,5 +49,5 @@ The generated index is built by `tool/build_classic_search_index.py` from five l
 ## Acceptance
 
 - Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License must all report SUCCESS on the exact final PR HEAD. SKIPPED is not PASS.
-- Because this PR is stacked on #700, merge only after #700 lands; then retarget/rebase on latest master and rerun all five gates on the new final SHA.
+- PR #700 has been squash-merged into the base recorded above. This branch was rebuilt from that master SHA by cherry-picking only the Stage 7 Batch 6 source-catalog commit; it contains no duplicate Batch 5 diff. All five gates must pass on this branch exact HEAD.
 - Verify master Push CI after merge. No Find N2 runtime result is claimed.
