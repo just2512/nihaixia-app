@@ -1,6 +1,6 @@
 # AI-EMBEDDING-DETERMINISTIC-CHUNKING-20261204 — Stage 7 Batch 3
 
-> Status: IN_PROGRESS / source chunking and VectorIndexStore projection implemented; exact-HEAD CI pending
+> Status: IN_PROGRESS / source chunking, VectorIndexStore projection and current license inventory registered; exact-HEAD CI pending
 > Owner: Remote (service, tests, task card, DEP5/Fork inventory, PR and CI)
 > Baseline: master `9cefd965b0e9988cc259c7905427c9dfd0cbf39c` (post-#693 VectorIndexStore merge)
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §§13.4, 14 Stage 7, 14.1
@@ -14,7 +14,7 @@ Close the explicit Stage 7 gap: `AiEmbeddingChunkIdentity` hashes an already seg
 - `lib/services/ai_embedding_chunker.dart`
 - `test/ai_embedding_chunker_test.dart`
 - `docs/tasks/AI-EMBEDDING-DETERMINISTIC-CHUNKING-20261204.md`
-- New paths will be registered in `.reuse/dep5` and both Fork License inventory formats after current shared-inventory PRs are reconciled.
+- All three new paths are registered in .reuse/dep5 and both Fork License inventory formats on the stacked PR base; the exact-HEAD Fork License gate must still rerun.
 
 ## Behavior
 
