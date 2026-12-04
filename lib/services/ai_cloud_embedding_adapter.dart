@@ -17,6 +17,7 @@ class AiCloudEmbeddingRequest {
   AiCloudEmbeddingRequest({
     required List<String> inputs,
     required List<int> tokenCounts,
+    this.expectedModelIdentity,
   })  : inputs = List<String>.unmodifiable(inputs),
         tokenCounts = List<int>.unmodifiable(tokenCounts) {
     if (this.inputs.isEmpty ||
@@ -29,6 +30,138 @@ class AiCloudEmbeddingRequest {
 
   final List<String> inputs;
   final List<int> tokenCounts;
+
+  /// Optional immutable model-space pin for multi-batch index construction.
+  /// It is checked both before consent and again by the Gateway-dispatched
+  /// adapter, so a changed task selection cannot receive the batch.
+  final AiCloudEmbeddingModelIdentity? expectedModelIdentity;
+}
+
+/// Exact selected Cloud Embedding model-space identity. No value is inferred
+/// from a Provider label, display name or model identifier.
+class AiCloudEmbeddingModelIdentity {
+  const AiCloudEmbeddingModelIdentity({
+    required this.providerId,
+    required this.providerBaseUrl,
+    required this.providerProtocolAdapterId,
+    required this.modelConfigId,
+    required this.apiProtocolId,
+    required this.modelIdentifier,
+    required this.modelFingerprint,
+    required this.dimension,
+    required this.normalization,
+    required this.tokenizerId,
+    required this.tokenizerRevision,
+    required this.maxInputTokens,
+    required this.maxBatchItems,
+  });
+
+  final String providerId;
+  final String providerBaseUrl;
+  final String providerProtocolAdapterId;
+  final String modelConfigId;
+  final String apiProtocolId;
+  final String modelIdentifier;
+  final String modelFingerprint;
+  final int dimension;
+  final String normalization;
+  final String tokenizerId;
+  final String tokenizerRevision;
+  final int maxInputTokens;
+  final int maxBatchItems;
+
+  factory AiCloudEmbeddingModelIdentity.fromResolved(
+    AiResolvedTaskModel resolved,
+  ) {
+    final model = resolved.modelConfig;
+    final provider = resolved.provider;
+    final providerBaseUrl = provider?.baseUrl;
+    final providerProtocolAdapterId = provider?.protocolAdapterId;
+    final apiProtocolId = model?.apiProtocolId;
+    final fingerprint = model?.modelFingerprint;
+    final tokenizerId = model?.tokenizerId;
+    final tokenizerRevision = model?.tokenizerRevision;
+    final dimension = model?.embeddingDimension;
+    final normalization = model?.embeddingNormalization;
+    final maxInputTokens = model?.maxInputTokens;
+    final maxBatchItems = model?.maxBatchItems;
+    if (resolved.requestedTaskKind != AiTaskKind.embedding ||
+        model == null ||
+        model.taskKind != AiTaskKind.embedding ||
+        model.runtimeKind != AiRuntimeKind.cloud ||
+        !model.enabled ||
+        provider == null ||
+        !provider.enabled ||
+        model.providerId != provider.providerId ||
+        provider.providerId.trim().isEmpty ||
+        providerBaseUrl == null ||
+        providerBaseUrl.trim().isEmpty ||
+        providerProtocolAdapterId != AiOpenAiEmbeddingAdapter.adapterIdentity ||
+        apiProtocolId != AiOpenAiEmbeddingAdapter.protocolIdentity ||
+        model.modelConfigId.trim().isEmpty ||
+        model.modelIdentifier.trim().isEmpty ||
+        fingerprint == null ||
+        fingerprint.trim().isEmpty ||
+        fingerprint.trim().toLowerCase() == 'unknown' ||
+        tokenizerId == null ||
+        tokenizerId.trim().isEmpty ||
+        tokenizerId.trim().toLowerCase() == 'unknown' ||
+        tokenizerRevision == null ||
+        tokenizerRevision.trim().isEmpty ||
+        tokenizerRevision.trim().toLowerCase() == 'unknown' ||
+        dimension == null ||
+        dimension <= 0 ||
+        (normalization != 'none' && normalization != 'l2') ||
+        maxInputTokens == null ||
+        maxInputTokens <= 0 ||
+        maxBatchItems == null ||
+        maxBatchItems <= 0) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_MODEL_IDENTITY_UNKNOWN',
+      );
+    }
+    return AiCloudEmbeddingModelIdentity(
+      providerId: provider.providerId,
+      providerBaseUrl: providerBaseUrl!,
+      providerProtocolAdapterId: providerProtocolAdapterId!,
+      modelConfigId: model.modelConfigId,
+      apiProtocolId: apiProtocolId!,
+      modelIdentifier: model.modelIdentifier,
+      modelFingerprint: fingerprint,
+      dimension: dimension,
+      normalization: normalization!,
+      tokenizerId: tokenizerId,
+      tokenizerRevision: tokenizerRevision,
+      maxInputTokens: maxInputTokens,
+      maxBatchItems: maxBatchItems,
+    );
+  }
+
+  bool matches(AiResolvedTaskModel resolved) {
+    final model = resolved.modelConfig;
+    final provider = resolved.provider;
+    return resolved.requestedTaskKind == AiTaskKind.embedding &&
+        model != null &&
+        model.taskKind == AiTaskKind.embedding &&
+        model.runtimeKind == AiRuntimeKind.cloud &&
+        model.enabled &&
+        provider != null &&
+        provider.enabled &&
+        provider.providerId == providerId &&
+        provider.baseUrl == providerBaseUrl &&
+        provider.protocolAdapterId == providerProtocolAdapterId &&
+        model.providerId == providerId &&
+        model.modelConfigId == modelConfigId &&
+        model.apiProtocolId == apiProtocolId &&
+        model.modelIdentifier == modelIdentifier &&
+        model.modelFingerprint == modelFingerprint &&
+        model.embeddingDimension == dimension &&
+        model.embeddingNormalization == normalization &&
+        model.tokenizerId == tokenizerId &&
+        model.tokenizerRevision == tokenizerRevision &&
+        model.maxInputTokens == maxInputTokens &&
+        model.maxBatchItems == maxBatchItems;
+  }
 }
 
 /// Provider-reported token usage. Missing or malformed usage stays UNKNOWN.
@@ -110,6 +243,14 @@ class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
         request is! AiCloudEmbeddingRequest) {
       throw const AiCloudEmbeddingException(
         'AI_CLOUD_EMBEDDING_MODEL_CONTRACT_MISMATCH',
+      );
+    }
+
+    final expectedModelIdentity = request.expectedModelIdentity;
+    if (expectedModelIdentity != null &&
+        !expectedModelIdentity.matches(model)) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_MODEL_SELECTION_CHANGED',
       );
     }
 
@@ -459,6 +600,13 @@ class AiCloudEmbeddingInvocationService {
         model.apiProtocolId != AiOpenAiEmbeddingAdapter.protocolIdentity) {
       throw const AiCloudEmbeddingInvocationException(
         'AI_CLOUD_EMBEDDING_PROTOCOL_UNSUPPORTED',
+      );
+    }
+    final expectedModelIdentity = request.expectedModelIdentity;
+    if (expectedModelIdentity != null &&
+        !expectedModelIdentity.matches(resolved)) {
+      throw const AiCloudEmbeddingInvocationException(
+        'AI_CLOUD_EMBEDDING_MODEL_SELECTION_CHANGED',
       );
     }
 
