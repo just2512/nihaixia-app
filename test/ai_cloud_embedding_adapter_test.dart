@@ -142,7 +142,7 @@ void main() {
           ),
           credential: 'secret',
         ),
-        adapterError('AI_CLOUD_EMBEDDING_MODEL_SELECTION_CHANGED'),
+        throwsA(adapterError('AI_CLOUD_EMBEDDING_MODEL_SELECTION_CHANGED')),
       );
       expect(dispatched, isFalse);
     });

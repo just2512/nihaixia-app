@@ -2,7 +2,7 @@
 
 > Status: IN_PROGRESS / deterministic generation builder implemented; exact-HEAD CI pending
 > Owner: Remote (service, adapter contract, tests, task card, DEP5/Fork inventory, PR and CI); Local (Find N2 device TRACE only)
-> Base: master@b0da6b123652c3cb95f613829efa7db1b8f5e591
+> Base: master@132eacbe03465263d170d3a120edbcee4e8f212d
 > Depends on: merged Stage 7 Batch 2 VectorIndexStore, Batch 3 deterministic chunker, Batch 4 cosine ranker, and merged Cloud Embedding Adapter
 > Plan: docs/ai-local-cloud-model-development-plan.md §§13.4, 14 Stage 7, 14.1, 14.2, 15
 
@@ -57,3 +57,11 @@ No changes to DatabaseHelper/schema, AiVectorIndexStore, AiEmbeddingChunker, AiV
 - Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License must all report SUCCESS on the exact final PR HEAD. SKIPPED is not PASS.
 - After merge, verify master Push CI.
 - Source reader/Core-2 retrieval integration remains the next bounded Stage 7 batch. Find N2 remains LOCAL ONLY / MISSING / UNKNOWN until actual device TRACE.
+
+
+## CI correction from exact failing HEAD (2026-12-04)
+
+- Superseded failing PR HEAD: `222e724af83c435475b4a78bb788d57e03a00745`. Its Branch validation and Flutter regression failed; Android arm64 CI verification succeeded; PR required gate failed as a consequence; Fork License succeeded.
+- Static analysis identified a redundant non-null assertion in `AiCloudEmbeddingModelIdentity.fromResolved` and an unused optional tokenizer-revision test parameter. The assertion is removed; tokenizer-revision drift now has an explicit regression test.
+- The Cloud Embedding adapter regression incorrectly matched the returned `Future` as if it were the thrown exception. It now uses `throwsA(...)`, preserving the negative HTTP-dispatch assertion.
+- No tests, thresholds, or gate requirements were removed or relaxed. All five gates must run against the updated final PR HEAD; prior SHA results do not transfer.

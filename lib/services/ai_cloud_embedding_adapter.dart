@@ -122,7 +122,7 @@ class AiCloudEmbeddingModelIdentity {
     }
     return AiCloudEmbeddingModelIdentity(
       providerId: provider.providerId,
-      providerBaseUrl: providerBaseUrl!,
+      providerBaseUrl: providerBaseUrl,
       providerProtocolAdapterId: providerProtocolAdapterId!,
       modelConfigId: model.modelConfigId,
       apiProtocolId: apiProtocolId!,

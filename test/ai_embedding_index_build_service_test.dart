@@ -335,6 +335,31 @@ void main() {
     expect(await store.getGeneration('generation-tokenizer-mismatch'), isNull);
   });
 
+  test('tokenizer revision mismatch fails before creating a generation',
+      () async {
+    final builder = service(
+      tokenCounter: _FixedTokenCounter(tokenizerRevision: 'revision-2'),
+    );
+
+    await expectLater(
+      builder.build(
+        generationId: 'generation-tokenizer-revision-mismatch',
+        sources: [_source(sourceId: 'source-a')],
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_BUILD_TOKENIZER_IDENTITY_MISMATCH',
+        ),
+      ),
+    );
+    expect(
+      await store.getGeneration('generation-tokenizer-revision-mismatch'),
+      isNull,
+    );
+  });
+
   test('over-limit exact token count fails before creating a generation',
       () async {
     var embedCalls = 0;
