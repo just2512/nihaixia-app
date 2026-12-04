@@ -5674,3 +5674,13 @@ PR HEAD 门禁证据：
 - **Task ownership:** these three regression files are added to PR #693's owned path list because they assert the database version advanced by the same Stage 7 migration. The shared Core-2 retrieval surface remains untouched and locked until the persistence PR closes.
 - **Correction commit:** `5200c7d0ca5676932e550f7d39df02781efbba2a` (test and task-card update, parent `f41679b53b84a17681fa8b9ed52e0427864f8986`). The following ledger-bearing commit is its direct child; the branch is moved once after both commits are created so only the final combined tree triggers new CI.
 - The old SHA's FAIL/SUCCESS results remain attached only to `f41679b53b84a17681fa8b9ed52e0427864f8986`. All five gates must report SUCCESS on the final updated PR HEAD before merge. Find N2 device evidence remains LOCAL ONLY / MISSING / UNKNOWN.
+
+
+## 172. 2026-12-04 PR #693 Float32 persistence representability correction
+
+- **Prior HEAD superseded:** `0a23dfa7d7a9888da918c25030baf17a0d2770d6`. At the correction point, Branch validation, full Flutter regression and Fork License had passed; Android arm64/JVM was still running. Those results remain attached to that SHA and are not inherited by the new HEAD.
+- **Finding:** `normalization=none` previously checked source Dart doubles for finiteness, then wrote Float32 BLOBs without validating the rounded Float32 values. A finite double outside the Float32 finite range could therefore be stored as infinity in a BUILDING generation and fail only later during seal validation.
+- **Correction:** `AiVectorIndexStore._encodeVector` reads back each encoded Float32 element and rejects non-finite persisted values with `AI_EMBEDDING_VECTOR_FLOAT32_NON_FINITE`. The failure occurs inside the existing batch transaction, so no partial rows are committed.
+- **Regression:** a new FFI test uses a `normalization=none` generation and `double.maxFinite`; it asserts the stable error, zero stored vectors and unchanged BUILDING state. No migration, active generation or Core-2 path changed.
+- **Files:** `lib/services/ai_vector_index_store.dart`, `test/ai_vector_index_store_test.dart`, and the Stage 7 task card only. This remains within PR #693's existing ownership.
+- **Prior SHA `0a23dfa7...` must not be marked merge-ready. Re-run all five required gates on the newly pushed final HEAD.

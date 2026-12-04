@@ -204,6 +204,33 @@ void main() {
     expect(await store.countVectors(generation.generationId), 0);
   });
 
+  test('rejects finite doubles that overflow the Float32 persistence format',
+      () async {
+    final generation = _buildingGeneration(
+      id: 'generation-float32-overflow',
+      normalization: AiEmbeddingNormalization.none,
+    );
+    await store.createGeneration(generation);
+
+    await expectLater(
+      store.addVectors(
+        generationId: generation.generationId,
+        vectors: [_vector('overflow-chunk', [double.maxFinite, 0.0])],
+      ),
+      throwsA(isA<StateError>().having(
+        (error) => error.message,
+        'message',
+        'AI_EMBEDDING_VECTOR_FLOAT32_NON_FINITE',
+      )),
+    );
+
+    expect(await store.countVectors(generation.generationId), 0);
+    expect(
+      (await store.getGeneration(generation.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.building,
+    );
+  });
+
   test('rejects missing or rebound source/chunk rows against the expected manifest',
       () async {
     final generation = _buildingGeneration(dimension: 2);
@@ -418,13 +445,14 @@ AiEmbeddingIndexGeneration _buildingGeneration({
   String? tokenizerId = 'sentencepiece',
   String? tokenizerRevision = 'rev-2026-12',
   int dimension = 2,
+  AiEmbeddingNormalization normalization = AiEmbeddingNormalization.l2,
 }) {
   return AiEmbeddingIndexGeneration(
     generationId: id,
     modelConfigId: 'embedding-model-1',
     modelFingerprint: modelFingerprint,
     dimension: dimension,
-    normalization: AiEmbeddingNormalization.l2,
+    normalization: normalization,
     tokenizerId: tokenizerId,
     tokenizerRevision: tokenizerRevision,
     chunkingVersion: 'core2-paragraph-v1',

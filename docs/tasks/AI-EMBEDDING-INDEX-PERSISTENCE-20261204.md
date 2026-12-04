@@ -82,3 +82,10 @@ The first full Flutter run on PR #693 HEAD `f41679b53b84a17681fa8b9ed52e0427864f
 - `assistant_tool_invocation_ledger_storage_test.dart`: transcript migration expected version 9.
 
 The production v9-to-v10 migration is unchanged. The three affected tests now assert v10; the config migration checks that both index-generation and vector tables exist after the v8-to-v10 upgrade. No tests were removed, skipped, weakened or renamed to evade the failures. All acceptance results must be re-run on the new final PR HEAD.
+
+
+## 2026-12-04 — Float32 storage representability guard
+
+The store validates finite source doubles before encoding, but IEEE-754 Float32 has a narrower finite range. In `normalization=none`, a finite double such as `double.maxFinite` could otherwise encode as Float32 infinity and leave an unusable row in a BUILDING generation until seal-time validation rejected it.
+
+`_encodeVector` now reads back each just-encoded Float32 value and rejects any non-finite stored representation with `AI_EMBEDDING_VECTOR_FLOAT32_NON_FINITE`. Because `addVectors` runs inside one SQLite transaction, the batch is rolled back before any unusable BLOB is committed. A focused FFI regression verifies zero rows remain and the generation stays BUILDING. All five CI gates must be rerun on the updated final HEAD.

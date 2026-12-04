@@ -532,7 +532,13 @@ class AiVectorIndexStore {
 
     final data = ByteData(values.length * 4);
     for (var index = 0; index < values.length; index++) {
-      data.setFloat32(index * 4, values[index], Endian.little);
+      final offset = index * 4;
+      data.setFloat32(offset, values[index], Endian.little);
+      // A finite Dart double may overflow when rounded to IEEE-754 Float32.
+      // Validate the stored representation before any row can be committed.
+      if (!data.getFloat32(offset, Endian.little).isFinite) {
+        throw StateError('AI_EMBEDDING_VECTOR_FLOAT32_NON_FINITE');
+      }
     }
     return data.buffer.asUint8List();
   }
