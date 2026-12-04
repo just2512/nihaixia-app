@@ -2,14 +2,14 @@
 
 > Status: IN_PROGRESS / schema v10, generation/vector persistence and atomic activation implemented; exact-HEAD CI pending
 > Owner: Remote (all repository code, tests, schema migration, docs, DEP5/license inventory, PR and CI); Local (Find N2 device TRACE only)
-> Parent: PR #690 squash merge `9019d4398c663d864de4b37744c59712765241f3`
-> Branch: `feat/ai-embedding-vector-index-store-v1-20261204`
-> Parent master baseline: `9019d4398c663d864de4b37744c59712765241f3`
+> Parent contract: PR #690 immutable IndexGeneration merge `9019d4398c663d864de4b37744c59712765241f3`; current implementation base includes subsequent PR #692 merge
+> Replacement branch: `fix/ai-vector-index-store-ast-20261204`
+> Exact implementation base: `master@70a28d7f4b686ecd9b8949b621ba0f86f608c44e` (post-#692 Cloud Embedding merge)
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §§11, 13.4, 14 Stage 7, 14.1, 14.2, 15
 
 ## Scope and dependency
 
-This is the persistence half of Stage 7. PR #690 supplied the immutable `AiEmbeddingIndexGeneration` domain contract and is already squash-merged into `master@9019d4398c663d864de4b37744c59712765241f3`. This PR was rebuilt on that post-merge master as a child-only change. The current master also contains the Cloud Embedding Adapter (`AiOpenAiEmbeddingAdapter`); Stage 7's required Stage 5/6 adapter dependency is present.
+This is the persistence half of Stage 7. PR #690 supplied the immutable `AiEmbeddingIndexGeneration` domain contract and was squash-merged at `9019d4398c663d864de4b37744c59712765241f3`. PR #692 subsequently merged the Cloud Embedding Adapter at `70a28d7f4b686ecd9b8949b621ba0f86f608c44e`. The failed first attempt #691 was superseded and closed; PR #693 is a replacement rebuilt directly on this latest master, carrying only the eight Stage 7 persistence-owned paths.
 
 Before implementation, the current master database schema was verified as version 9. No other currently open PR owns `lib/data/database_helper.dart`. This task advances it sequentially to version 10 and does not rewrite prior migrations.
 
@@ -37,7 +37,7 @@ No other task may concurrently change `DatabaseHelper`, these store files or the
 
 ## Focused automated coverage
 
-The new FFI test file covers schema creation, v9 migration with sentinel data preservation, SQLite refusal of unsealed VALIDATING state, Float32 little-endian encoding/decoding, empty/incomplete manifest rejection, same-count source/chunk rebinding rejection, batch rollback, NaN/Infinity and L2 rejection, writes after VALIDATING, atomic active-generation replacement, failed-stage preservation, UNKNOWN activation refusal, source metadata round-trip and terminal-generation deletion rules.
+The new FFI test file contains 13 tests covering schema creation, v9 migration with sentinel data preservation, SQLite refusal of unsealed VALIDATING state, Float32 little-endian encoding/decoding, empty/incomplete manifest rejection, same-count source/chunk rebinding rejection, batch rollback, NaN/Infinity and L2 rejection, writes after VALIDATING, atomic active-generation replacement, failed-stage preservation, UNKNOWN activation refusal, source metadata round-trip and terminal-generation deletion rules.
 
 The final count and result are taken from the workflow on this PR's final HEAD; no local Flutter command is claimed.
 
@@ -58,3 +58,13 @@ A second Branch validation attempt on HEAD `d7fd4d31c7242f0b1ddecd26b716fb2b9e09
 ## Acceptance
 
 Keep this PR unmerged until Branch validation (analysis + changed tests), Flutter regression, Android arm64/JVM, PR required gate and Fork License all report SUCCESS on the exact final HEAD. SKIPPED is not PASS. This PR is already based on post-#690 master. Rerun all five gates on its exact final HEAD, merge only after all SUCCESS, then verify post-merge master Push CI. Device work remains separate and cannot be substituted with CI or UNKNOWN relabeling.
+
+
+## Replacement PR #693 and current acceptance status — 2026-12-04
+
+- The original PR #691 was closed as superseded after its exact HEAD failed the Dart import-graph AST parser: the service file contained a truncated SHA-256 RegExp and a duplicated second copy of the snapshot/store classes.
+- Replacement PR #693 is on branch \`fix/ai-vector-index-store-ast-20261204\`, based exactly on \`master@70a28d7f4b686ecd9b8949b621ba0f86f608c44e\`. Its eight changed paths are the database migration, corrected single-copy store, 13 FFI tests, task card and existing license/ledger records.
+- The corrected store has one declaration each for \`AiEmbeddingVectorRecord\`, \`AiActiveEmbeddingIndexSnapshot\` and \`AiVectorIndexStore\`; the SHA-256 RegExp and canonical-text validator are restored inside the record class. Its replacement commit was \`b3f54ae8315d58f68bee465145d6f79feade4af7\`; the test file commit was \`051e976a11e32fab769de33f349a96e3101d5a0b\`.
+- On PR #693 HEAD \`051e976a11e32fab769de33f349a96e3101d5a0b\`, Branch validation passed and Fork License passed; Flutter regression was still running at the observation point. Those statuses are historical for that exact SHA only. The ledger/task-card closeout commits change PR HEAD, so all five gates must be freshly checked on the final PR HEAD.
+- No PR #690 parent branch or third actor is awaited. Remote owns the source, tests, migration, task card, ledger, license metadata, PR and CI. Local owns only Find N2 device TRACE. The default retrieval path is still not connected to this persistence store.
+- Merge only after Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License all report SUCCESS on the exact final HEAD; then verify master Push CI. Device acceptance remains LOCAL ONLY / MISSING / UNKNOWN.
