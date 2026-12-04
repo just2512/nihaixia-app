@@ -1,5 +1,6 @@
 import '../data/ai_cloud_reasoning_consent_repository.dart';
 import '../models/ai_embedding_index_generation.dart';
+import '../models/ai_model_config.dart';
 import '../models/ai_evidence.dart';
 import 'ai_cloud_embedding_adapter.dart';
 import 'ai_embedding_candidate_evidence_mapper.dart';
