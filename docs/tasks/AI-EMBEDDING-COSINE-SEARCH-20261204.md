@@ -2,7 +2,7 @@
 
 > Status: IN_PROGRESS / pure ACTIVE-generation cosine ranker implemented; exact-HEAD CI pending
 > Owner: Remote (service, tests, task card, DEP5/Fork inventory, PR and CI)
-> Baseline: PR #696 HEAD 961161681e738e25cd4a56cd8784076d9abf8ae9 (Stage 7 deterministic chunking)
+> Baseline: PR #696 HEAD 3d9eac17b6facc6a1a5e56a377b9c8d564cfec3f (Stage 7 deterministic chunking)
 > Plan: docs/ai-local-cloud-model-development-plan.md §§13.4, 14 Stage 7, 14.1, 15
 
 ## Scope
