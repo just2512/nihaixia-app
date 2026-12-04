@@ -1596,3 +1596,11 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 7 deterministic source chunking, snapshot identity and typed VectorIndexStore record projection. Does not enable default retrieval or embedding inference; ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-EMBEDDING-COSINE-SEARCH-20261204.md
+ lib/services/ai_vector_similarity_search.dart
+ test/ai_vector_similarity_search_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 7 cosine search service and tests, fail-closed on generation/model-space mismatch. Does not connect the default retrieval path; ownership evidence remains required.
