@@ -1646,7 +1646,11 @@ void main() {
       expect(receivedEmbeddingQueries.single, isNot(contains(previousTurn)));
       expect(receivedOriginalQueries, hasLength(1));
       expect(receivedOriginalQueries.single, contains(currentTurn));
-      expect(receivedOriginalQueries.single, isNot(currentTurn));
+      expect(
+        receivedOriginalQueries.single,
+        currentTurn,
+        reason: '?????????????????????? Embedding ??????????',
+      );
     },
   );
 
