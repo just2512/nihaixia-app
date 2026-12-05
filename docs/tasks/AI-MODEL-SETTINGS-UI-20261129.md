@@ -178,3 +178,5 @@ The exact-HEAD run on `ae5881f61cac4bb1118042cb5f48eafd853ea7e5` showed the Prov
 - Turning AI off still hides all AI subsettings. Provider rows, ModelConfig rows, Credential Vault references and Local model assets remain untouched; no schema migration or runtime authorization implementation is introduced.
 - Widget regressions cover the unselected initial state after authorized enable, each explicit runtime selection, and the existing off-state preservation of Local/Cloud model records and the local asset.
 - Scope is limited to `SettingsScreen`, its existing editorial Widget test, and this task card. No new license-inventory path is introduced.
+
+- **Exact-HEAD test-harness correction:** initial Branch validation static analysis passed and the new explicit runtime-choice assertions passed. The existing `_scrollToSettingsEntry` helper then timed out in `pumpAndSettle()` after a Local panel was revealed because `LocalAiBackendSettingsTile` exposes an indeterminate loading animation. The helper now pumps the finite scroll duration instead of waiting for all tickers to stop; product code and assertions are unchanged.

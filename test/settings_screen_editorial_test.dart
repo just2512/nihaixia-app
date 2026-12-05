@@ -35,11 +35,13 @@ Future<void> _scrollToSettingsEntry(
   for (var attempt = 0; attempt < 10; attempt++) {
     if (target.evaluate().isNotEmpty) {
       await tester.ensureVisible(target);
-      await tester.pumpAndSettle();
+      // LocalAiBackendSettingsTile can expose an indeterminate loading animation.
+      // Wait for the finite scroll motion without requiring every ticker to stop.
+      await tester.pump(const Duration(milliseconds: 300));
       return;
     }
     await tester.drag(list, const Offset(0, -240));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
   }
   expect(target, findsOneWidget);
 }
