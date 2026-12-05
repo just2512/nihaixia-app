@@ -3,33 +3,15 @@ package com.nihaisha.nihaisha_app
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.security.MessageDigest
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalEmbeddingModelImporterTest {
-    private val magic = byteArrayOf(0x4c, 0x49, 0x54, 0x45, 0x52, 0x54, 0x4c, 0x4d)
+    private val magic = "LITERTLM".toByteArray(Charsets.US_ASCII)
     private val validBytes = magic + "fixture-embedding-model".toByteArray(Charsets.UTF_8)
-
-    private fun contract(
-        directory: String = "ai_models",
-        bytes: ByteArray = validBytes
-    ) = LocalEmbeddingImportContract(
-        modelDirectory = directory,
-        fileName = "embedding.litertlm",
-        modelIdentifier = "fixture/embedding-model",
-        modelRevision = "fixture-revision",
-        sha256 = sha256(bytes),
-        byteLength = bytes.size.toLong(),
-        modelFormat = "litertlm-embedding",
-        runtimeAdapterId = "litertlm-embedding",
-        licenseId = "Apache-2.0",
-        licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
-        notice = "Fixture model notice",
-        magic = magic.copyOf()
-    )
 
     private fun sha256(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256").digest(bytes)
@@ -39,109 +21,134 @@ class LocalEmbeddingModelImporterTest {
         kotlin.io.path.createTempDirectory("local-embedding-import-").toFile()
 
     @Test
-    fun importsVerifiedArtifactToPrivatePathAndReturnsImmutableIdentity() {
+    fun streamsAndVerifiesTheExactByteLengthDigestAndContainerHeader() {
         val files = temporaryDirectory()
         try {
-            val importer = LocalEmbeddingModelImporter(contract())
-            val asset = importer.importModel(ByteArrayInputStream(validBytes), files)
-            val target = File(File(files, "ai_models"), "embedding.litertlm")
-
-            assertTrue(target.isFile)
-            assertTrue(target.readBytes().contentEquals(validBytes))
-            assertTrue(importer.isInstalled(files))
-            assertEquals("fixture/embedding-model", asset.modelIdentifier)
-            assertEquals("fixture-revision", asset.modelRevision)
-            assertEquals(sha256(validBytes), asset.sha256)
-            assertEquals("ai_models/embedding.litertlm", asset.privateRelativePath)
-            assertEquals(validBytes.size.toLong(), asset.byteLength)
-            assertEquals("Apache-2.0", asset.licenseId)
-            assertFalse(File(target.parentFile, target.name + ".importing").exists())
-            assertFalse(File(target.parentFile, target.name + ".previous").exists())
+            val temporary = File(files, "embedding.litertlm.importing")
+            val result = LocalEmbeddingModelImportFilePolicy.copyAndVerify(
+                source = ByteArrayInputStream(validBytes),
+                temporaryFile = temporary,
+                expectedByteLength = validBytes.size.toLong(),
+                expectedSha256 = sha256(validBytes),
+                expectedMagic = magic
+            )
+            assertTrue(temporary.isFile)
+            assertArrayEquals(validBytes, temporary.readBytes())
+            assertTrue(result.byteLength == validBytes.size.toLong())
+            assertTrue(result.sha256 == sha256(validBytes))
         } finally {
             files.deleteRecursively()
         }
     }
 
     @Test
-    fun rejectsWrongHashAndWrongMagicWithoutInstallingPartialFile() {
+    fun rejectsWrongHashWrongMagicAndWrongByteLengthWithoutPartialFiles() {
         val files = temporaryDirectory()
         try {
-            val importer = LocalEmbeddingModelImporter(contract())
-            val changedBytes = validBytes.copyOf().apply { this[this.lastIndex] = 0x21 }
+            val temporary = File(files, "embedding.litertlm.importing")
             assertThrows(IllegalArgumentException::class.java) {
-                importer.importModel(ByteArrayInputStream(changedBytes), files)
+                LocalEmbeddingModelImportFilePolicy.copyAndVerify(
+                    ByteArrayInputStream(validBytes),
+                    temporary,
+                    validBytes.size.toLong(),
+                    "0".repeat(64),
+                    magic
+                )
             }
-            assertFalse(importer.isInstalled(files))
+            assertFalse(temporary.exists())
 
-            val wrongMagic = validBytes.copyOf().apply { this[0] = 0x00 }
-            val wrongMagicImporter = LocalEmbeddingModelImporter(contract(bytes = wrongMagic))
             assertThrows(IllegalArgumentException::class.java) {
-                wrongMagicImporter.importModel(ByteArrayInputStream(wrongMagic), files)
+                LocalEmbeddingModelImportFilePolicy.copyAndVerify(
+                    ByteArrayInputStream(validBytes),
+                    temporary,
+                    validBytes.size.toLong() + 1,
+                    sha256(validBytes),
+                    magic
+                )
             }
-            assertFalse(wrongMagicImporter.isInstalled(files))
+            assertFalse(temporary.exists())
+
+            assertThrows(IllegalArgumentException::class.java) {
+                LocalEmbeddingModelImportFilePolicy.copyAndVerify(
+                    ByteArrayInputStream(validBytes),
+                    temporary,
+                    validBytes.size.toLong(),
+                    sha256(validBytes),
+                    "NOTMODEL".toByteArray(Charsets.US_ASCII)
+                )
+            }
+            assertFalse(temporary.exists())
         } finally {
             files.deleteRecursively()
         }
     }
 
     @Test
-    fun preservesPreviouslyInstalledArtifactWhenNewInputFailsValidation() {
+    fun preservesExistingAssetOnInvalidInputAndReplacesOnlyVerifiedTemporaryFile() {
         val files = temporaryDirectory()
         try {
-            val importer = LocalEmbeddingModelImporter(contract())
-            importer.importModel(ByteArrayInputStream(validBytes), files)
-            val target = File(File(files, "ai_models"), "embedding.litertlm")
-            val changedBytes = validBytes.copyOf().apply { this[this.lastIndex] = 0x22 }
+            val target = File(files, "embedding.litertlm")
+            val temporary = File(files, "embedding.litertlm.importing")
+            val previous = "previous verified bytes".toByteArray()
+            target.writeBytes(previous)
 
             assertThrows(IllegalArgumentException::class.java) {
-                importer.importModel(ByteArrayInputStream(changedBytes), files)
+                LocalEmbeddingModelImportFilePolicy.copyAndVerify(
+                    ByteArrayInputStream(validBytes),
+                    temporary,
+                    validBytes.size.toLong(),
+                    "f".repeat(64),
+                    magic
+                )
             }
-            assertTrue(target.readBytes().contentEquals(validBytes))
-            assertTrue(importer.isInstalled(files))
+            assertArrayEquals(previous, target.readBytes())
+
+            LocalEmbeddingModelImportFilePolicy.copyAndVerify(
+                ByteArrayInputStream(validBytes),
+                temporary,
+                validBytes.size.toLong(),
+                sha256(validBytes),
+                magic
+            )
+            LocalEmbeddingModelImportFilePolicy.replaceAtomically(temporary, target)
+            assertArrayEquals(validBytes, target.readBytes())
+            assertFalse(temporary.exists())
+            assertFalse(File(files, "embedding.litertlm.previous").exists())
         } finally {
             files.deleteRecursively()
         }
     }
 
     @Test
-    fun restoresVerifiedBackupAfterInterruptedReplacement() {
+    fun restoresThePreviousPrivateAssetAfterAnInterruptedReplacement() {
         val files = temporaryDirectory()
         try {
-            val importer = LocalEmbeddingModelImporter(contract())
-            val target = File(File(files, "ai_models"), "embedding.litertlm")
-            val parent = target.parentFile
-            assertTrue(parent.mkdirs())
-            val backup = File(parent, target.name + ".previous")
-            backup.writeBytes(validBytes)
-            target.writeBytes("corrupt-target".toByteArray(Charsets.UTF_8))
-            File(parent, target.name + ".importing").writeBytes("partial".toByteArray(Charsets.UTF_8))
+            val target = File(files, "embedding.litertlm")
+            val backup = File(files, "embedding.litertlm.previous")
+            val temporary = File(files, "embedding.litertlm.importing")
+            val previous = "previous verified bytes".toByteArray()
+            backup.writeBytes(previous)
+            temporary.writeBytes("partial incoming data".toByteArray())
 
-            assertTrue(importer.recoverInterruptedImport(files))
-            assertTrue(target.readBytes().contentEquals(validBytes))
+            LocalAiModelImportRecovery.recover(target)
+
+            assertArrayEquals(previous, target.readBytes())
             assertFalse(backup.exists())
-            assertFalse(File(parent, target.name + ".importing").exists())
-            assertTrue(importer.isInstalled(files))
+            assertFalse(temporary.exists())
         } finally {
             files.deleteRecursively()
         }
     }
 
     @Test
-    fun refusesToReplaceAnUnverifiedBackupOrEscapeThePrivateDirectory() {
+    fun refusesUnsafeBackupAndTemporaryPathsDuringRecovery() {
         val files = temporaryDirectory()
         try {
-            val importer = LocalEmbeddingModelImporter(contract())
-            val target = File(File(files, "ai_models"), "embedding.litertlm")
-            assertTrue(target.parentFile.mkdirs())
-            File(target.parentFile, target.name + ".previous")
-                .writeBytes("unverified-backup".toByteArray(Charsets.UTF_8))
-
+            val target = File(files, "embedding.litertlm")
+            val backup = File(files, "embedding.litertlm.previous")
+            backup.mkdirs()
             assertThrows(IllegalStateException::class.java) {
-                importer.importModel(ByteArrayInputStream(validBytes), files)
-            }
-            assertFalse(target.exists())
-            assertThrows(IllegalArgumentException::class.java) {
-                LocalEmbeddingModelImporter(contract(directory = "../outside"))
+                LocalAiModelImportRecovery.recover(target)
             }
         } finally {
             files.deleteRecursively()
