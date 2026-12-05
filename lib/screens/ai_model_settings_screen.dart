@@ -746,10 +746,10 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
           widget._runtimeScope != null &&
           inheritedTextModel.runtimeKind != widget._runtimeScope;
       final currentLabel = selectedModelOutsideScope
-          ? '当前已选${_runtimeLabel(currentModel!.runtimeKind)}模型：'
+          ? '当前已选${_runtimeLabel(currentModel.runtimeKind)}模型：'
               '${currentModel.displayName}；切换到${_runtimeLabel(currentModel.runtimeKind)} AI 修改'
           : inheritedModelOutsideScope
-              ? '当前继承${_runtimeLabel(inheritedTextModel!.runtimeKind)}文本模型；'
+              ? '当前继承${_runtimeLabel(inheritedTextModel.runtimeKind)}文本模型；'
                   '切换到${_runtimeLabel(inheritedTextModel.runtimeKind)} AI 修改'
               : current == _inherit
                   ? '当前继承配置不可用（${_textModelUnavailableReason ?? '默认文本模型不可用'}）'
