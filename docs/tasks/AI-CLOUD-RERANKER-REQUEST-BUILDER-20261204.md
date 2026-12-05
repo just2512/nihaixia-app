@@ -13,7 +13,7 @@ Add the App-side request projection boundary between `CandidateEvidence` and the
 
 ## Contract
 
-- `AiRerankerTokenCounter` must report exact `tokenizerId` and `tokenizerRevision`; both must exactly equal the selected Reranker ModelConfig metadata. Missing/UNKNOWN/mismatched identity fails closed.
+- AiRerankerTokenCounter must expose an immutable AiTokenizerModelBinding covering task/runtime, Provider ID/base URL/protocol adapter, ModelConfig ID/API protocol/model identifier/model fingerprint, and tokenizer ID/revision. Every field must exactly match the explicit enabled Cloud model resolved for this request. Matching only the tokenizer label/revision is insufficient. Missing/UNKNOWN/mismatched identity fails closed.
 - Query and each exact `title + newline + excerpt` projection are counted by that same tokenizer. Character counts and other task/model tokenizers are not substitutes.
 - The request builder requires `AiTaskModelSelectionMode.explicit`, a selected enabled Cloud Reranker model and valid positive model limits.
 - It enforces candidate count, per-candidate token limit and aggregate query+candidate token budget before an InvocationService can dispatch. It never truncates, samples, drops or silently falls back.
@@ -49,3 +49,9 @@ Keep this combined PR Draft until the production tokenizer and App callsite are 
 - The current branch contains only the Reranker adapter/invocation, exact request projection, focused tests and these task records; no Cloud Embedding query code is duplicated.
 - All five required gates must be re-run on this new exact PR HEAD. Earlier PR #706 gate results are historical and do not authorize this rebased SHA.
 - Keep Draft: production tokenizer registration and production App Gateway/call-site wiring remain MISSING. No end-to-end Reranker availability or Find N2 Reranker PASS is claimed.
+
+## Exact tokenizer binding hardening ? 2026-12-05
+
+AiTokenizerModelBinding is an App-side immutable identity contract. It refuses non-explicit, non-Cloud, disabled, missing-Provider, Provider/model mismatch, missing fingerprint, and missing/UNKNOWN tokenizer metadata. A Reranker counter must expose this full binding, not just a tokenizer label and revision. The request builder compares the full Provider/model/protocol/tokenizer tuple before counting or constructing a request.
+
+Focused regressions prove that the same tokenizerId and tokenizerRevision cannot be reused across a different Provider or a different model fingerprint. This is a binding contract only: it does not register a production BPE tokenizer or make any model request available.

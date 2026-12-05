@@ -1,6 +1,7 @@
 import '../models/ai_evidence.dart';
 import '../models/ai_model_config.dart';
 import '../models/ai_task_model_selection.dart';
+import 'ai_tokenizer_model_binding.dart';
 import '../services/ai_cloud_reranker_adapter.dart';
 import '../services/ai_task_model_resolver.dart';
 
@@ -9,6 +10,7 @@ import '../services/ai_task_model_resolver.dart';
 /// Production implementations must report the tokenizer identity and
 /// revision they actually execute. Character-count estimates are not valid.
 abstract interface class AiRerankerTokenCounter {
+  AiTokenizerModelBinding get modelBinding;
   String get tokenizerId;
   String get tokenizerRevision;
 
@@ -114,7 +116,16 @@ class AiCloudRerankerRequestBuilder {
         'AI_CLOUD_RERANKER_TOKENIZER_IDENTITY_UNKNOWN',
       );
     }
-    if (tokenCounter.tokenizerId != tokenizerId ||
+    final AiTokenizerModelBinding expectedBinding;
+    try {
+      expectedBinding = AiTokenizerModelBinding.fromResolved(model);
+    } on Object {
+      throw const AiCloudRerankerRequestBuildException(
+        'AI_CLOUD_RERANKER_TOKENIZER_MODEL_BINDING_UNKNOWN',
+      );
+    }
+    if (!tokenCounter.modelBinding.matchesBinding(expectedBinding) ||
+        tokenCounter.tokenizerId != tokenizerId ||
         tokenCounter.tokenizerRevision != tokenizerRevision) {
       throw const AiCloudRerankerRequestBuildException(
         'AI_CLOUD_RERANKER_TOKENIZER_IDENTITY_MISMATCH',

@@ -2,9 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/models/ai_evidence.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
+import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/services/ai_cloud_reranker_adapter.dart';
 import 'package:nihaisha_app/services/ai_cloud_reranker_request_builder.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
+import 'package:nihaisha_app/services/ai_tokenizer_model_binding.dart';
 
 class _FakeTokenCounter implements AiRerankerTokenCounter {
   _FakeTokenCounter({
@@ -12,8 +14,18 @@ class _FakeTokenCounter implements AiRerankerTokenCounter {
     this.tokenizerRevision = 'revision-4',
     Map<String, int>? counts,
     this.failure,
-  }) : counts = counts ?? const {};
+    AiTokenizerModelBinding? modelBinding,
+  })  : counts = counts ?? const {},
+        modelBinding = modelBinding ??
+            AiTokenizerModelBinding.fromResolved(
+              _resolved(
+                tokenizerId: tokenizerId,
+                tokenizerRevision: tokenizerRevision,
+              ),
+            );
 
+  @override
+  final AiTokenizerModelBinding modelBinding;
   @override
   final String tokenizerId;
   @override
@@ -34,25 +46,31 @@ AiResolvedTaskModel _resolved({
   AiTaskKind requestedTaskKind = AiTaskKind.reranking,
   AiRuntimeKind runtimeKind = AiRuntimeKind.cloud,
   bool enabled = true,
+  String providerId = 'provider-1',
+  String providerBaseUrl = 'https://api.example.test/v1',
+  String modelFingerprint = 'reranker-fingerprint-v1',
   String? tokenizerId = 'reranker-tokenizer',
   String? tokenizerRevision = 'revision-4',
   int maxInputTokens = 40,
   int maxCandidates = 4,
   int maxCandidateTokens = 12,
 }) {
-  final providerId = runtimeKind == AiRuntimeKind.cloud ? 'provider-1' : null;
+  final resolvedProviderId = runtimeKind == AiRuntimeKind.cloud
+      ? providerId
+      : null;
   final model = AiModelConfig(
     modelConfigId: 'reranker-model-1',
     displayName: 'Test Reranker',
     taskKind: AiTaskKind.reranking,
     runtimeKind: runtimeKind,
     modelIdentifier: 'reranker-v1',
-    providerId: providerId,
+    providerId: resolvedProviderId,
     localAssetId: runtimeKind == AiRuntimeKind.local ? 'asset-1' : null,
     apiProtocolId: runtimeKind == AiRuntimeKind.cloud
         ? 'ordered-candidate-ids-v1'
         : null,
     enabled: enabled,
+    modelFingerprint: modelFingerprint,
     tokenizerId: tokenizerId,
     tokenizerRevision: tokenizerRevision,
     maxInputTokens: maxInputTokens,
@@ -60,10 +78,22 @@ AiResolvedTaskModel _resolved({
     maxCandidateTokens: maxCandidateTokens,
     outputProtocolId: 'ordered-candidate-ids-v1',
   );
+  final provider = runtimeKind == AiRuntimeKind.cloud
+      ? AiProviderConfig(
+          providerId: providerId,
+          displayName: 'Test Provider',
+          protocolAdapterId: 'ordered-candidate-ids',
+          baseUrl: providerBaseUrl,
+          credentialRef: 'aicred:v1:test-reference',
+          enabled: true,
+        )
+      : null;
   return AiResolvedTaskModel(
     requestedTaskKind: requestedTaskKind,
     selectionMode: AiTaskModelSelectionMode.explicit,
     modelConfig: model,
+    provider: provider,
+    credentialRef: provider?.credentialRef,
   );
 }
 
@@ -143,6 +173,52 @@ void main() {
         expect(providerVisible, isNot(contains('private-source-a')));
         expect(providerVisible, isNot(contains('private-evidence-a')));
         expect(providerVisible, isNot(contains('assets/lecture')));
+      },
+    );
+
+    test(
+      'rejects a counter bound to a different Provider despite matching tokenizer labels',
+      () async {
+      final model = _resolved();
+      final wrongProviderBinding = AiTokenizerModelBinding.fromResolved(
+        _resolved(providerId: 'provider-other'),
+      );
+      final builder = AiCloudRerankerRequestBuilder(
+        tokenCounter: _FakeTokenCounter(modelBinding: wrongProviderBinding),
+      );
+      await expectLater(
+        builder.build(query: 'query', model: model, candidates: [_evidence()]),
+        throwsA(
+          isA<AiCloudRerankerRequestBuildException>().having(
+            (error) => error.code,
+            'code',
+            'AI_CLOUD_RERANKER_TOKENIZER_IDENTITY_MISMATCH',
+          ),
+        ),
+      );
+      },
+    );
+
+    test(
+      'rejects a counter bound to a different model fingerprint',
+      () async {
+      final model = _resolved();
+      final wrongModelBinding = AiTokenizerModelBinding.fromResolved(
+        _resolved(modelFingerprint: 'another-model-fingerprint'),
+      );
+      final builder = AiCloudRerankerRequestBuilder(
+        tokenCounter: _FakeTokenCounter(modelBinding: wrongModelBinding),
+      );
+      await expectLater(
+        builder.build(query: 'query', model: model, candidates: [_evidence()]),
+        throwsA(
+          isA<AiCloudRerankerRequestBuildException>().having(
+            (error) => error.code,
+            'code',
+            'AI_CLOUD_RERANKER_TOKENIZER_IDENTITY_MISMATCH',
+          ),
+        ),
+      );
       },
     );
 
