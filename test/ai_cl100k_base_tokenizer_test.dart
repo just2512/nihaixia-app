@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,7 +9,7 @@ class _RepositoryAssetBundle extends CachingAssetBundle {
   @override
   Future<ByteData> load(String key) async {
     if (key != AiCl100kBaseTokenizer.vocabularyAssetPath) {
-      throw FlutterError('Unexpected tokenizer asset path: $key');
+      throw StateError('Unexpected tokenizer asset path: $key');
     }
     final bytes = await File(key).readAsBytes();
     return ByteData.sublistView(Uint8List.fromList(bytes));
