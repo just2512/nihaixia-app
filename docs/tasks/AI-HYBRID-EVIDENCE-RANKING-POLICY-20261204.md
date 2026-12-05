@@ -1,8 +1,8 @@
 # AI-HYBRID-EVIDENCE-RANKING-POLICY-20261204 - Stage 7 Batch 9
 
-> Status: IN_PROGRESS / isolated deterministic ranking wrapper implemented; exact-HEAD CI pending
-> Owner: Remote (policy, tests and task card; shared metadata/PR after Batch 7 integration); Local (device TRACE only)
-> Base: stacked on Stage 7 Batch 7 mapper branch at `b334993c6996d25a59e5bf46394d0a90b64b8f65`
+> Status: IN_PROGRESS / isolated deterministic ranking wrapper implemented; exact post-#708 rebased PR CI pending
+> Owner: Remote (policy, tests and task card; shared metadata/PR and CI); Local (device TRACE only)
+> Base: clean master base `master@9cd33b8b525d13ebef044d9e96cab54772c63445` after PR #708
 > Plan: `docs/ai-local-cloud-model-development-plan.md` ??7.3 steps 8-9, 8.2, 13.4, 14 Stage 7 and 15
 
 ## Scope
@@ -40,5 +40,13 @@ Provide a deterministic composition policy for existing legacy candidates and al
 ## Acceptance
 
 - Exact targeted Flutter tests/analyzer and all five PR gates must pass on the exact final HEAD; SKIPPED is not PASS.
-- The branch is stacked on Batch 7. After #707 merges, clean-restack this commit onto current master, register only the Batch 9 paths in DEP5/Fork inventory and execution ledger, then rerun all five gates.
+- This branch was clean-restacked onto current master after #707 and #708 merged. It contains only the Batch 9 policy, its focused tests and task metadata; it does not duplicate the mapper or Cloud query service. All five gates must pass on this exact final HEAD.
 - This ranking policy is not production-complete until a separate bounded App callsite integration proves existing knowledge goldens and new vector retrieval together.
+
+
+## Post-PR #708 clean baseline ? 2026-12-05
+
+- Rebuilt from exact current `master@9cd33b8b525d13ebef044d9e96cab54772c63445`. The original Stage 7 Batch 9 policy commit was cherry-picked alone; no Batch 7/8 code or deleted-path diff is carried forward.
+- Branch: `feat/ai-hybrid-evidence-ranking-post-708-20261205`. Exact-HEAD CI is pending and must be run fresh; prior branch CI is historical only.
+- The policy remains isolated and unregistered in `AssistantKnowledgeContextBuilder`. Production App callsite integration remains a separate batch and must preserve existing knowledge goldens.
+- Find N2 Stage 5 Local Embedding remains OBSERVED / PASS 6/6 on its bound engine trace; this policy has no new device claim.
