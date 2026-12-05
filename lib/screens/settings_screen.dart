@@ -35,7 +35,8 @@ enum _AiSettingsRuntime { local, cloud }
 
 class _SettingsScreenState extends State<SettingsScreen> {
   final _settings = SettingsRepository.instance;
-  _AiSettingsRuntime _selectedAiRuntime = _AiSettingsRuntime.local;
+  // No runtime panel is active until the user explicitly chooses Local or Cloud.
+  _AiSettingsRuntime? _selectedAiRuntime;
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -79,6 +80,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const Divider(height: AppSpacing.xl),
                 _sectionTitle('AI 运行方式'),
                 SegmentedButton<_AiSettingsRuntime>(
+                  emptySelectionAllowed: true,
                   segments: const [
                     ButtonSegment(
                       value: _AiSettingsRuntime.local,
@@ -91,14 +93,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       label: Text('云端 AI'),
                     ),
                   ],
-                  selected: {_selectedAiRuntime},
+                  selected: _selectedAiRuntime == null
+                      ? const <_AiSettingsRuntime>{}
+                      : <_AiSettingsRuntime>{_selectedAiRuntime!},
                   onSelectionChanged: (selection) {
-                    setState(() => _selectedAiRuntime = selection.single);
+                    setState(() => _selectedAiRuntime =
+                        selection.isEmpty ? null : selection.single);
                   },
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                const Text(
-                  '这里只切换当前配置面板；各任务实际使用的模型仍由任务模型分配明确决定。',
+                Text(
+                  _selectedAiRuntime == null
+                      ? '请选择本地 AI 或云端 AI，再显示对应的配置入口。'
+                      : '这里只切换当前配置面板；各任务实际使用的模型仍由任务模型分配明确决定。',
                 ),
                 const SizedBox(height: AppSpacing.md),
                 if (_selectedAiRuntime == _AiSettingsRuntime.local) ...[
@@ -112,7 +119,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     contentPadding: EdgeInsets.zero,
                     onTap: () => _openAiModelSettings(AiRuntimeKind.local),
                   ),
-                ] else ...[
+                ] else if (_selectedAiRuntime == _AiSettingsRuntime.cloud) ...[
                   _sectionTitle('云端 AI 配置'),
                   ListTile(
                     leading: const Icon(Icons.cloud_outlined),
@@ -169,7 +176,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     bool hasAiAccess,
   ) {
     if (hasAiAccess) {
-      return '启用后可选择本地 AI 或云端 AI；关闭不会删除授权、模型配置、凭证或历史';
+      return '启用 AI 学习与辅助功能；关闭后保留模型配置、本地模型和凭证。';
     }
     return switch (entitlementService?.snapshot.status) {
       EntitlementServiceStatus.checking =>
