@@ -342,7 +342,11 @@ void main() {
     );
     await tester.tap(toggle);
     await tester.pump();
-    await tester.ensureVisible(find.text('本地模型与任务选择'));
+    await tester.scrollUntilVisible(
+      find.text('本地模型与任务选择'),
+      220,
+      scrollable: find.byType(ListView).first,
+    );
     await tester.tap(find.text('本地模型与任务选择'));
     await tester.pump();
     await tester.runAsync(() async {
@@ -357,9 +361,18 @@ void main() {
 
     await tester.pageBack();
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('云端 AI'),
+      220,
+      scrollable: find.byType(ListView).first,
+    );
     await tester.tap(find.text('云端 AI'));
     await tester.pump();
-    await tester.ensureVisible(find.text('云端供应商与模型'));
+    await tester.scrollUntilVisible(
+      find.text('云端供应商与模型'),
+      220,
+      scrollable: find.byType(ListView).first,
+    );
     await tester.tap(find.text('云端供应商与模型'));
     await tester.pump();
     await tester.runAsync(() async {
