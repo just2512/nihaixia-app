@@ -11,6 +11,16 @@ import 'package:nihaisha_app/screens/settings_screen.dart';
 import 'package:nihaisha_app/theme/app_colors.dart';
 
 
+Future<void> _scrollToAiSettings(WidgetTester tester) async {
+  final list = find.byType(ListView).first;
+  for (var attempt = 0; attempt < 6; attempt++) {
+    if (find.text('\u4f7f\u7528 AI').evaluate().isNotEmpty) return;
+    await tester.drag(list, const Offset(0, -360));
+    await tester.pumpAndSettle();
+  }
+  expect(find.text('\u4f7f\u7528 AI'), findsWidgets);
+}
+
 class _UnusedLicensePlatform implements LicensePlatform {
   @override
   Future<String?> readActiveToken() async => null;
@@ -180,11 +190,7 @@ void main() {
     );
     await tester.pump();
 
-    await tester.scrollUntilVisible(
-      find.text('使用 AI').last,
-      220,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await _scrollToAiSettings(tester);
     final toggle = find.byWidgetPredicate(
       (widget) => widget is SwitchListTile &&
           widget.title is Text &&
@@ -213,11 +219,7 @@ void main() {
 
     await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
     await tester.pump();
-    await tester.scrollUntilVisible(
-      find.text('使用 AI').last,
-      220,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await _scrollToAiSettings(tester);
 
     final toggle = tester.widget<SwitchListTile>(find.byWidgetPredicate(
       (widget) => widget is SwitchListTile &&
@@ -250,11 +252,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.scrollUntilVisible(
-      find.text('使用 AI').last,
-      220,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await _scrollToAiSettings(tester);
 
     final toggle = find.byWidgetPredicate(
       (widget) => widget is SwitchListTile &&
@@ -263,6 +261,8 @@ void main() {
     );
     await tester.tap(toggle);
     await tester.pump();
+    await tester.drag(find.byType(ListView).first, const Offset(0, -300));
+    await tester.pumpAndSettle();
     await tester.runAsync(() async {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
