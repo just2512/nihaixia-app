@@ -294,6 +294,15 @@ class _RecordingAssistantService extends LocalAiService {
 }
 
 void main() {
+  setUp(() {
+    // Tool handoff fixtures exercise the Native Local Assistant path.
+    LocalAiInterviewScreen.testDefaultCloudTextSelection = false;
+  });
+
+  tearDown(() {
+    LocalAiInterviewScreen.testDefaultCloudTextSelection = null;
+  });
+
   testWidgets('旧页面字符串只显示为 UNKNOWN，不作为业务来源或模型上下文', (tester) async {
     final service = _RecordingAssistantService();
     final store = _NoopAssistantConversationStore();
