@@ -1498,6 +1498,38 @@ void main() {
   });
 
   testWidgets(
+    'settles while the explicit text runtime selection is still being resolved',
+    (tester) async {
+      final service = _TextSendService();
+      final selection = Completer<bool>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            conversationStore: _store,
+            service: service,
+            testResolveCloudTextSelection: () => selection.future,
+          ),
+        ),
+      );
+
+      // The persisted selection is deliberately held open. The screen must
+      // remain visually stable and must not query Native before the runtime
+      // choice is known.
+      await tester.pumpAndSettle();
+      expect(find.text('正在读取文本任务模型配置…'), findsOneWidget);
+      expect(service.statusCalls, 0);
+
+      selection.complete(false);
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(service.statusCalls, 1);
+      expect(find.text('正在读取文本任务模型配置…'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     're-enables stop after a recorder stop failure and accepts a successful retry',
     (tester) async {
       final service = _TextSendService();

@@ -225,6 +225,7 @@ class LocalAiInterviewScreen extends StatefulWidget {
     this.testCloudEmbeddingRetrieval,
     this.testCloudRerankerAppIntegration,
     this.testCloudTextSelection,
+    this.testResolveCloudTextSelection,
     this.testCloudTextReasoningDispatcher,
     this.initialUserMessage,
     this.autoSendInitialMessage = false,
@@ -313,6 +314,10 @@ class LocalAiInterviewScreen extends StatefulWidget {
   @visibleForTesting
   final bool? testCloudTextSelection;
 
+  /// Controls the async persisted-selection lookup in startup widget tests.
+  @visibleForTesting
+  final Future<bool> Function()? testResolveCloudTextSelection;
+
   @visibleForTesting
   final AiCloudTextReasoningScreenTestDispatcher? testCloudTextReasoningDispatcher;
 
@@ -395,7 +400,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
   LocalAiModelStatus? _status;
   bool _statusUnknown = false;
-  bool _checking = true;
+  // Task selection is resolved before choosing a runtime. Keep this phase
+  // visually stable: an indeterminate progress bar prevents widget trees
+  // from settling while the asynchronous SQLite lookup is still pending.
+  bool _resolvingTaskSelection = true;
+  bool _checking = false;
   bool _loading = false;
   bool _importingModel = false;
   bool _sending = false;
@@ -464,6 +473,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   Future<bool> _hasExplicitCloudTextSelection() async {
     final override = widget.testCloudTextSelection;
     if (override != null) return override;
+    final testResolver = widget.testResolveCloudTextSelection;
+    if (testResolver != null) return testResolver();
 
     // Read configuration metadata only. The credential vault is opened only
     // after the shared access coordinator acknowledges ai_access and AI on.
@@ -575,6 +586,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         if (!mounted) return;
         setState(() {
           _cloudTextSelected = true;
+          _resolvingTaskSelection = false;
           _status = null;
           _statusUnknown = false;
           _checking = false;
@@ -585,11 +597,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         if (_textRuntimeReady) unawaited(_tryAutoSendInitialMessage());
         return;
       }
+      setState(() {
+        _resolvingTaskSelection = false;
+        _checking = true;
+      });
       if (_cloudTextSelected) {
-        setState(() {
-          _cloudTextSelected = false;
-          _checking = true;
-        });
+        setState(() => _cloudTextSelected = false);
       }
       final status = await _service.getStatus();
       final shouldClearStaleConversation = _statusUnknown && !status.ready;
@@ -620,6 +633,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
       setState(() {
         _status = status;
+        _resolvingTaskSelection = false;
         _cloudTextSelected = false;
         _statusUnknown = false;
         _checking = false;
@@ -646,6 +660,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       if (!mounted) return;
       setState(() {
         _status = null;
+        _resolvingTaskSelection = false;
         _statusUnknown = true;
         _checking = false;
         _error = error.message ?? '无法确认本地模型状态，请重新检查后继续。';
@@ -654,6 +669,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       if (!mounted) return;
       setState(() {
         _status = null;
+        _resolvingTaskSelection = false;
         _statusUnknown = true;
         _checking = false;
         _error = '本地 E4B 推理目前仅接入 Android 版本，无法确认模型状态。';
@@ -662,6 +678,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       if (!mounted) return;
       setState(() {
         _status = null;
+        _resolvingTaskSelection = false;
         _statusUnknown = true;
         _checking = false;
         _error = '读取本地模型状态失败：$error。请重新检查后继续。';
@@ -11839,6 +11856,29 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               icon: const Icon(Icons.refresh),
             ),
           ],
+        ),
+      );
+    }
+    if (_resolvingTaskSelection && !_checking) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.md,
+          AppSpacing.lg,
+          AppSpacing.md,
+        ),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: scheme.outlineVariant),
+          ),
+        ),
+        child: Text(
+          '正在读取文本任务模型配置…',
+          style: TextStyle(
+            fontSize: AppType.caption,
+            color: scheme.onSurfaceVariant,
+          ),
         ),
       );
     }
