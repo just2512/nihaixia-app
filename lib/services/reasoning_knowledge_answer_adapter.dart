@@ -188,6 +188,7 @@ class ReasoningKnowledgeAnswerAdapter {
     required ReasoningResponseDecodeResult decoded,
     required ReasoningRequest request,
     required AssistantKnowledgeContextResult knowledge,
+    bool requireEvidenceForAnswer = true,
   }) {
     if (request.mode == 'tools' || request.allowedCapabilityIds.isNotEmpty) {
       return _failure('REASONING_CONVERSATION_PATH_EXECUTION_MODE_FORBIDDEN');
@@ -196,7 +197,7 @@ class ReasoningKnowledgeAnswerAdapter {
       decoded: decoded,
       request: request,
       knowledge: knowledge,
-      requireEvidenceForAnswer: request.rankedEvidence.isNotEmpty,
+      requireEvidenceForAnswer: requireEvidenceForAnswer,
     );
   }
 
