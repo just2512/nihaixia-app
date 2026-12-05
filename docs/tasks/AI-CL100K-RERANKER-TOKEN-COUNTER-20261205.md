@@ -40,7 +40,7 @@ Provide the production implementation of the existing request-builder token-coun
 ## Exact-HEAD execution history
 
 - Combined PR #709 HEAD `9d65b836638acde9e96098cbff1aeaeca2a439e8` initially failed Branch validation and Flutter static analysis because four references used the tokenizer instance for the static `tokenizerId` / `tokenizerRevision` getters. The same analyzer diagnostics appeared in both jobs; the remaining 475 analyzer INFO notices were not the failure cause.
-- Fix commit `62b4491368926677b2b94e65c1e0ef24f7ff2ad1` changes only `lib/services/ai_cl100k_reranker_token_counter.dart` to access `AiCl100kBaseTokenizer.tokenizerId` and `.tokenizerRevision` through the class, while token counting remains delegated to the loaded tokenizer instance.
+- Remote fix commit `fa88285c6384d74d02299a329624850696133e80` updates `lib/services/ai_cl100k_reranker_token_counter.dart` to access `AiCl100kBaseTokenizer.tokenizerId` and `.tokenizerRevision` through the class, while token counting remains delegated to the loaded tokenizer instance. It also makes the loaded tokenizer a private named constructor argument.
 - The exact new HEAD must rerun all five required gates. Older results on `9d65b836...` are historical and do not carry forward.
 
 ## Non-goals
