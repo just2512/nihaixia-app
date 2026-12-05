@@ -28,9 +28,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final entitlementService = EntitlementServiceScope.maybeOf(context);
-    final hasAiAccess = entitlementService?.snapshot.status ==
-            EntitlementServiceStatus.active &&
-        entitlementService!.snapshot.aiAccess;
     final settingsAndEntitlement = Listenable.merge([
       _settings,
       if (entitlementService != null) entitlementService,
@@ -40,80 +37,85 @@ class _SettingsScreenState extends State<SettingsScreen> {
       // 监听共享设置变化，开关即时刷新（无需退出重进）。
       body: AnimatedBuilder(
         animation: settingsAndEntitlement,
-        builder: (context, _) => ListView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          children: [
-            _sectionTitle('外观'),
-            _themeModeTile(),
-            _fontScaleTile(),
-            _solarTermTile(cs),
-            const Divider(height: AppSpacing.xl),
-            _sectionTitle('诊断'),
-            _genderTile(cs),
-            _diagnosticLevelTile(cs),
-            _autoCopyTile(cs),
-            const Divider(height: AppSpacing.xl),
-            _sectionTitle('使用 AI'),
-            SwitchListTile(
-              secondary: const Icon(Icons.tune_outlined),
-              title: const Text('使用 AI'),
-              subtitle: Text(_aiAccessSubtitle(entitlementService, hasAiAccess)),
-              value: hasAiAccess && _settings.aiEnabled,
-              onChanged: (enabled) => _setAiEnabled(enabled, entitlementService),
-              contentPadding: EdgeInsets.zero,
-            ),
-            if (hasAiAccess && _settings.aiEnabled) ...[
+        builder: (context, _) {
+          final hasAiAccess = entitlementService?.snapshot.status ==
+                  EntitlementServiceStatus.active &&
+              entitlementService!.snapshot.aiAccess;
+          return ListView(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            children: [
+              _sectionTitle('外观'),
+              _themeModeTile(),
+              _fontScaleTile(),
+              _solarTermTile(cs),
               const Divider(height: AppSpacing.xl),
-              _sectionTitle('本地 AI'),
-              const LocalAiBackendSettingsTile(),
-              ListTile(
-                leading: const Icon(Icons.memory_outlined),
-                title: const Text('本地模型与任务选择'),
-                subtitle: const Text('为各项 AI 任务选择已登记的本地模型'),
-                trailing: const Icon(Icons.chevron_right),
+              _sectionTitle('诊断'),
+              _genderTile(cs),
+              _diagnosticLevelTile(cs),
+              _autoCopyTile(cs),
+              const Divider(height: AppSpacing.xl),
+              _sectionTitle('使用 AI'),
+              SwitchListTile(
+                secondary: const Icon(Icons.tune_outlined),
+                title: const Text('使用 AI'),
+                subtitle: Text(_aiAccessSubtitle(entitlementService, hasAiAccess)),
+                value: hasAiAccess && _settings.aiEnabled,
+                onChanged: (enabled) => _setAiEnabled(enabled, entitlementService),
                 contentPadding: EdgeInsets.zero,
-                onTap: _openAiModelSettings,
               ),
+              if (hasAiAccess && _settings.aiEnabled) ...[
+                const Divider(height: AppSpacing.xl),
+                _sectionTitle('本地 AI'),
+                const LocalAiBackendSettingsTile(),
+                ListTile(
+                  leading: const Icon(Icons.memory_outlined),
+                  title: const Text('本地模型与任务选择'),
+                  subtitle: const Text('为各项 AI 任务选择已登记的本地模型'),
+                  trailing: const Icon(Icons.chevron_right),
+                  contentPadding: EdgeInsets.zero,
+                  onTap: _openAiModelSettings,
+                ),
+                const Divider(height: AppSpacing.xl),
+                _sectionTitle('云端 AI'),
+                ListTile(
+                  leading: const Icon(Icons.cloud_outlined),
+                  title: const Text('云端供应商与模型'),
+                  subtitle: const Text('配置云端供应商，并按任务明确选择本地或云端模型'),
+                  trailing: const Icon(Icons.chevron_right),
+                  contentPadding: EdgeInsets.zero,
+                  onTap: _openAiModelSettings,
+                ),
+              ],
               const Divider(height: AppSpacing.xl),
-              _sectionTitle('云端 AI'),
-              ListTile(
-                leading: const Icon(Icons.cloud_outlined),
-                title: const Text('云端供应商与模型'),
-                subtitle: const Text('配置云端供应商，并按任务明确选择本地或云端模型'),
-                trailing: const Icon(Icons.chevron_right),
-                contentPadding: EdgeInsets.zero,
-                onTap: _openAiModelSettings,
-              ),
-            ],
-            const Divider(height: AppSpacing.xl),
-            if (entitlementService != null) ...[
+              if (entitlementService != null) ...[
+                const Divider(height: AppSpacing.xl),
+                _sectionTitle('专业版授权'),
+                LicenseActivationSettingsSection(
+                  entitlementService: entitlementService,
+                ),
+              ],
               const Divider(height: AppSpacing.xl),
-              _sectionTitle('专业版授权'),
-              LicenseActivationSettingsSection(
-                entitlementService: entitlementService,
-              ),
+              _sectionTitle('紫微斗数排盘'),
+              _trueSolarTile(cs),
+              _lateZiTile(cs, isBazi: false),
+              _twelveStageTile(cs),
+              const Divider(height: AppSpacing.xl),
+              _sectionTitle('八字排盘'),
+              _lateZiTile(cs, isBazi: true),
+              _twelveStageTile(cs),
+              const Divider(height: AppSpacing.xl),
+              _sectionTitle('数据管理'),
+              _clearHistoryTile(cs),
+              _exportTile(cs),
+              _clearCacheTile(cs),
+              if (hasAiAccess && _settings.aiEnabled) const LocalAiDataClearTile(),
+              if (hasAiAccess && _settings.aiEnabled && kDebugMode)
+                const LocalAiTraceDebugTile(),
+              const Divider(height: AppSpacing.xl),
+              _aboutTile(cs),
             ],
-            const Divider(height: AppSpacing.xl),
-            _sectionTitle('紫微斗数排盘'),
-            _trueSolarTile(cs),
-            _lateZiTile(cs, isBazi: false),
-            _twelveStageTile(cs),
-            const Divider(height: AppSpacing.xl),
-            _sectionTitle('八字排盘'),
-            _lateZiTile(cs, isBazi: true),
-            _twelveStageTile(cs),
-            const Divider(height: AppSpacing.xl),
-            _sectionTitle('数据管理'),
-            _clearHistoryTile(cs),
-            _exportTile(cs),
-            _clearCacheTile(cs),
-            if (hasAiAccess && _settings.aiEnabled) const LocalAiDataClearTile(),
-            if (hasAiAccess && _settings.aiEnabled && kDebugMode)
-              const LocalAiTraceDebugTile(),
-            const Divider(height: AppSpacing.xl),
-            _aboutTile(cs),
-          ],
-        ),
+          );
+        },
       ),
     );
   }

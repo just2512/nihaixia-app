@@ -55,10 +55,15 @@ class _FixedEntitlementService extends EntitlementService {
           verifier: LicenseVerifier(keyRing: LicenseKeyRing(keys: const [])),
         );
 
-  final EntitlementSnapshot _value;
+  EntitlementSnapshot _value;
 
   @override
   EntitlementSnapshot get snapshot => _value;
+
+  void setSnapshot(EntitlementSnapshot value) {
+    _value = value;
+    notifyListeners();
+  }
 }
 
 void main() {
@@ -234,8 +239,8 @@ void main() {
   testWidgets('已取得 ai_access 的用户点击后直接开启并显示本地与云端选项', (tester) async {
     final entitlement = _FixedEntitlementService(
       EntitlementSnapshot(
-        status: EntitlementServiceStatus.active,
-        aiAccess: true,
+        status: EntitlementServiceStatus.unlicensed,
+        aiAccess: false,
       ),
     );
     await tester.runAsync(() async {
@@ -253,6 +258,13 @@ void main() {
     );
     await tester.pump();
     await _scrollToAiSettings(tester);
+    entitlement.setSnapshot(
+      EntitlementSnapshot(
+        status: EntitlementServiceStatus.active,
+        aiAccess: true,
+      ),
+    );
+    await tester.pump();
 
     final toggle = find.byWidgetPredicate(
       (widget) => widget is SwitchListTile &&
