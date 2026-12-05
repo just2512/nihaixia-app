@@ -5852,4 +5852,4 @@ If the APK and test APK are built separately, the main APK must likewise be buil
 - **Terminal semantics:** validated Cloud answers use the existing Assistant turn ledger; explicit failures are REJECTED; ambiguous transport/stream completion is UNKNOWN and never replayed.
 - **Tests:** widget regression asserts one Cloud dispatch, zero Native status calls, zero Native sends and a rendered validated answer. Exact-HEAD CI is authoritative; no local Flutter/Dart execution is claimed.
 - **CI correction:** the first callsite analyzer run found an invalid union-type promotion for `error.code`; the code was corrected by narrowing each exception type. The corrected SHA requires a fresh full run.
-- **Integration:** keep this PR stacked on #719; after #719 merges, rebase onto the actual merge SHA and rerun all five gates. No Find N2 device acceptance is claimed.
+- **Integration:** PR #719 is merged; this branch is no longer stacked and now targets master directly. PR #720 remains unmerged until all five gates pass on its final HEAD. No real Provider end-to-end call or Find N2 device acceptance is claimed.

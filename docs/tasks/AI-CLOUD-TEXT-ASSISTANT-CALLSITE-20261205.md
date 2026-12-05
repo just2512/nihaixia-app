@@ -1,7 +1,7 @@
 # AI-CLOUD-TEXT-ASSISTANT-CALLSITE-20261205 — Stage 3 production Assistant wiring
 
-> Status: implementation submitted; exact-HEAD CI is being rerun after static-analysis correction
-> Base dependency: PR #719, Cloud text App runtime composition
+> Status: implementation submitted; rebased onto current master; exact-HEAD CI is running
+> Base: `master@3e2f860514030940a75509f305d54d3cab20475d` (PR #719 merge)
 > Branch: `feat/ai-cloud-text-assistant-callsite-post719-20261205`
 > Owner: Local + Remote; one active modifier per file
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §3, §9, §10.2, §13.2–13.3 and §14 Stage 3
@@ -29,4 +29,4 @@
 
 ## Integration order
 
-This is a stacked draft PR on PR #719. Merge #719 first, then rebase this branch onto the actual merge SHA, rerun all gates on the final PR HEAD, and only then integrate this callsite.
+PR #719 was merged at `3e2f860514030940a75509f305d54d3cab20475d`. This branch was rebased onto that exact master SHA; PR #720 is now an independent callsite change. Merge only after all five gates pass on the final PR HEAD.
