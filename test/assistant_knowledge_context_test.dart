@@ -804,7 +804,7 @@ void main() {
     final batch = CandidateEvidenceBatch(
       requestId: 'embedding-request-1',
       originalQuery: originalQuery,
-      derivedQueries: const [
+      derivedQueries: [
         DerivedEvidenceQuery(
           queryId: 'embedding-query',
           query: currentTurn,
