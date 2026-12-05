@@ -39,8 +39,9 @@ Modified existing files:
 3. Only the current authored turn is passed as query; history-enriched retrieval text remains local.
 4. Candidate count/token budget and response permutation are enforced; original evidence objects and provenance are retained.
 5. No-selection golden behavior is unchanged; configured failure cannot be represented as a successful fallback.
-6. Focused builder/widget tests, all five repository PR gates on the exact final HEAD, and post-merge master Push CI pass.
-7. Find N2 Reranker execution is a separate Local device acceptance. Until a real device TRACE binds device, build SHA, model manifest/SHA and backend, it remains LOCAL ONLY / MISSING / UNKNOWN.
+6. Exact Tokenizer binding regression rejects reuse when Provider ID/Base URL/adapter protocol or ModelConfig ID/API protocol/model identifier/fingerprint differs.
+7. Focused builder/widget tests, all five repository PR gates on the exact final HEAD, and post-merge master Push CI pass.
+8. Find N2 Reranker execution is a separate Local device acceptance. Until a real device TRACE binds device, build SHA, model manifest/SHA and backend, it remains LOCAL ONLY / MISSING / UNKNOWN.
 
 ## Non-goals
 

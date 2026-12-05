@@ -39,16 +39,20 @@ AiResolvedTaskModel _resolved({
   String? tokenizerRevision = AiCl100kBaseTokenizer.tokenizerRevision,
   String providerId = 'reranker-provider',
   String providerBaseUrl = 'https://reranker.example.test/v1',
+  String providerProtocolAdapterId = 'ordered-candidate-ids',
+  String modelConfigId = 'reranker-model-config',
+  String apiProtocolId = 'ordered-candidate-ids-v1',
+  String modelIdentifier = 'reranker-model-v1',
   String modelFingerprint = 'reranker-fingerprint-1',
 }) {
   final model = AiModelConfig(
-    modelConfigId: 'reranker-model-config',
+    modelConfigId: modelConfigId,
     displayName: 'Pinned cl100k Reranker',
     taskKind: AiTaskKind.reranking,
     runtimeKind: AiRuntimeKind.cloud,
-    modelIdentifier: 'reranker-model-v1',
+    modelIdentifier: modelIdentifier,
     providerId: providerId,
-    apiProtocolId: 'ordered-candidate-ids-v1',
+    apiProtocolId: apiProtocolId,
     enabled: enabled,
     modelFingerprint: modelFingerprint,
     tokenizerId: tokenizerId,
@@ -61,7 +65,7 @@ AiResolvedTaskModel _resolved({
   final provider = AiProviderConfig(
     providerId: providerId,
     displayName: 'Reranker Provider',
-    protocolAdapterId: 'ordered-candidate-ids',
+    protocolAdapterId: providerProtocolAdapterId,
     baseUrl: providerBaseUrl,
     credentialRef: 'aicred:v1:reranker-test',
     enabled: true,
@@ -158,21 +162,57 @@ void main() {
       );
     });
 
-    test('retains Provider and model fingerprint in the immutable binding', () async {
+    test('retains the complete Provider and model identity in the immutable binding', () async {
       final tokenizer = await _loadTokenizer();
       final counter = AiCl100kRerankerTokenCounter.bind(
         resolvedModel: _resolved(),
         tokenizer: tokenizer,
       );
-      final otherProvider = AiTokenizerModelBinding.fromResolved(
+      final otherProviderId = AiTokenizerModelBinding.fromResolved(
         _resolved(providerId: 'another-provider'),
       );
-      final otherModel = AiTokenizerModelBinding.fromResolved(
+      final otherProviderUrl = AiTokenizerModelBinding.fromResolved(
+        _resolved(providerBaseUrl: 'https://another-reranker.example.test/v1'),
+      );
+      final otherProviderProtocol = AiTokenizerModelBinding.fromResolved(
+        _resolved(providerProtocolAdapterId: 'another-reranker-adapter'),
+      );
+      final otherModelConfig = AiTokenizerModelBinding.fromResolved(
+        _resolved(modelConfigId: 'another-model-config'),
+      );
+      final otherApiProtocol = AiTokenizerModelBinding.fromResolved(
+        _resolved(apiProtocolId: 'another-api-protocol'),
+      );
+      final otherModelIdentifier = AiTokenizerModelBinding.fromResolved(
+        _resolved(modelIdentifier: 'another-model-identifier'),
+      );
+      final otherModelFingerprint = AiTokenizerModelBinding.fromResolved(
         _resolved(modelFingerprint: 'another-model-fingerprint'),
       );
 
-      expect(counter.modelBinding.matchesBinding(otherProvider), isFalse);
-      expect(counter.modelBinding.matchesBinding(otherModel), isFalse);
+      for (final otherBinding in [
+        otherProviderId,
+        otherProviderUrl,
+        otherProviderProtocol,
+        otherModelConfig,
+        otherApiProtocol,
+        otherModelIdentifier,
+        otherModelFingerprint,
+      ]) {
+        expect(counter.modelBinding.matchesBinding(otherBinding), isFalse);
+      }
+      expect(counter.modelBinding.providerId, 'reranker-provider');
+      expect(
+        counter.modelBinding.providerBaseUrl,
+        'https://reranker.example.test/v1',
+      );
+      expect(
+        counter.modelBinding.providerProtocolAdapterId,
+        'ordered-candidate-ids',
+      );
+      expect(counter.modelBinding.modelConfigId, 'reranker-model-config');
+      expect(counter.modelBinding.apiProtocolId, 'ordered-candidate-ids-v1');
+      expect(counter.modelBinding.modelIdentifier, 'reranker-model-v1');
       expect(counter.modelBinding.modelFingerprint, 'reranker-fingerprint-1');
     });
 

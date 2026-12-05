@@ -5854,3 +5854,14 @@ If the APK and test APK are built separately, the main APK must likewise be buil
 - **Local validation boundary:** the connected Windows session has no Flutter/Dart CLI in PATH or the checked SDK locations. No Dart format/analyze/widget/unit test result is claimed locally. `git diff --check` and the exact Fork inventory checker are run separately; all five required PR gates must pass on this task's final exact HEAD.
 - **PR / CI:** code is being added to existing PR #709 rather than creating a stacked PR against a feature branch. The preceding #709 HEAD `4409d7ee...` had all five required PR gates SUCCESS; those results do not transfer to this new commit. New exact-HEAD checks remain pending until the final code and metadata commit is pushed.
 - **Device boundary:** no live Provider endpoint interoperability or Find N2 Reranker runtime acceptance is claimed. Local Reranker and this new production request path remain LOCAL ONLY / MISSING / UNKNOWN until real device TRACE binds device, App SHA, model manifest/SHA, runtime/backend and scenario. The prior Local Embedding TRACE does not validate Reranker.
+
+
+## 187. 2026-12-05 Stage 6 full Provider/Model tokenizer binding regression
+
+- **Task / Owner:** `AI-CLOUD-RERANKER-APP-INVOCATION-20261205`. Remote owns the PR #709 production path, tests, task card, shared ledger, Fork inventory/DEP5 and CI. Local owns Find N2 runtime/TRACE only.
+- **Baseline:** PR #709 exact HEAD `2d007f36b545c24605ee7320a3481364ebd57065`, based on post-#715 `master@ed9d6b64f059c4bfd024b8938693267529d4de68`.
+- **Code change:** expanded `ai_cl100k_reranker_token_counter_test.dart` to vary each immutable tokenizer binding dimension independently: Provider ID, Base URL, protocol adapter, ModelConfig ID, API protocol, model identifier and model fingerprint. The reference counter must reject every alternate binding while retaining the exact selected values. No runtime contract or schema is changed.
+- **Reason:** previous regression covered Provider ID and model fingerprint but did not directly assert Base URL and protocol-adapter/API-protocol identity; this closes the remaining explicit identity dimensions required by `AiTokenizerModelBinding`.
+- **Files:** existing test path plus the current Stage 6 App-invocation task card and this ledger entry. No new path is introduced; existing DEP5/Fork inventory membership remains unchanged.
+- **Validation:** the previous HEAD `2d007f3...` static analysis completed successfully; its changed-test and Flutter full-suite jobs were IN_PROGRESS at the time this regression was added. No local Flutter/Dart CLI is available in the connected Windows session. The new exact HEAD requires fresh Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License; no previous SHA result carries over.
+- **Device boundary:** no Find N2 Reranker runtime or live Provider interoperability is claimed. Local Reranker remains LOCAL ONLY / MISSING / UNKNOWN.
