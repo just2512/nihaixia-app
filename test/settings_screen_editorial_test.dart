@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -68,7 +68,7 @@ void main() {
     await DatabaseHelper.closeTestDatabase();
   });
 
-  testWidgets('璁剧疆椤靛湪402dp涓?00%瀛楀彿涓嬩笉婧㈠嚭涓斾富棰橀€夐」鎸佷箙鍖?,
+  testWidgets('设置页在402dp与200%字号下不溢出且主题选项持久化',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(402, 900);
@@ -103,13 +103,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
 
-    expect(find.text('澶栬'), findsOneWidget);
-    expect(find.text('瀛椾綋澶у皬'), findsOneWidget);
+    expect(find.text('外观'), findsOneWidget);
+    expect(find.text('字体大小'), findsOneWidget);
     expect(find.byType(Slider), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.ensureVisible(find.text('娣辫壊'));
-    await tester.tap(find.text('娣辫壊'));
+    await tester.ensureVisible(find.text('深色'));
+    await tester.tap(find.text('深色'));
     for (var frame = 0; frame < 8; frame++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
@@ -128,7 +128,7 @@ void main() {
   });
 
 
-  testWidgets('璁剧疆椤靛湪775dp娣辫壊涓婚涓?00%瀛楀彿涓嬩繚鎸佸彲璇?, (tester) async {
+  testWidgets('设置页在775dp深色主题与200%字号下保持可读', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(775, 900);
     addTearDown(tester.view.resetPhysicalSize);
@@ -164,13 +164,13 @@ void main() {
     }
 
     expect(find.byType(SettingsScreen), findsOneWidget);
-    expect(find.text('璁剧疆'), findsOneWidget);
-    expect(find.text('澶栬'), findsOneWidget);
-    expect(find.text('瀛椾綋澶у皬'), findsOneWidget);
-    expect(find.text('娣辫壊'), findsOneWidget);
+    expect(find.text('设置'), findsOneWidget);
+    expect(find.text('外观'), findsOneWidget);
+    expect(find.text('字体大小'), findsOneWidget);
+    expect(find.text('深色'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-  testWidgets('鏈彇寰椾笓涓氱増鎺堟潈鏃朵笉鍏佽寮€鍚?AI锛屼笖闅愯棌鏈湴鍜屼簯绔瓙璁剧疆', (tester) async {
+  testWidgets('未取得专业版授权时不允许开启 AI，且隐藏本地和云端子设置', (tester) async {
     await tester.runAsync(() async {
       await SettingsRepository.instance.load();
       await SettingsRepository.instance.setAiEnabled(false);
@@ -182,30 +182,30 @@ void main() {
     await tester.pump();
 
     await tester.scrollUntilVisible(
-      find.text('浣跨敤 AI').last,
+      find.text('使用 AI').last,
       220,
       scrollable: find.byType(Scrollable).first,
     );
     final toggle = find.byWidgetPredicate(
       (widget) => widget is SwitchListTile &&
           widget.title is Text &&
-          (widget.title as Text).data == '浣跨敤 AI',
+          (widget.title as Text).data == '使用 AI',
     );
     expect(toggle, findsOneWidget);
-    expect(find.text('鏈湴 AI'), findsNothing);
-    expect(find.text('浜戠 AI'), findsNothing);
-    expect(find.text('浜戠渚涘簲鍟嗕笌妯″瀷'), findsNothing);
+    expect(find.text('本地 AI'), findsNothing);
+    expect(find.text('云端 AI'), findsNothing);
+    expect(find.text('云端供应商与模型'), findsNothing);
 
     await tester.tap(toggle);
     await tester.pump();
 
-    expect(find.textContaining('浣跨敤 AI 闇€瑕佷笓涓氱増鎺堟潈'), findsOneWidget);
+    expect(find.textContaining('使用 AI 需要专业版授权'), findsOneWidget);
     expect(SettingsRepository.instance.aiEnabled, isFalse);
-    expect(find.text('鏈湴 AI'), findsNothing);
-    expect(find.text('浜戠 AI'), findsNothing);
+    expect(find.text('本地 AI'), findsNothing);
+    expect(find.text('云端 AI'), findsNothing);
   });
 
-  testWidgets('鏃х敤鎴峰凡瀛樺偍寮€鍚亸濂戒絾鎺堟潈鏈敓鏁堟椂浠嶉殣钘?AI 瀛愯缃?, (tester) async {
+  testWidgets('旧用户已存储开启偏好但授权未生效时仍隐藏 AI 子设置', (tester) async {
     await tester.runAsync(() async {
       await SettingsRepository.instance.load();
       await SettingsRepository.instance.setAiEnabled(true);
@@ -214,7 +214,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
     await tester.pump();
     await tester.scrollUntilVisible(
-      find.text('浣跨敤 AI').last,
+      find.text('使用 AI').last,
       220,
       scrollable: find.byType(Scrollable).first,
     );
@@ -222,14 +222,14 @@ void main() {
     final toggle = tester.widget<SwitchListTile>(find.byWidgetPredicate(
       (widget) => widget is SwitchListTile &&
           widget.title is Text &&
-          (widget.title as Text).data == '浣跨敤 AI',
+          (widget.title as Text).data == '使用 AI',
     ));
     expect(toggle.value, isFalse);
-    expect(find.text('鏈湴 AI'), findsNothing);
-    expect(find.text('浜戠 AI'), findsNothing);
+    expect(find.text('本地 AI'), findsNothing);
+    expect(find.text('云端 AI'), findsNothing);
   });
 
-  testWidgets('宸插彇寰?ai_access 鐨勭敤鎴风偣鍑诲悗鐩存帴寮€鍚苟鏄剧ず鏈湴涓庝簯绔€夐」', (tester) async {
+  testWidgets('已取得 ai_access 的用户点击后直接开启并显示本地与云端选项', (tester) async {
     final entitlement = _FixedEntitlementService(
       EntitlementSnapshot(
         status: EntitlementServiceStatus.active,
@@ -251,7 +251,7 @@ void main() {
     );
     await tester.pump();
     await tester.scrollUntilVisible(
-      find.text('浣跨敤 AI').last,
+      find.text('使用 AI').last,
       220,
       scrollable: find.byType(Scrollable).first,
     );
@@ -259,7 +259,7 @@ void main() {
     final toggle = find.byWidgetPredicate(
       (widget) => widget is SwitchListTile &&
           widget.title is Text &&
-          (widget.title as Text).data == '浣跨敤 AI',
+          (widget.title as Text).data == '使用 AI',
     );
     await tester.tap(toggle);
     await tester.pump();
@@ -268,12 +268,11 @@ void main() {
     });
 
     expect(SettingsRepository.instance.aiEnabled, isTrue);
-    expect(find.text('鏈湴 AI'), findsOneWidget);
-    expect(find.text('浜戠 AI'), findsOneWidget);
-    expect(find.text('浜戠渚涘簲鍟嗕笌妯″瀷'), findsOneWidget);
-    expect(find.textContaining('闇€瑕佷笓涓氱増鎺堟潈'), findsNothing);
+    expect(find.text('本地 AI'), findsOneWidget);
+    expect(find.text('云端 AI'), findsOneWidget);
+    expect(find.text('云端供应商与模型'), findsOneWidget);
+    expect(find.textContaining('需要专业版授权'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
 }
-
