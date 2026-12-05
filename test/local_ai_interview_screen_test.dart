@@ -14,6 +14,7 @@ import 'package:nihaisha_app/models/ai_evidence.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
+import 'package:nihaisha_app/models/reasoning_response.dart';
 import 'package:nihaisha_app/models/assistant_tool_result.dart';
 import 'package:nihaisha_app/models/bookmark.dart';
 import 'package:nihaisha_app/models/diagnosis.dart';
@@ -1492,6 +1493,60 @@ void main() {
     );
   });
 
+  testWidgets(
+    'an explicit Cloud text runtime sends without Native model status or inference',
+    (tester) async {
+      final service = _TextSendService();
+      var cloudDispatchCalls = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            conversationStore: _store,
+            service: service,
+            testCloudTextSelection: true,
+            testCloudTextReasoningDispatcher: ({
+              required request,
+              required knowledge,
+              required roleContext,
+              required sessionState,
+            }) async {
+              cloudDispatchCalls++;
+              final evidenceIds = request.rankedEvidence
+                  .map((item) => item.evidenceId)
+                  .toList();
+              return ReasoningResponseDecodeResult(
+                status: ReasoningResponseStatus.completed,
+                diagnostics: const [],
+                response: ReasoningResponse(
+                  requestId: request.requestId,
+                  responseKind: ReasoningResponseKind.answer,
+                  status: ReasoningResponseStatus.completed,
+                  segments: const ['云端测试回答'],
+                  referencedEvidenceIds: evidenceIds,
+                  unknowns: const [],
+                  conflicts: const [],
+                  omittedEvidenceIds: const [],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(service.statusCalls, 0);
+      expect(find.text('当前文本任务：云端 AI'), findsOneWidget);
+      expect(find.textContaining('Gemma'), findsNothing);
+      await tester.enterText(find.byType(TextField).first, '请解释太阳系的形成。');
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.arrow_upward));
+      await tester.pumpAndSettle();
+      expect(cloudDispatchCalls, 1);
+      expect(service.statusCalls, 0);
+      expect(service.sentTexts, isEmpty);
+      expect(find.text('云端测试回答'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets(
     're-enables stop after a recorder stop failure and accepts a successful retry',
     (tester) async {
