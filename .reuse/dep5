@@ -1700,6 +1700,7 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored production exact cl100k Reranker counter adapter, binding validation tests and Stage 6 task card; no tokenizer inference or automatic fallback; ownership evidence remains required.
+
 Files:
   docs/tasks/AI-CLOUD-EMBEDDING-APP-RETRIEVAL-20261205.md
   lib/services/ai_cl100k_embedding_token_counter.dart
