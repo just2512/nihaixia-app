@@ -1,7 +1,7 @@
 # AI-CL100K-EXACT-TOKENIZER-20261205 — Stage 6 Exact BPE foundation
 
 > Status: IMPLEMENTATION IN PROGRESS
-> Base: master@b28e8b70303999ab120f70ae0faad41d84d21a6c
+> Base: master@2594d3576babd6c82338adefee91f9586acbc716 (merged into branch via db08e62ce0ecd386a19c240fc3358af9228501b0)
 > Branch: feat/ai-cl100k-exact-tokenizer-20261205
 > Plan: ai-local-cloud-model-development-plan.md §14 Stage 6 and §15
 > Scope: exact cl100k_base tokenizer implementation only; no automatic model/provider mapping and no production Reranker callsite.
