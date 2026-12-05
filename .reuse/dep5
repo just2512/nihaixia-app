@@ -1700,3 +1700,13 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored production exact cl100k Reranker counter adapter, binding validation tests and Stage 6 task card; no tokenizer inference or automatic fallback; ownership evidence remains required.
+Files:
+  docs/tasks/AI-CLOUD-EMBEDDING-APP-RETRIEVAL-20261205.md
+  lib/services/ai_cl100k_embedding_token_counter.dart
+  lib/services/ai_cloud_embedding_app_retrieval.dart
+  test/ai_cl100k_embedding_token_counter_test.dart
+  test/ai_cloud_embedding_app_retrieval_test.dart
+Copyright: 2026 just2512 (subject to documented ownership
+ or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 7 Cloud Embedding App retrieval wiring, exact cl100k token-counter wrapper and focused tests. App dispatch is gated by the existing Runtime Access Coordinator, Gateway and userText consent; only current user-authored text is sent. No Local runtime or Find N2 acceptance is claimed; ownership evidence remains required.

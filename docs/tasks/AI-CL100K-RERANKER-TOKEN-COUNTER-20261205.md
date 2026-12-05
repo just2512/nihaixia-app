@@ -2,7 +2,7 @@
 
 > Status: IMPLEMENTED AND INTEGRATED INTO THE COMBINED PR #709; exact-head five-gate CI pending
 > Base branch: feat/ai-cloud-reranker-pipeline-post-708-20261205 (master-based PR #709)
-> Base SHA: 2c100f1244a04ddc817d9888758ea88c1eae5997; PR #709 includes tokenizer merge d5c0096c176ac497040753f49ca0040f2d9405a8
+> Base SHA: ed9d6b64f059c4bfd024b8938693267529d4de68 (latest master after Stage 7 PR #715 merged); PR #709 retains the merged exact tokenizer prerequisite
 > Owner: Remote / Stage 6 Cloud Reranker adapter, request builder, production token counter, tests, task cards, Fork inventory, PR and CI
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §14 Stage 6 and §15
 > Dependencies: PR #713 exact AiCl100kBaseTokenizer is merged to master; PR #709 request builder and AiTokenizerModelBinding are in the same combined branch
