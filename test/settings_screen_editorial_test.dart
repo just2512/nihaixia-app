@@ -210,7 +210,7 @@ void main() {
     await tester.tap(toggle);
     await tester.pump();
 
-    expect(find.textContaining('使用 AI 需要专业版授权'), findsOneWidget);
+    expect(find.text('使用 AI 需要专业版授权，请先在“专业版授权”中激活。'), findsOneWidget);
     expect(SettingsRepository.instance.aiEnabled, isFalse);
     expect(find.text('本地 AI'), findsNothing);
     expect(find.text('云端 AI'), findsNothing);
@@ -250,6 +250,11 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: AppColors.colorSchemeFor(Brightness.light),
+          extensions: [AppColors.light],
+        ),
         home: EntitlementServiceScope(
           service: entitlement,
           child: const SettingsScreen(),
@@ -274,7 +279,7 @@ void main() {
     await tester.tap(toggle);
     await tester.pump();
     await tester.drag(find.byType(ListView).first, const Offset(0, -300));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.runAsync(() async {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
