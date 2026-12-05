@@ -19,6 +19,7 @@ import '../services/ai_trace_runtime.dart';
 import '../services/local_ai_attachment_store.dart';
 import '../services/assistant_knowledge_context.dart';
 import '../services/ai_cloud_embedding_app_retrieval.dart';
+import '../services/ai_cloud_reranker_app_integration.dart';
 import '../services/ai_runtime_access_coordinator.dart';
 import '../models/ai_evidence.dart';
 import '../services/ai_context_resolver.dart';
@@ -208,6 +209,7 @@ class LocalAiInterviewScreen extends StatefulWidget {
     this.testSavedChartsLoader,
     this.traceRecorder,
     this.testCloudEmbeddingRetrieval,
+    this.testCloudRerankerAppIntegration,
     this.initialUserMessage,
     this.autoSendInitialMessage = false,
     this.resolveContextualKnowledgeEntry = false,
@@ -287,6 +289,10 @@ class LocalAiInterviewScreen extends StatefulWidget {
   /// Isolates the Cloud Embedding retrieval callsite in privacy and routing tests.
   @visibleForTesting
   final AiCloudEmbeddingAppRetrieval? testCloudEmbeddingRetrieval;
+
+  /// Isolates the Cloud Reranker callsite in ordering and failure-boundary tests.
+  @visibleForTesting
+  final AiCloudRerankerAppIntegration? testCloudRerankerAppIntegration;
 
   /// Physical-panel anchor inherited from the control that opened this route.
   final Offset? preferredAnchorPoint;
@@ -380,6 +386,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   late Future<int?> _conversationIdFuture;
   AiRuntimeAccessCoordinator? _aiRuntimeAccessCoordinator;
   AiCloudEmbeddingAppRetrieval? _cloudEmbeddingAppRetrieval;
+  AiCloudRerankerAppIntegration? _cloudRerankerAppIntegration;
   Future<void> _taskStateWrite = Future<void>.value();
   final Set<String> _persistedDiagnosisTaskIds = <String>{};
   LocalAiTranscriptRestoreResult? _pendingHistoryRestore;
@@ -1139,6 +1146,28 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     return created;
   }
 
+  Future<AiCloudRerankerAppIntegration?> _cloudRerankerForTurn() async {
+    final injected = widget.testCloudRerankerAppIntegration;
+    if (injected != null) return injected;
+    final existing = _cloudRerankerAppIntegration;
+    if (existing != null) return existing;
+
+    // No runtime coordinator (test harness without a gate, or coordinator
+    // not yet wired) means Cloud Reranker is unavailable this turn: skip it
+    // gracefully instead of failing the whole knowledge retrieval.
+    if (_aiRuntimeAccessCoordinator == null) return null;
+
+    final created = await AiCloudRerankerAppIntegration.createIfConfigured(
+      accessCoordinator: _aiRuntimeAccessCoordinator,
+    );
+    if (!mounted) {
+      created?.dispose();
+      return null;
+    }
+    if (created != null) _cloudRerankerAppIntegration = created;
+    return created;
+  }
+
   Future<AssistantKnowledgeContextResult> _retrieveKnowledgeWithTrace(
     String query, {
     required AiTraceContext traceContext,
@@ -1148,6 +1177,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     final stopwatch = Stopwatch()..start();
     try {
       CandidateEvidenceBatch? embeddingBatch;
+      AiCloudRerankerAppIntegration? cloudReranker;
       final userText = embeddingQuery?.trim();
       if (userText != null &&
           userText.isNotEmpty &&
@@ -1184,6 +1214,38 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             failureMessage: 'AI_CLOUD_EMBEDDING_FAILED:$errorCode',
           );
         }
+        try {
+          cloudReranker = await _cloudRerankerForTurn();
+        } on AiCloudRerankerAppIntegrationException catch (error) {
+          stopwatch.stop();
+          await _traceRecorder.record(
+            traceContext,
+            stage: AiTraceStage.retrieval,
+            status: AiTraceStatus.failed,
+            durationMs: stopwatch.elapsedMilliseconds,
+            errorCode: error.code,
+          );
+          return AssistantKnowledgeContextResult(
+            text: '',
+            status: AssistantKnowledgeRetrievalStatus.failed,
+            failureMessage: 'AI_CLOUD_RERANKER_FAILED:${error.code}',
+          );
+        } on Object {
+          stopwatch.stop();
+          await _traceRecorder.record(
+            traceContext,
+            stage: AiTraceStage.retrieval,
+            status: AiTraceStatus.failed,
+            durationMs: stopwatch.elapsedMilliseconds,
+            errorCode: 'AI_CLOUD_RERANKER_SETUP_FAILED',
+          );
+          return const AssistantKnowledgeContextResult(
+            text: '',
+            status: AssistantKnowledgeRetrievalStatus.failed,
+            failureMessage:
+                'AI_CLOUD_RERANKER_FAILED:AI_CLOUD_RERANKER_SETUP_FAILED',
+          );
+        }
       }
 
       final builtResult =
@@ -1191,9 +1253,15 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         query,
         includeMedicalCases: includeMedicalCases,
         embeddingBatch: embeddingBatch,
+        rerankerQuery: userText,
+        cloudReranker: cloudReranker,
       );
+      final isRerankerFailure = builtResult.failureMessage
+              ?.startsWith('AI_CLOUD_RERANKER_FAILED:') ==
+          true;
       final result = embeddingBatch != null &&
-              builtResult.status == AssistantKnowledgeRetrievalStatus.failed
+              builtResult.status == AssistantKnowledgeRetrievalStatus.failed &&
+              !isRerankerFailure
           ? AssistantKnowledgeContextResult(
               text: builtResult.text,
               sources: builtResult.sources,
@@ -2165,13 +2233,24 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
     }
 
-    _AssistantTurnResponse? configuredCloudEmbeddingFailureResponse(
+    _AssistantTurnResponse? configuredCloudRetrievalFailureResponse(
       AssistantKnowledgeContextResult knowledge,
     ) {
       final failure = knowledge.failureMessage;
       if (knowledge.status != AssistantKnowledgeRetrievalStatus.failed ||
-          failure == null ||
-          !failure.startsWith('AI_CLOUD_EMBEDDING_FAILED:')) {
+          failure == null) {
+        return null;
+      }
+      if (failure.startsWith('AI_CLOUD_RERANKER_FAILED:')) {
+        return _AssistantTurnResponse(
+          text: 'Reranker 排序未能完成。本轮未自动切换到其他排序方式或模型。'
+              '也不会基于未完成的排序生成回答。请检查专业版授权、Reranker 运行方式、模型配置和供应商授权后重试。',
+          knowledgeStatus: 'RERANKER_FAILED',
+          protocolValidated: false,
+          protocolFailureCode: failure,
+        );
+      }
+      if (!failure.startsWith('AI_CLOUD_EMBEDDING_FAILED:')) {
         return null;
       }
       return _AssistantTurnResponse(
@@ -2194,7 +2273,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               AssistantKnowledgeContextBuilder.shouldIncludeMedicalCases(query),
         );
         final cloudEmbeddingFailure =
-            configuredCloudEmbeddingFailureResponse(knowledge);
+            configuredCloudRetrievalFailureResponse(knowledge);
         if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
         final knowledgeIntent = AssistantConversationOrchestrator.resolve(
           query: query,
@@ -2255,7 +2334,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                     AssistantKnowledgeContextBuilder.shouldIncludeMedicalCases(query),
               );
         final cloudEmbeddingFailure =
-            configuredCloudEmbeddingFailureResponse(knowledge);
+            configuredCloudRetrievalFailureResponse(knowledge);
         if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
         final modelKnowledgeContext = knowledge.modelContextText;
         final knowledgeContext = modelKnowledgeContext.isEmpty
@@ -2298,7 +2377,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               AssistantKnowledgeContextBuilder.shouldIncludeMedicalCases(query),
         );
         final cloudEmbeddingFailure =
-            configuredCloudEmbeddingFailureResponse(knowledge);
+            configuredCloudRetrievalFailureResponse(knowledge);
         if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
         return sendStructuredLearning(knowledge);
 
@@ -2320,7 +2399,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               )
             : const AssistantKnowledgeContextResult(text: '');
         final cloudEmbeddingFailure =
-            configuredCloudEmbeddingFailureResponse(knowledge);
+            configuredCloudRetrievalFailureResponse(knowledge);
         if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
         return sendStructuredTools(knowledge);
       case AssistantMode.metaphysics:
@@ -10935,6 +11014,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         : <String?>[_imagePath, _audioPath];
     unawaited(_disposeRecorder(pendingAttachments));
     _cloudEmbeddingAppRetrieval?.dispose();
+    _cloudRerankerAppIntegration?.dispose();
     _inputController.dispose();
     if (_ownsScrollController) _scrollController.dispose();
     super.dispose();

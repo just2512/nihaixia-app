@@ -7,6 +7,7 @@ import '../models/ai_evidence.dart';
 import '../models/evidence_ranking_decision.dart';
 import 'ai_embedding_candidate_evidence_mapper.dart';
 import 'ai_hybrid_evidence_ranking_policy.dart';
+import 'ai_cloud_reranker_app_integration.dart';
 import 'classic_evidence_pipeline.dart';
 import 'multi_source_evidence_pipeline.dart';
 import 'local_structured_evidence_pipeline.dart';
@@ -416,6 +417,8 @@ class AssistantKnowledgeContextBuilder {
     String query, {
     bool includeMedicalCases = false,
     CandidateEvidenceBatch? embeddingBatch,
+    String? rerankerQuery,
+    AiCloudRerankerAppIntegration? cloudReranker,
   }) async {
     late final AssistantKnowledgeContextBuildResult built;
     try {
@@ -423,6 +426,14 @@ class AssistantKnowledgeContextBuilder {
         query,
         includeMedicalCases: includeMedicalCases,
         embeddingBatch: embeddingBatch,
+        rerankerQuery: rerankerQuery,
+        cloudReranker: cloudReranker,
+      );
+    } on AiCloudRerankerAppIntegrationException catch (error) {
+      return AssistantKnowledgeContextResult(
+        text: '',
+        status: AssistantKnowledgeRetrievalStatus.failed,
+        failureMessage: 'AI_CLOUD_RERANKER_FAILED:${error.code}',
       );
     } catch (error) {
       return AssistantKnowledgeContextResult(
@@ -704,6 +715,8 @@ class AssistantKnowledgeContextBuilder {
     String query, {
     bool includeMedicalCases = false,
     CandidateEvidenceBatch? embeddingBatch,
+    String? rerankerQuery,
+    AiCloudRerankerAppIntegration? cloudReranker,
   }) async {
     final normalized = query.trim();
     if (normalized.isEmpty) {
@@ -888,7 +901,7 @@ class AssistantKnowledgeContextBuilder {
       originalQuery: normalized,
       sourceBatches: sourceBatches,
     );
-    final rankedEvidenceSet = const AiHybridEvidenceRankingPolicy().rank(
+    var rankedEvidenceSet = const AiHybridEvidenceRankingPolicy().rank(
       candidates: combinedBatch.candidates,
       requestId: combinedBatch.requestId,
     );
@@ -896,6 +909,26 @@ class AssistantKnowledgeContextBuilder {
       for (final candidate in combinedBatch.candidates)
         candidate.evidenceId: candidate,
     };
+    final normalizedRerankerQuery = rerankerQuery?.trim();
+    if (cloudReranker != null &&
+        normalizedRerankerQuery != null &&
+        normalizedRerankerQuery.isNotEmpty &&
+        rankedEvidenceSet.orderedEvidenceIds.isNotEmpty) {
+      final candidatesForReranking = [
+        for (final evidenceId in rankedEvidenceSet.orderedEvidenceIds)
+          candidatesById[evidenceId]!,
+      ];
+      final rerankedCandidates = await cloudReranker.rerankIfConfigured(
+        query: normalizedRerankerQuery,
+        candidates: candidatesForReranking,
+      );
+      if (rerankedCandidates != null) {
+        rankedEvidenceSet = _applyCloudRerankerOrder(
+          rankedEvidenceSet: rankedEvidenceSet,
+          rerankedCandidates: rerankedCandidates,
+        );
+      }
+    }
     final evidenceStartOffsets = <String, int>{};
     final evidenceEndOffsets = <String, int>{};
     final localTruncatedEvidenceIds = <String>{};
@@ -1141,6 +1174,57 @@ class AssistantKnowledgeContextBuilder {
       rankedEvidence: rankedEvidence,
       rankedEvidenceSet: presentationRankedEvidenceSet,
       candidateSnapshot: _snapshotCandidates(combinedBatch),
+    );
+  }
+
+  static RankedEvidenceSet _applyCloudRerankerOrder({
+    required RankedEvidenceSet rankedEvidenceSet,
+    required List<CandidateEvidence> rerankedCandidates,
+  }) {
+    final expectedIds = rankedEvidenceSet.orderedEvidenceIds.toSet();
+    final rerankedIds = rerankedCandidates
+        .map((candidate) => candidate.evidenceId)
+        .toList(growable: false);
+    final actualIds = rerankedIds.toSet();
+    if (rerankedIds.length != expectedIds.length ||
+        actualIds.length != rerankedIds.length ||
+        !actualIds.containsAll(expectedIds) ||
+        !expectedIds.containsAll(actualIds)) {
+      throw const AiCloudRerankerAppIntegrationException(
+        'AI_CLOUD_RERANKER_APP_RESULT_NOT_INPUT_PERMUTATION',
+      );
+    }
+    final orderIndexById = <String, int>{
+      for (var index = 0; index < rerankedIds.length; index++)
+        rerankedIds[index]: index,
+    };
+    return RankedEvidenceSet(
+      requestId: rankedEvidenceSet.requestId,
+      strategyId: '${rankedEvidenceSet.strategyId}+CLOUD_RERANKER_ORDERED_IDS',
+      strategyVersion: '1',
+      decisions: [
+        for (final decision in rankedEvidenceSet.decisions)
+          if (decision.disposition == EvidenceDecisionDisposition.keep)
+            EvidenceRankingDecision(
+              evidenceId: decision.evidenceId,
+              disposition: decision.disposition,
+              reasonCode: 'CLOUD_RERANKER_ORDER_VALIDATED',
+              reason: 'Kept within the original App candidate/source limits; '
+                  'position follows a validated complete Cloud Reranker ID '
+                  'permutation. Candidate source and verification fields are unchanged.',
+              orderIndex: orderIndexById[decision.evidenceId],
+            )
+          else
+            decision,
+      ],
+      orderedEvidenceIds: rerankedIds,
+      budget: rankedEvidenceSet.budget,
+      status: rankedEvidenceSet.status,
+      diagnostics: [
+        ...rankedEvidenceSet.diagnostics,
+        'CLOUD_RERANKER_ORDER_APPLIED',
+        'CLOUD_RERANKER_COMPLETE_ID_PERMUTATION_VALIDATED',
+      ],
     );
   }
 

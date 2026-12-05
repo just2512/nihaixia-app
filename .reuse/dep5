@@ -1,7 +1,13 @@
-Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
-
 Files:
  .gitignore
+ APP_DEVELOPMENT_DETAIL.md
+ CHANGELOG.md
+ CONTRIBUTING.md
+ PROMO_COPY.md
+ README.md
+ RELEASE_NOTES.md
+ RELEASE_NOTES_1.11.1-1.11.7.md
+ analysis_options.yaml
  android/app/build.gradle.kts
  android/app/proguard-rules.pro
  android/app/src/main/AndroidManifest.xml
@@ -12,10 +18,7 @@ Files:
  android/app/src/main/res/mipmap-xxhdpi/ic_launcher.png
  android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
  android/key.properties.template
- APP_DEVELOPMENT_DETAIL.md
  assets/data/changelog.json
- CHANGELOG.md
- CONTRIBUTING.md
  docs/cross_platform_solution.md
  docs/diagnostic_engine_optimization_report.md
  docs/images/readme_banner.svg
@@ -26,6 +29,7 @@ Files:
  lib/data/acupoint_repository.dart
  lib/data/database_helper.dart
  lib/data/herb_repository.dart
+ lib/data/settings_repository.dart
  lib/engine/diagnostic_engine.dart
  lib/engine/diagnostic_rules.dart
  lib/main.dart
@@ -97,11 +101,8 @@ Files:
  lib/widgets/solar_term_card.dart
  lib/widgets/text_scale_slider.dart
  lib/widgets/zone_section.dart
- PROMO_COPY.md
  pubspec.yaml
- README.md
- RELEASE_NOTES_1.11.1-1.11.7.md
- RELEASE_NOTES.md
+ release/download-page/index.html
  release_notes/v1.11.10.md
  release_notes/v1.11.11.md
  release_notes/v1.11.12.md
@@ -122,7 +123,6 @@ Files:
  release_notes/v1.11.27.md
  release_notes/v1.11.28.md
  release_notes/v1.11.29.md
- release/download-page/index.html
  test/bazi_service_location_test.dart
  test/chaoshan_omen_test.dart
  test/chenggu_smoke_test.dart
@@ -130,6 +130,7 @@ Files:
  test/classic_lecture_assets_test.dart
  test/classic_search_test.dart
  test/engine/diagnostic_engine_test.dart
+ test/folk_tools_test.dart
  test/guji_data_test.dart
  test/herb_alias_search_test.dart
  test/herb_backlinks_test.dart
@@ -157,14 +158,18 @@ Files:
  web/manifest.json
  zhenjiu_audit_report.md
  zweiwei_doushu_integration_assessment.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: Apache-2.0 AND LicenseRef-Nihaixia-Fork-Commercial
-Comment: Mixed upstream-derived files. Apache-2.0 remains applicable to upstream-origin portions; Fork-owned original modifications are subject to the Fork commercial license. Preserve upstream notices.
+Comment: Modified upstream-derived files. Upstream Apache-2.0 retained; Fork commercial terms apply to the changes owned by just2512.
 
 Files:
+ .github/ISSUE_TEMPLATE/task.md
+ .github/pull_request_template.md
  .github/workflows/flutter-quality.yml
  .github/workflows/flutter-tests.yml
  .github/workflows/fork-license-compliance.yml
+ .github/workflows/release-trust-anchor.yml
+ android/app/src/androidTest/kotlin/com/nihaisha/nihaisha_app/EmbeddingDeviceTraceTest.kt
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/AiModelAccessGate.kt
  android/app/src/main/kotlin/com/nihaisha/nihaisha_app/ConversationResetPolicy.kt
  android/app/src/main/kotlin/com/nihaisha/nihaisha_app/ConversationResourceReleasePolicy.kt
  android/app/src/main/kotlin/com/nihaisha/nihaisha_app/FirstTurnGpuFallbackPolicy.kt
@@ -180,19 +185,22 @@ Files:
  android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiImagePolicy.kt
  android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiModelImportRecovery.kt
  android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiModelIntegrityPolicy.kt
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiPendingTurnHolder.kt
  android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiRuntimeCacheClearPolicy.kt
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiSessionStateInputPolicy.kt
  android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiTraceIdPolicy.kt
  android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiTranscriptRestorePolicy.kt
  android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiWavPolicy.kt
  android/app/src/main/kotlin/com/nihaisha/nihaisha_app/UserReportedInputPolicy.kt
  android/app/src/main/res/drawable/ic_launcher_foreground.xml
- android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
  android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
- android/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml
+ android/app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
  android/app/src/main/res/mipmap-anydpi/ic_launcher.xml
+ android/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml
  android/app/src/main/res/values/ic_launcher_background.xml
  android/app/src/main/res/xml/backup_rules.xml
  android/app/src/main/res/xml/data_extraction_rules.xml
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/AiModelAccessGateTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/ConversationResetPolicyTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/ConversationResourceReleasePolicyTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/FirstTurnGpuFallbackPolicyTest.kt
@@ -206,10 +214,13 @@ Files:
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiImagePolicyTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiModelImportRecoveryTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiModelIntegrityPolicyTest.kt
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiPendingTurnHolderTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiRuntimeCacheClearPolicyTest.kt
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiSessionStateInputPolicyTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiTraceIdPolicyTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiTranscriptRestorePolicyTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiWavPolicyTest.kt
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalLiteRtEmbeddingApiContractTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/UserReportedInputPolicyTest.kt
  build-apk.sh
  docs/2026-11-04-unified-assistant-acceptance-audit.md
@@ -219,6 +230,7 @@ Files:
  docs/ai-capability-inventory.md
  docs/ai-commercial-license.md
  docs/ai-data-clear-scope-audit.md
+ docs/ai-layered-runtime-architecture.md
  docs/ai-local-cloud-model-development-plan.md
  docs/ai-modernization-execution-ledger.md
  docs/ai-p0-transcript-rehydration.md
@@ -236,6 +248,7 @@ Files:
  docs/classic-rule-source-manifest.json
  docs/combined-pattern-reachability-matrix.md
  docs/contextual-ask-ai-spec.md
+ docs/evidence/find-n2-embedding-trace-20261204.md
  docs/find-n2-acceptance-2026-11-02.md
  docs/find-n2-adaptive-layout.md
  docs/find-n2-ai-trace-acceptance-plan.md
@@ -243,6 +256,7 @@ Files:
  docs/find-n2-fold-aware-layout.md
  docs/find-n2-local-ai-acceptance-checklist.md
  docs/find-n2-real-device-acceptance.md
+ docs/find-n2-real-device-brand-acceptance.md
  docs/find-n2-test-results-ak-round4.md
  docs/find-n2-test-results-final.md
  docs/find-n2-test-results-round3.md
@@ -255,8 +269,8 @@ Files:
  docs/images/find-n2-round3/AI_keyboard_on.png
  docs/images/find-n2-round3/D_ziwei_result.png
  docs/images/find-n2-round3/E_font200.png
- docs/images/find-n2-round3/F_keyboard_text.png
  docs/images/find-n2-round3/F_keyboard.png
+ docs/images/find-n2-round3/F_keyboard_text.png
  docs/images/find-n2-round3/v_展开态两列全屏.png
  docs/images/find-n2-round3/v_折叠态全屏.png
  docs/images/find-n2-test-round2/01_tab_ai.png
@@ -272,90 +286,248 @@ Files:
  docs/images/logo.svg
  docs/local-ai-e4b.md
  docs/local-ai-multiturn-audit.md
+ docs/local-android-release-checklist.md
+ docs/local-real-device-acceptance-handoff.md
+ docs/parallel-execution-and-integration-spec.md
  docs/pro-edition-architecture-constraints.md
+ docs/pro-edition-license-protocol.md
  docs/product-positioning-and-boundaries.md
+ docs/release-license-keyring-configuration.md
+ docs/remote-ai-model-provider-gateway-audit.md
+ docs/tasks/AI-CANDIDATE-EVIDENCE-PROVENANCE-20261204.md
+ docs/tasks/AI-CL100K-EXACT-TOKENIZER-20261205.md
+ docs/tasks/AI-CL100K-RERANKER-TOKEN-COUNTER-20261205.md
+ docs/tasks/AI-CLOUD-EMBEDDING-20261201.md
+ docs/tasks/AI-CLOUD-EMBEDDING-APP-RETRIEVAL-20261205.md
+ docs/tasks/AI-CLOUD-EMBEDDING-VECTOR-RETRIEVAL-20261204.md
+ docs/tasks/AI-CLOUD-GATE-NATIVE-INDEPENDENCE-20261129.md
+ docs/tasks/AI-CLOUD-REASONING-CONSENT-STORE-20261203.md
+ docs/tasks/AI-CLOUD-REASONING-DISPATCHER-20261203.md
+ docs/tasks/AI-CLOUD-REASONING-INVOCATION-SERVICE-20261203.md
+ docs/tasks/AI-CLOUD-REASONING-PRIVACY-BOUNDARY-20261202.md
+ docs/tasks/AI-CLOUD-REASONING-RESPONSE-ADAPTER-20261203.md
+ docs/tasks/AI-CLOUD-RERANKER-20261202.md
+ docs/tasks/AI-CLOUD-RERANKER-APP-INVOCATION-20261205.md
+ docs/tasks/AI-CLOUD-RERANKER-REQUEST-BUILDER-20261204.md
+ docs/tasks/AI-CLOUD-TEXT-REASONING-TOKENROUTER-20261129.md
+ docs/tasks/AI-CLOUD-TYPED-RESPONSE-RESOLUTION-20261203.md
+ docs/tasks/AI-CREDENTIAL-VAULT-R1B-20261128.md
+ docs/tasks/AI-CREDENTIAL-VAULT-SHARED-STORE-QUEUE-20261203.md
+ docs/tasks/AI-EMBEDDING-CANDIDATE-EVIDENCE-MAPPER-20261204.md
+ docs/tasks/AI-EMBEDDING-CLASSIC-SOURCE-CATALOG-20261204.md
+ docs/tasks/AI-EMBEDDING-COSINE-SEARCH-20261204.md
+ docs/tasks/AI-EMBEDDING-DETERMINISTIC-CHUNKING-20261204.md
+ docs/tasks/AI-EMBEDDING-INDEX-20261128.md
+ docs/tasks/AI-EMBEDDING-INDEX-BUILD-20261204.md
+ docs/tasks/AI-EMBEDDING-INDEX-PERSISTENCE-20261204.md
+ docs/tasks/AI-GATEWAY-PIN-CLOUD-SELECTION-20261202.md
+ docs/tasks/AI-GENERATIVE-TOKEN-BUDGET-GATEWAY-20261203.md
+ docs/tasks/AI-GENERATIVE-TOKEN-BUDGET-POLICY-20261202.md
+ docs/tasks/AI-HTTP-STREAM-BOUNDARY-20261202.md
+ docs/tasks/AI-HTTP-STREAM-DEADLINE-20261202.md
+ docs/tasks/AI-HYBRID-EVIDENCE-RANKING-POLICY-20261204.md
+ docs/tasks/AI-MODEL-GATEWAY-STAGE2-20261128.md
+ docs/tasks/AI-MODEL-SETTINGS-UI-20261129.md
+ docs/tasks/AI-OPENAI-RESPONSES-TOKEN-PREFLIGHT-20261203.md
+ docs/tasks/AI-PROVIDER-CLOUD-REASONING-CONSENT-UI-20261203.md
+ docs/tasks/AI-SSE-LEADING-BOM-20261202.md
+ docs/tasks/AI-TASK-MODEL-RESOLVER-OPTIONAL-SELECTION-20261203.md
+ docs/tasks/AI-TASK-RESOLVER-PERSISTED-SELECTION-20261202.md
+ docs/tasks/FIX-B5-NATIVE-HISTORY-OMISSION-SEMANTICS-20261129.md
+ docs/tasks/FIX-NATIVE-PENDING-TURN-HOLDER-20261130.md
+ docs/tasks/LOCAL-EMBED-RUNTIME-POC-20261130.md
+ docs/tasks/LOCAL-SQLITE-NATIVE-ASSET-PREWARM-20261204.md
+ docs/tasks/YUNQI-ORACLE-FIXTURE-INTAKE-20261128.md
  docs/tcm-diagnosis-code-diff-audit.md
  docs/tcm-diagnosis-system-integration-audit.md
  docs/tcm-diagnosis-upstream-data-diff.md
  docs/tcm-diagnosis-zangfu-source-audit.md
  docs/tcm-hebing-reachability-matrix.md
  docs/unified-conversation-orchestration-architecture.md
- docs/upstream_sync_audit_2026-11-06.md
  docs/upstream-sync-ledger.md
+ docs/upstream_sync_audit_2026-11-06.md
+ docs/user-bookshelf-local-knowledge-architecture.md
+ docs/versioning-policy.md
  docs/yanji-editorial-frontend-design-plan.md
+ docs/yanji-visual-design-system.md
+ lib/data/ai_cloud_reasoning_consent_repository.dart
+ lib/data/ai_model_config_repository.dart
  lib/data/assistant_conversation_store.dart
  lib/engine/zangfu_evidence_builder.dart
+ lib/licensing/ai_model_access_platform.dart
+ lib/licensing/license_key_ring_factory.dart
+ lib/licensing/license_model.dart
  lib/licensing/license_platform.dart
+ lib/licensing/license_verifier.dart
+ lib/models/ai_cloud_reasoning_consent.dart
+ lib/models/ai_cloud_text_request.dart
+ lib/models/ai_cloud_text_response.dart
  lib/models/ai_context_ref.dart
+ lib/models/ai_embedding_chunk_identity.dart
+ lib/models/ai_embedding_index_generation.dart
+ lib/models/ai_evidence.dart
+ lib/models/ai_local_model_asset.dart
+ lib/models/ai_model_config.dart
+ lib/models/ai_provider_config.dart
+ lib/models/ai_task_model_selection.dart
  lib/models/assistant_message_metadata.dart
  lib/models/assistant_tool_result.dart
  lib/models/diagnosis_result_codec.dart
+ lib/models/evidence_ranking_decision.dart
+ lib/models/reasoning_request.dart
+ lib/models/reasoning_response.dart
+ lib/models/session_state_snapshot.dart
  lib/models/tcm_interview_message.dart
  lib/models/tcm_interview_task_state.dart
  lib/models/tool_execution_plan.dart
  lib/models/zangfu_evidence.dart
+ lib/screens/ai_model_settings_screen.dart
  lib/screens/assistant_history_screen.dart
  lib/screens/assistant_tool_router.dart
  lib/screens/bencao_library_screen.dart
  lib/screens/local_ai_interview_screen.dart
+ lib/services/ai_cl100k_base_tokenizer.dart
+ lib/services/ai_cl100k_embedding_token_counter.dart
+ lib/services/ai_cl100k_reranker_token_counter.dart
+ lib/services/ai_cloud_embedding_adapter.dart
+ lib/services/ai_cloud_embedding_app_retrieval.dart
+ lib/services/ai_cloud_embedding_vector_retrieval_service.dart
+ lib/services/ai_cloud_reasoning_dispatcher.dart
+ lib/services/ai_cloud_reasoning_invocation_service.dart
+ lib/services/ai_cloud_reasoning_request_builder.dart
+ lib/services/ai_cloud_reasoning_response_adapter.dart
+ lib/services/ai_cloud_reranker_adapter.dart
+ lib/services/ai_cloud_reranker_app_integration.dart
+ lib/services/ai_cloud_reranker_request_builder.dart
  lib/services/ai_context_prompt_builder.dart
  lib/services/ai_context_resolver.dart
+ lib/services/ai_credential_vault.dart
+ lib/services/ai_embedding_candidate_evidence_mapper.dart
+ lib/services/ai_embedding_chunker.dart
+ lib/services/ai_embedding_classic_source_catalog.dart
+ lib/services/ai_embedding_index_build_service.dart
+ lib/services/ai_http_transport.dart
+ lib/services/ai_hybrid_evidence_ranking_policy.dart
+ lib/services/ai_model_gateway.dart
+ lib/services/ai_openai_chat_completions_adapter.dart
+ lib/services/ai_openai_responses_adapter.dart
+ lib/services/ai_openai_sse_parser.dart
+ lib/services/ai_runtime_access_coordinator.dart
+ lib/services/ai_task_model_resolver.dart
+ lib/services/ai_token_budget_policy.dart
+ lib/services/ai_tokenizer_model_binding.dart
+ lib/services/ai_tokenrouter_chat_adapter.dart
  lib/services/ai_tool_result_snapshot.dart
+ lib/services/ai_trace.dart
  lib/services/ai_trace_runtime.dart
  lib/services/ai_trace_store.dart
- lib/services/ai_trace.dart
+ lib/services/ai_vector_index_store.dart
+ lib/services/ai_vector_similarity_search.dart
  lib/services/almanac_tool_executor.dart
+ lib/services/almanac_tool_service.dart
  lib/services/assistant_chart_result_formatter.dart
  lib/services/assistant_conversation_orchestrator.dart
  lib/services/assistant_knowledge_context.dart
+ lib/services/assistant_reasoning_turn_ledger.dart
+ lib/services/assistant_tool_execution_coordinator.dart
+ lib/services/assistant_tool_execution_plan_builder.dart
+ lib/services/assistant_tool_invocation_ledger.dart
  lib/services/bazi_context_snapshot.dart
  lib/services/bazi_tool_executor.dart
+ lib/services/bazi_tool_service.dart
  lib/services/chenggu_result_context_executor.dart
  lib/services/chenggu_tool_executor.dart
+ lib/services/chenggu_tool_service.dart
+ lib/services/classic_evidence_pipeline.dart
+ lib/services/context_resolution_gateway.dart
  lib/services/dosage_conversion_service.dart
  lib/services/dosage_result_context_executor.dart
  lib/services/dosage_tool_executor.dart
+ lib/services/dosage_tool_service.dart
+ lib/services/dream_result_context_executor.dart
  lib/services/dream_tool_executor.dart
+ lib/services/dream_tool_service.dart
  lib/services/entitlement_service.dart
+ lib/services/guansha_result_context_executor.dart
  lib/services/guansha_tool_executor.dart
+ lib/services/guansha_tool_service.dart
+ lib/services/guji_evidence_pipeline.dart
+ lib/services/guji_source_anchor_resolver.dart
  lib/services/headless_tool_dispatcher.dart
+ lib/services/headless_tool_plan_result_handler.dart
+ lib/services/headless_tool_result_handler.dart
  lib/services/huangdi_siji_result_context_executor.dart
  lib/services/huangdi_siji_tool_executor.dart
+ lib/services/huangdi_siji_tool_service.dart
+ lib/services/legacy_order_evidence_ranker.dart
+ lib/services/license_activation_request_builder.dart
  lib/services/local_ai_attachment_store.dart
  lib/services/local_ai_data_clear_coordinator.dart
  lib/services/local_ai_service.dart
+ lib/services/local_ai_transcript_restore_policy.dart
+ lib/services/local_structured_evidence_pipeline.dart
+ lib/services/medical_case_evidence_pipeline.dart
  lib/services/meihua_tool_executor.dart
+ lib/services/meihua_tool_service.dart
+ lib/services/multi_source_evidence_pipeline.dart
+ lib/services/reasoning_action_proposal_adapter.dart
+ lib/services/reasoning_action_proposal_gate.dart
+ lib/services/reasoning_execution_result_adapter.dart
+ lib/services/reasoning_knowledge_answer_adapter.dart
+ lib/services/reasoning_request_prompt_formatter.dart
+ lib/services/reasoning_response_codec.dart
  lib/services/sanshan_lingqian_result_context_executor.dart
  lib/services/sanshan_lingqian_tool_executor.dart
+ lib/services/sanshan_lingqian_tool_service.dart
  lib/services/saved_chart_tool_executor.dart
+ lib/services/session_state_snapshot_builder.dart
+ lib/services/session_state_snapshot_prompt_formatter.dart
  lib/services/shousheng_debt_result_context_executor.dart
  lib/services/shousheng_debt_tool_executor.dart
+ lib/services/shousheng_debt_tool_service.dart
  lib/services/solar_term_result_context_executor.dart
  lib/services/solar_term_tool_executor.dart
+ lib/services/solar_term_tool_service.dart
+ lib/services/source_aware_legacy_evidence_ranker.dart
  lib/services/tcm_interview_adapter.dart
  lib/services/tcm_interview_conversation_controller.dart
+ lib/services/tool_argument_support.dart
  lib/services/xiaoliuren_tool_executor.dart
+ lib/services/xiaoliuren_tool_service.dart
  lib/services/yijing_tool_executor.dart
+ lib/services/yijing_tool_service.dart
  lib/services/yunqi_tool_executor.dart
+ lib/services/yunqi_tool_service.dart
  lib/services/yuxiaji_omen_result_context_executor.dart
  lib/services/yuxiaji_omen_time.dart
  lib/services/yuxiaji_omen_tool_executor.dart
+ lib/services/yuxiaji_omen_tool_service.dart
  lib/services/ziwei_tool_executor.dart
  lib/services/ziwuliuzhu_calculation_service.dart
  lib/services/ziwuliuzhu_tool_executor.dart
+ lib/services/ziwuliuzhu_tool_service.dart
  lib/theme/app_preference_text_scaler.dart
+ lib/theme/yanji_palette.dart
+ lib/theme/yanji_status_semantics.dart
+ lib/utils/ai_model_config_validation.dart
  lib/utils/fold_aware_routes.dart
  lib/utils/ziwei_plate_layout.dart
  lib/widgets/adaptive_content_width.dart
  lib/widgets/adaptive_home_navigation.dart
  lib/widgets/adaptive_master_detail.dart
  lib/widgets/contextual_ai_sheet.dart
+ lib/widgets/license_activation_settings_section.dart
+ lib/widgets/license_status_presentation.dart
  lib/widgets/local_ai_backend_settings_tile.dart
  lib/widgets/local_ai_data_clear_tile.dart
  lib/widgets/local_ai_trace_debug_tile.dart
  lib/widgets/window_metrics_diagnostics.dart
+ lib/widgets/yanji_status_badge.dart
  release/研纪_历史版本_v1.10.0+7_发布说明.md
  release/研纪_历史版本_v1.10.1_发布说明.md
+ release_notes/v2.0.0.md
+ test/about_page_editorial_content_test.dart
+ test/acupoint_contextual_entry_test.dart
  test/acupoint_detail_layout_test.dart
  test/acupoint_index_cross_meridian_test.dart
  test/acupoint_sparse_detail_test.dart
@@ -364,19 +536,63 @@ Files:
  test/acupuncture_half_fold_root_navigation_test.dart
  test/adaptive_home_navigation_test.dart
  test/adaptive_master_detail_test.dart
+ test/ai_cl100k_base_tokenizer_test.dart
+ test/ai_cl100k_embedding_token_counter_test.dart
+ test/ai_cl100k_reranker_token_counter_test.dart
+ test/ai_cloud_embedding_adapter_test.dart
+ test/ai_cloud_embedding_app_retrieval_test.dart
+ test/ai_cloud_embedding_request_contract_test.dart
+ test/ai_cloud_embedding_vector_retrieval_service_test.dart
+ test/ai_cloud_reasoning_consent_repository_test.dart
+ test/ai_cloud_reasoning_dispatcher_test.dart
+ test/ai_cloud_reasoning_invocation_service_test.dart
+ test/ai_cloud_reasoning_request_builder_test.dart
+ test/ai_cloud_reasoning_response_adapter_test.dart
+ test/ai_cloud_reranker_adapter_test.dart
+ test/ai_cloud_reranker_request_builder_test.dart
+ test/ai_cloud_text_request_test.dart
  test/ai_context_prompt_builder_test.dart
+ test/ai_credential_vault_test.dart
  test/ai_data_clear_database_test.dart
+ test/ai_embedding_candidate_evidence_mapper_test.dart
+ test/ai_embedding_chunk_identity_test.dart
+ test/ai_embedding_chunker_test.dart
+ test/ai_embedding_classic_source_catalog_test.dart
+ test/ai_embedding_index_build_service_test.dart
+ test/ai_embedding_index_generation_test.dart
+ test/ai_evidence_provenance_test.dart
+ test/ai_http_transport_stream_deadline_test.dart
+ test/ai_http_transport_stream_test.dart
+ test/ai_http_transport_test.dart
+ test/ai_hybrid_evidence_ranking_policy_test.dart
+ test/ai_model_access_platform_test.dart
+ test/ai_model_config_models_test.dart
+ test/ai_model_config_repository_test.dart
+ test/ai_model_gateway_test.dart
+ test/ai_model_settings_screen_test.dart
+ test/ai_openai_chat_completions_adapter_test.dart
+ test/ai_openai_responses_adapter_test.dart
+ test/ai_openai_sse_parser_test.dart
  test/ai_retrieval_golden_snapshot_test.dart
+ test/ai_runtime_access_coordinator_architecture_test.dart
+ test/ai_runtime_access_coordinator_test.dart
+ test/ai_task_model_resolver_test.dart
+ test/ai_token_budget_policy_test.dart
+ test/ai_tokenrouter_chat_adapter_test.dart
  test/ai_tool_result_snapshot_test.dart
  test/ai_trace_store_test.dart
  test/ai_trace_test.dart
+ test/ai_vector_index_store_test.dart
+ test/ai_vector_similarity_search_test.dart
  test/almanac_contextual_result_entry_test.dart
  test/almanac_tool_executor_test.dart
  test/android_ai_backup_rules_contract_test.dart
+ test/android_release_signing_gate_contract_test.dart
  test/app_brand_identity_test.dart
  test/app_capability_registry_test.dart
  test/app_preference_text_scaler_test.dart
  test/app_theme_color_scheme_test.dart
+ test/app_theme_test.dart
  test/assistant_acupuncture_source_navigation_test.dart
  test/assistant_chart_result_formatter_test.dart
  test/assistant_conversation_orchestrator_test.dart
@@ -387,6 +603,11 @@ Files:
  test/assistant_knowledge_context_test.dart
  test/assistant_message_metadata_test.dart
  test/assistant_provenance_integration_test.dart
+ test/assistant_reasoning_turn_ledger_test.dart
+ test/assistant_tool_execution_coordinator_test.dart
+ test/assistant_tool_execution_plan_builder_test.dart
+ test/assistant_tool_invocation_ledger_storage_test.dart
+ test/assistant_tool_invocation_ledger_test.dart
  test/assistant_tool_registry_build_test.dart
  test/assistant_tool_result_handoff_test.dart
  test/assistant_tool_result_test.dart
@@ -402,9 +623,12 @@ Files:
  test/chat_screen_task_resume_test.dart
  test/chenggu_contextual_result_entry_test.dart
  test/chenggu_tool_executor_test.dart
+ test/classic_evidence_pipeline_test.dart
+ test/classic_library_contextual_ask_entry_test.dart
  test/classic_paragraph_contextual_entry_test.dart
  test/classic_rule_source_manifest_test.dart
  test/classic_search_backlink_test.dart
+ test/context_resolution_gateway_test.dart
  test/contextual_ai_panel_layout_test.dart
  test/critical_illness_list_layout_test.dart
  test/diagnosis_history_editorial_layout_test.dart
@@ -412,6 +636,7 @@ Files:
  test/dosage_conversion_service_test.dart
  test/dosage_converter_layout_test.dart
  test/dosage_tool_executor_test.dart
+ test/dream_contextual_result_entry_test.dart
  test/dream_tool_executor_test.dart
  test/editorial_semantic_contrast_test.dart
  test/engine/combined_pattern_followup_score_test.dart
@@ -425,13 +650,20 @@ Files:
  test/entitlement_service_test.dart
  test/festival_lookup_editorial_layout_test.dart
  test/fixtures/ai_retrieval_golden_metadata.json
+ test/fixtures/pro-license-test-vectors.json
  test/fold_aware_navigation_contract_test.dart
  test/fold_aware_routes_test.dart
  test/fork_update_isolation_policy_test.dart
  test/formula_contextual_entry_test.dart
+ test/guansha_contextual_result_entry_test.dart
+ test/guansha_editorial_layout_test.dart
  test/guansha_tool_executor_test.dart
+ test/guji_contextual_paragraph_entry_test.dart
+ test/guji_evidence_pipeline_test.dart
  test/guji_library_editorial_layout_test.dart
  test/headless_tool_dispatcher_test.dart
+ test/headless_tool_plan_result_handler_test.dart
+ test/headless_tool_result_handler_test.dart
  test/herb_contextual_entry_test.dart
  test/home_screen_entry_test.dart
  test/huangdi_siji_contextual_result_entry_test.dart
@@ -439,7 +671,13 @@ Files:
  test/knowledge_adaptive_master_detail_test.dart
  test/knowledge_editorial_layout_test.dart
  test/knowledge_foldable_reading_matrix_test.dart
+ test/legacy_order_evidence_ranker_test.dart
+ test/license_activation_request_builder_test.dart
+ test/license_activation_settings_section_test.dart
+ test/license_key_ring_factory_test.dart
  test/license_platform_test.dart
+ test/license_status_presentation_test.dart
+ test/license_verifier_test.dart
  test/local_ai_adaptive_content_test.dart
  test/local_ai_atomic_turn_persistence_test.dart
  test/local_ai_attachment_store_test.dart
@@ -448,29 +686,47 @@ Files:
  test/local_ai_data_clear_database_boundary_test.dart
  test/local_ai_data_clear_tile_test.dart
  test/local_ai_interview_screen_test.dart
+ test/local_ai_service_legacy_entrypoint_audit_test.dart
  test/local_ai_service_test.dart
  test/local_ai_trace_debug_tile_test.dart
+ test/local_ai_transcript_restore_architecture_test.dart
+ test/local_ai_transcript_restore_policy_test.dart
+ test/local_structured_evidence_pipeline_test.dart
  test/markdown_doc_contextual_selection_test.dart
  test/medical_case_contextual_entry_test.dart
  test/medical_case_data_integrity_test.dart
  test/medical_case_detail_editorial_layout_test.dart
+ test/medical_case_evidence_pipeline_test.dart
  test/medical_case_formula_alias_extract_test.dart
  test/meihua_contextual_field_entry_test.dart
  test/meihua_contextual_result_entry_test.dart
  test/meihua_tool_executor_test.dart
+ test/meridian_contextual_entry_test.dart
  test/meridian_detail_editorial_layout_test.dart
  test/models/tcm_interview_task_state_test.dart
+ test/multi_source_evidence_pipeline_test.dart
+ test/native_ai_access_gate_architecture_test.dart
  test/native_files_io_test.dart
  test/neijing_contextual_entry_test.dart
  test/phase2_core_detail_editorial_layout_test.dart
  test/phase2_remaining_half_fold_routes_test.dart
  test/readme_version_consistency_test.dart
+ test/reasoning_action_proposal_adapter_test.dart
+ test/reasoning_action_proposal_gate_test.dart
+ test/reasoning_attachment_architecture_test.dart
+ test/reasoning_execution_result_adapter_test.dart
+ test/reasoning_knowledge_answer_adapter_test.dart
+ test/reasoning_request_prompt_formatter_test.dart
+ test/reasoning_response_codec_test.dart
+ test/release_license_key_ring_test.dart
  test/repository_version_consistency_test.dart
  test/sanshan_lingqian_contextual_result_entry_test.dart
  test/sanshan_lingqian_tool_executor_test.dart
  test/saved_chart_tool_executor_test.dart
  test/saved_charts_editorial_layout_test.dart
  test/services/tcm_interview_conversation_controller_test.dart
+ test/session_state_snapshot_builder_test.dart
+ test/session_state_snapshot_prompt_formatter_test.dart
  test/settings_screen_editorial_test.dart
  test/shanghan_jingui_paragraph_context_test.dart
  test/shanghan_upstream_board_test.dart
@@ -478,45 +734,69 @@ Files:
  test/shousheng_debt_tool_executor_test.dart
  test/solar_term_contextual_result_entry_test.dart
  test/solar_term_tool_executor_test.dart
+ test/source_aware_legacy_evidence_ranker_test.dart
+ test/support/fake_ai_model_access_platform.dart
  test/support/in_memory_assistant_conversation_store.dart
  test/tcm_interview_adapter_test.dart
  test/tcm_interview_message_test.dart
  test/tcm_interview_task_state_test.dart
+ test/theme/yanji_contrast_test.dart
+ test/theme/yanji_lingqian_status_test.dart
+ test/theme/yanji_status_badge_widget_test.dart
+ test/theme/yanji_status_semantics_test.dart
+ test/theme/yanji_theme_wiring_test.dart
  test/tool_execution_plan_test.dart
  test/tool_foldable_layout_test.dart
  test/tools_screen_editorial_layout_test.dart
+ test/version_source_policy_contract_test.dart
  test/window_metrics_diagnostics_test.dart
  test/xiaoliuren_contextual_result_entry_test.dart
  test/xiaoliuren_tool_executor_test.dart
+ test/yanji_android_icon_resource_test.dart
  test/yijing_contextual_result_entry_test.dart
  test/yijing_editorial_layout_test.dart
  test/yijing_tool_executor_test.dart
  test/yunqi_chart_text_scale_test.dart
  test/yunqi_charts_contrast_test.dart
+ test/yunqi_contextual_chart_field_entry_test.dart
  test/yunqi_contextual_result_entry_test.dart
  test/yunqi_screen_editorial_layout_test.dart
  test/yunqi_tool_executor_test.dart
  test/yunqi_wuxing_badge_geometry_test.dart
  test/yuxiaji_omen_contextual_result_entry_test.dart
  test/yuxiaji_omen_tool_executor_test.dart
+ test/zhenjiu_lecture_paragraph_context_test.dart
  test/ziwei_chart_layout_test.dart
  test/ziwei_contextual_result_entry_test.dart
  test/ziwei_plate_layout_test.dart
  test/ziwei_tool_executor_test.dart
  test/ziwuliuzhu_assistant_handoff_test.dart
  test/ziwuliuzhu_calculation_service_test.dart
+ test/ziwuliuzhu_contextual_method_field_entry_test.dart
  test/ziwuliuzhu_contextual_result_entry_test.dart
  test/ziwuliuzhu_tool_executor_test.dart
  test/zone_section_responsive_test.dart
+ tool/audit_color_tokens.py
  tool/audit_product_brand.py
  tool/capture_find_n2_metrics.ps1
  tool/check_design_tokens.dart
  tool/check_fork_license_inventory.py
  tool/check_version_source.sh
+ tool/color_token_audit_allowlist.json
  tool/fix_launcher_png.py
+ tool/import_graph_audit/analysis_options.yaml
+ tool/import_graph_audit/bin/audit.dart
+ tool/import_graph_audit/pubspec.yaml
+ tool/license_issuer/README.md
+ tool/license_issuer/check_release_readiness.py
+ tool/license_issuer/issuer.py
+ tool/license_issuer/requirements.txt
+ tool/license_issuer/test_issuer.py
+ tool/license_issuer/test_release_readiness.py
+ tool/prewarm_sqlite_android_assets.py
  tool/reindex_zhenjiu_index.py
+ tool/test_prewarmsqlite_android_assets.py
  企划书_研纪_v2.0.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-added implementation/brand/documentation/resources. Applies only to content whose copyright is owned by just2512 or for which sufficient sublicensing rights exist. Full terms: LICENSES/LicenseRef-Nihaixia-Fork-Commercial.md.
 
@@ -878,6 +1158,7 @@ Files:
  assets/shanghan/clause_388.md
  assets/shanghan/clause_389.md
  assets/shanghan/clause_390.md
+ assets/tokenizers/cl100k_base.tiktoken
  assets/zhenjiu_lecture/acupoint_index.json
  lib/data/bencao_lecture_data.dart
  lib/data/bencao_lecture_index.dart
@@ -885,807 +1166,5 @@ Files:
  lib/data/guji_data.dart
  lib/data/medical_case_data.dart
  pubspec.lock
-Copyright: NOASSERTION
 License: NOASSERTION
-Comment: Excluded from this Fork commercial grant. Knowledge-base materials and third-party dependency metadata retain their respective source licenses/terms; this entry makes no new license grant.
-
-Files:
- lib/services/guansha_result_context_executor.dart
- test/guansha_contextual_result_entry_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Newly added Fork-owned Guansha execution/context and regression test files; only the portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered.
-
-Files:
- lib/services/dream_result_context_executor.dart
- test/dream_contextual_result_entry_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Newly added Fork-owned Dream entry snapshot executor and regression tests; only the portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered.
-
-Files:
- test/yunqi_contextual_chart_field_entry_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Newly added Fork-owned YunQi chart-field contextual regression tests; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered.
-
-Files:
- test/meridian_contextual_entry_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Newly added Fork-owned six-meridian contextual-entry regression tests; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered.
-
-Files:
- test/acupoint_contextual_entry_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Newly added Fork-owned acupoint contextual-entry resolver, prompt and widget regression tests; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered.
-
-Files:
- test/zhenjiu_lecture_paragraph_context_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Newly added Fork-owned Zhenjiu lecture contextual-entry regression test; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered.
-
-Files:
- lib/services/guji_source_anchor_resolver.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Newly added Fork-owned Guji TXT source-line resolver; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered.
-
-Files:
- test/guji_contextual_paragraph_entry_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Newly added Fork-owned Guji contextual-entry source-anchor regression test; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered.
-
-Files:
- docs/local-android-release-checklist.md
- test/android_release_signing_gate_contract_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Original Fork-maintained local Release signing handoff and its automated guard contract test.
-
-Files:
- docs/versioning-policy.md
- release_notes/v2.0.0.md
- test/version_source_policy_contract_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Original Fork-maintained independent product version policy, 2.0.0+8048 preparation note, and version-source contract test.
-
-Files:
- docs/find-n2-real-device-brand-acceptance.md
- test/yanji_android_icon_resource_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-maintained Find N2 launcher brand acceptance handoff and Android icon resource regression test; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered.
-
-Files:
- docs/local-real-device-acceptance-handoff.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Current v1.3 Find N2 real-device acceptance handoff; cloud CI evidence is not represented as device PASS, and all local device acceptance remains LOCAL ONLY / MISSING; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered.
-
-Files:
- test/ziwuliuzhu_contextual_method_field_entry_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Newly added Fork-owned ZiWuLiuZhu method-field contextual regression tests; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered.
-
-Files:
- test/classic_library_contextual_ask_entry_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: New Fork-owned production Shanghan reading-to-contextual-Ask-AI call-chain regression test; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered.
-
-Files:
- test/guansha_editorial_layout_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: New Fork-owned Guansha encyclopedia layout regression test; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered.
-
-Files:
- docs/pro-edition-license-protocol.md
- lib/licensing/license_model.dart
- lib/licensing/license_verifier.dart
- test/fixtures/pro-license-test-vectors.json
- test/license_verifier_test.dart
- tool/license_issuer/issuer.py
- tool/license_issuer/README.md
- tool/license_issuer/requirements.txt
- tool/license_issuer/test_issuer.py
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored v1.2 license protocol, verifier, issuer, and test assets. Applies only to portions for which sufficient rights exist.
-
-Files:
- lib/services/almanac_tool_service.dart
- lib/services/bazi_tool_service.dart
- lib/services/chenggu_tool_service.dart
- lib/services/dosage_tool_service.dart
- lib/services/dream_tool_service.dart
- lib/services/guansha_tool_service.dart
- lib/services/headless_tool_result_handler.dart
- lib/services/huangdi_siji_tool_service.dart
- lib/services/meihua_tool_service.dart
- lib/services/sanshan_lingqian_tool_service.dart
- lib/services/shousheng_debt_tool_service.dart
- lib/services/solar_term_tool_service.dart
- lib/services/tool_argument_support.dart
- lib/services/xiaoliuren_tool_service.dart
- lib/services/yijing_tool_service.dart
- lib/services/yunqi_tool_service.dart
- lib/services/yuxiaji_omen_tool_service.dart
- lib/services/ziwuliuzhu_tool_service.dart
- test/headless_tool_result_handler_test.dart
- tool/import_graph_audit/bin/audit.dart
- tool/import_graph_audit/pubspec.yaml
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-owned Headless ToolService extraction and Analyzer AST import-graph audit; only portions for which sufficient rights exist.
-
-Files:
- analysis_options.yaml
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: Apache-2.0 AND LicenseRef-Nihaixia-Fork-Commercial
-Comment: Preserve upstream Apache-2.0 configuration and license; Fork adds the isolated Analyzer audit package exclusion.
-
-Files:
- tool/import_graph_audit/analysis_options.yaml
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-owned configuration for the isolated Dart Analyzer import-graph audit package.
-
-Files:
- lib/services/context_resolution_gateway.dart
- test/context_resolution_gateway_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-owned contextual source-reference and anchor-integrity gateway with regression tests; it does not perform license or paid-feature authorization; only portions for which sufficient rights exist.
-
-Files:
- lib/services/assistant_tool_execution_plan_builder.dart
- lib/services/headless_tool_plan_result_handler.dart
- test/assistant_tool_execution_plan_builder_test.dart
- test/headless_tool_plan_result_handler_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-owned deterministic bounded AI plan preflight, plan-level result presentation, and regression tests; only portions for which sufficient rights exist.
-
-Files:
- docs/remote-ai-model-provider-gateway-audit.md
- docs/release-license-keyring-configuration.md
- lib/licensing/license_key_ring_factory.dart
- test/license_key_ring_factory_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-owned production public issuer Key Ring configuration factory, Release trust-anchor build gate documentation, and focused validation tests; only portions for which sufficient rights exist.
-
-Files:
- .github/workflows/release-trust-anchor.yml
- test/release_license_key_ring_test.dart
- tool/license_issuer/check_release_readiness.py
- tool/license_issuer/test_release_readiness.py
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-owned Release trust-anchor readiness workflow, schema-matched public Key Ring scanner and source/artifact rejection tests; only portions for which sufficient rights exist.
-
-Files:
- lib/services/license_activation_request_builder.dart
- lib/widgets/license_activation_settings_section.dart
- test/license_activation_request_builder_test.dart
- test/license_activation_settings_section_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored professional activation request builder, settings UI and YANJIR1 request tests; only portions for which sufficient rights exist.
-
-Files:
- lib/theme/yanji_palette.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Yanji brand and semantic color palette; only portions for which sufficient ownership or sublicensing rights exist.
-
-Files:
- docs/yanji-visual-design-system.md
- test/theme/yanji_contrast_test.dart
- test/theme/yanji_theme_wiring_test.dart
- tool/audit_color_tokens.py
- tool/color_token_audit_allowlist.json
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Yanji Batch 1 visual specification, semantic color and multi-surface contrast tests, production theme wiring tests, and the non-destructive color inventory/CI audit tooling; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered.
-
-Files:
- lib/theme/yanji_status_semantics.dart
- test/theme/yanji_status_semantics_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored shared folk-status semantic color mapping and light/dark regression tests; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered.
-
-Files:
- test/theme/yanji_lingqian_status_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored regression coverage for the UI semantic mapping of Sanshan Lingqian fortune states; ownership evidence required.
-
-Files:
- lib/widgets/yanji_status_badge.dart
- test/theme/yanji_status_badge_widget_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored accessible shared semantic status badge and its light/dark contrast, screen-reader, narrow-width, and 200-percent text-scaling Widget regression; ownership evidence required.
-
-Files:
- lib/widgets/license_status_presentation.dart
- test/license_status_presentation_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored professional edition status presentation mapping and regression tests; UI-only, does not alter authorization policy; ownership evidence required.
-
-Files:
- test/folk_tools_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: Apache-2.0 AND LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork modification adds the production Yanji AppColors ThemeExtension to existing upstream Lingqian widget smoke tests; original upstream test remains Apache-2.0 and Fork-authored modifications require ownership evidence.
-
-Files:
- android/app/src/main/kotlin/com/nihaisha/nihaisha_app/AiModelAccessGate.kt
- android/app/src/test/kotlin/com/nihaisha/nihaisha_app/AiModelAccessGateTest.kt
- lib/licensing/ai_model_access_platform.dart
- test/ai_model_access_platform_test.dart
- test/native_ai_access_gate_architecture_test.dart
- test/support/fake_ai_model_access_platform.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored v1.3 Native LiteRT ai_access gate, Dart bridge and focused JVM/Flutter tests; only portions for which sufficient rights exist are covered.
-
-Files:
- docs/user-bookshelf-local-knowledge-architecture.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored future local Markdown bookshelf architecture and source-governance specification; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered; ownership evidence required.
-
-Files:
- docs/ai-layered-runtime-architecture.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored five-layer AI runtime architecture and responsibility-boundary specification; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered; ownership evidence required.
-
-Files:
- lib/models/ai_evidence.dart
- lib/services/classic_evidence_pipeline.dart
- test/classic_evidence_pipeline_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-2 classic-index CandidateEvidence DTOs, retrieval boundary and focused regression tests; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered; ownership evidence required.
-
-Files:
- lib/models/evidence_ranking_decision.dart
- lib/services/legacy_order_evidence_ranker.dart
- test/legacy_order_evidence_ranker_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-2 explicit legacy-order KEEP/DROP decision DTO, deterministic selector and focused regression tests; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered; ownership evidence required.
-
-Files:
- lib/models/session_state_snapshot.dart
- lib/services/session_state_snapshot_builder.dart
- test/session_state_snapshot_builder_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-1 session-scoped structured memory snapshot DTO, read-only adapter and focused regression tests; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered; ownership evidence required.
-
-Files:
- lib/services/medical_case_evidence_pipeline.dart
- test/medical_case_evidence_pipeline_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-2 medical-case CandidateEvidence retrieval adapter and focused retrieval/order regression tests; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered; ownership evidence required.
-
-Files:
- lib/services/guji_evidence_pipeline.dart
- test/guji_evidence_pipeline_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-2 Guji chapter CandidateEvidence adapter and focused book/chapter order and local-navigation regression tests; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered; ownership evidence required.
-
-Files:
- lib/services/multi_source_evidence_pipeline.dart
- lib/services/source_aware_legacy_evidence_ranker.dart
- test/multi_source_evidence_pipeline_test.dart
- test/source_aware_legacy_evidence_ranker_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-2 unified multi-source candidate aggregation and source-aware legacy-order ranking with focused tests; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered; ownership evidence required.
-
-Files:
- lib/services/session_state_snapshot_prompt_formatter.dart
- test/session_state_snapshot_prompt_formatter_test.dart
- android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiSessionStateInputPolicy.kt
- android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiSessionStateInputPolicyTest.kt
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-1 bounded SessionStateSnapshot prompt formatter, Native session-ownership validation policy and focused memory-isolation tests; snapshot is ephemeral and excluded from Native recovery transcript; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered; ownership evidence required.
-
-Files:
- lib/models/reasoning_response.dart
- lib/services/reasoning_response_codec.dart
- test/reasoning_response_codec_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-3 strict ReasoningResponse v1 DTO, fail-closed decoder and focused schema/evidence/capability validation tests; no Native call-path integration or business execution is included; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered; ownership evidence required.
-
-Files:
- lib/models/reasoning_request.dart
- lib/services/reasoning_request_prompt_formatter.dart
- test/reasoning_request_prompt_formatter_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-3 immutable ReasoningRequest, deterministic supplemental metadata formatter and session/evidence/execution contract tests; no Native call-path integration or business authorization/execution is included; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered; ownership evidence required.
-
-Files:
- lib/services/local_ai_transcript_restore_policy.dart
- test/local_ai_transcript_restore_policy_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-1 complete-turn Native history replay policy and UTF-16 boundary regression tests; transcript replay omits incomplete or oversized turns whole and never cuts through message content; ownership evidence required.
-
-Files:
- lib/services/reasoning_knowledge_answer_adapter.dart
- test/reasoning_knowledge_answer_adapter_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-3 knowledge answer adapter and evidence/source provenance isolation regression tests; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered; ownership evidence required.
-
-Files:
- lib/services/reasoning_execution_result_adapter.dart
- test/reasoning_execution_result_adapter_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-4 projection adapter from verified AssistantToolResult into immutable ReasoningExecutionResult and focused provenance/state regression tests; UNKNOWN remains UNKNOWN and cancelled/no-result outcomes carry distinct failure codes; ownership evidence required.
-
-Files:
- lib/services/reasoning_action_proposal_gate.dart
- test/reasoning_action_proposal_gate_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-4 request-bound ACTION_PROPOSAL policy and regression tests; only four existing plan-eligible Headless capabilities are accepted; proposals require a separate App-owned consent decision before a single-step plan is created; the gate itself never executes tools; ownership evidence required.
-
-Files:
- lib/services/reasoning_action_proposal_adapter.dart
- test/reasoning_action_proposal_adapter_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-4 structured tool-turn adapter and regression tests. It binds App-owned capability allowlist to ReasoningRequest, validates ACTION_PROPOSAL through the Gate, suppresses model proposal narrative and evidence-citation loss, and returns confirmation preview data only; no UI or executor invocation is included; ownership evidence required.
-
-Files:
- lib/services/assistant_tool_invocation_ledger.dart
- test/assistant_tool_invocation_ledger_test.dart
- test/assistant_tool_invocation_ledger_storage_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-4 one-shot invocation ledger, sanitized terminal readback, and lifecycle/SQLite migration tests. It persists claim and terminal events as hidden tool-role transcript rows with a per-conversation partial unique invocation-key index; invalid or interrupted results resolve to UNKNOWN and never replay; tool-role metadata is excluded from session memory; ownership evidence required.
-
-Files:
- lib/services/assistant_tool_execution_coordinator.dart
- test/assistant_tool_execution_coordinator_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-4 App execution coordinator and contract tests. It revalidates consent and request scope, writes a durable one-shot claim before Headless dispatch, persists terminal state, and returns only validated ledger read-back; duplicate/interrupted/unknown invocations never replay; ownership evidence required.
-
-Files:
- lib/services/local_structured_evidence_pipeline.dart
- test/local_structured_evidence_pipeline_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-2 adapter and focused regression tests that project the existing Formula, Herb, Acupuncture, Acupoint and Neijing legacy text blocks into typed CandidateEvidence without changing legacy matching or presentation order; only portions for which the Fork maintainer owns copyright or has sufficient sublicensing rights are covered; ownership evidence required.
-
-Files:
- lib/services/assistant_reasoning_turn_ledger.dart
- test/assistant_reasoning_turn_ledger_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-1 durable Native reasoning-turn lifecycle ledger and focused recovery tests. Reuses hidden tool-role transcript rows and existing invocation-key uniqueness; records PENDING/FINALIZED/REJECTED/UNKNOWN/SUPERSEDED states, reconstructs only validated finalized turns, and never replays ambiguous inference; ownership evidence required.
-
-Files:
- test/reasoning_attachment_architecture_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Core-3 architecture regression asserting image/audio requests use the typed reasoning protocol, preserve the existing Native AI access gate and pending-turn lifecycle, and fail closed on legacy unstructured media routes; ownership evidence required.
-
-Files:
- test/local_ai_service_legacy_entrypoint_audit_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored source-level static audit test that scans production Dart references to LocalAiService and guards against legacy unstructured text/media calls and duplicate raw MethodChannel ownership; it does not alter runtime behavior; ownership evidence required.
-
-Files:
- test/local_ai_transcript_restore_architecture_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Native transcript restore architecture regression test. It ensures typed completed-turn hydration uses the existing Native history snapshot/rebuild path and does not invoke model generation or GPU/CPU first-turn fallback; ownership evidence required.
-
-Files:
- .github/ISSUE_TEMPLATE/task.md
- .github/pull_request_template.md
- docs/parallel-execution-and-integration-spec.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored local/remote parallel execution and integration governance specification and GitHub collaboration templates; ownership evidence required.
-
-Files:
- test/app_theme_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored regression test verifying default bottom-sheet surfaces resolve to the active light/dark AppColors surface token; ownership evidence required.
-
-Files:
- test/about_page_editorial_content_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored regression tests for the About-page Three Chronicles identity, actual knowledge/tool scope, intended audiences and retained acknowledgements; ownership evidence required.
-
-Files:
- lib/data/ai_model_config_repository.dart
- lib/models/ai_local_model_asset.dart
- lib/models/ai_model_config.dart
- lib/models/ai_provider_config.dart
- lib/models/ai_task_model_selection.dart
- lib/utils/ai_model_config_validation.dart
- test/ai_model_config_models_test.dart
- test/ai_model_config_repository_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-added AI model configuration DTOs, persistence and focused regression tests. No API secrets are stored. Ownership evidence remains required.
-
-Files:
- docs/tasks/AI-CREDENTIAL-VAULT-R1B-20261128.md
- lib/services/ai_credential_vault.dart
- test/ai_credential_vault_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-added Credential Vault task specification, platform-backed secret storage service, and focused lifecycle/security regression tests. Ownership evidence remains required.
-
-Files:
- docs/tasks/AI-MODEL-GATEWAY-STAGE2-20261128.md
- docs/tasks/YUNQI-ORACLE-FIXTURE-INTAKE-20261128.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-owned Stage 2 runtime-gateway and Yunqi oracle fixture intake task specifications. The fixture task card contains no oracle data; fixture publication remains blocked pending provenance and redistribution review.
-
-Files:
- lib/data/settings_repository.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: Apache-2.0 AND LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-owned AI global preference addition to the upstream-derived settings repository; ownership evidence required.
-
-Files:
- lib/services/ai_runtime_access_coordinator.dart
- test/ai_runtime_access_coordinator_architecture_test.dart
- test/ai_runtime_access_coordinator_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-owned runtime access coordinator and focused architecture/lifecycle authorization regressions; ownership evidence required.
-
-Files:
- lib/services/ai_task_model_resolver.dart
- lib/services/ai_model_gateway.dart
- lib/services/ai_http_transport.dart
- test/ai_task_model_resolver_test.dart
- test/ai_model_gateway_test.dart
- test/ai_http_transport_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Stage 2 Batch 2 task resolver, model gateway contract, bounded HTTPS transport foundation and focused regression tests. No provider adapter or real network model request is included; ownership evidence required.
-
-Files:
- docs/tasks/AI-CLOUD-TEXT-REASONING-TOKENROUTER-20261129.md
- lib/models/ai_cloud_text_request.dart
- lib/services/ai_openai_sse_parser.dart
- lib/services/ai_tokenrouter_chat_adapter.dart
- test/ai_cloud_text_request_test.dart
- test/ai_http_transport_stream_test.dart
- test/ai_openai_sse_parser_test.dart
- test/ai_tokenrouter_chat_adapter_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Stage 3 TokenRouter OpenAI Chat Completions task card, typed cloud text request, SSE framing parser, text-only provider adapter and focused contract/security regression tests. The adapter is not yet registered into the App request path; no live account call or availability is claimed. Ownership evidence remains required.
-
-Files:
- docs/tasks/FIX-B5-NATIVE-HISTORY-OMISSION-SEMANTICS-20261129.md
- android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiPendingTurnHolder.kt
- android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiPendingTurnHolderTest.kt
- docs/tasks/FIX-NATIVE-PENDING-TURN-HOLDER-20261130.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored B5 bounded-history task and Native pending-turn holder implementation, request-scoped completion handling, JVM lifecycle/failure-retention regressions and task specifications. Ownership evidence remains required.
-
-Files:
- android/app/src/androidTest/kotlin/com/nihaisha/nihaisha_app/EmbeddingDeviceTraceTest.kt
- android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalLiteRtEmbeddingApiContractTest.kt
- docs/tasks/LOCAL-EMBED-RUNTIME-POC-20261130.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored isolated LiteRT-LM Embedding API compile/vector contract tests, Find N2 instrumented TRACE source and Local Embedding PoC task card. No production embedding scheduling or device acceptance is included; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-CLOUD-GATE-NATIVE-INDEPENDENCE-20261129.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Remote-owned license registration for the exact new paths on PR #658; ownership evidence remains required.
-
-Files:
- lib/services/ai_openai_chat_completions_adapter.dart
- test/ai_openai_chat_completions_adapter_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored provider-neutral Chat Completions protocol adapter and focused behavior/security regression tests; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-CLOUD-EMBEDDING-20261201.md
- lib/services/ai_cloud_embedding_adapter.dart
- test/ai_cloud_embedding_adapter_test.dart
- test/ai_cloud_embedding_request_contract_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Cloud Embedding protocol adapter, request/response contract tests and task card. No Gateway registration or live provider availability is claimed; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-CLOUD-RERANKER-20261202.md
- lib/services/ai_cloud_reranker_adapter.dart
- test/ai_cloud_reranker_adapter_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored isolated Cloud Reranker protocol adapter, task card and behavior tests. No Gateway registration or live endpoint/availability claim; ownership evidence remains required.
-
-Files:
- lib/services/ai_token_budget_policy.dart
- test/ai_token_budget_policy_test.dart
- docs/tasks/AI-GENERATIVE-TOKEN-BUDGET-POLICY-20261202.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored deterministic generative token-budget preflight policy, source-provenance and boundary regression tests, and task specification. No Gateway dispatch integration is included; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-HTTP-STREAM-BOUNDARY-20261202.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored HTTP stream size-bound and pre-listen cancellation regression task card; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-SSE-LEADING-BOM-20261202.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored SSE stream leading UTF-8 BOM fix task card and byte-level regression scope. Ownership evidence remains required.
-
-Files:
- docs/tasks/AI-TASK-RESOLVER-PERSISTED-SELECTION-20261202.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored persisted TaskSelection invalid-combination regression task card; ownership evidence remains required.
-
-Files:
- lib/services/ai_cloud_reasoning_request_builder.dart
- test/ai_cloud_reasoning_request_builder_test.dart
- docs/tasks/AI-CLOUD-REASONING-PRIVACY-BOUNDARY-20261202.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored provider-bound cloud reasoning data-scope request builder, stable refusal semantics, regression tests and task card. No persistent consent store or live network dispatch is included; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-GATEWAY-PIN-CLOUD-SELECTION-20261202.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Gateway provider/model selection pinning task card and acceptance contract. No user data scope is persisted and no provider fallback is introduced; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-GENERATIVE-TOKEN-BUDGET-GATEWAY-20261203.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Stage 3 Gateway-level generative token-budget enforcement task specification; exact source/test paths are pre-existing registered fork paths. Ownership evidence remains required.
-
-Files:
- lib/services/ai_cloud_reasoning_response_adapter.dart
- test/ai_cloud_reasoning_response_adapter_test.dart
- docs/tasks/AI-CLOUD-REASONING-RESPONSE-ADAPTER-20261203.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored provider-neutral cloud reasoning response adapter reusing the strict ReasoningResponseCodec with request-local evidence binding; no tool authorization or action execution is added. Ownership evidence remains required.
-
-Files:
- docs/tasks/AI-HTTP-STREAM-DEADLINE-20261202.md
- test/ai_http_transport_stream_deadline_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored regression test and task card for AiHttpTransport.postStream absolute response deadline and upstream cancellation. No production transport change or real Provider call is included; ownership evidence remains required.
-
-Files:
- lib/models/ai_embedding_chunk_identity.dart
- test/ai_embedding_chunk_identity_test.dart
- docs/tasks/AI-EMBEDDING-INDEX-20261128.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored deterministic embedding chunk identity model, SHA-256 regression tests and Stage 7 task card. This slice does not add IndexGeneration persistence or change Core-2 retrieval; ownership evidence remains required.
-
-Files:
- lib/services/ai_cloud_reasoning_dispatcher.dart
- test/ai_cloud_reasoning_dispatcher_test.dart
- docs/tasks/AI-CLOUD-REASONING-DISPATCHER-20261203.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Stage 3 cloud reasoning dispatcher that composes provider-bound request construction, the unified Gateway and strict request-local response decoding; plus focused contract tests and task specification. Real Provider E2E and persisted user consent are not included; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-CREDENTIAL-VAULT-SHARED-STORE-QUEUE-20261203.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Credential Vault operation-queue scope and regression acceptance task card. Ownership evidence remains required.
-
-Files:
- docs/tasks/AI-MODEL-SETTINGS-UI-20261129.md
- lib/screens/ai_model_settings_screen.dart
- test/ai_model_settings_screen_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Remote-owned license registration for the exact new paths on PR #657; ownership evidence remains required.
-
-Files:
- lib/models/ai_cloud_reasoning_consent.dart
- lib/data/ai_cloud_reasoning_consent_repository.dart
- test/ai_cloud_reasoning_consent_repository_test.dart
- docs/tasks/AI-CLOUD-REASONING-CONSENT-STORE-20261203.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Provider-bound Cloud reasoning consent model, persistent per-Provider data-scope repository and regression tests. Consent stores only Provider identity and Boolean scopes; no API secret, credentialRef, prompt, session or evidence content is stored. Ownership evidence remains required.
-
-Files:
- lib/services/ai_cloud_reasoning_invocation_service.dart
- test/ai_cloud_reasoning_invocation_service_test.dart
- docs/tasks/AI-CLOUD-REASONING-INVOCATION-SERVICE-20261203.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored explicit Cloud task selection, Provider-bound consent loading and Dispatcher invocation composition with fail-closed no-fallback tests. No real token preflight or App chat-screen wiring is included. Ownership evidence remains required.
-
-Files:
- docs/tasks/AI-CLOUD-TYPED-RESPONSE-RESOLUTION-20261203.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Stage 3 task card for the typed Cloud reasoning response to App-owned source-resolution seam. No production screen or Native behavior changes are included; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-TASK-MODEL-RESOLVER-OPTIONAL-SELECTION-20261203.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored TaskSelection resolution task card documenting absent-versus-invalid routing semantics. Resolver/test implementation paths were previously registered on master; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-PROVIDER-CLOUD-REASONING-CONSENT-UI-20261203.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Provider-bound Cloud reasoning consent settings UI task card. Existing screen and Widget test paths were already registered on master; ownership evidence remains required.
-
-Files:
- lib/models/ai_embedding_index_generation.dart
- test/ai_embedding_index_generation_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored immutable Embedding IndexGeneration domain model and focused lifecycle/serialization regression tests; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-EMBEDDING-INDEX-PERSISTENCE-20261204.md
- lib/services/ai_vector_index_store.dart
- test/ai_vector_index_store_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Stage 7 transactional Embedding VectorIndexStore, additive schema migration and FFI regression tests. No retrieval path is enabled; ownership evidence remains required.
-
-Files:
- lib/models/ai_cloud_text_response.dart
- lib/services/ai_openai_responses_adapter.dart
- test/ai_openai_responses_adapter_test.dart
- docs/tasks/AI-OPENAI-RESPONSES-TOKEN-PREFLIGHT-20261203.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Responses text protocol Adapter, provider input-token preflight, normalized result types, mock transport tests and task specification. No live Provider availability or App chat-screen wiring is claimed; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-EMBEDDING-DETERMINISTIC-CHUNKING-20261204.md
- lib/services/ai_embedding_chunker.dart
- test/ai_embedding_chunker_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Stage 7 deterministic source chunking, snapshot identity and typed VectorIndexStore record projection. Does not enable default retrieval or embedding inference; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-EMBEDDING-COSINE-SEARCH-20261204.md
- lib/services/ai_vector_similarity_search.dart
- test/ai_vector_similarity_search_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Stage 7 cosine search service and tests, fail-closed on generation/model-space mismatch. Does not connect the default retrieval path; ownership evidence remains required.
-
-Files:
-  docs/tasks/AI-EMBEDDING-INDEX-BUILD-20261204.md
-  lib/services/ai_embedding_index_build_service.dart
-  test/ai_embedding_index_build_service_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-
-Files:
- docs/tasks/AI-EMBEDDING-CLASSIC-SOURCE-CATALOG-20261204.md
- lib/services/ai_embedding_classic_source_catalog.dart
- test/ai_embedding_classic_source_catalog_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Stage 7 full classic-index source catalog adapter, deterministic AiEmbeddingSourceDocument projection, focused regression tests and task card. It does not alter default retrieval; ownership evidence remains required.
-
-Files:
- docs/tasks/LOCAL-SQLITE-NATIVE-ASSET-PREWARM-20261204.md
- tool/prewarm_sqlite_android_assets.py
- tool/test_prewarmsqlite_android_assets.py
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored verified SQLite Android ARM native-asset prewarm helper, offline regression tests and build-reliability task card; ownership evidence remains required.
-
-Files:
- docs/evidence/find-n2-embedding-trace-20261204.md
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Owner-provided Find N2 Stage 5 instrumentation result and device measurement report, bound to exact APK/model hashes; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-CANDIDATE-EVIDENCE-PROVENANCE-20261204.md
- test/ai_evidence_provenance_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Stage 7 CandidateEvidence source-version and verification-status preservation contract with focused propagation regression coverage; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-EMBEDDING-CANDIDATE-EVIDENCE-MAPPER-20261204.md
- lib/services/ai_embedding_candidate_evidence_mapper.dart
- test/ai_embedding_candidate_evidence_mapper_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Stage 7 exact source-snapshot CandidateEvidence mapping, stable provenance/backlink validation and focused regression tests; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-CLOUD-EMBEDDING-VECTOR-RETRIEVAL-20261204.md
- lib/services/ai_cloud_embedding_vector_retrieval_service.dart
- test/ai_cloud_embedding_vector_retrieval_service_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Cloud-only Embedding vector query orchestration, query-only userText consent/Gateway invocation, active-generation/source/tokenizer validation and focused regression tests; ownership evidence remains required.
-
-Files:
- docs/tasks/AI-HYBRID-EVIDENCE-RANKING-POLICY-20261204.md
- lib/services/ai_hybrid_evidence_ranking_policy.dart
- test/ai_hybrid_evidence_ranking_policy_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored deterministic hybrid evidence ranking policy preserving legacy source limits and pre-ranked ACTIVE-generation vector order without score fusion or source-verification promotion; ownership evidence remains required.
-
-Files:
- assets/tokenizers/cl100k_base.tiktoken
-Copyright: NOASSERTION
-License: NOASSERTION
-Comment: OpenAI cl100k_base third-party BPE vocabulary, pinned by SHA-256 223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7. Preserve upstream MIT provenance; excluded from the Fork commercial grant.
-
-Files:
- docs/tasks/AI-CL100K-EXACT-TOKENIZER-20261205.md
- lib/services/ai_cl100k_base_tokenizer.dart
- test/ai_cl100k_base_tokenizer_test.dart
-Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-owned exact cl100k tokenizer integration, reference-vector/checksum tests, and Stage 6 task card; ownership evidence remains required.
-
-Files:
-  docs/tasks/AI-CLOUD-EMBEDDING-APP-RETRIEVAL-20261205.md
-  lib/services/ai_cl100k_embedding_token_counter.dart
-  lib/services/ai_cloud_embedding_app_retrieval.dart
-  test/ai_cl100k_embedding_token_counter_test.dart
-  test/ai_cloud_embedding_app_retrieval_test.dart
-Copyright: 2026 just2512 (subject to documented ownership
- or sufficient sublicensing rights)
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Stage 7 Cloud Embedding App retrieval wiring, exact cl100k token-counter wrapper and focused tests. App dispatch is gated by the existing Runtime Access Coordinator, Gateway and userText consent; only current user-authored text is sent. No Local runtime or Find N2 acceptance is claimed; ownership evidence remains required.
+Comment: Knowledge-base/third-party excluded content; source-license review retained.

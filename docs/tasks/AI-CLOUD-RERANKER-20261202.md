@@ -1,52 +1,84 @@
-# AI-CLOUD-RERANKER-20261202 — Stage 6 Cloud Reranker Adapter
+# AI-CLOUD-RERANKER-20261202 ? Stage 6 Cloud Reranker Adapter + Invocation Foundation
 
-> Status: IN_PROGRESS / isolated protocol adapter implementation
-> Owner: Remote
-> Base: master `9c478066886f0c6bc572f56abe354484fef8c60a`
-> Branch: `work/ai-cloud-reranker-adapter-master-8dcd6bb-20261202`
-> Plan: `docs/ai-local-cloud-model-development-plan.md` §8, §13.5, §14, §14.1, §15
+> Status: Stage 6 Cloud adapter, consent/Gateway invocation, request projection and exact cl100k production counter implemented in PR #709; production App Gateway registration/callsite remains MISSING; exact-head five-gate CI pending
+> Owner: Remote owns source, tests, task cards, DEP5/Fork inventory, ledger, PR and CI; Local owns Find N2 device TRACE only
+> Base: master@2c100f1244a04ddc817d9888758ea88c1eae5997 (synchronized by merge d5c0096c176ac497040753f49ca0040f2d9405a8)
+> Branch: feat/ai-cloud-reranker-pipeline-post-708-20261205
+> Plan: `docs/ai-local-cloud-model-development-plan.md` sections 8, 13.5, 14 Stage 6, 14.1, 15
 
-## 1. Goal and dependency boundary
+## Scope
 
-Implement one isolated cloud Reranker adapter for an explicitly configured provider protocol. It accepts only the current request's bounded query and CandidateEvidence projections, and returns a complete ordered list of the supplied temporary candidate IDs.
+Provide a bounded Cloud Reranker adapter and explicit invocation foundation, plus a privacy-safe request builder. The adapter consumes a selected Reranker model and a complete ordered list of temporary candidate IDs. It returns a complete permutation of those IDs only. The request builder maps local `CandidateEvidence` records to a Provider-safe projection and maps a valid response permutation back to the original local evidence objects.
 
-This batch is independent of Stage 3 text generation, Stage 5 local runtime and Stage 7 VectorIndexStore integration. It reuses the existing AiHttpTransport, AiResolvedTaskModel, AiModelTaskAdapter, ProviderConfig and ModelConfig contracts. It does not register the adapter in the app Gateway or claim an end-to-end retrieval path. Stage 2 authorization/Gateway integration remains owned by its existing task/PR.
-
-## 2. Owned paths
-
-Remote owns exactly:
-- `lib/services/ai_cloud_reranker_adapter.dart`
-- `test/ai_cloud_reranker_adapter_test.dart`
-- `docs/tasks/AI-CLOUD-RERANKER-20261202.md`
-
-No changes to shared DTOs, schema/migrations, `main.dart`, Gateway/Coordinator, VectorIndexStore, AssistantKnowledgeContext, legacy deterministic ranking, Local Native files, architecture docs, Remote ledger or Fork License metadata.
-
-## 3. Explicit wire contract
+## Wire and privacy contract
 
 - Adapter ID: `ordered-candidate-ids`; protocol ID: `ordered-candidate-ids-v1`.
-- Endpoint: append `/rerank` to the configured HTTPS Base URL path.
-- Request body contains only the exact selected model ID, query, and candidate projections `{id,title,text}`; no source IDs, local paths, file URIs, verification state, user/session IDs, scores or persisted identifiers.
-- Candidate IDs are request-scoped opaque IDs. They must be non-empty and unique before dispatch.
-- Exact tokenizer counts are supplied by the caller. Query + all candidate projection counts must fit the aggregate `maxInputTokens`; each candidate projection (title + text) must fit `maxCandidateTokens`; candidate count must fit `maxCandidates`. No character-based token estimates or adapter-side truncation. The adapter rejects over-budget requests rather than truncating evidence.
-- Response JSON must be an object with `ordered_candidate_ids`, a string array that is a complete, unique permutation of the input IDs. Unknown, duplicate, missing, empty or malformed IDs are rejected.
-- Provider scores and all additional response fields are ignored; the adapter returns IDs only and never returns or mutates CandidateEvidence/source metadata.
-- No retry, redirect following, probing, model discovery, provider switching, fallback, or response-body/credential logging. HTTP failures expose stable status classes only.
+- Endpoint: append `/rerank` to the configured HTTPS Provider Base URL path.
+- Provider request contains the exact selected model identifier, query and candidate projections `{id,title,text}` only. It never receives sourceId, evidenceId, local paths/backlinks, book/chapter locators, verification state, user/session/conversation IDs or local retrieval scores.
+- Candidate request IDs are ordinal, request-scoped opaque IDs (`candidate-1`, ...), unique within one invocation.
+- Response `ordered_candidate_ids` must be a complete, unique permutation of the request IDs. Unknown, duplicate, missing, empty or malformed IDs fail closed.
+- Provider scores and unknown response fields are ignored. The adapter never constructs, rewrites or verifies source evidence.
+- No retry, redirect following, probing, model discovery, provider switching, fallback or payload/credential logging.
 
-## 4. Tests
+## Exact token budget contract
 
-Cover exact endpoint/model/query/candidate projection; arbitrary user provider/base path; insecure HTTP, embedded userinfo, query and fragment Base URL rejection by the shared provider contract; output permutation; wrong task/protocol/provider/model/credential rejection before dispatch; query/candidate/candidate-count limits; duplicate/empty input IDs; malformed JSON/schema; unknown/duplicate/missing/empty response IDs; HTTP status mapping without body leakage; redirect rejection; CR/LF credential header rejection before dispatch; and transport timeout/network error mapping where deterministic with the shared transport.
+- The adapter receives caller-supplied exact query and candidate token counts and checks aggregate `maxInputTokens`, per-candidate `maxCandidateTokens` and `maxCandidates`.
+- `AiCloudRerankerRequestBuilder` requires an `AiRerankerTokenCounter` whose `tokenizerId` and `tokenizerRevision` exactly match the selected Reranker ModelConfig.
+- Query and the exact `title + newline + excerpt` projection are counted by that counter. Character counts, another task's tokenizer and guessed estimates are prohibited.
+- Missing/UNKNOWN/mismatched tokenizer identity, non-positive counts, tokenizer errors or any limit overflow rejects before invocation. No silent truncation, sampling, dropped evidence or fallback.
+- The App-local mapping from temporary ID to original `CandidateEvidence` is immutable. A valid response reorders the exact original objects, preserving sourceVersion, verificationStatus, source identity and backlinks.
 
-- Missing or whitespace-only credentials are rejected before HTTP dispatch; nonblank credential contents are passed unchanged. A focused test must include leading/trailing whitespace around a nonblank value and assert the Authorization header retains the exact original contents.
+## Consent and Gateway invocation contract
 
-## 5. Explicit exclusions
+- Resolve only the explicit `AiTaskKind.reranking` selection; reject absent, wrong-task, disabled, non-Cloud and non-explicit selection rather than switching runtime.
+- Require the selected Provider to be enabled and bound to the exact ModelConfig.
+- Require the exact `ordered-candidate-ids` / `ordered-candidate-ids-v1` adapter and output protocol.
+- Persisted consent must match the selected Provider and allow both user text and knowledge excerpts.
+- Dispatch through `AiModelGateway.invoke`, pinning Provider ID and ModelConfig ID. Gateway remains responsible for `ai_access`, global AI switch, Credential Vault and live selection revalidation.
+- No invocation-layer secrets, direct HTTP, retries, payload logging or Local/other-Provider fallback.
 
-No Gateway registration, app call-site, index generation, CandidateEvidence transformation, UI, database migration, real provider account E2E, Find N2 runtime, local Reranker or claims of retrieval improvement. Remote-owned Fork License inventory and DEP5 are intentionally untouched and must be registered by Remote before merge.
+## Owned code and regression coverage
 
-## 6. Acceptance
+- `lib/services/ai_cloud_reranker_adapter.dart`: wire adapter plus invocation service.
+- `test/ai_cloud_reranker_adapter_test.dart`: protocol, validation, consent, Gateway pinning and failure behavior.
+- `lib/services/ai_cloud_reranker_request_builder.dart`: exact token-count request projection and local evidence mapping.
+- `test/ai_cloud_reranker_request_builder_test.dart`: 11 tests for privacy projection, tokenizer identity, explicit selection, Cloud/enabled model, candidate and token budgets, malformed response permutations and metadata preservation.
 
-Keep Draft. Bind Branch validation (including changed tests), Flutter regression, Android arm64/JVM, PR required gate and Fork License to the exact final PR HEAD. No previous SHA status is inherited. Do not merge until all five gates are SUCCESS and Remote has registered the exact new paths. After merge, verify master Push CI. Device acceptance remains separate and UNKNOWN until Local supplies real Find N2 TRACE.
+## Remaining gaps (do not mark completed)
+
+- AiCl100kRerankerTokenCounter now implements the production request-builder counter contract using the pinned exact cl100k_base tokenizer. It requires one explicit, enabled Cloud Reranker selection and retains the complete Provider/model/protocol/fingerprint/tokenizer binding. Unknown or mismatched identity and reserved-token input fail closed; no estimate or fallback is used.
+- The adapter is not registered in the production App Gateway composition and no `AssistantKnowledgeContextBuilder`/Local AI interview callsite invokes this service yet. This PR does not claim end-to-end Reranker availability or retrieval behavior change.
+- No live Provider account E2E or Find N2 Local Reranker TRACE is claimed. Local Embedding Stage 5 is separately OBSERVED/PASS 6/6 in `docs/evidence/find-n2-embedding-trace-20261204.md`; Local Reranker remains LOCAL ONLY / MISSING / UNKNOWN.
+- No default ranking, deterministic legacy retrieval, source cap, AssistantKnowledgeContext result shape, DB schema, UI, Local Native runtime or E4B path changes.
+
+## Acceptance
+
+Keep Draft while the production tokenizer, Gateway registration and real App callsite are absent. Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License must be SUCCESS on the exact final PR HEAD before any merge. SKIPPED is not PASS. After merge, verify master Push CI.
 
 
-## Rebase closeout — 2026-12-02
+## Post-PR #708 clean baseline ? 2026-12-05
 
-Rebased from the prior Stage 6 baseline to the post-#662 master `9c478066886f0c6bc572f56abe354484fef8c60a`. The existing #662 license entries are retained from master; only the three exact Reranker task/source/test paths are added by this PR. Prior SHA CI evidence does not carry forward.
+- Rebuilt from exact current master `9cd33b8b525d13ebef044d9e96cab54772c63445` after Cloud Embedding query orchestration PR #708 merged.
+- The original Stage 6 commits were transplanted without force-updating the prior PR branch. Current branch: `feat/ai-cloud-reranker-pipeline-post-708-20261205`.
+- The current branch contains only the Reranker adapter/invocation, exact request projection, focused tests and these task records; no Cloud Embedding query code is duplicated.
+- All five required gates must be re-run on this new exact PR HEAD. Earlier PR #706 gate results are historical and do not authorize this rebased SHA.
+- Keep Draft: production tokenizer registration and production App Gateway/call-site wiring remain MISSING. No end-to-end Reranker availability or Find N2 Reranker PASS is claimed.
+
+
+## Post-PR #713 master synchronization ? 2026-12-05
+
+- Refreshed from the actual latest master@2c100f1244a04ddc817d9888758ea88c1eae5997; merge commit: d5c0096c176ac497040753f49ca0040f2d9405a8.
+- The merge retains the Stage 6 Reranker adapter/invocation and request builder, and also brings in the exact pinned cl100k tokenizer from merged PR #713. It adds no App Gateway registration or Local runtime.
+- The request-builder, Provider/model binding and exact counter files are registered under the same Fork Commercial classification and DEP5 expression; the combined inventory checker verifies exact path/expression coverage (1,152 paths, 15 deletions).
+- The exact counter implementation and its Builder integration regression are now included in this same PR #709 branch; the former PR #714 work is no longer a separate code dependency. Production Reranker App invocation remains unavailable until App Gateway registration and an actual assistant retrieval callsite are implemented.
+- Five required gates must run on the new final PR HEAD; all prior #709/#706 results belong to older SHAs. No Find N2 Reranker device PASS is claimed.
+
+
+## Post-counter integration in PR #709 ? 2026-12-05
+
+- AiCl100kRerankerTokenCounter and its exact tokenizer rejection tests were transplanted from the #714 counter work onto this master-based PR branch as commits 656d04cc and 2ba9a321.
+- The counter implements the existing AiRerankerTokenCounter contract and is bound to the complete immutable Cloud Provider/Model/tokenizer tuple. It does not change the request builder, adapter protocol, model schema or routing.
+- ai_cl100k_reranker_token_counter_test.dart also exercises the production counter through the existing AiCloudRerankerRequestBuilder, proving the exact query and title/newline/excerpt counts flow through the interface and the resulting candidate mapping retains the original CandidateEvidence object.
+- Combined Fork inventory is 1,152 paths (987 added, 165 modified, 15 deleted); the repository checker passes exact DEP5 path/expression coverage.
+- The former PR #714 counter change is now part of PR #709's combined Stage 6 batch. Keep PR #709 Draft until the remaining App Gateway registration/callsite decision is resolved; do not represent the adapter/counter foundation as end-to-end production availability.
+- All five mandatory checks must run on the exact final PR HEAD. No live Provider account E2E or Find N2 Local Reranker PASS is claimed.

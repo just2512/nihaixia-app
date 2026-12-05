@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/assistant_conversation_store.dart';
+import 'package:nihaisha_app/data/database_helper.dart';
 import 'package:nihaisha_app/data/formula_repository.dart';
 import 'package:nihaisha_app/engine/diagnostic_engine.dart';
 import 'package:nihaisha_app/models/assistant_message_metadata.dart';
@@ -27,6 +29,7 @@ import 'package:nihaisha_app/services/local_ai_transcript_restore_policy.dart';
 import 'package:nihaisha_app/services/tcm_interview_conversation_controller.dart';
 import 'package:nihaisha_app/services/ai_trace.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_app_retrieval.dart';
+import 'package:nihaisha_app/services/ai_cloud_reranker_app_integration.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
 import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
@@ -41,6 +44,7 @@ import 'package:nihaisha_app/services/shousheng_debt_tool_executor.dart';
 import 'package:nihaisha_app/services/ziwuliuzhu_tool_executor.dart';
 import 'package:nihaisha_app/services/local_ai_attachment_store.dart';
 import 'package:record/record.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const _readyStatus = LocalAiModelStatus(
   installed: true,
@@ -1449,6 +1453,26 @@ class _UnexpectedStatusFailureService extends LocalAiService {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory screenTestDatabaseDirectory;
+
+  setUpAll(() async {
+    sqfliteFfiInit();
+    screenTestDatabaseDirectory =
+        await Directory.systemTemp.createTemp('local-ai-interview-screen-');
+    DatabaseHelper.configureTestDatabase(
+      'local-ai-interview-screen.db',
+      factory: databaseFactoryFfi,
+      directoryPath: screenTestDatabaseDirectory.path,
+    );
+  });
+
+  tearDownAll(() async {
+    await DatabaseHelper.closeTestDatabase();
+    if (await screenTestDatabaseDirectory.exists()) {
+      await screenTestDatabaseDirectory.delete(recursive: true);
+    }
+  });
+
   setUp(() {
     _store = _MemoryConversationStore();
   });
@@ -7878,7 +7902,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       );
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField).first, '桔梗汤的组成有哪些？');
+      await tester.enterText(find.byType(TextField).first, '桂枝汤的组成有哪些？');
       await tester.pump();
       await tester.tap(find.byTooltip('发送'));
       await tester.pumpAndSettle();
@@ -7890,6 +7914,91 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       );
       expect(find.textContaining('云端 Embedding 知识检索未能完成'), findsOneWidget);
       expect(find.textContaining('未自动切换到其他检索方式或模型'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Cloud Reranker receives only the current authored turn, not history-enriched retrieval text',
+    (tester) async {
+      final store = _MemoryConversationStore();
+      final service = _TextSendService();
+      final rerankerQueries = <String>[];
+      final reranker = AiCloudRerankerAppIntegration.forTesting(
+        rerank: ({required query, required candidates}) async {
+          rerankerQueries.add(query);
+          return candidates;
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            conversationStore: store,
+            service: service,
+            imagePicker: _EmptyLocalAiImagePicker(),
+            testCloudRerankerAppIntegration: reranker,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> send(String text) async {
+        await tester.enterText(find.byType(TextField).first, text);
+        await tester.pump();
+        await tester.tap(find.byTooltip('发送'));
+        await tester.pumpAndSettle();
+      }
+
+      const firstTurn = '中药柴胡的传统功用是什么？';
+      const followUpTurn = '那它的性味归经呢？';
+      await send(firstTurn);
+      await send(followUpTurn);
+
+      expect(rerankerQueries, [firstTurn, followUpTurn]);
+      expect(rerankerQueries.last, isNot(contains(firstTurn)));
+      expect(rerankerQueries.last, followUpTurn);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'configured Cloud Reranker failure stops the answer instead of falling back to deterministic ranking',
+    (tester) async {
+      final store = _MemoryConversationStore();
+      final service = _TextSendService();
+      final reranker = AiCloudRerankerAppIntegration.forTesting(
+        rerank: ({required query, required candidates}) async {
+          throw const AiCloudRerankerAppIntegrationException(
+            'AI_CLOUD_RERANKER_TRANSPORT_FAILED',
+          );
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            conversationStore: store,
+            service: service,
+            imagePicker: _EmptyLocalAiImagePicker(),
+            testCloudRerankerAppIntegration: reranker,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, '桂枝汤的组成有哪些？');
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+
+      expect(
+        service.sentTexts,
+        isEmpty,
+        reason: '显式配置的 Cloud Reranker 失败后，不得继续生成回答或回退为原排序成功。',
+      );
+      expect(find.textContaining('Reranker 排序未能完成'), findsOneWidget);
+      expect(find.textContaining('未自动切换到其他排序方式或模型'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
