@@ -1,11 +1,11 @@
 # AI-CL100K-RERANKER-TOKEN-COUNTER-20261205 — Stage 6 production counter binding
 
-> Status: IMPLEMENTATION IN PROGRESS
-> Base branch: `feat/ai-cl100k-exact-tokenizer-20261205`
-> Base SHA: `643abeaa22be4395cd6b6743baad52c38e6840dc`
-> Owner: Remote / Stage 6 Cloud Reranker token binding
+> Status: IMPLEMENTED AND INTEGRATED INTO THE COMBINED PR #709; exact-head five-gate CI pending
+> Base branch: feat/ai-cloud-reranker-pipeline-post-708-20261205 (master-based PR #709)
+> Base SHA: 2c100f1244a04ddc817d9888758ea88c1eae5997; PR #709 includes tokenizer merge d5c0096c176ac497040753f49ca0040f2d9405a8
+> Owner: Remote / Stage 6 Cloud Reranker adapter, request builder, production token counter, tests, task cards, Fork inventory, PR and CI
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §14 Stage 6 and §15
-> Dependencies: PR #713 exact `AiCl100kBaseTokenizer`; PR #709 existing `AiRerankerTokenCounter` and `AiTokenizerModelBinding` contracts
+> Dependencies: PR #713 exact AiCl100kBaseTokenizer is merged to master; PR #709 request builder and AiTokenizerModelBinding are in the same combined branch
 
 ## Scope
 
@@ -28,6 +28,14 @@ Provide the production implementation of the existing request-builder token-coun
 4. Provider ID and model fingerprint remain part of the immutable binding.
 5. All five required repository CI gates are SUCCESS on the exact final PR HEAD.
 6. Post-merge master Push CI passes before declaring this slice closed.
+
+## Combined PR #709 integration
+
+- Implementation commit: 656d04cc (feat(ai): bind exact cl100k counter to cloud reranker).
+- Reserved-token refusal coverage: 2ba9a321 (test(ai): verify reranker counter propagates tokenizer refusal).
+- A builder-level regression additionally verifies that the production counter counts the query and exact title + newline + excerpt projection through AiCloudRerankerRequestBuilder and preserves the original CandidateEvidence mapping.
+- The combined PR #709 Fork inventory now contains 1,152 paths and passes the repository's exact DEP5/license checker. PR #714 is no longer a separate code delivery; its counter files are included in #709.
+- The combined PR remains Draft while production App Gateway registration and the assistant retrieval callsite remain MISSING.
 
 ## Non-goals
 

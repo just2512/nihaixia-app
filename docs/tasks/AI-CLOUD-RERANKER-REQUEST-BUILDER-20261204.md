@@ -1,6 +1,6 @@
 # AI-CLOUD-RERANKER-REQUEST-BUILDER-20261204 ? Stage 6 Request Projection
 
-> Status: IN_PROGRESS / bounded request builder and deterministic tests implemented; exact post-#708 rebased PR CI pending
+> Status: request projection, exact Provider/model binding and production cl100k counter are implemented in the combined PR #709; App Gateway registration/callsite remains MISSING
 > Owner: Remote owns source, tests, task cards, DEP5/Fork inventory, ledger, PR and CI; Local owns Find N2 device TRACE only
 > Base: master@2c100f1244a04ddc817d9888758ea88c1eae5997 (synchronized by merge d5c0096c176ac497040753f49ca0040f2d9405a8)
 > Branch: feat/ai-cloud-reranker-pipeline-post-708-20261205
@@ -32,7 +32,7 @@ Add the App-side request projection boundary between `CandidateEvidence` and the
 
 ## Remaining gaps (do not mark completed)
 
-- This PR does not provide a production tokenizer implementation. The repository has no registered Reranker tokenizer yet; production App invocation must remain unavailable/UNKNOWN until an implementation is bound to the selected model's exact tokenizer identity and revision. The fake counter is test-only.
+- The exact production counter is AiCl100kRerankerTokenCounter, implemented against the pinned AiCl100kBaseTokenizer and requiring an explicit enabled Cloud Reranker selection. A focused integration test passes this production counter through the existing request builder and verifies exact token counts.
 - No production App Gateway adapter registration or real KnowledgeContextBuilder/Local AI interview callsite is added. The adapter/invocation foundation is present, but it is not a production App call chain.
 - No default retrieval, legacy ranking, UI, DB schema, model runtime, E4B, Local Reranker or device acceptance is claimed.
 - Find N2 Stage 5 Local Embedding is separately OBSERVED/PASS 6/6; this task does not change that evidence. Local Reranker remains LOCAL ONLY / MISSING / UNKNOWN.
@@ -70,6 +70,11 @@ Focused regressions prove that the same tokenizerId and tokenizerRevision cannot
 
 - Current combined branch now contains the exact tokenizer implementation from PR #713 through master and is based on master@2c100f1244a04ddc817d9888758ea88c1eae5997 via merge d5c0096c176ac497040753f49ca0040f2d9405a8.
 - The four request-builder / exact Provider-model binding paths remain preserved; no duplicate or overlapping source tree was introduced. The combined Fork inventory contains 1,149 changed paths and the repo-owned checker confirms exact DEP5 path/expression coverage.
-- A production Reranker counter wrapper exists separately on PR #714 but is not yet integrated into this combined branch. This request builder still refuses missing, UNKNOWN or mismatched tokenizer identity and has no fallback.
-- Keep PR #709 Draft pending integration of the production counter and App Gateway/callsite. Reranker E2E and Find N2 Local Reranker remain MISSING / UNKNOWN.
+- The production counter wrapper and its integration regression are now included in this same PR #709 combined branch; no separate PR #714 code dependency remains.
+- Keep PR #709 Draft pending the production App Gateway registration and actual assistant retrieval callsite. Reranker E2E and Find N2 Local Reranker remain MISSING / UNKNOWN.
 - All five required CI gates must pass on the new exact PR HEAD; older request-builder, #706 and pre-sync #709 results are not inherited.
+
+
+## Exact counter integration ? 2026-12-05
+
+The combined PR #709 branch now contains AiCl100kRerankerTokenCounter and a direct regression through AiCloudRerankerRequestBuilder. The counter is bound to the exact selected Cloud Provider/Model/protocol/fingerprint/tokenizer identity and returns counts from the pinned cl100k BPE implementation. Candidate ID mapping still points to the original local evidence objects. This is still a builder/adapter foundation; no App retrieval callsite or Find N2 Local Reranker evidence is claimed.

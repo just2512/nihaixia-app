@@ -4,10 +4,12 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:nihaisha_app/models/ai_evidence.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
+import 'package:nihaisha_app/services/ai_cloud_reranker_request_builder.dart';
 import 'package:nihaisha_app/services/ai_cl100k_reranker_token_counter.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
 import 'package:nihaisha_app/services/ai_tokenizer_model_binding.dart';
@@ -173,5 +175,51 @@ void main() {
       expect(counter.modelBinding.matchesBinding(otherModel), isFalse);
       expect(counter.modelBinding.modelFingerprint, 'reranker-fingerprint-1');
     });
+
+    test(
+      'passes exact counter results through the existing request builder',
+      () async {
+        final tokenizer = await _loadTokenizer();
+        final resolved = _resolved();
+        final counter = AiCl100kRerankerTokenCounter.bind(
+          resolvedModel: resolved,
+          tokenizer: tokenizer,
+        );
+        final evidence = CandidateEvidence(
+          evidenceId: 'private-evidence-1',
+          sourceId: 'private-source-1',
+          origin: CandidateEvidenceOrigin.appData,
+          materialKind: 'lecture',
+          title: 'Source title',
+          excerpt: 'Retrieved excerpt text.',
+          queryId: 'query-1',
+          retrievalMethod: 'CLASSIC_SUBSTRING_INDEX',
+          matchBasis: 'KEYWORD',
+          completeness: CandidateEvidenceCompleteness.complete,
+          sourceKey: 'classic',
+          sourceLabel: 'Classic source',
+          localBacklink: 'assets/lecture/source.md',
+          hasLocalBacklink: true,
+        );
+
+        final prepared = await AiCloudRerankerRequestBuilder(
+          tokenCounter: counter,
+        ).build(
+          query: 'antidisestablishmentarianism',
+          model: resolved,
+          candidates: [evidence],
+        );
+
+        expect(prepared.request.queryTokenCount, 6);
+        expect(
+          prepared.request.candidates.single.tokenCount,
+          await tokenizer.countTokens('Source title\nRetrieved excerpt text.'),
+        );
+        expect(
+          prepared.evidenceByCandidateId['candidate-1'],
+          same(evidence),
+        );
+      },
+    );
   });
 }
