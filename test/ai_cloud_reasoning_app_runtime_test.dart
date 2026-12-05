@@ -9,6 +9,7 @@ import 'package:nihaisha_app/data/ai_cloud_reasoning_consent_repository.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
 import 'package:nihaisha_app/data/database_helper.dart';
 import 'package:nihaisha_app/licensing/ai_model_access_platform.dart';
+import 'package:nihaisha_app/models/ai_local_model_asset.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
@@ -350,6 +351,25 @@ void main() {
   });
 
   test('explicit Local text selection never creates a Cloud runtime or reads credentials', () async {
+    const localAssetSha = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    await repository.saveLocalAsset(
+      AiLocalModelAsset(
+        localAssetId: 'local-text-asset',
+        modelIdentifier: 'local-model-id',
+        taskKind: AiTaskKind.textReasoning,
+        assetSource: 'legacy_native',
+        runtimeAdapterId: 'litert-lm',
+        modelFormat: 'litertlm',
+        privateRelativePath: 'ai_models/local-text-asset.litertlm',
+        byteLength: 1,
+        sha256: localAssetSha,
+        manifestJson: '{}',
+        installStatus: 'installed',
+        modelRevision: '1',
+        contextWindowTokens: 8192,
+        maxOutputTokens: 512,
+      ),
+    );
     await repository.saveModelConfig(
       AiModelConfig(
         modelConfigId: 'local-text-runtime-model',
@@ -358,6 +378,8 @@ void main() {
         runtimeKind: AiRuntimeKind.local,
         modelIdentifier: 'local-model-id',
         localAssetId: 'local-text-asset',
+        modelRevision: '1',
+        modelFingerprint: localAssetSha,
         contextWindowTokens: 8192,
         maxOutputTokens: 512,
       ),
