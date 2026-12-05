@@ -1,13 +1,32 @@
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
 
+class _RepositoryAssetBundle extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    if (key != AiCl100kBaseTokenizer.vocabularyAssetPath) {
+      throw FlutterError('Unexpected tokenizer asset path: $key');
+    }
+    final bytes = await File(key).readAsBytes();
+    return ByteData.sublistView(Uint8List.fromList(bytes));
+  }
+}
+
+Future<AiCl100kBaseTokenizer> _loadTokenizer() {
+  return AiCl100kBaseTokenizer.load(
+    assetBundle: _RepositoryAssetBundle(),
+  );
+}
+
 void main() {
   group('AiCl100kBaseTokenizer', () {
     test('loads only the pinned vocabulary in exact BPE mode', () async {
-      final tokenizer = await AiCl100kBaseTokenizer.load();
+      final tokenizer = await _loadTokenizer();
 
       expect(tokenizer.isExact, isTrue);
       expect(AiCl100kBaseTokenizer.tokenizerId, 'cl100k_base');
@@ -19,7 +38,7 @@ void main() {
     });
 
     test('matches published cl100k_base reference vectors', () async {
-      final tokenizer = await AiCl100kBaseTokenizer.load();
+      final tokenizer = await _loadTokenizer();
 
       expect(
         await tokenizer.countTokens('antidisestablishmentarianism'),
@@ -30,7 +49,7 @@ void main() {
     });
 
     test('counts empty input exactly without inventing a token', () async {
-      final tokenizer = await AiCl100kBaseTokenizer.load();
+      final tokenizer = await _loadTokenizer();
 
       expect(await tokenizer.countTokens(''), 0);
     });
@@ -38,7 +57,7 @@ void main() {
     test(
       'rejects reserved special-token literals instead of miscounting them',
       () async {
-        final tokenizer = await AiCl100kBaseTokenizer.load();
+        final tokenizer = await _loadTokenizer();
 
         await expectLater(
           tokenizer.countTokens('<|endoftext|>'),
