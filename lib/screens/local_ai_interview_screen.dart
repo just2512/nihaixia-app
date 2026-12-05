@@ -18,6 +18,9 @@ import '../services/ai_trace.dart';
 import '../services/ai_trace_runtime.dart';
 import '../services/local_ai_attachment_store.dart';
 import '../services/assistant_knowledge_context.dart';
+import '../services/ai_cloud_embedding_app_retrieval.dart';
+import '../services/ai_runtime_access_coordinator.dart';
+import '../models/ai_evidence.dart';
 import '../services/ai_context_resolver.dart';
 import '../services/reasoning_knowledge_answer_adapter.dart';
 import '../services/reasoning_request_prompt_formatter.dart';
@@ -204,6 +207,7 @@ class LocalAiInterviewScreen extends StatefulWidget {
     this.testHeadlessToolExecutor,
     this.testSavedChartsLoader,
     this.traceRecorder,
+    this.testCloudEmbeddingRetrieval,
     this.initialUserMessage,
     this.autoSendInitialMessage = false,
     this.resolveContextualKnowledgeEntry = false,
@@ -279,6 +283,10 @@ class LocalAiInterviewScreen extends StatefulWidget {
   /// Injectable recorder for deterministic per-turn TRACE tests.
   @visibleForTesting
   final AiTraceRecorder? traceRecorder;
+
+  /// Isolates the Cloud Embedding retrieval callsite in privacy and routing tests.
+  @visibleForTesting
+  final AiCloudEmbeddingAppRetrieval? testCloudEmbeddingRetrieval;
 
   /// Physical-panel anchor inherited from the control that opened this route.
   final Offset? preferredAnchorPoint;
@@ -370,6 +378,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   bool _structuredDiagnosisBusy = false;
   TcmInterviewConversationController? _tcmInterviewController;
   late Future<int?> _conversationIdFuture;
+  AiRuntimeAccessCoordinator? _aiRuntimeAccessCoordinator;
+  AiCloudEmbeddingAppRetrieval? _cloudEmbeddingAppRetrieval;
   Future<void> _taskStateWrite = Future<void>.value();
   final Set<String> _persistedDiagnosisTaskIds = <String>{};
   LocalAiTranscriptRestoreResult? _pendingHistoryRestore;
@@ -411,6 +421,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   // One conversation trace can pass through _send -> routing -> tool execution.
   // Keep the originating trace context explicit across those boundaries so
   // events from one request do not leak into another conversation.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _aiRuntimeAccessCoordinator =
+        AiRuntimeAccessCoordinatorScope.maybeOf(context);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1105,18 +1122,90 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     return resolution.value!;
   }
 
+  Future<AiCloudEmbeddingAppRetrieval?> _cloudEmbeddingRetrievalForTurn() async {
+    final injected = widget.testCloudEmbeddingRetrieval;
+    if (injected != null) return injected;
+    final existing = _cloudEmbeddingAppRetrieval;
+    if (existing != null) return existing;
+
+    final created = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
+      accessCoordinator: _aiRuntimeAccessCoordinator,
+    );
+    if (!mounted) {
+      created?.dispose();
+      return null;
+    }
+    if (created != null) _cloudEmbeddingAppRetrieval = created;
+    return created;
+  }
+
   Future<AssistantKnowledgeContextResult> _retrieveKnowledgeWithTrace(
     String query, {
     required AiTraceContext traceContext,
+    String? embeddingQuery,
     bool includeMedicalCases = false,
   }) async {
     final stopwatch = Stopwatch()..start();
     try {
-      final result =
+      CandidateEvidenceBatch? embeddingBatch;
+      final userText = embeddingQuery?.trim();
+      if (userText != null &&
+          userText.isNotEmpty &&
+          AssistantKnowledgeContextBuilder.shouldRetrieveForQuery(query)) {
+        try {
+          final cloudRetrieval = await _cloudEmbeddingRetrievalForTurn();
+          if (cloudRetrieval != null) {
+            embeddingBatch = await cloudRetrieval.retrieveIfConfigured(
+              requestId:
+                  'embedding-${DateTime.now().toUtc().microsecondsSinceEpoch}',
+              originalQuery: query.trim(),
+              // This is deliberately the current user-authored turn only.
+              // Never pass the history-enriched query, attachments, App tool
+              // output, or session state to Cloud Embedding.
+              embeddingQuery: userText,
+              queryId: 'embedding-query',
+            );
+          }
+        } on Object catch (error) {
+          stopwatch.stop();
+          final errorCode = error is AiCloudEmbeddingAppRetrievalException
+              ? error.code
+              : 'CLOUD_EMBEDDING_RETRIEVAL_FAILED';
+          await _traceRecorder.record(
+            traceContext,
+            stage: AiTraceStage.retrieval,
+            status: AiTraceStatus.failed,
+            durationMs: stopwatch.elapsedMilliseconds,
+            errorCode: errorCode,
+          );
+          return AssistantKnowledgeContextResult(
+            text: '',
+            status: AssistantKnowledgeRetrievalStatus.failed,
+            failureMessage: 'AI_CLOUD_EMBEDDING_FAILED:$errorCode',
+          );
+        }
+      }
+
+      final builtResult =
           await AssistantKnowledgeContextBuilder.buildWithSourcesAsync(
         query,
         includeMedicalCases: includeMedicalCases,
+        embeddingBatch: embeddingBatch,
       );
+      final result = embeddingBatch != null &&
+              builtResult.status == AssistantKnowledgeRetrievalStatus.failed
+          ? AssistantKnowledgeContextResult(
+              text: builtResult.text,
+              sources: builtResult.sources,
+              status: builtResult.status,
+              failureMessage:
+                  'AI_CLOUD_EMBEDDING_FAILED:${builtResult.failureMessage ?? 'CONTEXT_BUILD_FAILED'}',
+              knownEvidenceIds: builtResult.knownEvidenceIds,
+              rankedEvidence: builtResult.rankedEvidence,
+              rankedEvidenceSet: builtResult.rankedEvidenceSet,
+              candidateSnapshot: builtResult.candidateSnapshot,
+            )
+          : builtResult;
       stopwatch.stop();
       final failed =
           result.status == AssistantKnowledgeRetrievalStatus.failed;
@@ -2076,15 +2165,37 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
     }
 
+    _AssistantTurnResponse? configuredCloudEmbeddingFailureResponse(
+      AssistantKnowledgeContextResult knowledge,
+    ) {
+      final failure = knowledge.failureMessage;
+      if (knowledge.status != AssistantKnowledgeRetrievalStatus.failed ||
+          failure == null ||
+          !failure.startsWith('AI_CLOUD_EMBEDDING_FAILED:')) {
+        return null;
+      }
+      return _AssistantTurnResponse(
+        text: '云端 Embedding 知识检索未能完成。本轮未自动切换到其他检索方式或模型，'
+            '也不会基于未完成的检索生成回答。请检查专业版授权、云端 Embedding 配置和索引状态后重试。',
+        knowledgeStatus: 'CLOUD_EMBEDDING_RETRIEVAL_FAILED',
+        protocolValidated: false,
+        protocolFailureCode: failure,
+      );
+    }
+
     switch (mode) {
       case AssistantMode.automatic:
         final query = _knowledgeQueryForCurrentTurn(text);
         final knowledge = await _retrieveKnowledgeWithTrace(
           query,
           traceContext: traceContext,
+          embeddingQuery: attachmentType == null ? text : null,
           includeMedicalCases:
               AssistantKnowledgeContextBuilder.shouldIncludeMedicalCases(query),
         );
+        final cloudEmbeddingFailure =
+            configuredCloudEmbeddingFailureResponse(knowledge);
+        if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
         final knowledgeIntent = AssistantConversationOrchestrator.resolve(
           query: query,
           selectedMode: AssistantMode.automatic,
@@ -2139,9 +2250,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             : await _retrieveKnowledgeWithTrace(
                 query,
                 traceContext: traceContext,
+                embeddingQuery: text,
                 includeMedicalCases:
                     AssistantKnowledgeContextBuilder.shouldIncludeMedicalCases(query),
               );
+        final cloudEmbeddingFailure =
+            configuredCloudEmbeddingFailureResponse(knowledge);
+        if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
         final modelKnowledgeContext = knowledge.modelContextText;
         final knowledgeContext = modelKnowledgeContext.isEmpty
             ? '本轮没有提供可用的本地知识资料；不得编造原文、出处或诊断依据。'
@@ -2178,9 +2293,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final knowledge = await _retrieveKnowledgeWithTrace(
           query,
           traceContext: traceContext,
+          embeddingQuery: attachmentType == null ? text : null,
           includeMedicalCases:
               AssistantKnowledgeContextBuilder.shouldIncludeMedicalCases(query),
         );
+        final cloudEmbeddingFailure =
+            configuredCloudEmbeddingFailureResponse(knowledge);
+        if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
         return sendStructuredLearning(knowledge);
 
       case AssistantMode.tools:
@@ -2192,6 +2311,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             ? await _retrieveKnowledgeWithTrace(
                 query,
                 traceContext: traceContext,
+                embeddingQuery: attachmentType == null ? text : null,
                 // Tool-result explanation uses the bundled formula/herb/classic/
                 // acupoint corpus. Do not load unrelated case records (some
                 // still have MISSING bibliographic locators) for unit or
@@ -2199,6 +2319,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 includeMedicalCases: false,
               )
             : const AssistantKnowledgeContextResult(text: '');
+        final cloudEmbeddingFailure =
+            configuredCloudEmbeddingFailureResponse(knowledge);
+        if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
         return sendStructuredTools(knowledge);
       case AssistantMode.metaphysics:
         final availableTools = AssistantToolRouter.quickActions(AssistantMode.metaphysics)
@@ -10811,6 +10934,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         ? const <String?>[]
         : <String?>[_imagePath, _audioPath];
     unawaited(_disposeRecorder(pendingAttachments));
+    _cloudEmbeddingAppRetrieval?.dispose();
     _inputController.dispose();
     if (_ownsScrollController) _scrollController.dispose();
     super.dispose();
