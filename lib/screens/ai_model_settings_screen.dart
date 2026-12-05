@@ -668,12 +668,14 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         ),
       ...models.map((model) {
         final unavailableReason = _modelUnavailableReason(model);
+        final runtimeLabel =
+            model.runtimeKind == AiRuntimeKind.local ? '本地' : '云端';
         return DropdownMenuItem(
           value: model.modelConfigId,
           enabled: unavailableReason == null,
           child: Text(
-            model.displayName +
-                (unavailableReason == null ? '' : '（$unavailableReason）'),
+            '$runtimeLabel \u00b7 ${model.displayName}' +
+                (unavailableReason == null ? '' : ' ($unavailableReason)'),
           ),
         );
       }),

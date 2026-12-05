@@ -8,6 +8,7 @@ import 'package:nihaisha_app/data/ai_model_config_repository.dart';
 import 'package:nihaisha_app/data/ai_cloud_reasoning_consent_repository.dart';
 import 'package:nihaisha_app/data/database_helper.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
+import 'package:nihaisha_app/models/ai_local_model_asset.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/screens/ai_model_settings_screen.dart';
@@ -384,6 +385,109 @@ void main() {
       find.byKey(const ValueKey('provider-consent-provider-consent-disabled')),
     );
     expect(button.onPressed, isNull);
+  });
+
+  _boundedTestWidgets(
+      'task model selection labels Local and Cloud runtime choices explicitly and persists the selected runtime',
+      (tester) async {
+    const providerId = 'runtime-choice-cloud-provider';
+    const localAssetId = 'runtime-choice-local-asset';
+    await _runRepositoryWrite(tester, () => repository.saveProvider(AiProviderConfig(
+      providerId: providerId,
+      displayName: 'Runtime Choice Provider',
+      protocolAdapterId: 'runtime-choice-chat-v1',
+      baseUrl: 'https://runtime-choice.example.test/v1',
+    )));
+    await _runRepositoryWrite(tester, () => repository.saveLocalAsset(AiLocalModelAsset(
+      localAssetId: localAssetId,
+      modelIdentifier: 'gemma-e4b-local',
+      taskKind: AiTaskKind.textReasoning,
+      assetSource: 'legacy_native',
+      runtimeAdapterId: 'litert-lm',
+      modelFormat: 'litertlm',
+      privateRelativePath: 'ai_models/gemma-e4b.litertlm',
+      byteLength: 128,
+      sha256: 'a' * 64,
+      manifestJson: '{}',
+      installStatus: 'installed',
+      contextWindowTokens: 4096,
+      maxOutputTokens: 512,
+    )));
+    await _runRepositoryWrite(tester, () => repository.saveModelConfig(AiModelConfig(
+      modelConfigId: 'runtime-choice-local-model',
+      displayName: 'Local E4B',
+      taskKind: AiTaskKind.textReasoning,
+      runtimeKind: AiRuntimeKind.local,
+      modelIdentifier: 'gemma-e4b-local',
+      localAssetId: localAssetId,
+      contextWindowTokens: 4096,
+      maxOutputTokens: 512,
+    )));
+    await _runRepositoryWrite(tester, () => repository.saveModelConfig(AiModelConfig(
+      modelConfigId: 'runtime-choice-cloud-model',
+      displayName: 'Cloud Model',
+      taskKind: AiTaskKind.textReasoning,
+      runtimeKind: AiRuntimeKind.cloud,
+      modelIdentifier: 'cloud-model-id',
+      providerId: providerId,
+      apiProtocolId: 'runtime-choice-chat-v1',
+      contextWindowTokens: 8192,
+      maxOutputTokens: 1024,
+    )));
+
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+        asyncExecutor: <T>(operation) =>
+            _queueScreenOperation<T>(tester, operation),
+      ),
+    ));
+    await _pumpUntilUiSettled(tester);
+    const key = ValueKey('task-selection-text_reasoning');
+    await tester.scrollUntilVisible(
+      find.byKey(key),
+      350,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _pumpUntilUiSettled(tester);
+
+    DropdownButton<String> dropdown() => tester.widget<DropdownButton<String>>(
+          find.descendant(
+            of: find.byKey(key),
+            matching: find.byType(DropdownButton<String>),
+          ),
+        );
+    final labels = dropdown().items!
+        .map((item) => (item.child as Text).data)
+        .whereType<String>()
+        .toList();
+    expect(labels, contains('本地 \u00b7 Local E4B'));
+    expect(labels, contains('云端 \u00b7 Cloud Model'));
+
+    await tester.tap(find.byKey(key));
+    await tester.pump();
+    await tester.tap(find.text('本地 \u00b7 Local E4B').last);
+    await _pumpUntilUiSettled(tester);
+    expect(
+      (await _runRepositoryRead(
+        tester,
+        () => repository.getTaskSelection(AiTaskKind.textReasoning),
+      ))?.modelConfigId,
+      'runtime-choice-local-model',
+    );
+
+    await tester.tap(find.byKey(key));
+    await tester.pump();
+    await tester.tap(find.text('云端 \u00b7 Cloud Model').last);
+    await _pumpUntilUiSettled(tester);
+    expect(
+      (await _runRepositoryRead(
+        tester,
+        () => repository.getTaskSelection(AiTaskKind.textReasoning),
+      ))?.modelConfigId,
+      'runtime-choice-cloud-model',
+    );
   });
 
   _boundedTestWidgets('retrieval tasks expose deterministic option, never chat inheritance',
