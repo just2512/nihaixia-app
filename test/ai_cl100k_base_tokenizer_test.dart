@@ -1,0 +1,71 @@
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
+
+void main() {
+  group('AiCl100kBaseTokenizer', () {
+    test('loads only the pinned vocabulary in exact BPE mode', () async {
+      final tokenizer = await AiCl100kBaseTokenizer.load();
+
+      expect(tokenizer.isExact, isTrue);
+      expect(AiCl100kBaseTokenizer.tokenizerId, 'cl100k_base');
+      expect(
+        AiCl100kBaseTokenizer.tokenizerRevision,
+        'token_counter-1.0.0+cl100k_base-sha256-'
+        '223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7',
+      );
+    });
+
+    test('matches published cl100k_base reference vectors', () async {
+      final tokenizer = await AiCl100kBaseTokenizer.load();
+
+      expect(
+        await tokenizer.countTokens('antidisestablishmentarianism'),
+        6,
+      );
+      expect(await tokenizer.countTokens('2 + 2 = 4'), 7);
+      expect(await tokenizer.countTokens('お誕生日おめでとう'), 9);
+    });
+
+    test('counts empty input exactly without inventing a token', () async {
+      final tokenizer = await AiCl100kBaseTokenizer.load();
+
+      expect(await tokenizer.countTokens(''), 0);
+    });
+
+    test(
+      'rejects reserved special-token literals instead of miscounting them',
+      () async {
+        final tokenizer = await AiCl100kBaseTokenizer.load();
+
+        await expectLater(
+          tokenizer.countTokens('<|endoftext|>'),
+          throwsA(
+            isA<AiExactTokenizerException>().having(
+              (error) => error.code,
+              'code',
+              'AI_TOKENIZER_RESERVED_SPECIAL_TOKEN_INPUT_UNSUPPORTED',
+            ),
+          ),
+        );
+      },
+    );
+
+    test('rejects changed or substitute vocabulary bytes', () async {
+      await expectLater(
+        AiCl100kBaseTokenizer.fromBytesForTesting(
+          Uint8List.fromList(<int>[1, 2, 3]),
+        ),
+        throwsA(
+          isA<AiExactTokenizerException>().having(
+            (error) => error.code,
+            'code',
+            'AI_TOKENIZER_VOCABULARY_CHECKSUM_MISMATCH',
+          ),
+        ),
+      );
+    });
+  });
+}
