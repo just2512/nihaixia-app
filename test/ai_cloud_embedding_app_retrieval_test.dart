@@ -72,11 +72,11 @@ CandidateEvidenceBatch _emptyBatch({
     CandidateEvidenceBatch(
       requestId: requestId,
       originalQuery: originalQuery,
-      derivedQueries: const [
+      derivedQueries: [
         DerivedEvidenceQuery(
           queryId: 'embedding-query',
           query: 'current user turn',
-          reasons: ['CURRENT_USER_TEXT'],
+          reasons: const ['CURRENT_USER_TEXT'],
         ),
       ],
       status: status,

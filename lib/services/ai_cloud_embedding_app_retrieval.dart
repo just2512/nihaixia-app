@@ -37,12 +37,10 @@ typedef AiCloudEmbeddingSelectionResolver =
 /// Local selection is not treated as permission to route to Cloud.
 class AiCloudEmbeddingAppRetrieval {
   AiCloudEmbeddingAppRetrieval._({
-    required AiCloudEmbeddingSelectionResolver resolveIfConfigured,
-    required AiCloudEmbeddingBatchRetriever retrieve,
-    AiHttpTransport? ownedTransport,
-  })  : _resolveIfConfigured = resolveIfConfigured,
-        _retrieve = retrieve,
-        _ownedTransport = ownedTransport;
+    required this._resolveIfConfigured,
+    required this._retrieve,
+    this._ownedTransport,
+  });
 
   /// A narrow fake seam for App and Widget regression tests. Production must
   /// use [createIfConfigured], which composes the existing Gateway and Vault.
@@ -307,18 +305,15 @@ class AiCloudEmbeddingAppRetrieval {
   }
 
   static String _errorCode(Object error) {
-    if (error is AiCloudEmbeddingException ||
-        error is AiCloudEmbeddingInvocationException ||
-        error is AiModelGatewayException ||
-        error is AiCredentialVaultException ||
-        error is AiExactTokenizerException ||
-        error is AiTaskModelResolutionException) {
-      return error.code;
-    }
+    if (error is AiCloudEmbeddingException) return error.code;
+    if (error is AiCloudEmbeddingInvocationException) return error.code;
+    if (error is AiModelGatewayException) return error.code;
+    if (error is AiCredentialVaultException) return error.code;
+    if (error is AiExactTokenizerException) return error.code;
+    if (error is AiTaskModelResolutionException) return error.code;
     if (error is StateError) {
       final message = error.message;
-      if (message is String &&
-          RegExp(r'^[A-Z][A-Z0-9_]+$').hasMatch(message)) {
+      if (RegExp(r'^[A-Z][A-Z0-9_]+$').hasMatch(message)) {
         return message;
       }
     }
