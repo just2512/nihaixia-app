@@ -1,7 +1,8 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:flutter/material.dart';
 
 import '../data/settings_repository.dart';
+import '../models/ai_model_config.dart';
 import '../services/entitlement_service.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/text_scale_slider.dart';
@@ -16,94 +17,213 @@ import '../utils/fold_aware_routes.dart';
 /// 独立设置页：集中所有「模块级可自定义」设置，并与各排盘页内的开关双向同步。
 /// 紫微 / 八字 的「晚子时」「长生十二神口径」读取同一份共享设置，保证全局一致。
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({
+    super.key,
+    @visibleForTesting this.aiModelSettingsAsyncExecutor,
+  });
+
+  /// Allows widget tests to control the model editor's asynchronous reads.
+  /// Production callers leave this null and use the normal SQLite/Vault path.
+  @visibleForTesting
+  final AiModelSettingsAsyncExecutor? aiModelSettingsAsyncExecutor;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
+enum _AiSettingsRuntime { local, cloud }
+
 class _SettingsScreenState extends State<SettingsScreen> {
   final _settings = SettingsRepository.instance;
+  _AiSettingsRuntime _selectedAiRuntime = _AiSettingsRuntime.local;
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final entitlementService = EntitlementServiceScope.maybeOf(context);
+    final settingsAndEntitlement = Listenable.merge([
+      _settings,
+      if (entitlementService != null) entitlementService,
+    ]);
     return Scaffold(
       appBar: AppBar(title: const Text('设置')),
       // 监听共享设置变化，开关即时刷新（无需退出重进）。
-      body: ListenableBuilder(
-        listenable: _settings,
-        builder: (context, _) => ListView(
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          children: [
-            _sectionTitle('外观'),
-            _themeModeTile(),
-            _fontScaleTile(),
-            _solarTermTile(cs),
-            const Divider(height: AppSpacing.xl),
-            _sectionTitle('诊断'),
-            _genderTile(cs),
-            _diagnosticLevelTile(cs),
-            _autoCopyTile(cs),
-            const Divider(height: AppSpacing.xl),
-            _sectionTitle('AI 使用'),
-            SwitchListTile(
-              secondary: const Icon(Icons.tune_outlined),
-              title: const Text('统一 AI 总开关'),
-              subtitle: const Text(
-                '控制本地与云端 AI 请求；关闭不会删除授权、模型配置、凭证或历史',
-              ),
-              value: _settings.aiEnabled,
-              onChanged: _settings.setAiEnabled,
-              contentPadding: EdgeInsets.zero,
-            ),
-            ListTile(
-              leading: const Icon(Icons.hub_outlined),
-              title: const Text('AI 模型与供应商'),
-              subtitle: const Text('统一管理供应商、模型参数与五类任务分配'),
-              trailing: const Icon(Icons.chevron_right),
-              contentPadding: EdgeInsets.zero,
-              onTap: () {
-                Navigator.of(context).push(
-                  FoldAwareMaterialPageRoute<void>(
-                    sourceContext: context,
-                    builder: (_) => const AiModelSettingsScreen(),
-                  ),
-                );
-              },
-            ),
-            const Divider(height: AppSpacing.xl),
-            _sectionTitle('本地 AI'),
-            const LocalAiBackendSettingsTile(),
-            if (entitlementService != null) ...[
+      body: AnimatedBuilder(
+        animation: settingsAndEntitlement,
+        builder: (context, _) {
+          final hasAiAccess = entitlementService?.snapshot.status ==
+                  EntitlementServiceStatus.active &&
+              entitlementService!.snapshot.aiAccess;
+          return ListView(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            children: [
+              _sectionTitle('外观'),
+              _themeModeTile(),
+              _fontScaleTile(),
+              _solarTermTile(cs),
               const Divider(height: AppSpacing.xl),
-              _sectionTitle('专业版授权'),
-              LicenseActivationSettingsSection(
-                entitlementService: entitlementService,
+              _sectionTitle('诊断'),
+              _genderTile(cs),
+              _diagnosticLevelTile(cs),
+              _autoCopyTile(cs),
+              const Divider(height: AppSpacing.xl),
+              _sectionTitle('使用 AI'),
+              SwitchListTile(
+                secondary: const Icon(Icons.tune_outlined),
+                title: const Text('使用 AI'),
+                subtitle: Text(_aiAccessSubtitle(entitlementService, hasAiAccess)),
+                value: hasAiAccess && _settings.aiEnabled,
+                onChanged: (enabled) => _setAiEnabled(enabled, entitlementService),
+                contentPadding: EdgeInsets.zero,
               ),
+              if (hasAiAccess && _settings.aiEnabled) ...[
+                const Divider(height: AppSpacing.xl),
+                _sectionTitle('AI 运行方式'),
+                SegmentedButton<_AiSettingsRuntime>(
+                  segments: const [
+                    ButtonSegment(
+                      value: _AiSettingsRuntime.local,
+                      icon: Icon(Icons.memory_outlined),
+                      label: Text('本地 AI'),
+                    ),
+                    ButtonSegment(
+                      value: _AiSettingsRuntime.cloud,
+                      icon: Icon(Icons.cloud_outlined),
+                      label: Text('云端 AI'),
+                    ),
+                  ],
+                  selected: {_selectedAiRuntime},
+                  onSelectionChanged: (selection) {
+                    setState(() => _selectedAiRuntime = selection.single);
+                  },
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                const Text(
+                  '这里只切换当前配置面板；各任务实际使用的模型仍由任务模型分配明确决定。',
+                ),
+                const SizedBox(height: AppSpacing.md),
+                if (_selectedAiRuntime == _AiSettingsRuntime.local) ...[
+                  _sectionTitle('本地 AI 配置'),
+                  const LocalAiBackendSettingsTile(),
+                  ListTile(
+                    leading: const Icon(Icons.memory_outlined),
+                    title: const Text('本地模型与任务选择'),
+                    subtitle: const Text('查看本地模型资产并配置各项任务使用的模型'),
+                    trailing: const Icon(Icons.chevron_right),
+                    contentPadding: EdgeInsets.zero,
+                    onTap: () => _openAiModelSettings(AiRuntimeKind.local),
+                  ),
+                ] else ...[
+                  _sectionTitle('云端 AI 配置'),
+                  ListTile(
+                    leading: const Icon(Icons.cloud_outlined),
+                    title: const Text('云端供应商与模型'),
+                    subtitle: const Text('配置云端供应商，并为各项任务明确选择模型'),
+                    trailing: const Icon(Icons.chevron_right),
+                    contentPadding: EdgeInsets.zero,
+                    onTap: () => _openAiModelSettings(AiRuntimeKind.cloud),
+                  ),
+                ],
+              ],
+              const Divider(height: AppSpacing.xl),
+              if (entitlementService != null) ...[
+                const Divider(height: AppSpacing.xl),
+                _sectionTitle('专业版授权'),
+                LicenseActivationSettingsSection(
+                  entitlementService: entitlementService,
+                ),
+              ],
+              const Divider(height: AppSpacing.xl),
+              _sectionTitle('紫微斗数排盘'),
+              _trueSolarTile(cs),
+              _lateZiTile(cs, isBazi: false),
+              _twelveStageTile(cs),
+              const Divider(height: AppSpacing.xl),
+              _sectionTitle('八字排盘'),
+              _lateZiTile(cs, isBazi: true),
+              _twelveStageTile(cs),
+              const Divider(height: AppSpacing.xl),
+              _sectionTitle('数据管理'),
+              _clearHistoryTile(cs),
+              _exportTile(cs),
+              _clearCacheTile(cs),
+              if (hasAiAccess &&
+                  _settings.aiEnabled &&
+                  _selectedAiRuntime == _AiSettingsRuntime.local)
+                const LocalAiDataClearTile(),
+              if (hasAiAccess &&
+                  _settings.aiEnabled &&
+                  _selectedAiRuntime == _AiSettingsRuntime.local &&
+                  kDebugMode)
+                const LocalAiTraceDebugTile(),
+              const Divider(height: AppSpacing.xl),
+              _aboutTile(cs),
             ],
-            const Divider(height: AppSpacing.xl),
-            _sectionTitle('紫微斗数排盘'),
-            _trueSolarTile(cs),
-            _lateZiTile(cs, isBazi: false),
-            _twelveStageTile(cs),
-            const Divider(height: AppSpacing.xl),
-            _sectionTitle('八字排盘'),
-            _lateZiTile(cs, isBazi: true),
-            _twelveStageTile(cs),
-            const Divider(height: AppSpacing.xl),
-            _sectionTitle('数据管理'),
-            _clearHistoryTile(cs),
-            _exportTile(cs),
-            _clearCacheTile(cs),
-            const LocalAiDataClearTile(),
-            if (kDebugMode) const LocalAiTraceDebugTile(),
-            const Divider(height: AppSpacing.xl),
-            _aboutTile(cs),
-          ],
+          );
+        },
+      ),
+    );
+  }
+
+  String _aiAccessSubtitle(
+    EntitlementService? entitlementService,
+    bool hasAiAccess,
+  ) {
+    if (hasAiAccess) {
+      return '启用后可选择本地 AI 或云端 AI；关闭不会删除授权、模型配置、凭证或历史';
+    }
+    return switch (entitlementService?.snapshot.status) {
+      EntitlementServiceStatus.checking =>
+        '正在核验专业版授权，暂不可用。',
+      EntitlementServiceStatus.active =>
+        '当前授权未包含 AI 使用权益。',
+      EntitlementServiceStatus.temporarilyUnavailable =>
+        '暂时无法核验专业版授权，请稍后重试。',
+      EntitlementServiceStatus.invalid =>
+        '专业版授权无效，请重新激活。',
+      EntitlementServiceStatus.unlicensed || null =>
+        '使用 AI 需要专业版授权，点击可查看提示。',
+    };
+  }
+
+  void _openAiModelSettings(AiRuntimeKind runtimeScope) {
+    Navigator.of(context).push(
+      FoldAwareMaterialPageRoute<void>(
+        sourceContext: context,
+        builder: (_) => AiModelSettingsScreen(
+          runtimeScope: runtimeScope,
+          asyncExecutor: widget.aiModelSettingsAsyncExecutor,
         ),
       ),
     );
+  }
+
+  void _setAiEnabled(bool enabled, EntitlementService? entitlementService) {
+    if (!enabled) {
+      _settings.setAiEnabled(false);
+      return;
+    }
+
+    final snapshot = entitlementService?.snapshot;
+    if (snapshot?.status == EntitlementServiceStatus.active &&
+        snapshot!.aiAccess) {
+      // Authorized users enter AI immediately; no confirmation dialog.
+      _settings.setAiEnabled(true);
+      return;
+    }
+
+    final message = switch (snapshot?.status) {
+      EntitlementServiceStatus.checking => '正在核验专业版授权，请稍后再试。',
+      EntitlementServiceStatus.active =>
+        '当前授权未包含 AI 使用权益，请取得包含 AI 使用权益的专业版授权。',
+      EntitlementServiceStatus.temporarilyUnavailable =>
+        '暂时无法核验专业版授权，请稍后重试。',
+      EntitlementServiceStatus.invalid => '专业版授权无效，请重新激活。',
+      EntitlementServiceStatus.unlicensed || null =>
+        '使用 AI 需要专业版授权，请先在“专业版授权”中激活。',
+    };
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   Widget _sectionTitle(String t) => Padding(
