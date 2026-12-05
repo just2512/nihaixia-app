@@ -2,7 +2,7 @@
 
 > Status: IN_PROGRESS / bounded request builder and deterministic tests implemented; exact post-#708 rebased PR CI pending
 > Owner: Remote owns source, tests, task cards, DEP5/Fork inventory, ledger, PR and CI; Local owns Find N2 device TRACE only
-> Base: master@9cd33b8b525d13ebef044d9e96cab54772c63445
+> Base: master@ad34718e60e0e6f7bb43b573ea0d555e37781ff9
 > Branch: feat/ai-cloud-reranker-pipeline-post-708-20261205
 > Dependency: `AiCloudRerankerAdapter` + `AiCloudRerankerInvocationService` are included in this same combined Stage 6 branch
 > Plan: `docs/ai-local-cloud-model-development-plan.md` sections 8, 13.5, 14 Stage 6, 14.1, 15
@@ -55,3 +55,12 @@ Keep this combined PR Draft until the production tokenizer and App callsite are 
 AiTokenizerModelBinding is an App-side immutable identity contract. It refuses non-explicit, non-Cloud, disabled, missing-Provider, Provider/model mismatch, missing fingerprint, and missing/UNKNOWN tokenizer metadata. A Reranker counter must expose this full binding, not just a tokenizer label and revision. The request builder compares the full Provider/model/protocol/tokenizer tuple before counting or constructing a request.
 
 Focused regressions prove that the same tokenizerId and tokenizerRevision cannot be reused across a different Provider or a different model fingerprint. This is a binding contract only: it does not register a production BPE tokenizer or make any model request available.
+
+
+## Current exact-binding batch closeout ? 2026-12-05
+
+- Base: master@ad34718e60e0e6f7bb43b573ea0d555e37781ff9.
+- Code commit: 208ca683e530689fc386947106e35fd06f64ddc5.
+- This batch adds the exact Cloud model/provider/tokenizer binding and two focused mismatch regressions. The connected Windows environment has no Flutter/Dart CLI; no local format, analyze or Dart test result is claimed for this batch.
+- Local checks executed: staged diff whitespace check PASS; Fork inventory/DEP5 checker PASS after commit at the exact code HEAD (1,145 changed paths, 15 deletions).
+- The earlier targeted request-builder test result belongs to its earlier source SHA and is not inherited by this batch. Cloud CI on the current PR HEAD is required.

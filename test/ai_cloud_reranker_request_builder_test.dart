@@ -179,46 +179,46 @@ void main() {
     test(
       'rejects a counter bound to a different Provider despite matching tokenizer labels',
       () async {
-      final model = _resolved();
-      final wrongProviderBinding = AiTokenizerModelBinding.fromResolved(
-        _resolved(providerId: 'provider-other'),
-      );
-      final builder = AiCloudRerankerRequestBuilder(
-        tokenCounter: _FakeTokenCounter(modelBinding: wrongProviderBinding),
-      );
-      await expectLater(
-        builder.build(query: 'query', model: model, candidates: [_evidence()]),
-        throwsA(
-          isA<AiCloudRerankerRequestBuildException>().having(
-            (error) => error.code,
-            'code',
-            'AI_CLOUD_RERANKER_TOKENIZER_IDENTITY_MISMATCH',
+        final model = _resolved();
+        final wrongProviderBinding = AiTokenizerModelBinding.fromResolved(
+          _resolved(providerId: 'provider-other'),
+        );
+        final builder = AiCloudRerankerRequestBuilder(
+          tokenCounter: _FakeTokenCounter(modelBinding: wrongProviderBinding),
+        );
+        await expectLater(
+          builder.build(query: 'query', model: model, candidates: [_evidence()]),
+          throwsA(
+            isA<AiCloudRerankerRequestBuildException>().having(
+              (error) => error.code,
+              'code',
+              'AI_CLOUD_RERANKER_TOKENIZER_IDENTITY_MISMATCH',
+            ),
           ),
-        ),
-      );
+        );
       },
     );
 
     test(
       'rejects a counter bound to a different model fingerprint',
       () async {
-      final model = _resolved();
-      final wrongModelBinding = AiTokenizerModelBinding.fromResolved(
-        _resolved(modelFingerprint: 'another-model-fingerprint'),
-      );
-      final builder = AiCloudRerankerRequestBuilder(
-        tokenCounter: _FakeTokenCounter(modelBinding: wrongModelBinding),
-      );
-      await expectLater(
-        builder.build(query: 'query', model: model, candidates: [_evidence()]),
-        throwsA(
-          isA<AiCloudRerankerRequestBuildException>().having(
-            (error) => error.code,
-            'code',
-            'AI_CLOUD_RERANKER_TOKENIZER_IDENTITY_MISMATCH',
+        final model = _resolved();
+        final wrongModelBinding = AiTokenizerModelBinding.fromResolved(
+          _resolved(modelFingerprint: 'another-model-fingerprint'),
+        );
+        final builder = AiCloudRerankerRequestBuilder(
+          tokenCounter: _FakeTokenCounter(modelBinding: wrongModelBinding),
+        );
+        await expectLater(
+          builder.build(query: 'query', model: model, candidates: [_evidence()]),
+          throwsA(
+            isA<AiCloudRerankerRequestBuildException>().having(
+              (error) => error.code,
+              'code',
+              'AI_CLOUD_RERANKER_TOKENIZER_IDENTITY_MISMATCH',
+            ),
           ),
-        ),
-      );
+        );
       },
     );
 
