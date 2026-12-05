@@ -2,7 +2,7 @@
 
 > Status: IN_PROGRESS / bounded request builder and deterministic tests implemented; exact post-#708 rebased PR CI pending
 > Owner: Remote owns source, tests, task cards, DEP5/Fork inventory, ledger, PR and CI; Local owns Find N2 device TRACE only
-> Base: master@ad34718e60e0e6f7bb43b573ea0d555e37781ff9
+> Base: master@2594d3576babd6c82338adefee91f9586acbc716 (merged into branch via f9b40ff07711be2c3ab99926dfbb13f70ac55091)
 > Branch: feat/ai-cloud-reranker-pipeline-post-708-20261205
 > Dependency: `AiCloudRerankerAdapter` + `AiCloudRerankerInvocationService` are included in this same combined Stage 6 branch
 > Plan: `docs/ai-local-cloud-model-development-plan.md` sections 8, 13.5, 14 Stage 6, 14.1, 15
