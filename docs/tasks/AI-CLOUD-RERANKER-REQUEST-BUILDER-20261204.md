@@ -2,7 +2,7 @@
 
 > Status: IN_PROGRESS / bounded request builder and deterministic tests implemented; exact post-#708 rebased PR CI pending
 > Owner: Remote owns source, tests, task cards, DEP5/Fork inventory, ledger, PR and CI; Local owns Find N2 device TRACE only
-> Base: master@2594d3576babd6c82338adefee91f9586acbc716 (merged into branch via f9b40ff07711be2c3ab99926dfbb13f70ac55091)
+> Base: master@2c100f1244a04ddc817d9888758ea88c1eae5997 (synchronized by merge d5c0096c176ac497040753f49ca0040f2d9405a8)
 > Branch: feat/ai-cloud-reranker-pipeline-post-708-20261205
 > Dependency: `AiCloudRerankerAdapter` + `AiCloudRerankerInvocationService` are included in this same combined Stage 6 branch
 > Plan: `docs/ai-local-cloud-model-development-plan.md` sections 8, 13.5, 14 Stage 6, 14.1, 15
@@ -64,3 +64,12 @@ Focused regressions prove that the same tokenizerId and tokenizerRevision cannot
 - This batch adds the exact Cloud model/provider/tokenizer binding and two focused mismatch regressions. The connected Windows environment has no Flutter/Dart CLI; no local format, analyze or Dart test result is claimed for this batch.
 - Local checks executed: staged diff whitespace check PASS; Fork inventory/DEP5 checker PASS after commit at the exact code HEAD (1,145 changed paths, 15 deletions).
 - The earlier targeted request-builder test result belongs to its earlier source SHA and is not inherited by this batch. Cloud CI on the current PR HEAD is required.
+
+
+## Post-PR #713 synchronization ? 2026-12-05
+
+- Current combined branch now contains the exact tokenizer implementation from PR #713 through master and is based on master@2c100f1244a04ddc817d9888758ea88c1eae5997 via merge d5c0096c176ac497040753f49ca0040f2d9405a8.
+- The four request-builder / exact Provider-model binding paths remain preserved; no duplicate or overlapping source tree was introduced. The combined Fork inventory contains 1,149 changed paths and the repo-owned checker confirms exact DEP5 path/expression coverage.
+- A production Reranker counter wrapper exists separately on PR #714 but is not yet integrated into this combined branch. This request builder still refuses missing, UNKNOWN or mismatched tokenizer identity and has no fallback.
+- Keep PR #709 Draft pending integration of the production counter and App Gateway/callsite. Reranker E2E and Find N2 Local Reranker remain MISSING / UNKNOWN.
+- All five required CI gates must pass on the new exact PR HEAD; older request-builder, #706 and pre-sync #709 results are not inherited.

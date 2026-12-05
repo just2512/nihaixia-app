@@ -2,7 +2,7 @@
 
 > Status: IN_PROGRESS / protocol adapter, explicit consent/Gateway invocation and request projection implemented; production tokenizer and App callsite remain MISSING
 > Owner: Remote owns source, tests, task cards, DEP5/Fork inventory, ledger, PR and CI; Local owns Find N2 device TRACE only
-> Base: master@9cd33b8b525d13ebef044d9e96cab54772c63445
+> Base: master@2c100f1244a04ddc817d9888758ea88c1eae5997 (synchronized by merge d5c0096c176ac497040753f49ca0040f2d9405a8)
 > Branch: feat/ai-cloud-reranker-pipeline-post-708-20261205
 > Plan: `docs/ai-local-cloud-model-development-plan.md` sections 8, 13.5, 14 Stage 6, 14.1, 15
 
@@ -63,3 +63,12 @@ Keep Draft while the production tokenizer, Gateway registration and real App cal
 - The current branch contains only the Reranker adapter/invocation, exact request projection, focused tests and these task records; no Cloud Embedding query code is duplicated.
 - All five required gates must be re-run on this new exact PR HEAD. Earlier PR #706 gate results are historical and do not authorize this rebased SHA.
 - Keep Draft: production tokenizer registration and production App Gateway/call-site wiring remain MISSING. No end-to-end Reranker availability or Find N2 Reranker PASS is claimed.
+
+
+## Post-PR #713 master synchronization ? 2026-12-05
+
+- Refreshed from the actual latest master@2c100f1244a04ddc817d9888758ea88c1eae5997; merge commit: d5c0096c176ac497040753f49ca0040f2d9405a8.
+- The merge retains the Stage 6 Reranker adapter/invocation and request builder, and also brings in the exact pinned cl100k tokenizer from merged PR #713. It adds no App Gateway registration or Local runtime.
+- The request-builder and Provider/model binding files are registered under the same Fork Commercial classification and DEP5 expression as before; exact repository license inventory passed on merge HEAD.
+- PR #709 must remain Draft. PR #714's exact Cloud Reranker counter wrapper is a separate dependent branch and is not yet part of this branch. Production Reranker App invocation remains unavailable until the counter dependency and App Gateway/callsite are both explicitly integrated.
+- Five required gates must run on the new final PR HEAD; all prior #709/#706 results belong to older SHAs. No Find N2 Reranker device PASS is claimed.
