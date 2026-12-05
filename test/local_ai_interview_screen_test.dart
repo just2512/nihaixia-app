@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/assistant_conversation_store.dart';
+import 'package:nihaisha_app/data/database_helper.dart';
 import 'package:nihaisha_app/data/formula_repository.dart';
 import 'package:nihaisha_app/engine/diagnostic_engine.dart';
 import 'package:nihaisha_app/models/assistant_message_metadata.dart';
@@ -42,6 +44,7 @@ import 'package:nihaisha_app/services/shousheng_debt_tool_executor.dart';
 import 'package:nihaisha_app/services/ziwuliuzhu_tool_executor.dart';
 import 'package:nihaisha_app/services/local_ai_attachment_store.dart';
 import 'package:record/record.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const _readyStatus = LocalAiModelStatus(
   installed: true,
@@ -1450,6 +1453,26 @@ class _UnexpectedStatusFailureService extends LocalAiService {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory screenTestDatabaseDirectory;
+
+  setUpAll(() async {
+    sqfliteFfiInit();
+    screenTestDatabaseDirectory =
+        await Directory.systemTemp.createTemp('local-ai-interview-screen-');
+    DatabaseHelper.configureTestDatabase(
+      'local-ai-interview-screen.db',
+      factory: databaseFactoryFfi,
+      directoryPath: screenTestDatabaseDirectory.path,
+    );
+  });
+
+  tearDownAll(() async {
+    await DatabaseHelper.closeTestDatabase();
+    if (await screenTestDatabaseDirectory.exists()) {
+      await screenTestDatabaseDirectory.delete(recursive: true);
+    }
+  });
+
   setUp(() {
     _store = _MemoryConversationStore();
   });
