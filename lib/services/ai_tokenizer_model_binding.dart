@@ -1,5 +1,4 @@
 import '../models/ai_model_config.dart';
-import '../models/ai_provider_config.dart';
 import '../models/ai_task_model_selection.dart';
 import 'ai_task_model_resolver.dart';
 
