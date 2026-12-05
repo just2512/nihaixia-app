@@ -21,8 +21,8 @@ class AiCl100kRerankerTokenCounterException implements Exception {
 class AiCl100kRerankerTokenCounter implements AiRerankerTokenCounter {
   AiCl100kRerankerTokenCounter._({
     required this.modelBinding,
-    required this._tokenizer,
-  });
+    required AiCl100kBaseTokenizer tokenizer,
+  }) : _tokenizer = tokenizer;
 
   /// Binds this counter to one explicit, enabled Cloud Reranker selection.
   factory AiCl100kRerankerTokenCounter.bind({
@@ -61,7 +61,7 @@ class AiCl100kRerankerTokenCounter implements AiRerankerTokenCounter {
 
     return AiCl100kRerankerTokenCounter._(
       modelBinding: binding,
-      _tokenizer: tokenizer,
+      tokenizer: tokenizer,
     );
   }
 
