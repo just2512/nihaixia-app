@@ -20,6 +20,12 @@ Provide the production implementation of the existing request-builder token-coun
 - Counting delegates to the pinned exact BPE service. Exact counter errors propagate to the existing request builder, which fails closed before dispatch.
 - The existing Builder continues to compare the full Provider/Model/tokenizer tuple for every request.
 
+## Execution evidence
+
+- First exact `work/**` diagnostic on `f2e02b71c030450fa5300ed610a89694a4887539`: Fork License SUCCESS; Branch validation FAILED in static analysis because the tokenizer identity getters are static but were accessed through the tokenizer instance. Four diagnostics were in `lib/services/ai_cl100k_reranker_token_counter.dart`; the 475 info-level repository notices were not the failure cause.
+- Correction commit `89034fa69e75605b85f5df3d27f8a88ed422ccaa` accesses identity getters through `AiCl100kBaseTokenizer` while retaining instance-based exact token counting. It is pushed to both this PR branch and the corresponding `work/**` diagnostic branch; fresh exact-HEAD CI is required.
+- The `work/**` workflow marks full Flutter regression and Android arm64/JVM as SKIPPED by event condition. These are not PASS and the five required PR gates remain pending until the slice is cleanly based on master after #709 merges.
+
 ## Acceptance
 
 1. Matching model binding is accepted and exact cl100k counts are passed through.
