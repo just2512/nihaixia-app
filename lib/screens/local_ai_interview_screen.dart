@@ -200,6 +200,11 @@ typedef AiCloudTextReasoningScreenTestDispatcher = Future<ReasoningResponseDecod
 });
 
 class LocalAiInterviewScreen extends StatefulWidget {
+  /// Suite-wide default for tests that intentionally exercise the Local path.
+  /// Individual widget overrides and delayed resolver tests take precedence.
+  @visibleForTesting
+  static bool? testDefaultCloudTextSelection;
+
   const LocalAiInterviewScreen({
     super.key,
     this.service,
@@ -475,6 +480,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     if (override != null) return override;
     final testResolver = widget.testResolveCloudTextSelection;
     if (testResolver != null) return testResolver();
+    final testDefault = LocalAiInterviewScreen.testDefaultCloudTextSelection;
+    if (testDefault != null) return testDefault;
 
     // Read configuration metadata only. The credential vault is opened only
     // after the shared access coordinator acknowledges ai_access and AI on.
