@@ -1,8 +1,8 @@
 # AI-CL100K-RERANKER-TOKEN-COUNTER-20261205 — Stage 6 production counter binding
 
 > Status: IMPLEMENTATION IN PROGRESS
-> Base branch: `feat/ai-cl100k-exact-tokenizer-20261205`
-> Base SHA: `e6ad11fd003e8b8279af257bdc64a870e0a38aac` (merged into branch via `508833043c57c4b4d8e78db29c3b350ceb0b9305`)
+> Base branch: `master`
+> Base SHA: `2c100f1244a04ddc817d9888758ea88c1eae5997` (PR #713 merged into master; branch synchronized with master)
 > Owner: Remote / Stage 6 Cloud Reranker token binding
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §14 Stage 6 and §15
 > Dependencies: PR #713 exact `AiCl100kBaseTokenizer`; PR #709 existing `AiRerankerTokenCounter` and `AiTokenizerModelBinding` contracts
