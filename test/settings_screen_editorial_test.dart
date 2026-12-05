@@ -35,11 +35,13 @@ Future<void> _scrollToSettingsEntry(
   for (var attempt = 0; attempt < 10; attempt++) {
     if (target.evaluate().isNotEmpty) {
       await tester.ensureVisible(target);
-      await tester.pumpAndSettle();
+      // LocalAiBackendSettingsTile can expose an indeterminate loading animation.
+      // Wait for the finite scroll motion without requiring every ticker to stop.
+      await tester.pump(const Duration(milliseconds: 300));
       return;
     }
     await tester.drag(list, const Offset(0, -240));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
   }
   expect(target, findsOneWidget);
 }
@@ -92,6 +94,10 @@ Future<void> _pumpAuthorizedSettingsWithAiEnabled(
   await tester.pumpAndSettle();
   expect(SettingsRepository.instance.aiEnabled, isTrue);
   expect(find.text('AI 运行方式'), findsOneWidget);
+  expect(find.text('本地 AI 配置'), findsNothing);
+  await tester.tap(find.text('本地 AI'));
+  await tester.pump();
+  expect(find.text('本地 AI 配置'), findsOneWidget);
 }
 
 class _UnusedLicensePlatform implements LicensePlatform {
@@ -309,7 +315,7 @@ void main() {
     expect(find.text('云端 AI'), findsNothing);
   });
 
-  testWidgets('已取得 ai_access 的用户点击后直接开启并显示本地与云端选项', (tester) async {
+  testWidgets('已取得 ai_access 的用户直接开启，但必须主动选择运行方式后才显示配置', (tester) async {
     final entitlement = _FixedEntitlementService(
       EntitlementSnapshot(
         status: EntitlementServiceStatus.unlicensed,
@@ -358,10 +364,23 @@ void main() {
     });
 
     expect(SettingsRepository.instance.aiEnabled, isTrue);
+    expect(
+      find.text('启用 AI 学习与辅助功能；关闭后保留模型配置、本地模型和凭证。'),
+      findsOneWidget,
+    );
     expect(find.text('AI 运行方式'), findsOneWidget);
+    expect(find.text('本地 AI'), findsOneWidget);
+    expect(find.text('云端 AI'), findsOneWidget);
+    expect(find.text('本地 AI 配置'), findsNothing);
+    expect(find.text('云端 AI 配置'), findsNothing);
+    expect(find.text('本地模型与任务选择'), findsNothing);
+    expect(find.text('云端供应商与模型'), findsNothing);
+
+    await tester.tap(find.text('本地 AI'));
+    await tester.pump();
     expect(find.text('本地 AI 配置'), findsOneWidget);
     expect(find.text('本地模型与任务选择'), findsOneWidget);
-    expect(find.text('云端供应商与模型'), findsNothing);
+    expect(find.text('云端 AI 配置'), findsNothing);
 
     await tester.tap(find.text('云端 AI'));
     await tester.pump();

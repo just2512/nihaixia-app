@@ -168,3 +168,21 @@ The exact-HEAD run on `ae5881f61cac4bb1118042cb5f48eafd853ea7e5` showed the Prov
 - The previous exact HEAD `7049de4bc1f321ff7fd9b8e600859c4404254d00` exposed two distinct failures: the provider-delete race's expected `AI_PROVIDER_IN_USE_BY_MODELS` rejection escaped from the `WidgetTester.runAsync` zone, and the full suite's cross-instance Vault serialization test observed concurrent operations. The latter is fixed by the merged #677 queue.
 - The screen-operation test executor now captures both result and error inside the `tester.runAsync` callback, returns a success flag across the zone boundary, then completes the UI-facing Future with the captured result/error. The expected repository rejection therefore reaches the screen's own `catch` handler rather than FlutterTest's unhandled-async error channel.
 - The provider-delete race test keeps all existing assertions: provider row retained, original opaque `credentialRef` retained, injected Vault secret retained, and user-visible deletion failure shown. No assertion or timeout is removed or weakened.
+
+
+## 2026-12-05 explicit AI runtime panel choice correction
+
+- The authorized `使用 AI` switch still enables immediately and remains governed by the existing `ai_access` entitlement.
+- Enabling AI now shows only the `AI 运行方式` selector and a short instruction. Neither Local nor Cloud configuration panel is preselected or rendered automatically.
+- Local configuration appears only after the user selects `本地 AI`; Cloud Provider/Model configuration appears only after `云端 AI` is selected. Clearing the segmented selection hides both panels.
+- Turning AI off still hides all AI subsettings. Provider rows, ModelConfig rows, Credential Vault references and Local model assets remain untouched; no schema migration or runtime authorization implementation is introduced.
+- Widget regressions cover the unselected initial state after authorized enable, each explicit runtime selection, and the existing off-state preservation of Local/Cloud model records and the local asset.
+- Scope is limited to `SettingsScreen`, its existing editorial Widget test, and this task card. No new license-inventory path is introduced.
+
+- **Exact-HEAD test-harness correction:** initial Branch validation static analysis passed and the new explicit runtime-choice assertions passed. The existing `_scrollToSettingsEntry` helper then timed out in `pumpAndSettle()` after a Local panel was revealed because `LocalAiBackendSettingsTile` exposes an indeterminate loading animation. The helper now pumps the finite scroll duration instead of waiting for all tickers to stop; product code and assertions are unchanged.
+
+
+## 2026-12-05 AI switch helper copy alignment
+
+- The authorized switch subtitle is `启用 AI 学习与辅助功能；关闭后保留模型配置、本地模型和凭证。`.
+- Added an exact Widget assertion for this copy. Unauthorized entitlement reasons remain unchanged.
