@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -134,6 +135,25 @@ void main() {
           throwsA(isA<AiCl100kRerankerTokenCounterException>()),
         );
       }
+    });
+
+    test('propagates reserved-token rejection from the exact tokenizer', () async {
+      final tokenizer = await _loadTokenizer();
+      final counter = AiCl100kRerankerTokenCounter.bind(
+        resolvedModel: _resolved(),
+        tokenizer: tokenizer,
+      );
+
+      await expectLater(
+        counter.countTokens('query <|fim_prefix|> text'),
+        throwsA(
+          isA<AiExactTokenizerException>().having(
+            (error) => error.code,
+            'code',
+            'AI_TOKENIZER_RESERVED_SPECIAL_TOKEN_INPUT_UNSUPPORTED',
+          ),
+        ),
+      );
     });
 
     test('retains Provider and model fingerprint in the immutable binding', () async {
