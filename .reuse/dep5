@@ -1665,7 +1665,6 @@ Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicen
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored deterministic hybrid evidence ranking policy preserving legacy source limits and pre-ranked ACTIVE-generation vector order without score fusion or source-verification promotion; ownership evidence remains required.
 
-
 Files:
  assets/tokenizers/cl100k_base.tiktoken
 Copyright: NOASSERTION
