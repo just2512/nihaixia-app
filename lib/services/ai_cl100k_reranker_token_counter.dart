@@ -21,8 +21,8 @@ class AiCl100kRerankerTokenCounterException implements Exception {
 class AiCl100kRerankerTokenCounter implements AiRerankerTokenCounter {
   AiCl100kRerankerTokenCounter._({
     required this.modelBinding,
-    required AiCl100kBaseTokenizer tokenizer,
-  }) : _tokenizer = tokenizer;
+    required this._tokenizer,
+  });
 
   /// Binds this counter to one explicit, enabled Cloud Reranker selection.
   factory AiCl100kRerankerTokenCounter.bind({
@@ -52,8 +52,8 @@ class AiCl100kRerankerTokenCounter implements AiRerankerTokenCounter {
     }
 
     if (!tokenizer.isExact ||
-        binding.tokenizerId != tokenizer.tokenizerId ||
-        binding.tokenizerRevision != tokenizer.tokenizerRevision) {
+        binding.tokenizerId != AiCl100kBaseTokenizer.tokenizerId ||
+        binding.tokenizerRevision != AiCl100kBaseTokenizer.tokenizerRevision) {
       throw const AiCl100kRerankerTokenCounterException(
         'AI_CL100K_RERANKER_TOKENIZER_IDENTITY_MISMATCH',
       );
@@ -61,7 +61,7 @@ class AiCl100kRerankerTokenCounter implements AiRerankerTokenCounter {
 
     return AiCl100kRerankerTokenCounter._(
       modelBinding: binding,
-      tokenizer: tokenizer,
+      _tokenizer: tokenizer,
     );
   }
 
@@ -71,10 +71,10 @@ class AiCl100kRerankerTokenCounter implements AiRerankerTokenCounter {
   final AiTokenizerModelBinding modelBinding;
 
   @override
-  String get tokenizerId => _tokenizer.tokenizerId;
+  String get tokenizerId => AiCl100kBaseTokenizer.tokenizerId;
 
   @override
-  String get tokenizerRevision => _tokenizer.tokenizerRevision;
+  String get tokenizerRevision => AiCl100kBaseTokenizer.tokenizerRevision;
 
   @override
   Future<int> countTokens(String text) => _tokenizer.countTokens(text);
