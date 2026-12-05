@@ -57,9 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             SwitchListTile(
               secondary: const Icon(Icons.tune_outlined),
               title: const Text('使用 AI'),
-              subtitle: const Text(
-                '启用后可选择本地 AI 或云端 AI；关闭不会删除授权、模型配置、凭证或历史',
-              ),
+              subtitle: Text(_aiAccessSubtitle(entitlementService, hasAiAccess)),
               value: hasAiAccess && _settings.aiEnabled,
               onChanged: (enabled) => _setAiEnabled(enabled, entitlementService),
               contentPadding: EdgeInsets.zero,
@@ -118,6 +116,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  String _aiAccessSubtitle(
+    EntitlementService? entitlementService,
+    bool hasAiAccess,
+  ) {
+    if (hasAiAccess) {
+      return '启用后可选择本地 AI 或云端 AI；关闭不会删除授权、模型配置、凭证或历史';
+    }
+    return switch (entitlementService?.snapshot.status) {
+      EntitlementServiceStatus.checking =>
+        '正在核验专业版授权，暂不可用。',
+      EntitlementServiceStatus.active =>
+        '当前授权未包含 AI 使用权益。',
+      EntitlementServiceStatus.temporarilyUnavailable =>
+        '暂时无法核验专业版授权，请稍后重试。',
+      EntitlementServiceStatus.invalid =>
+        '专业版授权无效，请重新激活。',
+      EntitlementServiceStatus.unlicensed || null =>
+        '使用 AI 需要专业版授权，点击可查看提示。',
+    };
   }
 
   void _openAiModelSettings() {
