@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,20 +55,30 @@ void main() {
     });
 
     test(
-      'rejects reserved special-token literals instead of miscounting them',
+      'rejects every reserved cl100k special-token literal',
       () async {
         final tokenizer = await _loadTokenizer();
+        const reservedTokens = [
+          '<|endoftext|>',
+          '<|fim_prefix|>',
+          '<|fim_middle|>',
+          '<|fim_suffix|>',
+          '<|endofprompt|>',
+        ];
 
-        await expectLater(
-          tokenizer.countTokens('<|endoftext|>'),
-          throwsA(
-            isA<AiExactTokenizerException>().having(
-              (error) => error.code,
-              'code',
-              'AI_TOKENIZER_RESERVED_SPECIAL_TOKEN_INPUT_UNSUPPORTED',
+        for (final token in reservedTokens) {
+          await expectLater(
+            tokenizer.countTokens('before $token after'),
+            throwsA(
+              isA<AiExactTokenizerException>().having(
+                (error) => error.code,
+                'code',
+                'AI_TOKENIZER_RESERVED_SPECIAL_TOKEN_INPUT_UNSUPPORTED',
+              ),
             ),
-          ),
-        );
+            reason: 'Reserved token $token must not be tokenized as plain text',
+          );
+        }
       },
     );
 
