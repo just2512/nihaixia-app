@@ -309,6 +309,72 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('本地与云端入口分别打开对应的模型设置范围', (tester) async {
+    final entitlement = _FixedEntitlementService(
+      EntitlementSnapshot(
+        status: EntitlementServiceStatus.active,
+        aiAccess: true,
+      ),
+    );
+    await tester.runAsync(() async {
+      await SettingsRepository.instance.load();
+      await SettingsRepository.instance.setAiEnabled(false);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: AppColors.colorSchemeFor(Brightness.light),
+        extensions: [AppColors.light],
+      ),
+      home: EntitlementServiceScope(
+        service: entitlement,
+        child: const SettingsScreen(),
+      ),
+    ));
+    await tester.pump();
+    await _scrollToAiSettings(tester);
+
+    final toggle = find.byWidgetPredicate(
+      (widget) => widget is SwitchListTile &&
+          widget.title is Text &&
+          (widget.title as Text).data == '使用 AI',
+    );
+    await tester.tap(toggle);
+    await tester.pump();
+    await tester.ensureVisible(find.text('本地模型与任务选择'));
+    await tester.tap(find.text('本地模型与任务选择'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('本地 AI 模型与任务'), findsOneWidget);
+    expect(find.text('本地模型配置'), findsOneWidget);
+    expect(find.text('云端供应商连接'), findsNothing);
+    expect(find.byKey(const ValueKey('add-provider')), findsNothing);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('云端 AI'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('云端供应商与模型'));
+    await tester.tap(find.text('云端供应商与模型'));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+
+    expect(find.text('云端 AI 供应商与模型'), findsOneWidget);
+    expect(find.text('云端供应商连接'), findsOneWidget);
+    expect(find.byKey(const ValueKey('add-provider')), findsOneWidget);
+    expect(find.text('本地模型配置'), findsNothing);
+    expect(find.text('本地模型导入尚未开放'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('关闭 AI 隐藏运行方式并保留本地模型、云端模型及供应商配置',
       (tester) async {
     final repository = AiModelConfigRepository();

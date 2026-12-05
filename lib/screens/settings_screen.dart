@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 
 import '../data/settings_repository.dart';
+import '../models/ai_model_config.dart';
 import '../services/entitlement_service.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/text_scale_slider.dart';
@@ -101,7 +102,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     subtitle: const Text('查看本地模型资产并配置各项任务使用的模型'),
                     trailing: const Icon(Icons.chevron_right),
                     contentPadding: EdgeInsets.zero,
-                    onTap: _openAiModelSettings,
+                    onTap: () => _openAiModelSettings(AiRuntimeKind.local),
                   ),
                 ] else ...[
                   _sectionTitle('云端 AI 配置'),
@@ -111,7 +112,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     subtitle: const Text('配置云端供应商，并为各项任务明确选择模型'),
                     trailing: const Icon(Icons.chevron_right),
                     contentPadding: EdgeInsets.zero,
-                    onTap: _openAiModelSettings,
+                    onTap: () => _openAiModelSettings(AiRuntimeKind.cloud),
                   ),
                 ],
               ],
@@ -176,11 +177,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     };
   }
 
-  void _openAiModelSettings() {
+  void _openAiModelSettings(AiRuntimeKind runtimeScope) {
     Navigator.of(context).push(
       FoldAwareMaterialPageRoute<void>(
         sourceContext: context,
-        builder: (_) => const AiModelSettingsScreen(),
+        builder: (_) => AiModelSettingsScreen(runtimeScope: runtimeScope),
       ),
     );
   }
