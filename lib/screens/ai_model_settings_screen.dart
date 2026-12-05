@@ -21,15 +21,18 @@ enum _CloudConsentDialogAction { save, revoke }
 class AiModelSettingsScreen extends StatefulWidget {
   const AiModelSettingsScreen({
     super.key,
+    AiRuntimeKind? runtimeScope,
     AiModelConfigRepository? repository,
     AiCredentialVault? credentialVault,
     AiCloudReasoningConsentRepository? consentRepository,
     AiModelSettingsAsyncExecutor? asyncExecutor,
-  })  : _repository = repository,
+  })  : _runtimeScope = runtimeScope,
+        _repository = repository,
         _credentialVault = credentialVault,
         _consentRepository = consentRepository,
         _asyncExecutor = asyncExecutor;
 
+  final AiRuntimeKind? _runtimeScope;
   final AiModelConfigRepository? _repository;
   final AiCredentialVault? _credentialVault;
   final AiCloudReasoningConsentRepository? _consentRepository;
@@ -227,6 +230,14 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
 
   bool get _hasTextSelection => _textModelUnavailableReason == null;
 
+  bool get _hasTextSelectionInScope {
+    if (!_hasTextSelection) return false;
+    if (widget._runtimeScope == null) return true;
+    final textSelection = _selection(AiTaskKind.textReasoning);
+    final textModel = _modelById(textSelection?.modelConfigId);
+    return textModel?.runtimeKind == widget._runtimeScope;
+  }
+
   String _taskLabel(AiTaskKind task) {
     switch (task) {
       case AiTaskKind.textReasoning:
@@ -242,11 +253,34 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
     }
   }
 
+  bool get _showCloudSettings =>
+      widget._runtimeScope == null ||
+      widget._runtimeScope == AiRuntimeKind.cloud;
+
+  bool get _showLocalSettings =>
+      widget._runtimeScope == null ||
+      widget._runtimeScope == AiRuntimeKind.local;
+
+  String _runtimeLabel(AiRuntimeKind runtime) =>
+      runtime == AiRuntimeKind.local ? '本地' : '云端';
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final cloudModels = _models
+        .where((model) => model.runtimeKind == AiRuntimeKind.cloud)
+        .toList();
+    final localModels = _models
+        .where((model) => model.runtimeKind == AiRuntimeKind.local)
+        .toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('AI 模型与供应商')),
+      appBar: AppBar(
+        title: Text(widget._runtimeScope == AiRuntimeKind.local
+            ? '本地 AI 模型与任务'
+            : widget._runtimeScope == AiRuntimeKind.cloud
+                ? '云端 AI 供应商与模型'
+                : 'AI 模型与供应商'),
+      ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(
@@ -282,56 +316,67 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                       ),
                     ),
                   ),
-                  _header(context, '供应商连接'),
-                  if (_providers.isEmpty)
-                    const ListTile(
-                      title: Text('尚未配置供应商'),
-                      subtitle: Text('按供应商提供的 HTTPS 地址和协议标识手工填写。'),
-                    ),
-                  ..._providers.map(_providerTile),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: OutlinedButton.icon(
-                      key: const ValueKey('add-provider'),
-                      onPressed: _editProvider,
-                      icon: const Icon(Icons.add),
-                      label: const Text('添加供应商'),
-                    ),
-                  ),
-                  const Divider(height: 32),
-                  _header(context, '模型配置'),
-                  if (_models.isEmpty)
-                    const ListTile(
-                      title: Text('尚未配置模型'),
-                      subtitle: Text('先添加供应商，再按任务类型手工录入模型 ID 和参数。'),
-                    ),
-                  ..._models.map(_modelTile),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: OutlinedButton.icon(
-                      key: const ValueKey('add-model'),
-                      onPressed:
-                          _providers.any((provider) => provider.enabled)
-                              ? _editModel
-                              : null,
-                      icon: const Icon(Icons.add),
-                      label: const Text('添加云端模型配置'),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Card(
-                    child: ListTile(
-                      leading: Icon(Icons.info_outline),
-                      title: Text('本地模型导入尚未开放'),
-                      subtitle: Text(
-                        '本地 Embedding/Reranker 需要先完成 Stage 5 的运行时、Manifest、Tokenizer 和设备验收。'
-                        '现有 E4B 加载与 GPU/CPU 设置仍在“设置 → 本地 AI”中管理。',
+                  if (_showCloudSettings) ...[
+                    _header(context, '云端供应商连接'),
+                    if (_providers.isEmpty)
+                      const ListTile(
+                        title: Text('尚未配置供应商'),
+                        subtitle: Text('按供应商提供的 HTTPS 地址和协议标识手工填写。'),
+                      ),
+                    ..._providers.map(_providerTile),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('add-provider'),
+                        onPressed: _editProvider,
+                        icon: const Icon(Icons.add),
+                        label: const Text('添加供应商'),
                       ),
                     ),
-                  ),
-                  if (_assets.isNotEmpty) ...[
-                    _header(context, '已登记的本地资产'),
-                    ..._assets.map(_assetTile),
+                    const Divider(height: 32),
+                    _header(context, '云端模型配置'),
+                    if (cloudModels.isEmpty)
+                      const ListTile(
+                        title: Text('尚未配置云端模型'),
+                        subtitle: Text('先添加供应商，再按任务类型手工录入模型 ID 和参数。'),
+                      ),
+                    ...cloudModels.map(_modelTile),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('add-model'),
+                        onPressed:
+                            _providers.any((provider) => provider.enabled)
+                                ? _editModel
+                                : null,
+                        icon: const Icon(Icons.add),
+                        label: const Text('添加云端模型配置'),
+                      ),
+                    ),
+                  ],
+                  if (_showLocalSettings) ...[
+                    _header(context, '本地模型配置'),
+                    if (localModels.isEmpty)
+                      const ListTile(
+                        title: Text('尚未登记本地模型'),
+                        subtitle: Text('本地模型资产由已验证的设备导入流程登记；不会从云端供应商列表推断。'),
+                      ),
+                    ...localModels.map(_modelTile),
+                    const SizedBox(height: 8),
+                    const Card(
+                      child: ListTile(
+                        leading: Icon(Icons.info_outline),
+                        title: Text('本地模型导入尚未开放'),
+                        subtitle: Text(
+                          '本地 Embedding/Reranker 需要先完成 Stage 5 的运行时、Manifest、Tokenizer 和设备验收。'
+                          '现有 E4B 加载与 GPU/CPU 设置仍在“设置 → 本地 AI”中管理。',
+                        ),
+                      ),
+                    ),
+                    if (_assets.isNotEmpty) ...[
+                      _header(context, '已登记的本地资产'),
+                      ..._assets.map(_assetTile),
+                    ],
                   ],
                   const Divider(height: 32),
                   _header(context, '五类任务分配'),
@@ -640,7 +685,16 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
 
   Widget _taskTile(AiTaskKind task) {
     final selection = _selection(task);
-    final models = _models.where((model) => model.taskKind == task).toList();
+    final models = _models
+        .where((model) =>
+            model.taskKind == task &&
+            (widget._runtimeScope == null ||
+                model.runtimeKind == widget._runtimeScope))
+        .toList();
+    final currentModel = selection?.selectionMode ==
+            AiTaskModelSelectionMode.explicit
+        ? _modelById(selection?.modelConfigId)
+        : null;
     final current = selection == null
         ? _unset
         : selection.selectionMode == AiTaskModelSelectionMode.explicit
@@ -656,7 +710,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
       ),
       if ((task == AiTaskKind.imageUnderstanding ||
               task == AiTaskKind.audioUnderstanding) &&
-          _hasTextSelection)
+          _hasTextSelectionInScope)
         const DropdownMenuItem(
           value: _inherit,
           child: Text('继承默认文本推理模型'),
@@ -668,20 +722,38 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         ),
       ...models.map((model) {
         final unavailableReason = _modelUnavailableReason(model);
+        final runtimeLabel =
+            model.runtimeKind == AiRuntimeKind.local ? '本地' : '云端';
         return DropdownMenuItem(
           value: model.modelConfigId,
           enabled: unavailableReason == null,
           child: Text(
-            model.displayName +
+            '$runtimeLabel \u00b7 ${model.displayName}' +
                 (unavailableReason == null ? '' : '（$unavailableReason）'),
           ),
         );
       }),
     ];
     if (!items.any((item) => item.value == current)) {
-      final currentLabel = current == _inherit
-          ? '当前继承配置不可用（${_textModelUnavailableReason ?? '默认文本模型不可用'}）'
-          : '当前配置引用无效（模型配置不存在）';
+      final selectedModelOutsideScope = currentModel != null &&
+          widget._runtimeScope != null &&
+          currentModel.runtimeKind != widget._runtimeScope;
+      final inheritedTextModel = _modelById(
+        _selection(AiTaskKind.textReasoning)?.modelConfigId,
+      );
+      final inheritedModelOutsideScope = current == _inherit &&
+          inheritedTextModel != null &&
+          widget._runtimeScope != null &&
+          inheritedTextModel.runtimeKind != widget._runtimeScope;
+      final currentLabel = selectedModelOutsideScope
+          ? '当前已选${_runtimeLabel(currentModel.runtimeKind)}模型：'
+              '${currentModel.displayName}；切换到${_runtimeLabel(currentModel.runtimeKind)} AI 修改'
+          : inheritedModelOutsideScope
+              ? '当前继承${_runtimeLabel(inheritedTextModel.runtimeKind)}文本模型；'
+                  '切换到${_runtimeLabel(inheritedTextModel.runtimeKind)} AI 修改'
+              : current == _inherit
+                  ? '当前继承配置不可用（${_textModelUnavailableReason ?? '默认文本模型不可用'}）'
+                  : '当前配置引用无效（模型配置不存在）';
       items.add(DropdownMenuItem(
         value: current,
         enabled: false,

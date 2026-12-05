@@ -8,6 +8,7 @@ import 'package:nihaisha_app/data/ai_model_config_repository.dart';
 import 'package:nihaisha_app/data/ai_cloud_reasoning_consent_repository.dart';
 import 'package:nihaisha_app/data/database_helper.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
+import 'package:nihaisha_app/models/ai_local_model_asset.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/screens/ai_model_settings_screen.dart';
@@ -386,6 +387,188 @@ void main() {
     expect(button.onPressed, isNull);
   });
 
+  _boundedTestWidgets(
+      'task model selection labels Local and Cloud runtime choices explicitly and persists the selected runtime',
+      (tester) async {
+    const providerId = 'runtime-choice-cloud-provider';
+    const localAssetId = 'runtime-choice-local-asset';
+    await _runRepositoryWrite(tester, () => repository.saveProvider(AiProviderConfig(
+      providerId: providerId,
+      displayName: 'Runtime Choice Provider',
+      protocolAdapterId: 'runtime-choice-chat-v1',
+      baseUrl: 'https://runtime-choice.example.test/v1',
+    )));
+    await _runRepositoryWrite(tester, () => repository.saveLocalAsset(AiLocalModelAsset(
+      localAssetId: localAssetId,
+      modelIdentifier: 'gemma-e4b-local',
+      taskKind: AiTaskKind.textReasoning,
+      assetSource: 'legacy_native',
+      runtimeAdapterId: 'litert-lm',
+      modelFormat: 'litertlm',
+      privateRelativePath: 'ai_models/gemma-e4b.litertlm',
+      byteLength: 128,
+      sha256: 'a' * 64,
+      manifestJson: '{}',
+      installStatus: 'installed',
+      contextWindowTokens: 4096,
+      maxOutputTokens: 512,
+    )));
+    await _runRepositoryWrite(tester, () => repository.saveModelConfig(AiModelConfig(
+      modelConfigId: 'runtime-choice-local-model',
+      displayName: 'Local E4B',
+      taskKind: AiTaskKind.textReasoning,
+      runtimeKind: AiRuntimeKind.local,
+      modelIdentifier: 'gemma-e4b-local',
+      modelFingerprint: 'a' * 64,
+      localAssetId: localAssetId,
+      contextWindowTokens: 4096,
+      maxOutputTokens: 512,
+    )));
+    await _runRepositoryWrite(tester, () => repository.saveModelConfig(AiModelConfig(
+      modelConfigId: 'runtime-choice-cloud-model',
+      displayName: 'Cloud Model',
+      taskKind: AiTaskKind.textReasoning,
+      runtimeKind: AiRuntimeKind.cloud,
+      modelIdentifier: 'cloud-model-id',
+      providerId: providerId,
+      apiProtocolId: 'runtime-choice-chat-v1',
+      contextWindowTokens: 8192,
+      maxOutputTokens: 1024,
+    )));
+
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+        asyncExecutor: <T>(operation) =>
+            _queueScreenOperation<T>(tester, operation),
+      ),
+    ));
+    await _pumpUntilUiSettled(tester);
+    const key = ValueKey('task-selection-text_reasoning');
+    final taskSelection = find.byKey(key);
+    final scrollable = find.byType(Scrollable).first;
+    for (var attempt = 0; attempt < 8 && taskSelection.evaluate().isEmpty; attempt++) {
+      await tester.drag(scrollable, const Offset(0, -350));
+      await tester.pumpAndSettle();
+    }
+    expect(taskSelection, findsOneWidget);
+    await tester.ensureVisible(taskSelection);
+    await _pumpUntilUiSettled(tester);
+
+    DropdownButton<String> dropdown() => tester.widget<DropdownButton<String>>(
+          find.descendant(
+            of: find.byKey(key),
+            matching: find.byType(DropdownButton<String>),
+          ),
+        );
+    final labels = dropdown().items!
+        .map((item) => (item.child as Text).data)
+        .whereType<String>()
+        .toList();
+    expect(labels, contains('本地 \u00b7 Local E4B'));
+    expect(labels, contains('云端 \u00b7 Cloud Model'));
+
+    await tester.tap(find.byKey(key));
+    await tester.pump();
+    await tester.tap(find.text('本地 \u00b7 Local E4B').last);
+    await _pumpUntilUiSettled(tester);
+    expect(
+      (await _runRepositoryRead(
+        tester,
+        () => repository.getTaskSelection(AiTaskKind.textReasoning),
+      ))?.modelConfigId,
+      'runtime-choice-local-model',
+    );
+
+    for (var attempt = 0;
+        attempt < 8 && taskSelection.evaluate().isEmpty;
+        attempt++) {
+      await tester.drag(scrollable, const Offset(0, -350));
+      await tester.pumpAndSettle();
+    }
+    expect(taskSelection, findsOneWidget);
+    await tester.ensureVisible(taskSelection);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(key));
+    await tester.pump();
+    await tester.tap(find.text('云端 \u00b7 Cloud Model').last);
+    await _pumpUntilUiSettled(tester);
+    expect(
+      (await _runRepositoryRead(
+        tester,
+        () => repository.getTaskSelection(AiTaskKind.textReasoning),
+      ))?.modelConfigId,
+      'runtime-choice-cloud-model',
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      key: const ValueKey('local-runtime-scope-app'),
+      home: AiModelSettingsScreen(
+        runtimeScope: AiRuntimeKind.local,
+        repository: repository,
+        credentialVault: vault,
+        asyncExecutor: <T>(operation) =>
+            _queueScreenOperation<T>(tester, operation),
+      ),
+    ));
+    await _pumpUntilUiSettled(tester);
+    expect(find.text('本地模型配置'), findsOneWidget);
+    expect(find.text('云端供应商连接'), findsNothing);
+    expect(find.byKey(const ValueKey('add-provider')), findsNothing);
+    expect(find.text('本地模型导入尚未开放'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(key),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _pumpUntilUiSettled(tester);
+    final localScopeLabels = tester
+        .widget<DropdownButton<String>>(find.descendant(
+          of: find.byKey(key),
+          matching: find.byType(DropdownButton<String>),
+        ))
+        .items!
+        .map((item) => (item.child as Text).data)
+        .whereType<String>()
+        .toList();
+    expect(localScopeLabels, contains('本地 · Local E4B'));
+    expect(localScopeLabels.any((label) => label == '云端 · Cloud Model'), isFalse);
+
+    await tester.pumpWidget(MaterialApp(
+      key: const ValueKey('cloud-runtime-scope-app'),
+      home: AiModelSettingsScreen(
+        runtimeScope: AiRuntimeKind.cloud,
+        repository: repository,
+        credentialVault: vault,
+        asyncExecutor: <T>(operation) =>
+            _queueScreenOperation<T>(tester, operation),
+      ),
+    ));
+    await _pumpUntilUiSettled(tester);
+    expect(find.text('云端供应商连接'), findsOneWidget);
+    expect(find.byKey(const ValueKey('add-provider')), findsOneWidget);
+    expect(find.text('本地模型配置'), findsNothing);
+    expect(find.text('本地模型导入尚未开放'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.byKey(key),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _pumpUntilUiSettled(tester);
+    final cloudScopeLabels = tester
+        .widget<DropdownButton<String>>(find.descendant(
+          of: find.byKey(key),
+          matching: find.byType(DropdownButton<String>),
+        ))
+        .items!
+        .map((item) => (item.child as Text).data)
+        .whereType<String>()
+        .toList();
+    expect(cloudScopeLabels, contains('云端 · Cloud Model'));
+    expect(cloudScopeLabels.any((label) => label == '本地 · Local E4B'), isFalse);
+  });
+
   _boundedTestWidgets('retrieval tasks expose deterministic option, never chat inheritance',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
@@ -732,16 +915,16 @@ void main() {
       (item) => item.value == 'model-provider-disabled',
     );
     expect(disabledModel.enabled, isFalse);
-    expect((disabledModel.child as Text).data, 'Disabled model（模型已停用）');
+    expect((disabledModel.child as Text).data, '云端 · Disabled model（模型已停用）');
     expect(disabledProviderModel.enabled, isFalse);
     expect((disabledProviderModel.child as Text).data,
-        'Provider disabled model（供应商已停用）');
+        '云端 · Provider disabled model（供应商已停用）');
     final missingProviderModel = dropdown.items!.singleWhere(
       (item) => item.value == 'model-provider-missing',
     );
     expect(missingProviderModel.enabled, isFalse);
     expect((missingProviderModel.child as Text).data,
-        'Provider missing model（供应商配置缺失）');
+        '云端 · Provider missing model（供应商配置缺失）');
     expect(
       dropdown.items!.singleWhere((item) => item.value == 'model-current').enabled,
       isTrue,
