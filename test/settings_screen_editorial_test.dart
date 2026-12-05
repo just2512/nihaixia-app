@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'package:nihaisha_app/data/ai_model_config_repository.dart';
 import 'package:nihaisha_app/data/database_helper.dart';
 import 'package:nihaisha_app/data/settings_repository.dart';
 import 'package:nihaisha_app/licensing/license_platform.dart';
 import 'package:nihaisha_app/licensing/license_verifier.dart';
-import 'package:nihaisha_app/services/entitlement_service.dart';
+import 'package:nihaisha_app/models/ai_local_model_asset.dart';
+import 'package:nihaisha_app/models/ai_model_config.dart';
+import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/screens/settings_screen.dart';
+import 'package:nihaisha_app/services/entitlement_service.dart';
 import 'package:nihaisha_app/theme/app_colors.dart';
 
 
@@ -302,6 +306,126 @@ void main() {
     expect(find.text('本地 AI 配置'), findsOneWidget);
     expect(find.text('云端 AI 配置'), findsNothing);
     expect(find.textContaining('需要专业版授权'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('关闭 AI 隐藏运行方式并保留本地模型、云端模型及供应商配置',
+      (tester) async {
+    final repository = AiModelConfigRepository();
+    final entitlement = _FixedEntitlementService(
+      EntitlementSnapshot(
+        status: EntitlementServiceStatus.active,
+        aiAccess: true,
+      ),
+    );
+
+    await tester.runAsync(() async {
+      await SettingsRepository.instance.load();
+      await SettingsRepository.instance.setAiEnabled(false);
+      await repository.saveLocalAsset(AiLocalModelAsset(
+        localAssetId: 'settings-toggle-local-asset',
+        modelIdentifier: 'gemma-e4b-local',
+        taskKind: AiTaskKind.textReasoning,
+        assetSource: 'legacy_native',
+        runtimeAdapterId: 'litert-lm',
+        modelFormat: 'litertlm',
+        privateRelativePath: 'ai_models/gemma-e4b.litertlm',
+        byteLength: 128,
+        sha256: 'a' * 64,
+        manifestJson: '{}',
+        installStatus: 'installed',
+        contextWindowTokens: 4096,
+        maxOutputTokens: 512,
+      ));
+      await repository.saveModelConfig(AiModelConfig(
+        modelConfigId: 'settings-toggle-local-model',
+        displayName: 'Local E4B',
+        taskKind: AiTaskKind.textReasoning,
+        runtimeKind: AiRuntimeKind.local,
+        modelIdentifier: 'gemma-e4b-local',
+        modelFingerprint: 'a' * 64,
+        localAssetId: 'settings-toggle-local-asset',
+        contextWindowTokens: 4096,
+        maxOutputTokens: 512,
+      ));
+      await repository.saveProvider(AiProviderConfig(
+        providerId: 'settings-toggle-cloud-provider',
+        displayName: 'Cloud Provider',
+        protocolAdapterId: 'settings-toggle-chat-v1',
+        baseUrl: 'https://settings-toggle.example.test/v1',
+      ));
+      await repository.saveModelConfig(AiModelConfig(
+        modelConfigId: 'settings-toggle-cloud-model',
+        displayName: 'Cloud Model',
+        taskKind: AiTaskKind.textReasoning,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'cloud-model-id',
+        providerId: 'settings-toggle-cloud-provider',
+        apiProtocolId: 'settings-toggle-chat-v1',
+        contextWindowTokens: 8192,
+        maxOutputTokens: 1024,
+      ));
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: AppColors.colorSchemeFor(Brightness.light),
+        extensions: [AppColors.light],
+      ),
+      home: EntitlementServiceScope(
+        service: entitlement,
+        child: const SettingsScreen(),
+      ),
+    ));
+    await tester.pump();
+    await _scrollToAiSettings(tester);
+
+    final toggle = find.byWidgetPredicate(
+      (widget) => widget is SwitchListTile &&
+          widget.title is Text &&
+          (widget.title as Text).data == '使用 AI',
+    );
+    await tester.tap(toggle);
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+
+    expect(SettingsRepository.instance.aiEnabled, isTrue);
+    expect(find.text('AI 运行方式'), findsOneWidget);
+    await tester.tap(find.text('云端 AI'));
+    await tester.pump();
+    expect(find.text('云端 AI 配置'), findsOneWidget);
+
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pump();
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+
+    expect(SettingsRepository.instance.aiEnabled, isFalse);
+    expect(find.text('AI 运行方式'), findsNothing);
+    expect(find.text('本地 AI 配置'), findsNothing);
+    expect(find.text('云端 AI 配置'), findsNothing);
+    expect(find.text('本地模型与任务选择'), findsNothing);
+    expect(find.text('云端供应商与模型'), findsNothing);
+
+    final preserved = await tester.runAsync(() async => (
+          providers: await repository.listProviders(),
+          models: await repository.listModelConfigs(),
+          assets: await repository.listLocalAssets(),
+        ));
+    expect(preserved?.providers.map((provider) => provider.providerId),
+        contains('settings-toggle-cloud-provider'));
+    expect(preserved?.models.map((model) => model.modelConfigId),
+        containsAll([
+          'settings-toggle-local-model',
+          'settings-toggle-cloud-model',
+        ]));
+    expect(preserved?.assets.map((asset) => asset.localAssetId),
+        contains('settings-toggle-local-asset'));
     expect(tester.takeException(), isNull);
   });
 
