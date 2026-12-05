@@ -35,10 +35,6 @@
 | docs/tasks/AI-HYBRID-EVIDENCE-RANKING-POLICY-20261204.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | lib/services/ai_hybrid_evidence_ranking_policy.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | test/ai_hybrid_evidence_ranking_policy_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-| docs/tasks/AI-CLOUD-RERANKER-REQUEST-BUILDER-20261204.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-| lib/services/ai_cloud_reranker_request_builder.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-| test/ai_cloud_reranker_request_builder_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-| lib/services/ai_tokenizer_model_binding.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | 路径 | Git 状态 | 分类 | SPDX 表达式 | 权属/来源状态 |
 |---|---|---|---|---|
 | .github/workflows/flutter-quality.yml | 新增 | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
@@ -1163,8 +1159,8 @@
 | docs/tasks/LOCAL-SQLITE-NATIVE-ASSET-PREWARM-20261204.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | tool/prewarm_sqlite_android_assets.py | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | tool/test_prewarmsqlite_android_assets.py | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-- Changed paths: 1,159 (added 994, modified 165); deleted paths: 15.
-- Classification: Apache 2.0 + Fork dual-license 159; Fork commercial candidates 635; knowledge-base excluded 363; third-party excluded 2.
+- Changed paths: 1,150 (added 985, modified 165); deleted paths: 15.
+- Classification: Apache 2.0 + Fork dual-license 159; Fork commercial candidates 626; knowledge-base excluded 363; third-party excluded 2.
 - .reuse/dep5 对每个非许可元数据的变更路径逐项精确登记；知识库与第三方排除项使用 NOASSERTION，不产生新的授权。
 - 自动检查以共同上游基线为比较点，在实际 PR HEAD 上重算新增、修改、重命名和删除；许可元数据本身从待授权文件集合排除。未来新增、修改或删除文件若未同步更新清单和 DEP5，CI 失败。
 - 清单和 SPDX 映射证明工程分类完整性，不代替贡献者权属/再许可权证明，也不构成法律意见。
@@ -1187,19 +1183,3 @@
 | lib/services/ai_cloud_embedding_app_retrieval.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | test/ai_cl100k_embedding_token_counter_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | test/ai_cloud_embedding_app_retrieval_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-
-## Stage 6 Cloud Reranker exact counter — 2026-12-05
-
-| docs/tasks/AI-CL100K-RERANKER-TOKEN-COUNTER-20261205.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-| lib/services/ai_cl100k_reranker_token_counter.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-| test/ai_cl100k_reranker_token_counter_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-
-
-## Stage 6 Cloud Reranker App invocation ? 2026-12-05
-
-| Path | Status | Classification | SPDX | Rights |
-|---|---|---|---|---|
-| docs/tasks/AI-CLOUD-RERANKER-APP-INVOCATION-20261205.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-| lib/services/ai_cloud_reranker_app_integration.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-
-This batch composes the pre-existing Reranker request builder, exact cl100k counter, Provider consent and single Gateway. App callsite/widget tests and privacy/failure boundaries are in existing dual-licensed source/test files; this inventory change does not claim live Provider or Find N2 validation.
