@@ -419,6 +419,7 @@ void main() {
       taskKind: AiTaskKind.textReasoning,
       runtimeKind: AiRuntimeKind.local,
       modelIdentifier: 'gemma-e4b-local',
+      modelFingerprint: 'a' * 64,
       localAssetId: localAssetId,
       contextWindowTokens: 4096,
       maxOutputTokens: 512,
@@ -744,7 +745,7 @@ void main() {
     )));
     await _runRepositoryWrite(tester, () => repository.saveModelConfig(AiModelConfig(
       modelConfigId: 'model-disabled',
-      displayName: 'Disabled model',
+      displayName: '云端 ? Disabled model',
       taskKind: AiTaskKind.textReasoning,
       runtimeKind: AiRuntimeKind.cloud,
       modelIdentifier: 'model-disabled-id',
@@ -756,7 +757,7 @@ void main() {
     )));
     await _runRepositoryWrite(tester, () => repository.saveModelConfig(AiModelConfig(
       modelConfigId: 'model-provider-disabled',
-      displayName: 'Provider disabled model',
+      displayName: '云端 ? Provider disabled model',
       taskKind: AiTaskKind.textReasoning,
       runtimeKind: AiRuntimeKind.cloud,
       modelIdentifier: 'model-provider-disabled-id',
@@ -775,7 +776,7 @@ void main() {
     await _runRepositoryWrite(tester, () => repository.saveProvider(missingProvider));
     await _runRepositoryWrite(tester, () => repository.saveModelConfig(AiModelConfig(
       modelConfigId: 'model-provider-missing',
-      displayName: 'Provider missing model',
+      displayName: '云端 ? Provider missing model',
       taskKind: AiTaskKind.textReasoning,
       runtimeKind: AiRuntimeKind.cloud,
       modelIdentifier: 'model-provider-missing-id',

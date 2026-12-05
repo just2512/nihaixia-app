@@ -675,7 +675,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
           enabled: unavailableReason == null,
           child: Text(
             '$runtimeLabel \u00b7 ${model.displayName}' +
-                (unavailableReason == null ? '' : ' ($unavailableReason)'),
+                (unavailableReason == null ? '' : '（$unavailableReason）'),
           ),
         );
       }),
