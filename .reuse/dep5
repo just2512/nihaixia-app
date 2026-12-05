@@ -1175,3 +1175,24 @@ Files:
  test/ai_cloud_reasoning_app_runtime_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 3 Cloud text runtime composition and contract tests.
+
+Files:
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingModelImporter.kt
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingModelImporterTest.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Verified app-private EmbeddingGemma artifact import, hash/container validation, and interrupted-install recovery tests; production model routing remains separate.
+
+Files:
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiEmbeddingRuntime.kt
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiModelResourceReleasePolicy.kt
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingModelImportFilePolicy.kt
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingRuntimePolicy.kt
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiModelResourceReleasePolicyTest.kt
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingModelImportFilePolicyTest.kt
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingRuntimePolicyTest.kt
+ docs/tasks/LOCAL-EMBED-RUNTIME-PRODUCTION-20261205.md
+ lib/services/ai_local_embedding_gateway_adapter.dart
+ lib/services/local_ai_embedding_asset_import_service.dart
+ test/ai_local_embedding_gateway_adapter_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 5 Local Embedding importer/runtime/Gateway implementation, resource lifecycle policy, fail-closed tokenizer contract, tests and task card. Exact SentencePiece token counting and Find N2 runtime acceptance remain MISSING.

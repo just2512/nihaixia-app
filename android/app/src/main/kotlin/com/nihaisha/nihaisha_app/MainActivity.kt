@@ -34,7 +34,10 @@ class MainActivity : FlutterActivity() {
     private val expectedModelBytes = 3_659_530_240L
     private val expectedModelSha256 = "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0"
     private val modelImportRequestCode = 8427
+    private val embeddingModelImportRequestCode = 8428
     private var pendingModelImportResult: MethodChannel.Result? = null
+    private var pendingEmbeddingModelImportResult: MethodChannel.Result? = null
+    private var pendingEmbeddingMaxInputTokens: Int? = null
     private val localAiChannel = "com.nihaisha.app/local_ai"
     // Process-memory only. It starts closed after process death and survives Activity recreation.
     private val aiModelAccessGate = AiModelAccessGate.process
@@ -57,9 +60,15 @@ class MainActivity : FlutterActivity() {
     // The model stays outside the APK. Copy the .litertlm file into this app-private folder.
     private val modelFile: File
         get() = File(File(filesDir, "ai_models"), "gemma-4-E4B-it.litertlm")
+    private val embeddingModelFile: File
+        get() = File(
+            File(filesDir, LocalEmbeddingRuntimePolicy.MODEL_DIRECTORY),
+            LocalEmbeddingRuntimePolicy.MODEL_FILE_NAME
+        )
 
     private var aiEngine: Engine? = null
     private var aiConversation: Conversation? = null
+    private var localAiEmbeddingRuntime: LocalAiEmbeddingRuntime? = null
     private var conversationTokenObservation =
         LocalAiConversationTokenObservationPolicy.unknown()
     // Cached model-file metadata; modelStatus() must not invoke JNI.
@@ -188,6 +197,29 @@ class MainActivity : FlutterActivity() {
                         runAiTask(result) { updateBackendPreference(requestedBackend) }
                     }
                     "importModel" -> beginModelImport(result)
+                    "importEmbeddingModel" -> beginEmbeddingModelImport(
+                        result,
+                        call.argument<Int>("max_input_tokens")
+                    )
+                    "getEmbeddingModelStatus" -> runAiTask(result) {
+                        embeddingModelStatus()
+                    }
+                    "loadEmbeddingModel" -> {
+                        val arguments = call.arguments as? Map<*, *>
+                        runAiTask(result, requiresAiAccess = true) {
+                            loadLocalEmbeddingModel(arguments)
+                        }
+                    }
+                    "embedLocalBatch" -> {
+                        val arguments = call.arguments as? Map<*, *>
+                        runAiTask(result, requiresAiAccess = true) {
+                            embedLocalBatch(arguments)
+                        }
+                    }
+                    "releaseEmbeddingModel" -> runAiTask(result) {
+                        releaseLocalEmbeddingRuntime()
+                        mapOf("released" to true)
+                    }
                     "loadModel" -> runAiTask(result, requiresAiAccess = true) { loadLocalModel() }
                     "understandTcmInterviewAnswer" -> {
                         val traceId = try {
@@ -590,6 +622,52 @@ class MainActivity : FlutterActivity() {
         )
     }
 
+    private fun beginEmbeddingModelImport(
+        result: MethodChannel.Result,
+        maxInputTokens: Int?
+    ) {
+        if (aiTasks.releaseFailure() != null) {
+            result.error(
+                "LOCAL_AI_RUNTIME_RELEASE_FAILED",
+                "上一 Activity 的本地模型资源释放失败；请强制停止 App 进程后重新打开。",
+                null
+            )
+            return
+        }
+        if (aiTasks.isDestroyed()) {
+            result.error("LOCAL_AI_ACTIVITY_DESTROYED", "Activity 正在销毁，无法导入 Embedding 模型", null)
+            return
+        }
+        if (pendingEmbeddingModelImportResult != null || pendingModelImportResult != null) {
+            result.error("MODEL_IMPORT_BUSY", "已有本地模型文件选择操作正在进行", null)
+            return
+        }
+        if (maxInputTokens == null || maxInputTokens <= 0) {
+            result.error("AI_LOCAL_EMBEDDING_INPUT_LIMIT_INVALID", "必须选择模型已编译支持的输入 Token 长度", null)
+            return
+        }
+        try {
+            aiModelAccessGate.requireAccess()
+        } catch (error: Exception) {
+            result.error("AI_ACCESS_REQUIRED", error.message, null)
+            return
+        }
+        pendingEmbeddingMaxInputTokens = maxInputTokens
+        pendingEmbeddingModelImportResult = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivityForResult(intent, embeddingModelImportRequestCode)
+        } catch (error: Exception) {
+            pendingEmbeddingModelImportResult = null
+            pendingEmbeddingMaxInputTokens = null
+            result.error("MODEL_PICKER_UNAVAILABLE", error.message ?: "无法打开系统文件选择器", null)
+        }
+    }
+
     private fun beginModelImport(result: MethodChannel.Result) {
         if (aiTasks.releaseFailure() != null) {
             result.error(
@@ -839,7 +917,9 @@ class MainActivity : FlutterActivity() {
         aiEngine = null
         // A fallback reason is valid only while its fallback CPU runtime is active.
         backendFallbackReason = null
+        conversationContainsEphemeralContext = false
         conversationTokenObservation = LocalAiConversationTokenObservationPolicy.unknown()
+        modelContextLimitObservation = LocalAiModelContextLimitObservationPolicy.unknown()
         activeBackend = "not_loaded"
         try {
             ConversationResourceReleasePolicy.closeBoth(
@@ -934,8 +1014,150 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun embeddingModelStatus(): Map<String, Any> {
+        LocalAiModelImportRecovery.recover(embeddingModelFile)
+        val runtime = localAiEmbeddingRuntime
+        if (runtime != null) return runtime.status()
+        return mapOf(
+            "loaded" to false,
+            "runtime_state" to "notLoaded",
+            "asset_file_present" to embeddingModelFile.isFile,
+            "asset_byte_length" to if (embeddingModelFile.isFile) embeddingModelFile.length() else 0L
+        )
+    }
+
+    private fun loadLocalEmbeddingModel(arguments: Map<*, *>?): Map<String, Any> {
+        aiModelAccessGate.requireAccess()
+        val values = arguments ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_CONFIG_INVALID")
+        val identity = LocalEmbeddingRuntimeIdentity(
+            modelConfigId = requiredEmbeddingString(values, "model_config_id"),
+            localAssetId = requiredEmbeddingString(values, "local_asset_id"),
+            modelIdentifier = requiredEmbeddingString(values, "model_identifier"),
+            modelRevision = requiredEmbeddingString(values, "model_revision"),
+            modelFingerprint = requiredEmbeddingString(values, "model_fingerprint"),
+            privateRelativePath = requiredEmbeddingString(values, "private_relative_path"),
+            byteLength = requiredEmbeddingLong(values, "byte_length"),
+            dimension = requiredEmbeddingInt(values, "dimension"),
+            normalization = requiredEmbeddingString(values, "normalization"),
+            maxInputTokens = requiredEmbeddingInt(values, "max_input_tokens"),
+            maxBatchItems = requiredEmbeddingInt(values, "max_batch_items")
+        )
+        LocalEmbeddingRuntimePolicy.validateIdentity(identity)
+
+        // Do not switch runtimes between the structured Native reply and
+        // Dart verification/finalization. The serial executor protects Native
+        // calls; this guard protects the multi-call reasoning transaction.
+        requireNoPendingReasoningTurn()
+        // Embedding and E4B are never resident together. Preserve E4B's
+        // completed transcript while releasing only its Native handles.
+        if (aiEngine != null || aiConversation != null) {
+            releaseRuntimePreservingConversationState()
+        }
+        val existing = localAiEmbeddingRuntime
+        if (existing != null && existing.identity == identity && existing.isInitialized) {
+            return existing.status()
+        }
+        if (existing != null) releaseLocalEmbeddingRuntime()
+
+        val file = LocalEmbeddingRuntimePolicy.resolveModelFile(filesDir, identity.privateRelativePath)
+        val cache = File(cacheDir, "litertlm_embedding")
+        val candidate = LocalAiEmbeddingRuntime(identity, file, cache)
+        val status = candidate.initialize()
+        localAiEmbeddingRuntime = candidate
+        return status
+    }
+
+    private fun embedLocalBatch(arguments: Map<*, *>?): Map<String, Any> {
+        aiModelAccessGate.requireAccess()
+        val values = arguments ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_REQUEST_INVALID")
+        val runtime = localAiEmbeddingRuntime
+            ?: throw IllegalStateException("AI_LOCAL_EMBEDDING_RUNTIME_NOT_LOADED")
+        require(requiredEmbeddingString(values, "model_config_id") == runtime.identity.modelConfigId) {
+            "AI_LOCAL_EMBEDDING_MODEL_CONFIG_CHANGED"
+        }
+        require(requiredEmbeddingString(values, "local_asset_id") == runtime.identity.localAssetId) {
+            "AI_LOCAL_EMBEDDING_ASSET_CHANGED"
+        }
+        require(requiredEmbeddingString(values, "model_fingerprint").equals(
+            runtime.identity.modelFingerprint,
+            ignoreCase = true
+        )) {
+            "AI_LOCAL_EMBEDDING_MODEL_FINGERPRINT_MISMATCH"
+        }
+        val purpose = when (requiredEmbeddingString(values, "purpose")) {
+            "query" -> LocalEmbeddingPurpose.QUERY
+            "document" -> LocalEmbeddingPurpose.DOCUMENT
+            else -> throw IllegalArgumentException("AI_LOCAL_EMBEDDING_PURPOSE_INVALID")
+        }
+        val rawInputs = values["inputs"] as? List<*>
+            ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_INPUTS_INVALID")
+        val rawTokenCounts = values["token_counts"] as? List<*>
+            ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_TOKEN_COUNTS_MISSING")
+        require(rawTokenCounts.size == rawInputs.size) {
+            "AI_LOCAL_EMBEDDING_TOKEN_COUNT_MISMATCH"
+        }
+        val inputs = rawInputs.mapIndexed { index, item ->
+            val input = item as? Map<*, *>
+                ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_INPUT_INVALID")
+            val text = requiredEmbeddingString(input, "text")
+            require(text.length <= 24000) { "AI_LOCAL_EMBEDDING_INPUT_CHARACTER_LIMIT_EXCEEDED" }
+            val title = (input["title"] as? String)?.also {
+                require(it.length <= 240 && !it.contains('\n') && !it.contains('\r')) {
+                    "AI_LOCAL_EMBEDDING_DOCUMENT_TITLE_INVALID"
+                }
+            }
+            val tokenCount = (rawTokenCounts[index] as? Number)?.toLong()
+                ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_TOKEN_COUNT_INVALID")
+            require(tokenCount in 1..runtime.identity.maxInputTokens.toLong()) {
+                "AI_LOCAL_EMBEDDING_INPUT_LIMIT_EXCEEDED"
+            }
+            LocalEmbeddingText(text = text, title = title, tokenCount = tokenCount.toInt())
+        }
+        return runtime.embedBatch(inputs, purpose)
+    }
+
+    private fun releaseLocalEmbeddingRuntime(): Map<String, Any> {
+        val runtime = localAiEmbeddingRuntime ?: return mapOf("released" to false)
+        localAiEmbeddingRuntime = null
+        try {
+            runtime.close()
+        } catch (error: Throwable) {
+            LocalAiProcessExecutor.health.markReleaseFailure(error)
+            throw IllegalStateException("本地 Embedding Native Engine 未能安全释放", error)
+        }
+        return mapOf("released" to true)
+    }
+
+    private fun requiredEmbeddingString(values: Map<*, *>, key: String): String {
+        val value = values[key] as? String
+            ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_FIELD_INVALID_$key")
+        require(value.isNotBlank() && value == value.trim()) {
+            "AI_LOCAL_EMBEDDING_FIELD_INVALID_$key"
+        }
+        return value
+    }
+
+    private fun requiredEmbeddingInt(values: Map<*, *>, key: String): Int {
+        val number = values[key] as? Number
+            ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_FIELD_INVALID_$key")
+        val value = number.toLong()
+        require(value in 1..Int.MAX_VALUE.toLong()) {
+            "AI_LOCAL_EMBEDDING_FIELD_INVALID_$key"
+        }
+        return value.toInt()
+    }
+
+    private fun requiredEmbeddingLong(values: Map<*, *>, key: String): Long {
+        val number = values[key] as? Number
+            ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_FIELD_INVALID_$key")
+        val value = number.toLong()
+        require(value > 0) { "AI_LOCAL_EMBEDDING_FIELD_INVALID_$key" }
+        return value
+    }
+
     private fun loadLocalModel(): Map<String, Any> {
         aiModelAccessGate.requireAccess()
+        if (localAiEmbeddingRuntime != null) releaseLocalEmbeddingRuntime()
         LocalAiModelImportRecovery.recover(modelFile)
         if (!modelFile.isFile || modelFile.length() != expectedModelBytes) {
             return modelStatus()
@@ -2105,9 +2327,11 @@ class MainActivity : FlutterActivity() {
         pendingTurnHolder.interruptPendingTurn()
         val conversation = aiConversation
         val engine = aiEngine
+        val embeddingRuntime = localAiEmbeddingRuntime
         // Clear references before close: LiteRT-LM objects must be closed exactly once.
         aiConversation = null
         aiEngine = null
+        localAiEmbeddingRuntime = null
         // A fallback reason is valid only while its fallback CPU runtime is active.
         backendFallbackReason = null
         conversationContainsEphemeralContext = false
@@ -2118,16 +2342,26 @@ class MainActivity : FlutterActivity() {
         userReportedInputsTruncated = false
         conversationHistory.clear()
         activeBackend = "not_loaded"
-        ConversationResourceReleasePolicy.closeBoth(
-            closeConversation = { conversation?.close() },
-            closeEngine = { engine?.close() }
-        )
+        try {
+            LocalAiModelResourceReleasePolicy.closeAll(
+                closeConversation = { conversation?.close() },
+                closeReasoningEngine = { engine?.close() },
+                closeEmbeddingEngine = { embeddingRuntime?.close() }
+            )
+        } catch (error: Throwable) {
+            LocalAiProcessExecutor.health.markReleaseFailure(error)
+            throw error
+        }
         return modelStatus()
     }
 
     @Deprecated("Deprecated in Android, retained for FlutterActivity file-picker result compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == embeddingModelImportRequestCode) {
+            handleEmbeddingModelImportResult(resultCode, data)
+            return
+        }
         if (requestCode != modelImportRequestCode) return
 
         val pending = pendingModelImportResult
@@ -2194,7 +2428,102 @@ class MainActivity : FlutterActivity() {
         )
     }
 
+    private fun handleEmbeddingModelImportResult(resultCode: Int, data: Intent?) {
+        val pending = pendingEmbeddingModelImportResult
+        val maxInputTokens = pendingEmbeddingMaxInputTokens
+        pendingEmbeddingModelImportResult = null
+        pendingEmbeddingMaxInputTokens = null
+        if (pending == null) return
+
+        val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+        if (uri == null) {
+            pending.success(null)
+            return
+        }
+        if (maxInputTokens == null) {
+            pending.error("AI_LOCAL_EMBEDDING_INPUT_LIMIT_INVALID", "模型输入长度配置缺失", null)
+            return
+        }
+
+        aiTasks.submit(
+            task = {
+                try {
+                    aiModelAccessGate.requireAccess()
+                    val input = contentResolver.openInputStream(uri)
+                        ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_SOURCE_UNREADABLE")
+                    val asset = LocalEmbeddingModelImporter.install(
+                        source = input,
+                        filesDirectory = filesDir,
+                        maxInputTokens = maxInputTokens,
+                        newAssetId = java.util.UUID.randomUUID().toString()
+                    )
+                    val payload = mapOf<String, Any>(
+                        "local_asset_id" to asset.localAssetId,
+                        "model_identifier" to LocalEmbeddingRuntimePolicy.MODEL_IDENTIFIER,
+                        "task_kind" to "embedding",
+                        "asset_source" to "user_import",
+                        "runtime_adapter_id" to "litertlm_embedding_v1",
+                        "model_format" to "litertlm",
+                        "private_relative_path" to asset.privateRelativePath,
+                        "byte_length" to asset.byteLength,
+                        "sha256" to asset.sha256,
+                        "manifest_json" to asset.manifestJson,
+                        "install_status" to "installed",
+                        "model_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
+                        "tokenizer_id" to "embeddinggemma_sentencepiece",
+                        "tokenizer_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
+                        "max_input_tokens" to asset.maxInputTokens,
+                        "embedding_dimension" to asset.dimension,
+                        "embedding_normalization" to "l2",
+                        "max_batch_items" to asset.maxBatchItems,
+                        "license_id" to "Apache-2.0",
+                        "license_url" to "https://www.apache.org/licenses/LICENSE-2.0",
+                        "notice" to "User-imported model. Preserve the upstream Apache-2.0 license notice."
+                    )
+                    mainHandler.post {
+                        if (aiTasks.isDestroyed()) {
+                            pending.error("MODEL_IMPORT_CANCELLED", "Activity 已销毁，导入结果不再可用", null)
+                        } else {
+                            pending.success(payload)
+                        }
+                    }
+                } catch (error: Throwable) {
+                    val rawCode = error.message?.takeIf { it.matches(Regex("^[A-Z0-9_]{1,96}$")) }
+                    val code = rawCode ?: "AI_LOCAL_EMBEDDING_IMPORT_FAILED"
+                    mainHandler.post {
+                        if (aiTasks.isDestroyed()) {
+                            pending.error("MODEL_IMPORT_CANCELLED", "Activity 已销毁，导入结果不再可用", null)
+                        } else {
+                            pending.error(code, "Embedding 模型导入或元数据校验失败", null)
+                        }
+                    }
+                }
+            },
+            onRejected = {
+                mainHandler.post {
+                    pending.error("MODEL_IMPORT_CANCELLED", "Activity 正在销毁，模型导入未执行", null)
+                }
+            },
+            onUnavailable = {
+                mainHandler.post {
+                    pending.error(
+                        "LOCAL_AI_RUNTIME_RELEASE_FAILED",
+                        "Native 资源释放失败，本进程已停止新的模型操作",
+                        null
+                    )
+                }
+            }
+        )
+    }
+
     override fun onDestroy() {
+        pendingEmbeddingModelImportResult?.error(
+            "MODEL_IMPORT_CANCELLED",
+            "Activity 已销毁，Embedding 模型导入选择已取消",
+            null
+        )
+        pendingEmbeddingModelImportResult = null
+        pendingEmbeddingMaxInputTokens = null
         pendingModelImportResult?.error(
             "MODEL_IMPORT_CANCELLED",
             "Activity 已销毁，模型导入选择已取消",
