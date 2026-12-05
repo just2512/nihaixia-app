@@ -446,11 +446,14 @@ void main() {
     ));
     await _pumpUntilUiSettled(tester);
     const key = ValueKey('task-selection-text_reasoning');
-    await tester.scrollUntilVisible(
-      find.byKey(key),
-      350,
-      scrollable: find.byType(Scrollable).first,
-    );
+    final taskSelection = find.byKey(key);
+    final scrollable = find.byType(Scrollable).first;
+    for (var attempt = 0; attempt < 8 && taskSelection.evaluate().isEmpty; attempt++) {
+      await tester.drag(scrollable, const Offset(0, -350));
+      await tester.pumpAndSettle();
+    }
+    expect(taskSelection, findsOneWidget);
+    await tester.ensureVisible(taskSelection);
     await _pumpUntilUiSettled(tester);
 
     DropdownButton<String> dropdown() => tester.widget<DropdownButton<String>>(
