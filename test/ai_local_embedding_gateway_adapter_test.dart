@@ -282,7 +282,7 @@ void main() {
   });
 
   test('runs one exact-tokenized embedding and releases the Native runtime lease', () async {
-    TestDefaultBinaryMessengerBinding.ensureInitialized();
+    TestWidgetsFlutterBinding.ensureInitialized();
     const channel = MethodChannel('com.nihaisha.app/local_ai');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -326,7 +326,7 @@ void main() {
   });
 
   test('releases the Native runtime lease when embedding invocation fails', () async {
-    TestDefaultBinaryMessengerBinding.ensureInitialized();
+    TestWidgetsFlutterBinding.ensureInitialized();
     const channel = MethodChannel('com.nihaisha.app/local_ai');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
