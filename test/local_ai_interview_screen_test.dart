@@ -1562,7 +1562,7 @@ void main() {
     'Cloud Embedding receives only the current user turn, not earlier conversation history',
     (tester) async {
       const previousTurn = '之前我们聊过天气和行程';
-      const currentTurn = '柴胡的传统功用是什么？';
+      const currentTurn = '中药柴胡的传统功用是什么？';
       final service = _TextSendService();
       final model = AiModelConfig(
         modelConfigId: 'screen-cloud-embedding-model',
@@ -7794,20 +7794,22 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       Future<void> send(String text) async {
         await tester.enterText(find.byType(TextField).first, text);
         await tester.pump();
-        await tester.tap(find.byTooltip('??'));
+        await tester.tap(find.byTooltip('发送'));
         await tester.pumpAndSettle();
       }
 
-      await send('??????????');
-      await send('????');
+      const firstTurn = '中药柴胡的传统功用是什么？';
+      const followUpTurn = '那它的性味归经呢？';
+      await send(firstTurn);
+      await send(followUpTurn);
 
       expect(originalQueries, hasLength(2));
       expect(embeddingQueries, hasLength(2));
-      expect(embeddingQueries.first, '??????????');
-      expect(originalQueries.last, contains('??????????'));
-      expect(originalQueries.last, contains('????'));
-      expect(embeddingQueries.last, '????');
-      expect(embeddingQueries.last, isNot(contains('???')));
+      expect(embeddingQueries.first, firstTurn);
+      expect(originalQueries.last, contains(firstTurn));
+      expect(originalQueries.last, contains(followUpTurn));
+      expect(embeddingQueries.last, followUpTurn);
+      expect(embeddingQueries.last, isNot(contains('柴胡')));
       expect(tester.takeException(), isNull);
     },
   );

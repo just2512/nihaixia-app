@@ -1181,17 +1181,31 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           return AssistantKnowledgeContextResult(
             text: '',
             status: AssistantKnowledgeRetrievalStatus.failed,
-            failureMessage: errorCode,
+            failureMessage: 'AI_CLOUD_EMBEDDING_FAILED:$errorCode',
           );
         }
       }
 
-      final result =
+      final builtResult =
           await AssistantKnowledgeContextBuilder.buildWithSourcesAsync(
         query,
         includeMedicalCases: includeMedicalCases,
         embeddingBatch: embeddingBatch,
       );
+      final result = embeddingBatch != null &&
+              builtResult.status == AssistantKnowledgeRetrievalStatus.failed
+          ? AssistantKnowledgeContextResult(
+              text: builtResult.text,
+              sources: builtResult.sources,
+              status: builtResult.status,
+              failureMessage:
+                  'AI_CLOUD_EMBEDDING_FAILED:${builtResult.failureMessage ?? 'CONTEXT_BUILD_FAILED'}',
+              knownEvidenceIds: builtResult.knownEvidenceIds,
+              rankedEvidence: builtResult.rankedEvidence,
+              rankedEvidenceSet: builtResult.rankedEvidenceSet,
+              candidateSnapshot: builtResult.candidateSnapshot,
+            )
+          : builtResult;
       stopwatch.stop();
       final failed =
           result.status == AssistantKnowledgeRetrievalStatus.failed;
@@ -2154,11 +2168,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     _AssistantTurnResponse? configuredCloudEmbeddingFailureResponse(
       AssistantKnowledgeContextResult knowledge,
     ) {
-      final failure = knowledge.failureMessage ?? '';
-      final isCloudEmbeddingFailure =
-          failure.contains('AI_CLOUD_') || failure.contains('AI_EMBEDDING_');
+      final failure = knowledge.failureMessage;
       if (knowledge.status != AssistantKnowledgeRetrievalStatus.failed ||
-          !isCloudEmbeddingFailure) {
+          failure == null ||
+          !failure.startsWith('AI_CLOUD_EMBEDDING_FAILED:')) {
         return null;
       }
       return _AssistantTurnResponse(

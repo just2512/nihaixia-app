@@ -1,6 +1,6 @@
 # AI-CLOUD-EMBEDDING-APP-RETRIEVAL-20261205 — Stage 7 App/Core-2 retrieval wiring
 
-> Status: IMPLEMENTATION IN PROGRESS
+> Status: IMPLEMENTED; exact-HEAD five-gate CI and post-merge Push CI pending
 > Base branch: `master`
 > Base SHA: `2c100f1244a04ddc817d9888758ea88c1eae5997`
 > Owner: Remote — App/Core-2 production callsite, tests, task card, shared ledger, DEP5/Fork inventory, PR and CI. Local owns Find N2 device execution and raw TRACE only.
@@ -19,6 +19,7 @@ Connect the existing explicit Cloud Embedding vector-query service to the actual
 - A configured Cloud request is revalidated at the Gateway boundary. Current `ai_access`, AI user preference, Provider/model selection, credential availability and provider-scoped userText consent remain enforced by existing shared services. This task adds no authorization system and never reads or persists an API secret itself.
 - Only the current user-authored text is supplied as the Cloud Embedding query. Earlier conversation turns may remain in the App-local contextual retrieval query but are not appended to the Cloud payload. Attachments, model-generated summaries, App tool output, source excerpts, local paths and conversation identifiers are not sent by this callsite.
 - A valid ACTIVE index with zero vector matches is an expected empty result and preserves the exact legacy context/order. An explicitly configured but unavailable index, failed/partial/unknown batch, stale identity, Gateway/consent/credential failure or malformed result is an explicit retrieval failure; it is not silently converted into a successful deterministic fallback.
+- The actual App callsite stops the current answer when configured Cloud Embedding retrieval or the subsequent mixed-context build fails. It records a failed retrieval trace and returns a visible failure response; it must not continue to the generation model or silently answer from the model's prior knowledge.
 - CandidateEvidence is combined and ranked by the existing Stage 7 hybrid policy. The original local source IDs, sourceVersion, chunk identity, local backlink and verification state are preserved. `UNKNOWN` is not promoted to PASS or verified based on cosine similarity.
 - The App owns the transport lifecycle and closes it when the interview route is disposed. No HTTP call occurs when the user has no explicit Cloud Embedding task selection.
 
@@ -42,10 +43,11 @@ This slice does not alter the “使用 AI” settings entry or runtime selector
 
 1. Targeted tests prove the exact cl100k counter identity, explicit Cloud selection, no Local-to-Cloud fallback, unconfigured vs zero-match vs failed-index semantics, request/result identity and provenance-preserving hybrid context.
 2. App/widget coverage proves conversation history remains App-local and only the current authored turn is sent to Cloud Embedding, including an elliptical follow-up.
-3. No test is deleted, skipped, loosened, or replaced with a mocked PASS for production authorization/Gateway contracts.
-4. Exact final PR HEAD must pass Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License inventory.
-5. After merge, verify Push CI on the actual master merge SHA.
-6. Find N2 Cloud/Local Embedding and Reranker runtime acceptance remains LOCAL ONLY / MISSING / UNKNOWN until Local supplies real device TRACE bound to the tested source SHA and package/model hashes. This Cloud app wiring does not claim device PASS.
+3. A configured Cloud Embedding transport/context-build failure produces a failed retrieval response and does not invoke the text-generation service or fall back to deterministic retrieval.
+4. No test is deleted, skipped, loosened, or replaced with a mocked PASS for production authorization/Gateway contracts.
+5. Exact final PR HEAD must pass Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License inventory.
+6. After merge, verify Push CI on the actual master merge SHA.
+7. Find N2 Cloud/Local Embedding and Reranker runtime acceptance remains LOCAL ONLY / MISSING / UNKNOWN until Local supplies real device TRACE bound to the tested source SHA and package/model hashes. This Cloud app wiring does not claim device PASS.
 
 ## Known boundary
 
