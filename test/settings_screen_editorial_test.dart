@@ -345,7 +345,7 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('本地模型与任务选择'),
       220,
-      scrollable: find.byType(ListView).first,
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.text('本地模型与任务选择'));
     await tester.pump();
@@ -364,14 +364,14 @@ void main() {
     await tester.scrollUntilVisible(
       find.text('云端 AI'),
       220,
-      scrollable: find.byType(ListView).first,
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.text('云端 AI'));
     await tester.pump();
     await tester.scrollUntilVisible(
       find.text('云端供应商与模型'),
       220,
-      scrollable: find.byType(ListView).first,
+      scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.text('云端供应商与模型'));
     await tester.pump();
