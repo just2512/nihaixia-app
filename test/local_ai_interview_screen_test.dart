@@ -8,6 +8,10 @@ import 'package:nihaisha_app/data/assistant_conversation_store.dart';
 import 'package:nihaisha_app/data/formula_repository.dart';
 import 'package:nihaisha_app/engine/diagnostic_engine.dart';
 import 'package:nihaisha_app/models/assistant_message_metadata.dart';
+import 'package:nihaisha_app/models/ai_evidence.dart';
+import 'package:nihaisha_app/models/ai_model_config.dart';
+import 'package:nihaisha_app/models/ai_provider_config.dart';
+import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/models/assistant_tool_result.dart';
 import 'package:nihaisha_app/models/bookmark.dart';
 import 'package:nihaisha_app/models/diagnosis.dart';
@@ -22,6 +26,10 @@ import 'package:nihaisha_app/services/session_state_snapshot_builder.dart';
 import 'package:nihaisha_app/services/local_ai_transcript_restore_policy.dart';
 import 'package:nihaisha_app/services/tcm_interview_conversation_controller.dart';
 import 'package:nihaisha_app/services/ai_trace.dart';
+import 'package:nihaisha_app/services/ai_cloud_embedding_app_retrieval.dart';
+import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
+import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
+import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
 import 'package:nihaisha_app/services/assistant_conversation_orchestrator.dart';
 import 'package:nihaisha_app/services/tcm_interview_adapter.dart';
 import 'package:nihaisha_app/services/xiaoliuren_tool_executor.dart';
@@ -1550,6 +1558,98 @@ void main() {
       expect(find.text('语音已录制（最长 30 秒），发送前可移除。'), findsNothing);
     },
   );
+  testWidgets(
+    'Cloud Embedding receives only the current user turn, not earlier conversation history',
+    (tester) async {
+      const previousTurn = '之前我们聊过天气和行程';
+      const currentTurn = '柴胡的传统功用是什么？';
+      final service = _TextSendService();
+      final model = AiModelConfig(
+        modelConfigId: 'screen-cloud-embedding-model',
+        displayName: 'Screen Cloud Embedding',
+        taskKind: AiTaskKind.embedding,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'screen-embedding-model',
+        providerId: 'screen-provider',
+        apiProtocolId: AiOpenAiEmbeddingAdapter.protocolIdentity,
+        modelFingerprint: 'screen-embedding-fingerprint',
+        tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
+        tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
+        maxInputTokens: 8192,
+        embeddingDimension: 3,
+        embeddingNormalization: 'l2',
+        maxBatchItems: 8,
+      );
+      final resolved = AiResolvedTaskModel(
+        requestedTaskKind: AiTaskKind.embedding,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfig: model,
+        provider: AiProviderConfig(
+          providerId: 'screen-provider',
+          displayName: 'Screen Provider',
+          protocolAdapterId: AiOpenAiEmbeddingAdapter.adapterIdentity,
+          baseUrl: 'https://screen.example.test/v1',
+        ),
+      );
+      final receivedEmbeddingQueries = <String>[];
+      final receivedOriginalQueries = <String>[];
+      final retrieval = AiCloudEmbeddingAppRetrieval.forTesting(
+        resolveIfConfigured: () async => resolved,
+        retrieve: ({
+          required requestId,
+          required originalQuery,
+          required embeddingQuery,
+          required queryId,
+          required topK,
+        }) async {
+          receivedEmbeddingQueries.add(embeddingQuery);
+          receivedOriginalQueries.add(originalQuery);
+          return CandidateEvidenceBatch(
+            requestId: requestId,
+            originalQuery: originalQuery,
+            derivedQueries: [
+              DerivedEvidenceQuery(
+                queryId: queryId,
+                query: embeddingQuery,
+                reasons: const ['CURRENT_USER_TEXT'],
+              ),
+            ],
+            status: CandidateEvidenceBatchStatus.missing,
+            candidates: const [],
+            diagnostics: const ['AI_EMBEDDING_VECTOR_NO_MATCHES'],
+          );
+        },
+      );
+
+      await tester.pumpWidget(MaterialApp(
+        home: LocalAiInterviewScreen(
+          conversationStore: _store,
+          service: service,
+          testCloudEmbeddingRetrieval: retrieval,
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      Future<void> send(String text) async {
+        await tester.enterText(find.byType(TextField), text);
+        await tester.pump();
+        await tester.tap(find.byTooltip('发送'));
+        await tester.pumpAndSettle();
+      }
+
+      await send(previousTurn);
+      expect(service.sentTexts, [previousTurn]);
+      await send(currentTurn);
+
+      expect(service.sentTexts, [previousTurn, currentTurn]);
+      expect(receivedEmbeddingQueries, [currentTurn]);
+      expect(receivedEmbeddingQueries.single, isNot(contains(previousTurn)));
+      expect(receivedOriginalQueries, hasLength(1));
+      expect(receivedOriginalQueries.single, contains(currentTurn));
+      expect(receivedOriginalQueries.single, isNot(currentTurn));
+    },
+  );
+
   testWidgets(
     'sends a text interview turn and renders the local reply',
     (tester) async {
@@ -7615,6 +7715,178 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     }
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Stage 7 Cloud Embedding sends only the current authored turn, not history',
+    (tester) async {
+      final store = _MemoryConversationStore();
+      final service = _TextSendService();
+      final provider = AiProviderConfig(
+        providerId: 'app-embedding-provider',
+        displayName: 'App Embedding Provider',
+        protocolAdapterId: AiOpenAiEmbeddingAdapter.adapterIdentity,
+        baseUrl: 'https://embedding.example.test/v1',
+      );
+      final model = AiModelConfig(
+        modelConfigId: 'app-embedding-model',
+        displayName: 'App Cloud Embedding',
+        taskKind: AiTaskKind.embedding,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'embedding-model',
+        providerId: provider.providerId,
+        apiProtocolId: AiOpenAiEmbeddingAdapter.protocolIdentity,
+        modelFingerprint: 'app-embedding-fingerprint',
+        tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
+        tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
+        maxInputTokens: 8192,
+        embeddingDimension: 3,
+        embeddingNormalization: 'l2',
+        maxBatchItems: 16,
+      );
+      final resolvedModel = AiResolvedTaskModel(
+        requestedTaskKind: AiTaskKind.embedding,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfig: model,
+        provider: provider,
+      );
+      final originalQueries = <String>[];
+      final embeddingQueries = <String>[];
+      final cloudRetrieval = AiCloudEmbeddingAppRetrieval.forTesting(
+        resolveIfConfigured: () async => resolvedModel,
+        retrieve: ({
+          required String requestId,
+          required String originalQuery,
+          required String embeddingQuery,
+          required String queryId,
+          required int topK,
+        }) async {
+          originalQueries.add(originalQuery);
+          embeddingQueries.add(embeddingQuery);
+          return CandidateEvidenceBatch(
+            requestId: requestId,
+            originalQuery: originalQuery,
+            derivedQueries: [
+              DerivedEvidenceQuery(
+                queryId: queryId,
+                query: embeddingQuery,
+                reasons: const ['CURRENT_USER_TEXT'],
+              ),
+            ],
+            status: CandidateEvidenceBatchStatus.missing,
+            candidates: const [],
+            diagnostics: const ['AI_EMBEDDING_VECTOR_NO_MATCHES'],
+          );
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            conversationStore: store,
+            service: service,
+            imagePicker: _EmptyLocalAiImagePicker(),
+            testCloudEmbeddingRetrieval: cloudRetrieval,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> send(String text) async {
+        await tester.enterText(find.byType(TextField).first, text);
+        await tester.pump();
+        await tester.tap(find.byTooltip('??'));
+        await tester.pumpAndSettle();
+      }
+
+      await send('??????????');
+      await send('????');
+
+      expect(originalQueries, hasLength(2));
+      expect(embeddingQueries, hasLength(2));
+      expect(embeddingQueries.first, '??????????');
+      expect(originalQueries.last, contains('??????????'));
+      expect(originalQueries.last, contains('????'));
+      expect(embeddingQueries.last, '????');
+      expect(embeddingQueries.last, isNot(contains('???')));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'configured Cloud Embedding failure stops the answer instead of silently falling back',
+    (tester) async {
+      final store = _MemoryConversationStore();
+      final service = _TextSendService();
+      final provider = AiProviderConfig(
+        providerId: 'failed-embedding-provider',
+        displayName: 'Failed Embedding Provider',
+        protocolAdapterId: AiOpenAiEmbeddingAdapter.adapterIdentity,
+        baseUrl: 'https://embedding.example.test/v1',
+      );
+      final model = AiModelConfig(
+        modelConfigId: 'failed-embedding-model',
+        displayName: 'Failed Cloud Embedding',
+        taskKind: AiTaskKind.embedding,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'embedding-model',
+        providerId: provider.providerId,
+        apiProtocolId: AiOpenAiEmbeddingAdapter.protocolIdentity,
+        modelFingerprint: 'failed-embedding-fingerprint',
+        tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
+        tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
+        maxInputTokens: 8192,
+        embeddingDimension: 3,
+        embeddingNormalization: 'l2',
+        maxBatchItems: 16,
+      );
+      final resolvedModel = AiResolvedTaskModel(
+        requestedTaskKind: AiTaskKind.embedding,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfig: model,
+        provider: provider,
+      );
+      final cloudRetrieval = AiCloudEmbeddingAppRetrieval.forTesting(
+        resolveIfConfigured: () async => resolvedModel,
+        retrieve: ({
+          required String requestId,
+          required String originalQuery,
+          required String embeddingQuery,
+          required String queryId,
+          required int topK,
+        }) async {
+          throw const AiCloudEmbeddingAppRetrievalException(
+            'AI_CLOUD_EMBEDDING_TRANSPORT_FAILED',
+          );
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            conversationStore: store,
+            service: service,
+            imagePicker: _EmptyLocalAiImagePicker(),
+            testCloudEmbeddingRetrieval: cloudRetrieval,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, '桔梗汤的组成有哪些？');
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+
+      expect(
+        service.sentTexts,
+        isEmpty,
+        reason: '配置的 Cloud Embedding 失败后，不得调用生成模型或退回旧检索。',
+      );
+      expect(find.textContaining('云端 Embedding 知识检索未能完成'), findsOneWidget);
+      expect(find.textContaining('未自动切换到其他检索方式或模型'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
 }
 

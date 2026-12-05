@@ -3,9 +3,57 @@ import 'package:nihaisha_app/data/formula_repository.dart';
 import 'package:nihaisha_app/data/herb_repository.dart';
 import 'package:nihaisha_app/data/acupuncture_repository.dart';
 import 'package:nihaisha_app/data/acupoint_repository.dart';
+import 'package:nihaisha_app/models/ai_evidence.dart';
 import 'package:nihaisha_app/models/evidence_ranking_decision.dart';
 import 'package:nihaisha_app/services/assistant_knowledge_context.dart';
+import 'package:nihaisha_app/services/ai_hybrid_evidence_ranking_policy.dart';
 import 'package:nihaisha_app/services/classic_search_service.dart';
+
+CandidateEvidenceBatch _vectorEmbeddingBatch(
+  String query, {
+  CandidateEvidenceBatchStatus status = CandidateEvidenceBatchStatus.retrieved,
+  List<String> diagnostics = const ['AI_EMBEDDING_CANDIDATE_ORDER_PRESERVED'],
+  List<CandidateEvidence>? candidates,
+}) {
+  final values = candidates ??
+      (status == CandidateEvidenceBatchStatus.retrieved
+          ? const [
+              CandidateEvidence(
+                evidenceId: 'embedding:herb:chaihu:chunk-1',
+                sourceId: 'herb:柴胡',
+                origin: CandidateEvidenceOrigin.appData,
+                materialKind: 'herb',
+                title: '柴胡',
+                excerpt: '向量索引保留的柴胡本草条目摘录。',
+                queryId: 'embedding-query',
+                retrievalMethod: 'AI_EMBEDDING_VECTOR',
+                matchBasis: 'EMBEDDING_SIMILARITY',
+                completeness: CandidateEvidenceCompleteness.complete,
+                sourceKey: 'herb',
+                sourceLabel: 'App本草库',
+                localBacklink: 'assets/data/herbs.json#name=柴胡',
+                hasLocalBacklink: true,
+                chunkId: 'herb:chaihu:chunk-1',
+                sourceVersion: 'source-version-1',
+                verificationStatus: 'UNKNOWN',
+              ),
+            ]
+          : const <CandidateEvidence>[]);
+  return CandidateEvidenceBatch(
+    requestId: 'embedding-request-1',
+    originalQuery: query,
+    derivedQueries: [
+      DerivedEvidenceQuery(
+        queryId: 'embedding-query',
+        query: query,
+        reasons: const ['CURRENT_USER_TEXT'],
+      ),
+    ],
+    status: status,
+    candidates: values,
+    diagnostics: diagnostics,
+  );
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -535,6 +583,91 @@ void main() {
     expect(cases, contains('[App医案库 · 条目'));
     expect(cases, contains('知识库条目定位：medical_case:'));
     expect(cases, contains('来源标识：medical_case:'));
+  });
+
+  test('ACTIVE Cloud Embedding candidates enter the hybrid evidence context without confidence promotion', () async {
+    const query = '柴胡的本草资料';
+    final result = await AssistantKnowledgeContextBuilder.buildWithSourcesAsync(
+      query,
+      embeddingBatch: _vectorEmbeddingBatch(query),
+    );
+
+    expect(result.status, AssistantKnowledgeRetrievalStatus.retrieved);
+    expect(
+      result.rankedEvidenceSet?.strategyId,
+      AiHybridEvidenceRankingPolicy.strategyId,
+    );
+    expect(
+      result.text,
+      contains('向量索引保留的柴胡本草条目摘录。'),
+    );
+    expect(result.text, contains('来源核验状态：UNKNOWN'));
+    expect(result.text, contains('相似度不是可信度或来源核验结论'));
+    expect(result.text, isNot(contains('cosineSimilarity=')));
+    expect(
+      result.rankedEvidence.any((item) => item.sourceId == 'herb:柴胡'),
+      isTrue,
+    );
+    final snapshot = result.candidateSnapshot.singleWhere(
+      (candidate) => candidate.retrievalMethod == 'AI_EMBEDDING_VECTOR',
+    );
+    expect(snapshot.verificationStatus, 'UNKNOWN');
+    expect(result.modelContextText, contains('向量索引保留的柴胡本草条目摘录。'));
+    expect(result.modelContextText, isNot(contains('herb:柴胡')));
+    expect(result.modelContextText, isNot(contains('assets/data/herbs.json')));
+  });
+
+  test('an unconfigured vector index fails instead of silently using legacy retrieval', () async {
+    const query = '桔梗汤的组成';
+    final result = await AssistantKnowledgeContextBuilder.buildWithSourcesAsync(
+      query,
+      embeddingBatch: _vectorEmbeddingBatch(
+        query,
+        status: CandidateEvidenceBatchStatus.missing,
+        diagnostics: const ['AI_EMBEDDING_VECTOR_INDEX_NOT_CONFIGURED'],
+      ),
+    );
+
+    expect(result.status, AssistantKnowledgeRetrievalStatus.failed);
+    expect(result.failureMessage, contains('AI_EMBEDDING_VECTOR_INDEX_NOT_CONFIGURED'));
+    expect(result.text, isEmpty);
+    expect(result.rankedEvidence, isEmpty);
+  });
+
+  test('a valid ACTIVE index with no vector matches preserves the exact legacy context', () async {
+    const query = '柴胡的本草资料';
+    final legacy = await AssistantKnowledgeContextBuilder.buildWithSourcesAsync(query);
+    final withNoVectorMatches =
+        await AssistantKnowledgeContextBuilder.buildWithSourcesAsync(
+      query,
+      embeddingBatch: _vectorEmbeddingBatch(
+        query,
+        status: CandidateEvidenceBatchStatus.missing,
+        diagnostics: const ['AI_EMBEDDING_VECTOR_NO_MATCHES'],
+      ),
+    );
+
+    expect(withNoVectorMatches.status, legacy.status);
+    expect(withNoVectorMatches.text, legacy.text);
+    expect(
+      withNoVectorMatches.rankedEvidence.map((item) => item.sourceId).toList(),
+      legacy.rankedEvidence.map((item) => item.sourceId).toList(),
+    );
+    expect(
+      withNoVectorMatches.rankedEvidenceSet?.strategyId,
+      legacy.rankedEvidenceSet?.strategyId,
+    );
+  });
+
+  test('vector batches must belong to the exact current App retrieval query', () async {
+    final result = await AssistantKnowledgeContextBuilder.buildWithSourcesAsync(
+      '柴胡的本草资料',
+      embeddingBatch: _vectorEmbeddingBatch('earlier conversation query'),
+    );
+
+    expect(result.status, AssistantKnowledgeRetrievalStatus.failed);
+    expect(result.failureMessage, contains('AI_EMBEDDING_QUERY_ORIGINAL_TEXT_MISMATCH'));
+    expect(result.text, isEmpty);
   });
 
   test('生产检索回传完整排序决策与最终呈现预算且不扩大可引用集合', () async {

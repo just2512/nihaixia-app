@@ -5,6 +5,8 @@ import '../data/guji_data.dart';
 import '../data/medical_case_data.dart';
 import '../models/ai_evidence.dart';
 import '../models/evidence_ranking_decision.dart';
+import 'ai_embedding_candidate_evidence_mapper.dart';
+import 'ai_hybrid_evidence_ranking_policy.dart';
 import 'classic_evidence_pipeline.dart';
 import 'multi_source_evidence_pipeline.dart';
 import 'local_structured_evidence_pipeline.dart';
@@ -413,12 +415,14 @@ class AssistantKnowledgeContextBuilder {
   static Future<AssistantKnowledgeContextResult> buildWithSourcesAsync(
     String query, {
     bool includeMedicalCases = false,
+    CandidateEvidenceBatch? embeddingBatch,
   }) async {
     late final AssistantKnowledgeContextBuildResult built;
     try {
       built = await buildWithEvidenceAsync(
         query,
         includeMedicalCases: includeMedicalCases,
+        embeddingBatch: embeddingBatch,
       );
     } catch (error) {
       return AssistantKnowledgeContextResult(
@@ -699,6 +703,7 @@ class AssistantKnowledgeContextBuilder {
   static Future<AssistantKnowledgeContextBuildResult> buildWithEvidenceAsync(
     String query, {
     bool includeMedicalCases = false,
+    CandidateEvidenceBatch? embeddingBatch,
   }) async {
     final normalized = query.trim();
     if (normalized.isEmpty) {
@@ -854,13 +859,37 @@ class AssistantKnowledgeContextBuilder {
       }
     }
 
+    if (embeddingBatch != null) {
+      if (embeddingBatch.originalQuery != normalized) {
+        throw StateError('AI_EMBEDDING_QUERY_ORIGINAL_TEXT_MISMATCH');
+      }
+      final isExpectedNoMatch =
+          embeddingBatch.status == CandidateEvidenceBatchStatus.missing &&
+              embeddingBatch.candidates.isEmpty &&
+              embeddingBatch.diagnostics.contains(
+                'AI_EMBEDDING_VECTOR_NO_MATCHES',
+              );
+      if (embeddingBatch.diagnostics.contains(
+            'AI_EMBEDDING_VECTOR_INDEX_NOT_CONFIGURED',
+          ) ||
+          (embeddingBatch.status != CandidateEvidenceBatchStatus.retrieved &&
+              !isExpectedNoMatch)) {
+        throw StateError(
+          embeddingBatch.diagnostics.isEmpty
+              ? 'AI_EMBEDDING_VECTOR_RETRIEVAL_INCOMPLETE'
+              : embeddingBatch.diagnostics.join(','),
+        );
+      }
+      sourceBatches.add(embeddingBatch);
+    }
+
     final combinedBatch = MultiSourceEvidencePipeline.combine(
       requestId: '${requestId}:all-sources',
       originalQuery: normalized,
       sourceBatches: sourceBatches,
     );
-    final rankedEvidenceSet = SourceAwareLegacyEvidenceRanker.rank(
-      combinedBatch.candidates,
+    final rankedEvidenceSet = const AiHybridEvidenceRankingPolicy().rank(
+      candidates: combinedBatch.candidates,
       requestId: combinedBatch.requestId,
     );
     final candidatesById = {
@@ -1005,6 +1034,28 @@ class AssistantKnowledgeContextBuilder {
           evidenceEndOffsets[evidenceId] = buffer.length;
         }
       }
+    }
+
+    // Cloud vector candidates are already in ACTIVE-generation cosine
+    // order. Preserve that sequence without exposing cosine values as scores,
+    // confidence, or source-verification evidence.
+    for (final evidenceId in rankedEvidenceSet.orderedEvidenceIds) {
+      final candidate = candidatesById[evidenceId]!;
+      if (candidate.retrievalMethod !=
+          AiEmbeddingCandidateEvidenceMapper.retrievalMethod) {
+        continue;
+      }
+      evidenceStartOffsets[evidenceId] = buffer.length;
+      buffer
+        ..writeln('[App Embedding 向量检索 · ${candidate.sourceLabel} · ${candidate.title}]')
+        ..writeln('资料类型：App 本地知识库条目')
+        ..writeln('来源标识：${candidate.sourceId}')
+        ..writeln('知识库条目定位：${candidate.localBacklink}')
+        ..writeln('来源版本：${candidate.sourceVersion ?? 'UNKNOWN'}')
+        ..writeln('来源核验状态：${candidate.verificationStatus}')
+        ..writeln('检索方式：ACTIVE 向量索引相似检索；相似度不是可信度或来源核验结论')
+        ..writeln('条目内容摘录：${candidate.excerpt}');
+      evidenceEndOffsets[evidenceId] = buffer.length;
     }
 
     final rawResult = buffer.toString();
