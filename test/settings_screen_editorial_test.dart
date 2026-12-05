@@ -195,6 +195,7 @@ void main() {
     expect(find.text('云端 AI'), findsNothing);
     expect(find.text('云端供应商与模型'), findsNothing);
 
+    expect(find.text('\u4f7f\u7528 AI \u9700\u8981\u4e13\u4e1a\u7248\u6388\u6743\uff0c\u70b9\u51fb\u53ef\u67e5\u770b\u63d0\u793a\u3002'), findsOneWidget);
     await tester.tap(toggle);
     await tester.pump();
 
