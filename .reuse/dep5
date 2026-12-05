@@ -1168,3 +1168,12 @@ Files:
  pubspec.lock
 License: NOASSERTION
 Comment: Knowledge-base/third-party excluded content; source-license review retained.
+
+
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 3 Cloud text runtime composition and contract tests.
+
+Files:
+ docs/tasks/AI-CLOUD-TEXT-APP-RUNTIME-COMPOSITION-20261205.md
+ lib/services/ai_cloud_reasoning_app_runtime.dart
+ test/ai_cloud_reasoning_app_runtime_test.dart
