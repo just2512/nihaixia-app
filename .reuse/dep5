@@ -1656,3 +1656,11 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Cloud-only Embedding vector query orchestration, query-only userText consent/Gateway invocation, active-generation/source/tokenizer validation and focused regression tests; ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-HYBRID-EVIDENCE-RANKING-POLICY-20261204.md
+ lib/services/ai_hybrid_evidence_ranking_policy.dart
+ test/ai_hybrid_evidence_ranking_policy_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored deterministic hybrid evidence ranking policy preserving legacy source limits and pre-ranked ACTIVE-generation vector order without score fusion or source-verification promotion; ownership evidence remains required.
