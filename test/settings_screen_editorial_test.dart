@@ -25,6 +25,67 @@ Future<void> _scrollToAiSettings(WidgetTester tester) async {
   expect(find.text('\u4f7f\u7528 AI'), findsWidgets);
 }
 
+Future<void> _scrollToSettingsEntry(
+  WidgetTester tester,
+  String label,
+) async {
+  final list = find.byType(ListView).first;
+  final target = find.text(label);
+  for (var attempt = 0; attempt < 10; attempt++) {
+    if (target.evaluate().isNotEmpty) {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      return;
+    }
+    await tester.drag(list, const Offset(0, -240));
+    await tester.pumpAndSettle();
+  }
+  expect(target, findsOneWidget);
+}
+
+Future<void> _pumpAuthorizedSettingsWithAiEnabled(
+  WidgetTester tester,
+) async {
+  final entitlement = _FixedEntitlementService(
+    EntitlementSnapshot(
+      status: EntitlementServiceStatus.active,
+      aiAccess: true,
+    ),
+  );
+  await tester.runAsync(() async {
+    await SettingsRepository.instance.load();
+    await SettingsRepository.instance.setAiEnabled(false);
+  });
+
+  await tester.pumpWidget(MaterialApp(
+    theme: ThemeData(
+      useMaterial3: true,
+      colorScheme: AppColors.colorSchemeFor(Brightness.light),
+      extensions: [AppColors.light],
+    ),
+    home: EntitlementServiceScope(
+      service: entitlement,
+      child: const SettingsScreen(),
+    ),
+  ));
+  await tester.pump();
+  await _scrollToAiSettings(tester);
+
+  final toggle = find.byWidgetPredicate(
+    (widget) => widget is SwitchListTile &&
+        widget.title is Text &&
+        (widget.title as Text).data == '\u4f7f\u7528 AI',
+  );
+  await tester.tap(toggle);
+  await tester.pump();
+  await tester.runAsync(() async {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  });
+  await tester.pumpAndSettle();
+  expect(SettingsRepository.instance.aiEnabled, isTrue);
+  expect(find.text('AI 运行方式'), findsOneWidget);
+}
+
 class _UnusedLicensePlatform implements LicensePlatform {
   @override
   Future<String?> readActiveToken() async => null;
@@ -309,44 +370,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('本地与云端入口分别打开对应的模型设置范围', (tester) async {
-    final entitlement = _FixedEntitlementService(
-      EntitlementSnapshot(
-        status: EntitlementServiceStatus.active,
-        aiAccess: true,
-      ),
-    );
-    await tester.runAsync(() async {
-      await SettingsRepository.instance.load();
-      await SettingsRepository.instance.setAiEnabled(false);
-    });
-
-    await tester.pumpWidget(MaterialApp(
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: AppColors.colorSchemeFor(Brightness.light),
-        extensions: [AppColors.light],
-      ),
-      home: EntitlementServiceScope(
-        service: entitlement,
-        child: const SettingsScreen(),
-      ),
-    ));
-    await tester.pump();
-    await _scrollToAiSettings(tester);
-
-    final toggle = find.byWidgetPredicate(
-      (widget) => widget is SwitchListTile &&
-          widget.title is Text &&
-          (widget.title as Text).data == '使用 AI',
-    );
-    await tester.tap(toggle);
-    await tester.pump();
-    await tester.scrollUntilVisible(
-      find.text('本地模型与任务选择'),
-      220,
-      scrollable: find.byType(Scrollable).first,
-    );
+  testWidgets('本地模型入口只打开本地设置范围', (tester) async {
+    await _pumpAuthorizedSettingsWithAiEnabled(tester);
+    await _scrollToSettingsEntry(tester, '本地模型与任务选择');
     await tester.tap(find.text('本地模型与任务选择'));
     await tester.pump();
     await tester.runAsync(() async {
@@ -358,21 +384,15 @@ void main() {
     expect(find.text('本地模型配置'), findsOneWidget);
     expect(find.text('云端供应商连接'), findsNothing);
     expect(find.byKey(const ValueKey('add-provider')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('云端 AI'),
-      220,
-      scrollable: find.byType(Scrollable).first,
-    );
+  testWidgets('云端供应商入口只打开云端设置范围', (tester) async {
+    await _pumpAuthorizedSettingsWithAiEnabled(tester);
+    await _scrollToSettingsEntry(tester, '云端 AI');
     await tester.tap(find.text('云端 AI'));
     await tester.pump();
-    await tester.scrollUntilVisible(
-      find.text('云端供应商与模型'),
-      220,
-      scrollable: find.byType(Scrollable).first,
-    );
+    await _scrollToSettingsEntry(tester, '云端供应商与模型');
     await tester.tap(find.text('云端供应商与模型'));
     await tester.pump();
     await tester.runAsync(() async {
