@@ -1666,15 +1666,29 @@ License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored deterministic hybrid evidence ranking policy preserving legacy source limits and pre-ranked ACTIVE-generation vector order without score fusion or source-verification promotion; ownership evidence remains required.
 
 Files:
- docs/tasks/AI-CLOUD-RERANKER-REQUEST-BUILDER-20261204.md
- lib/services/ai_cloud_reranker_request_builder.dart
- test/ai_cloud_reranker_request_builder_test.dart
+ assets/tokenizers/cl100k_base.tiktoken
+Copyright: NOASSERTION
+License: NOASSERTION
+Comment: OpenAI cl100k_base third-party BPE vocabulary, pinned by SHA-256 223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7. Preserve upstream MIT provenance; excluded from the Fork commercial grant.
+
+Files:
+ docs/tasks/AI-CL100K-EXACT-TOKENIZER-20261205.md
+ lib/services/ai_cl100k_base_tokenizer.dart
+ test/ai_cl100k_base_tokenizer_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-owned exact cl100k tokenizer integration, reference-vector/checksum tests, and Stage 6 task card; ownership evidence remains required.
+
+Files:
+  docs/tasks/AI-CLOUD-RERANKER-REQUEST-BUILDER-20261204.md
+  lib/services/ai_cloud_reranker_request_builder.dart
+  test/ai_cloud_reranker_request_builder_test.dart
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Cloud Reranker request projection with exact tokenizer-bound budgets, privacy-safe temporary candidate IDs, original evidence-object preservation and focused regression tests; production tokenizer and App call-site remain separate gates; ownership evidence remains required.
 
 Files:
- lib/services/ai_tokenizer_model_binding.dart
+  lib/services/ai_tokenizer_model_binding.dart
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored exact Provider/runtime/model/tokenizer identity binding for fail-closed token counting; it does not supply a tokenizer implementation; ownership evidence remains required.
