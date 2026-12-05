@@ -501,6 +501,70 @@ void main() {
       ))?.modelConfigId,
       'runtime-choice-cloud-model',
     );
+
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        runtimeScope: AiRuntimeKind.local,
+        repository: repository,
+        credentialVault: vault,
+        asyncExecutor: <T>(operation) =>
+            _queueScreenOperation<T>(tester, operation),
+      ),
+    ));
+    await _pumpUntilUiSettled(tester);
+    expect(find.text('本地模型配置'), findsOneWidget);
+    expect(find.text('云端供应商连接'), findsNothing);
+    expect(find.byKey(const ValueKey('add-provider')), findsNothing);
+    expect(find.text('本地模型导入尚未开放'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(key),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _pumpUntilUiSettled(tester);
+    final localScopeLabels = tester
+        .widget<DropdownButton<String>>(find.descendant(
+          of: find.byKey(key),
+          matching: find.byType(DropdownButton<String>),
+        ))
+        .items!
+        .map((item) => (item.child as Text).data)
+        .whereType<String>()
+        .toList();
+    expect(localScopeLabels, contains('本地 · Local E4B'));
+    expect(localScopeLabels.any((label) => label == '云端 · Cloud Model'), isFalse);
+
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        runtimeScope: AiRuntimeKind.cloud,
+        repository: repository,
+        credentialVault: vault,
+        asyncExecutor: <T>(operation) =>
+            _queueScreenOperation<T>(tester, operation),
+      ),
+    ));
+    await _pumpUntilUiSettled(tester);
+    expect(find.text('云端供应商连接'), findsOneWidget);
+    expect(find.byKey(const ValueKey('add-provider')), findsOneWidget);
+    expect(find.text('本地模型配置'), findsNothing);
+    expect(find.text('本地模型导入尚未开放'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.byKey(key),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _pumpUntilUiSettled(tester);
+    final cloudScopeLabels = tester
+        .widget<DropdownButton<String>>(find.descendant(
+          of: find.byKey(key),
+          matching: find.byType(DropdownButton<String>),
+        ))
+        .items!
+        .map((item) => (item.child as Text).data)
+        .whereType<String>()
+        .toList();
+    expect(cloudScopeLabels, contains('云端 · Cloud Model'));
+    expect(cloudScopeLabels.any((label) => label == '本地 · Local E4B'), isFalse);
   });
 
   _boundedTestWidgets('retrieval tasks expose deterministic option, never chat inheritance',
