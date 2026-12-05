@@ -358,6 +358,8 @@ void main() {
         runtimeKind: AiRuntimeKind.local,
         modelIdentifier: 'local-model-id',
         localAssetId: 'local-text-asset',
+        contextWindowTokens: 8192,
+        maxOutputTokens: 512,
       ),
     );
     await repository.saveTaskSelection(
