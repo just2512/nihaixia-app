@@ -481,6 +481,15 @@ void main() {
       'runtime-choice-local-model',
     );
 
+    for (var attempt = 0;
+        attempt < 8 && taskSelection.evaluate().isEmpty;
+        attempt++) {
+      await tester.drag(scrollable, const Offset(0, -350));
+      await tester.pumpAndSettle();
+    }
+    expect(taskSelection, findsOneWidget);
+    await tester.ensureVisible(taskSelection);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(key));
     await tester.pump();
     await tester.tap(find.text('云端 \u00b7 Cloud Model').last);
