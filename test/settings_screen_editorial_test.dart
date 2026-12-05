@@ -92,6 +92,10 @@ Future<void> _pumpAuthorizedSettingsWithAiEnabled(
   await tester.pumpAndSettle();
   expect(SettingsRepository.instance.aiEnabled, isTrue);
   expect(find.text('AI 运行方式'), findsOneWidget);
+  expect(find.text('本地 AI 配置'), findsNothing);
+  await tester.tap(find.text('本地 AI'));
+  await tester.pump();
+  expect(find.text('本地 AI 配置'), findsOneWidget);
 }
 
 class _UnusedLicensePlatform implements LicensePlatform {
@@ -309,7 +313,7 @@ void main() {
     expect(find.text('云端 AI'), findsNothing);
   });
 
-  testWidgets('已取得 ai_access 的用户点击后直接开启并显示本地与云端选项', (tester) async {
+  testWidgets('已取得 ai_access 的用户直接开启，但必须主动选择运行方式后才显示配置', (tester) async {
     final entitlement = _FixedEntitlementService(
       EntitlementSnapshot(
         status: EntitlementServiceStatus.unlicensed,
@@ -359,9 +363,18 @@ void main() {
 
     expect(SettingsRepository.instance.aiEnabled, isTrue);
     expect(find.text('AI 运行方式'), findsOneWidget);
+    expect(find.text('本地 AI'), findsOneWidget);
+    expect(find.text('云端 AI'), findsOneWidget);
+    expect(find.text('本地 AI 配置'), findsNothing);
+    expect(find.text('云端 AI 配置'), findsNothing);
+    expect(find.text('本地模型与任务选择'), findsNothing);
+    expect(find.text('云端供应商与模型'), findsNothing);
+
+    await tester.tap(find.text('本地 AI'));
+    await tester.pump();
     expect(find.text('本地 AI 配置'), findsOneWidget);
     expect(find.text('本地模型与任务选择'), findsOneWidget);
-    expect(find.text('云端供应商与模型'), findsNothing);
+    expect(find.text('云端 AI 配置'), findsNothing);
 
     await tester.tap(find.text('云端 AI'));
     await tester.pump();
