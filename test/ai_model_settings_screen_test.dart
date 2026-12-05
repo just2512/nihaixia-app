@@ -503,6 +503,7 @@ void main() {
     );
 
     await tester.pumpWidget(MaterialApp(
+      key: const ValueKey('local-runtime-scope-app'),
       home: AiModelSettingsScreen(
         runtimeScope: AiRuntimeKind.local,
         repository: repository,
@@ -535,6 +536,7 @@ void main() {
     expect(localScopeLabels.any((label) => label == '云端 · Cloud Model'), isFalse);
 
     await tester.pumpWidget(MaterialApp(
+      key: const ValueKey('cloud-runtime-scope-app'),
       home: AiModelSettingsScreen(
         runtimeScope: AiRuntimeKind.cloud,
         repository: repository,
