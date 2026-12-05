@@ -2,7 +2,7 @@
 
 > Status: IMPLEMENTATION IN PROGRESS
 > Base branch: `feat/ai-cl100k-exact-tokenizer-20261205`
-> Base SHA: `643abeaa22be4395cd6b6743baad52c38e6840dc`
+> Base SHA: `e6ad11fd003e8b8279af257bdc64a870e0a38aac` (merged into branch via `508833043c57c4b4d8e78db29c3b350ceb0b9305`)
 > Owner: Remote / Stage 6 Cloud Reranker token binding
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §14 Stage 6 and §15
 > Dependencies: PR #713 exact `AiCl100kBaseTokenizer`; PR #709 existing `AiRerankerTokenCounter` and `AiTokenizerModelBinding` contracts
