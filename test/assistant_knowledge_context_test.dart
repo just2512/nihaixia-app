@@ -762,7 +762,7 @@ void main() {
     const originalQuery = '历史对话 + 本轮柴胡和黄芩本草资料';
     const currentTurn = '本轮用户输入柴胡和黄芩';
     final candidates = [
-      const CandidateEvidence(
+      CandidateEvidence(
         evidenceId: 'embedding:herb:chaihu:chunk-1',
         sourceId: 'herb:柴胡',
         origin: CandidateEvidenceOrigin.appData,
@@ -781,7 +781,7 @@ void main() {
         sourceVersion: 'herb-source-v1',
         verificationStatus: 'UNKNOWN',
       ),
-      const CandidateEvidence(
+      CandidateEvidence(
         evidenceId: 'embedding:herb:huangqin:chunk-1',
         sourceId: 'herb:黄芩',
         origin: CandidateEvidenceOrigin.appData,
@@ -848,10 +848,14 @@ void main() {
           .toList(),
     );
     expect(
-      result.candidateSnapshot
-          .where((candidate) => candidate.retrievalMethod == 'AI_EMBEDDING_VECTOR')
-          .every((candidate) => candidate.verificationStatus == 'UNKNOWN'),
+      capturedCandidates.every(
+        (candidate) => candidate.verificationStatus == 'UNKNOWN',
+      ),
       isTrue,
+    );
+    expect(
+      result.text,
+      contains('来源核验状态：UNKNOWN'),
     );
     expect(
       result.rankedEvidenceSet?.diagnostics,

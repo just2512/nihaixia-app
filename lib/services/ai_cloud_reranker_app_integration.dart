@@ -208,7 +208,9 @@ class AiCloudRerankerAppIntegration {
           if (current == null ||
               current.selectionMode ==
                   AiTaskModelSelectionMode.deterministicUnconfigured) {
-            return null;
+            throw const AiCloudRerankerAppIntegrationException(
+              'AI_CLOUD_RERANKER_SELECTION_CHANGED_DURING_REQUEST',
+            );
           }
 
           final prepared = await requestBuilder.build(
