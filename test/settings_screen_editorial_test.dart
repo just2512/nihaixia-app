@@ -10,6 +10,7 @@ import 'package:nihaisha_app/licensing/license_verifier.dart';
 import 'package:nihaisha_app/models/ai_local_model_asset.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
+import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/screens/settings_screen.dart';
 import 'package:nihaisha_app/services/entitlement_service.dart';
 import 'package:nihaisha_app/theme/app_colors.dart';
@@ -65,7 +66,14 @@ Future<void> _pumpAuthorizedSettingsWithAiEnabled(
     ),
     home: EntitlementServiceScope(
       service: entitlement,
-      child: const SettingsScreen(),
+      child: SettingsScreen(
+        aiModelSettingsAsyncExecutor: <T>(operation) async => <Object>[
+          <AiProviderConfig>[],
+          <AiModelConfig>[],
+          <AiLocalModelAsset>[],
+          <AiTaskModelSelection>[],
+        ] as T,
+      ),
     ),
   ));
   await tester.pump();
@@ -374,14 +382,12 @@ void main() {
     await _pumpAuthorizedSettingsWithAiEnabled(tester);
     await _scrollToSettingsEntry(tester, '本地模型与任务选择');
     await tester.tap(find.text('本地模型与任务选择'));
-    // The model editor performs asynchronous SQLite/Vault loading behind an
-    // indeterminate spinner. Verify the route scope via its app-bar title;
-    // the editor's dedicated tests cover the loaded Local-only body.
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
 
     expect(find.text('本地 AI 模型与任务'), findsOneWidget);
-    expect(find.text('云端 AI 供应商与模型'), findsNothing);
+    expect(find.text('本地模型配置'), findsOneWidget);
+    expect(find.text('云端供应商连接'), findsNothing);
+    expect(find.byKey(const ValueKey('add-provider')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -392,11 +398,13 @@ void main() {
     await tester.pump();
     await _scrollToSettingsEntry(tester, '云端供应商与模型');
     await tester.tap(find.text('云端供应商与模型'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
 
     expect(find.text('云端 AI 供应商与模型'), findsOneWidget);
-    expect(find.text('本地 AI 模型与任务'), findsNothing);
+    expect(find.text('云端供应商连接'), findsOneWidget);
+    expect(find.byKey(const ValueKey('add-provider')), findsOneWidget);
+    expect(find.text('本地模型配置'), findsNothing);
+    expect(find.text('本地模型导入尚未开放'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

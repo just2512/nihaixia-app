@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show kDebugMode, visibleForTesting;
 import 'package:flutter/material.dart';
 
 import '../data/settings_repository.dart';
@@ -17,7 +17,15 @@ import '../utils/fold_aware_routes.dart';
 /// 独立设置页：集中所有「模块级可自定义」设置，并与各排盘页内的开关双向同步。
 /// 紫微 / 八字 的「晚子时」「长生十二神口径」读取同一份共享设置，保证全局一致。
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({
+    super.key,
+    @visibleForTesting this.aiModelSettingsAsyncExecutor,
+  });
+
+  /// Allows widget tests to control the model editor's asynchronous reads.
+  /// Production callers leave this null and use the normal SQLite/Vault path.
+  @visibleForTesting
+  final AiModelSettingsAsyncExecutor? aiModelSettingsAsyncExecutor;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -181,7 +189,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     Navigator.of(context).push(
       FoldAwareMaterialPageRoute<void>(
         sourceContext: context,
-        builder: (_) => AiModelSettingsScreen(runtimeScope: runtimeScope),
+        builder: (_) => AiModelSettingsScreen(
+          runtimeScope: runtimeScope,
+          asyncExecutor: widget.aiModelSettingsAsyncExecutor,
+        ),
       ),
     );
   }
