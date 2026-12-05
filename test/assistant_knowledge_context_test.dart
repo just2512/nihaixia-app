@@ -7,6 +7,7 @@ import 'package:nihaisha_app/models/ai_evidence.dart';
 import 'package:nihaisha_app/models/evidence_ranking_decision.dart';
 import 'package:nihaisha_app/services/assistant_knowledge_context.dart';
 import 'package:nihaisha_app/services/ai_hybrid_evidence_ranking_policy.dart';
+import 'package:nihaisha_app/services/ai_cloud_reranker_app_integration.dart';
 import 'package:nihaisha_app/services/classic_search_service.dart';
 
 CandidateEvidenceBatch _vectorEmbeddingBatch(
@@ -754,6 +755,133 @@ void main() {
       medical.length,
       lessThanOrEqualTo(AssistantKnowledgeContextBuilder.maxContextCharacters),
     );
+  });
+
+
+  test('Cloud Reranker applies only a validated permutation to App-retained candidates', () async {
+    const originalQuery = '历史对话 + 本轮柴胡和黄芩本草资料';
+    const currentTurn = '本轮用户输入柴胡和黄芩';
+    final candidates = [
+      const CandidateEvidence(
+        evidenceId: 'embedding:herb:chaihu:chunk-1',
+        sourceId: 'herb:柴胡',
+        origin: CandidateEvidenceOrigin.appData,
+        materialKind: 'herb',
+        title: '柴胡',
+        excerpt: '柴胡本草条目摘要。',
+        queryId: 'embedding-query',
+        retrievalMethod: 'AI_EMBEDDING_VECTOR',
+        matchBasis: 'EMBEDDING_SIMILARITY',
+        completeness: CandidateEvidenceCompleteness.complete,
+        sourceKey: 'herb',
+        sourceLabel: 'App本草库',
+        localBacklink: 'assets/data/herbs.json#name=柴胡',
+        hasLocalBacklink: true,
+        chunkId: 'herb:chaihu:chunk-1',
+        sourceVersion: 'herb-source-v1',
+        verificationStatus: 'UNKNOWN',
+      ),
+      const CandidateEvidence(
+        evidenceId: 'embedding:herb:huangqin:chunk-1',
+        sourceId: 'herb:黄芩',
+        origin: CandidateEvidenceOrigin.appData,
+        materialKind: 'herb',
+        title: '黄芩',
+        excerpt: '黄芩本草条目摘要。',
+        queryId: 'embedding-query',
+        retrievalMethod: 'AI_EMBEDDING_VECTOR',
+        matchBasis: 'EMBEDDING_SIMILARITY',
+        completeness: CandidateEvidenceCompleteness.complete,
+        sourceKey: 'herb',
+        sourceLabel: 'App本草库',
+        localBacklink: 'assets/data/herbs.json#name=黄芩',
+        hasLocalBacklink: true,
+        chunkId: 'herb:huangqin:chunk-1',
+        sourceVersion: 'herb-source-v1',
+        verificationStatus: 'UNKNOWN',
+      ),
+    ];
+    final batch = CandidateEvidenceBatch(
+      requestId: 'embedding-request-1',
+      originalQuery: originalQuery,
+      derivedQueries: const [
+        DerivedEvidenceQuery(
+          queryId: 'embedding-query',
+          query: currentTurn,
+          reasons: ['CURRENT_USER_TEXT'],
+        ),
+      ],
+      status: CandidateEvidenceBatchStatus.retrieved,
+      candidates: candidates,
+      diagnostics: const ['AI_EMBEDDING_CANDIDATE_ORDER_PRESERVED'],
+    );
+    String? capturedQuery;
+    List<CandidateEvidence> capturedCandidates = const [];
+    final reranker = AiCloudRerankerAppIntegration.forTesting(
+      rerank: ({required query, required candidates}) async {
+        capturedQuery = query;
+        capturedCandidates = candidates;
+        return candidates.reversed.toList(growable: false);
+      },
+    );
+
+    final result = await AssistantKnowledgeContextBuilder.buildWithSourcesAsync(
+      originalQuery,
+      embeddingBatch: batch,
+      rerankerQuery: currentTurn,
+      cloudReranker: reranker,
+    );
+
+    expect(result.status, AssistantKnowledgeRetrievalStatus.retrieved);
+    expect(capturedQuery, currentTurn);
+    expect(capturedQuery, isNot(contains('历史对话')));
+    expect(capturedCandidates.length, greaterThanOrEqualTo(2));
+    expect(
+      result.rankedEvidenceSet?.strategyId,
+      contains('CLOUD_RERANKER_ORDERED_IDS'),
+    );
+    expect(
+      result.rankedEvidenceSet?.orderedEvidenceIds.take(2).toList(),
+      capturedCandidates.reversed
+          .take(2)
+          .map((candidate) => candidate.evidenceId)
+          .toList(),
+    );
+    expect(
+      result.candidateSnapshot
+          .where((candidate) => candidate.retrievalMethod == 'AI_EMBEDDING_VECTOR')
+          .every((candidate) => candidate.verificationStatus == 'UNKNOWN'),
+      isTrue,
+    );
+    expect(
+      result.rankedEvidenceSet?.diagnostics,
+      contains('CLOUD_RERANKER_COMPLETE_ID_PERMUTATION_VALIDATED'),
+    );
+  });
+
+  test('configured Cloud Reranker failure is returned as a hard retrieval failure', () async {
+    const query = '柴胡的本草资料';
+    final reranker = AiCloudRerankerAppIntegration.forTesting(
+      rerank: ({required query, required candidates}) async {
+        throw const AiCloudRerankerAppIntegrationException(
+          'AI_CLOUD_RERANKER_TRANSPORT_FAILED',
+        );
+      },
+    );
+
+    final result = await AssistantKnowledgeContextBuilder.buildWithSourcesAsync(
+      query,
+      cloudReranker: reranker,
+      rerankerQuery: query,
+    );
+
+    expect(result.status, AssistantKnowledgeRetrievalStatus.failed);
+    expect(
+      result.failureMessage,
+      'AI_CLOUD_RERANKER_FAILED:AI_CLOUD_RERANKER_TRANSPORT_FAILED',
+    );
+    expect(result.text, isEmpty);
+    expect(result.rankedEvidence, isEmpty);
   });
 
 }
