@@ -745,7 +745,7 @@ void main() {
     )));
     await _runRepositoryWrite(tester, () => repository.saveModelConfig(AiModelConfig(
       modelConfigId: 'model-disabled',
-      displayName: '云端 ? Disabled model',
+      displayName: 'Disabled model',
       taskKind: AiTaskKind.textReasoning,
       runtimeKind: AiRuntimeKind.cloud,
       modelIdentifier: 'model-disabled-id',
@@ -757,7 +757,7 @@ void main() {
     )));
     await _runRepositoryWrite(tester, () => repository.saveModelConfig(AiModelConfig(
       modelConfigId: 'model-provider-disabled',
-      displayName: '云端 ? Provider disabled model',
+      displayName: 'Provider disabled model',
       taskKind: AiTaskKind.textReasoning,
       runtimeKind: AiRuntimeKind.cloud,
       modelIdentifier: 'model-provider-disabled-id',
@@ -776,7 +776,7 @@ void main() {
     await _runRepositoryWrite(tester, () => repository.saveProvider(missingProvider));
     await _runRepositoryWrite(tester, () => repository.saveModelConfig(AiModelConfig(
       modelConfigId: 'model-provider-missing',
-      displayName: '云端 ? Provider missing model',
+      displayName: 'Provider missing model',
       taskKind: AiTaskKind.textReasoning,
       runtimeKind: AiRuntimeKind.cloud,
       modelIdentifier: 'model-provider-missing-id',
@@ -837,16 +837,16 @@ void main() {
       (item) => item.value == 'model-provider-disabled',
     );
     expect(disabledModel.enabled, isFalse);
-    expect((disabledModel.child as Text).data, 'Disabled model（模型已停用）');
+    expect((disabledModel.child as Text).data, '云端 · Disabled model（模型已停用）');
     expect(disabledProviderModel.enabled, isFalse);
     expect((disabledProviderModel.child as Text).data,
-        'Provider disabled model（供应商已停用）');
+        '云端 · Provider disabled model（供应商已停用）');
     final missingProviderModel = dropdown.items!.singleWhere(
       (item) => item.value == 'model-provider-missing',
     );
     expect(missingProviderModel.enabled, isFalse);
     expect((missingProviderModel.child as Text).data,
-        'Provider missing model（供应商配置缺失）');
+        '云端 · Provider missing model（供应商配置缺失）');
     expect(
       dropdown.items!.singleWhere((item) => item.value == 'model-current').enabled,
       isTrue,
