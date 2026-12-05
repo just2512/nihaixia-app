@@ -40,8 +40,9 @@ Provide the production implementation of the existing request-builder token-coun
 ## Exact-HEAD execution history
 
 - Combined PR #709 HEAD `9d65b836638acde9e96098cbff1aeaeca2a439e8` initially failed Branch validation and Flutter static analysis because four references used the tokenizer instance for the static `tokenizerId` / `tokenizerRevision` getters. The same analyzer diagnostics appeared in both jobs; the remaining 475 analyzer INFO notices were not the failure cause.
-- Remote fix commit `fa88285c6384d74d02299a329624850696133e80` updates `lib/services/ai_cl100k_reranker_token_counter.dart` to access `AiCl100kBaseTokenizer.tokenizerId` and `.tokenizerRevision` through the class, while token counting remains delegated to the loaded tokenizer instance. It also makes the loaded tokenizer a private named constructor argument.
-- The exact new HEAD must rerun all five required gates. Older results on `9d65b836...` are historical and do not carry forward.
+- Remote fix commit `fa88285c6384d74d02299a329624850696133e80` corrected the four static identity getter accesses through `AiCl100kBaseTokenizer`; token counting remains delegated to the loaded tokenizer instance.
+- The next exact HEAD `ea1014ef...` then exposed two constructor diagnostics: the private named parameter `_tokenizer` could not be passed from the factory and the public `tokenizer` parameter was still required. Fix commit `b8b05c3dee67230301eea6d3615343f190d638f7` restores the public typed parameter `tokenizer`, assigns it to `_tokenizer` in the initializer, and calls the private constructor with `tokenizer:`. No counting, model-binding or fallback semantics changed.
+- All five required gates must rerun against the exact HEAD containing this constructor correction. Results on `9d65b836...` and `ea1014ef...` are historical and do not carry forward.
 
 ## Non-goals
 
