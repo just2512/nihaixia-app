@@ -285,9 +285,22 @@ void main() {
     });
 
     expect(SettingsRepository.instance.aiEnabled, isTrue);
-    expect(find.text('本地 AI'), findsOneWidget);
-    expect(find.text('云端 AI'), findsOneWidget);
+    expect(find.text('AI 运行方式'), findsOneWidget);
+    expect(find.text('本地 AI 配置'), findsOneWidget);
+    expect(find.text('本地模型与任务选择'), findsOneWidget);
+    expect(find.text('云端供应商与模型'), findsNothing);
+
+    await tester.tap(find.text('云端 AI'));
+    await tester.pump();
+    expect(find.text('云端 AI 配置'), findsOneWidget);
     expect(find.text('云端供应商与模型'), findsOneWidget);
+    expect(find.text('本地 AI 配置'), findsNothing);
+    expect(find.text('本地模型与任务选择'), findsNothing);
+
+    await tester.tap(find.text('本地 AI'));
+    await tester.pump();
+    expect(find.text('本地 AI 配置'), findsOneWidget);
+    expect(find.text('云端 AI 配置'), findsNothing);
     expect(find.textContaining('需要专业版授权'), findsNothing);
     expect(tester.takeException(), isNull);
   });

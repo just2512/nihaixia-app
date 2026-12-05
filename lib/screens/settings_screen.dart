@@ -22,8 +22,11 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
+enum _AiSettingsRuntime { local, cloud }
+
 class _SettingsScreenState extends State<SettingsScreen> {
   final _settings = SettingsRepository.instance;
+  _AiSettingsRuntime _selectedAiRuntime = _AiSettingsRuntime.local;
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -65,26 +68,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               if (hasAiAccess && _settings.aiEnabled) ...[
                 const Divider(height: AppSpacing.xl),
-                _sectionTitle('本地 AI'),
-                const LocalAiBackendSettingsTile(),
-                ListTile(
-                  leading: const Icon(Icons.memory_outlined),
-                  title: const Text('本地模型与任务选择'),
-                  subtitle: const Text('为各项 AI 任务选择已登记的本地模型'),
-                  trailing: const Icon(Icons.chevron_right),
-                  contentPadding: EdgeInsets.zero,
-                  onTap: _openAiModelSettings,
+                _sectionTitle('AI 运行方式'),
+                SegmentedButton<_AiSettingsRuntime>(
+                  segments: const [
+                    ButtonSegment(
+                      value: _AiSettingsRuntime.local,
+                      icon: Icon(Icons.memory_outlined),
+                      label: Text('本地 AI'),
+                    ),
+                    ButtonSegment(
+                      value: _AiSettingsRuntime.cloud,
+                      icon: Icon(Icons.cloud_outlined),
+                      label: Text('云端 AI'),
+                    ),
+                  ],
+                  selected: {_selectedAiRuntime},
+                  onSelectionChanged: (selection) {
+                    setState(() => _selectedAiRuntime = selection.single);
+                  },
                 ),
-                const Divider(height: AppSpacing.xl),
-                _sectionTitle('云端 AI'),
-                ListTile(
-                  leading: const Icon(Icons.cloud_outlined),
-                  title: const Text('云端供应商与模型'),
-                  subtitle: const Text('配置云端供应商，并按任务明确选择本地或云端模型'),
-                  trailing: const Icon(Icons.chevron_right),
-                  contentPadding: EdgeInsets.zero,
-                  onTap: _openAiModelSettings,
+                const SizedBox(height: AppSpacing.sm),
+                const Text(
+                  '这里只切换当前配置面板；各任务实际使用的模型仍由任务模型分配明确决定。',
                 ),
+                const SizedBox(height: AppSpacing.md),
+                if (_selectedAiRuntime == _AiSettingsRuntime.local) ...[
+                  _sectionTitle('本地 AI 配置'),
+                  const LocalAiBackendSettingsTile(),
+                  ListTile(
+                    leading: const Icon(Icons.memory_outlined),
+                    title: const Text('本地模型与任务选择'),
+                    subtitle: const Text('查看本地模型资产并配置各项任务使用的模型'),
+                    trailing: const Icon(Icons.chevron_right),
+                    contentPadding: EdgeInsets.zero,
+                    onTap: _openAiModelSettings,
+                  ),
+                ] else ...[
+                  _sectionTitle('云端 AI 配置'),
+                  ListTile(
+                    leading: const Icon(Icons.cloud_outlined),
+                    title: const Text('云端供应商与模型'),
+                    subtitle: const Text('配置云端供应商，并为各项任务明确选择模型'),
+                    trailing: const Icon(Icons.chevron_right),
+                    contentPadding: EdgeInsets.zero,
+                    onTap: _openAiModelSettings,
+                  ),
+                ],
               ],
               const Divider(height: AppSpacing.xl),
               if (entitlementService != null) ...[
@@ -108,8 +137,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _clearHistoryTile(cs),
               _exportTile(cs),
               _clearCacheTile(cs),
-              if (hasAiAccess && _settings.aiEnabled) const LocalAiDataClearTile(),
-              if (hasAiAccess && _settings.aiEnabled && kDebugMode)
+              if (hasAiAccess &&
+                  _settings.aiEnabled &&
+                  _selectedAiRuntime == _AiSettingsRuntime.local)
+                const LocalAiDataClearTile(),
+              if (hasAiAccess &&
+                  _settings.aiEnabled &&
+                  _selectedAiRuntime == _AiSettingsRuntime.local &&
+                  kDebugMode)
                 const LocalAiTraceDebugTile(),
               const Divider(height: AppSpacing.xl),
               _aboutTile(cs),
