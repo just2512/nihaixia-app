@@ -4,8 +4,53 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:nihaisha_app/data/database_helper.dart';
 import 'package:nihaisha_app/data/settings_repository.dart';
+import 'package:nihaisha_app/licensing/license_model.dart';
+import 'package:nihaisha_app/licensing/license_platform.dart';
+import 'package:nihaisha_app/licensing/license_verifier.dart';
+import 'package:nihaisha_app/services/entitlement_service.dart';
 import 'package:nihaisha_app/screens/settings_screen.dart';
 import 'package:nihaisha_app/theme/app_colors.dart';
+
+
+class _UnusedLicensePlatform implements LicensePlatform {
+  @override
+  Future<String?> readActiveToken() async => null;
+
+  @override
+  Future<void> writeActiveTokenAtomically(String token) async {}
+
+  @override
+  Future<void> deleteActiveToken() async {}
+
+  @override
+  Future<DeviceKeyInfo> getDeviceKey() async =>
+      throw const LicensePlatformFailure('NOT_USED');
+
+  @override
+  Future<DeviceKeyInfo> createDeviceKeyForActivation() async =>
+      throw const LicensePlatformFailure('NOT_USED');
+
+  @override
+  Future<String> signActivationRequest(String payloadBase64Url) async => '';
+
+  @override
+  Future<DeviceKeyInfo> checkPrivateKeyUsability() async =>
+      throw const LicensePlatformFailure('NOT_USED');
+}
+
+class _FixedEntitlementService extends EntitlementService {
+  _FixedEntitlementService(EntitlementSnapshot value)
+      : _value = value,
+        super(
+          platform: _UnusedLicensePlatform(),
+          verifier: LicenseVerifier(keyRing: LicenseKeyRing(keys: const [])),
+        );
+
+  final EntitlementSnapshot _value;
+
+  @override
+  EntitlementSnapshot get snapshot => _value;
+}
 
 void main() {
   setUpAll(() {
@@ -125,66 +170,109 @@ void main() {
     expect(find.text('深色'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
-  testWidgets('统一 AI 总开关缺省开启并持久化用户选择', (tester) async {
+  testWidgets('未取得专业版授权时不允许开启 AI，且隐藏本地和云端子设置', (tester) async {
     await tester.runAsync(() async {
       await SettingsRepository.instance.load();
+      await SettingsRepository.instance.setAiEnabled(false);
     });
-    expect(SettingsRepository.instance.aiEnabled, isTrue);
 
     await tester.pumpWidget(
-      MaterialApp(
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: AppColors.colorSchemeFor(Brightness.light),
-          extensions: [AppColors.light],
-        ),
-        home: const SettingsScreen(),
-      ),
+      const MaterialApp(home: SettingsScreen()),
     );
     await tester.pump();
 
     await tester.scrollUntilVisible(
-      find.text('统一 AI 总开关'),
+      find.text('使用 AI').last,
       220,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('统一 AI 总开关'), findsOneWidget);
-    await tester.tap(find.text('统一 AI 总开关'));
-    await tester.pump();
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-    });
-
-    expect(SettingsRepository.instance.aiEnabled, isFalse);
-    expect(
-      await tester.runAsync(
-        () => DatabaseHelper.instance.getSetting('ai_enabled'),
-      ),
-      'false',
+    final toggle = find.byWidgetPredicate(
+      (widget) => widget is SwitchListTile &&
+          widget.title is Text &&
+          (widget.title as Text).data == '使用 AI',
     );
+    expect(toggle, findsOneWidget);
+    expect(find.text('本地 AI'), findsNothing);
+    expect(find.text('云端 AI'), findsNothing);
+    expect(find.text('云端供应商与模型'), findsNothing);
 
+    await tester.tap(toggle);
+    await tester.pump();
+
+    expect(find.textContaining('使用 AI 需要专业版授权'), findsOneWidget);
+    expect(SettingsRepository.instance.aiEnabled, isFalse);
+    expect(find.text('本地 AI'), findsNothing);
+    expect(find.text('云端 AI'), findsNothing);
+  });
+
+  testWidgets('旧用户已存储开启偏好但授权未生效时仍隐藏 AI 子设置', (tester) async {
     await tester.runAsync(() async {
       await SettingsRepository.instance.load();
+      await SettingsRepository.instance.setAiEnabled(true);
     });
-    expect(SettingsRepository.instance.aiEnabled, isFalse);
 
-    await tester.tap(find.text('统一 AI 总开关'));
+    await tester.pumpWidget(const MaterialApp(home: SettingsScreen()));
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('使用 AI').last,
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    final toggle = tester.widget<SwitchListTile>(find.byWidgetPredicate(
+      (widget) => widget is SwitchListTile &&
+          widget.title is Text &&
+          (widget.title as Text).data == '使用 AI',
+    ));
+    expect(toggle.value, isFalse);
+    expect(find.text('本地 AI'), findsNothing);
+    expect(find.text('云端 AI'), findsNothing);
+  });
+
+  testWidgets('已取得 ai_access 的用户点击后直接开启并显示本地与云端选项', (tester) async {
+    final entitlement = _FixedEntitlementService(
+      EntitlementSnapshot(
+        status: EntitlementServiceStatus.active,
+        aiAccess: true,
+      ),
+    );
+    await tester.runAsync(() async {
+      await SettingsRepository.instance.load();
+      await SettingsRepository.instance.setAiEnabled(false);
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: EntitlementServiceScope(
+          service: entitlement,
+          child: const SettingsScreen(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('使用 AI').last,
+      220,
+      scrollable: find.byType(Scrollable).first,
+    );
+
+    final toggle = find.byWidgetPredicate(
+      (widget) => widget is SwitchListTile &&
+          widget.title is Text &&
+          (widget.title as Text).data == '使用 AI',
+    );
+    await tester.tap(toggle);
     await tester.pump();
     await tester.runAsync(() async {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
+
     expect(SettingsRepository.instance.aiEnabled, isTrue);
-    expect(
-      await tester.runAsync(
-        () => DatabaseHelper.instance.getSetting('ai_enabled'),
-      ),
-      'true',
-    );
-    await tester.runAsync(() async {
-      await DatabaseHelper.instance.setSetting('ai_enabled', 'unexpected-value');
-      await SettingsRepository.instance.load();
-    });
-    expect(SettingsRepository.instance.aiEnabled, isFalse);
+    expect(find.text('本地 AI'), findsOneWidget);
+    expect(find.text('云端 AI'), findsOneWidget);
+    expect(find.text('云端供应商与模型'), findsOneWidget);
+    expect(find.textContaining('需要专业版授权'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
 }
