@@ -176,7 +176,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     bool hasAiAccess,
   ) {
     if (hasAiAccess) {
-      return '启用后可选择本地 AI 或云端 AI；关闭不会删除授权、模型配置、凭证或历史';
+      return '启用 AI 学习与辅助功能；关闭后保留模型配置、本地模型和凭证。';
     }
     return switch (entitlementService?.snapshot.status) {
       EntitlementServiceStatus.checking =>

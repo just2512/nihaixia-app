@@ -364,6 +364,10 @@ void main() {
     });
 
     expect(SettingsRepository.instance.aiEnabled, isTrue);
+    expect(
+      find.text('启用 AI 学习与辅助功能；关闭后保留模型配置、本地模型和凭证。'),
+      findsOneWidget,
+    );
     expect(find.text('AI 运行方式'), findsOneWidget);
     expect(find.text('本地 AI'), findsOneWidget);
     expect(find.text('云端 AI'), findsOneWidget);

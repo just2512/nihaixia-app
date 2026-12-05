@@ -180,3 +180,9 @@ The exact-HEAD run on `ae5881f61cac4bb1118042cb5f48eafd853ea7e5` showed the Prov
 - Scope is limited to `SettingsScreen`, its existing editorial Widget test, and this task card. No new license-inventory path is introduced.
 
 - **Exact-HEAD test-harness correction:** initial Branch validation static analysis passed and the new explicit runtime-choice assertions passed. The existing `_scrollToSettingsEntry` helper then timed out in `pumpAndSettle()` after a Local panel was revealed because `LocalAiBackendSettingsTile` exposes an indeterminate loading animation. The helper now pumps the finite scroll duration instead of waiting for all tickers to stop; product code and assertions are unchanged.
+
+
+## 2026-12-05 AI switch helper copy alignment
+
+- The authorized switch subtitle is `启用 AI 学习与辅助功能；关闭后保留模型配置、本地模型和凭证。`.
+- Added an exact Widget assertion for this copy. Unauthorized entitlement reasons remain unchanged.
