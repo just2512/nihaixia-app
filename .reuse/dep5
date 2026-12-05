@@ -1175,3 +1175,8 @@ Files:
  test/ai_cloud_reasoning_app_runtime_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 3 Cloud text runtime composition and contract tests.
+
+Files:
+ docs/tasks/AI-CLOUD-TEXT-ASSISTANT-CALLSITE-20261205.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 3 production Assistant Cloud text callsite and regression handoff task record.

@@ -14,6 +14,7 @@ import 'package:nihaisha_app/models/ai_evidence.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
+import 'package:nihaisha_app/models/reasoning_response.dart';
 import 'package:nihaisha_app/models/assistant_tool_result.dart';
 import 'package:nihaisha_app/models/bookmark.dart';
 import 'package:nihaisha_app/models/diagnosis.dart';
@@ -1464,6 +1465,10 @@ void main() {
       factory: databaseFactoryFfi,
       directoryPath: screenTestDatabaseDirectory.path,
     );
+    // The production app opens its database before constructing the Assistant
+    // screen. Prewarm the test database so widget pumpAndSettle measures screen
+    // animations rather than the first SQLite schema initialization.
+    await DatabaseHelper.instance.database;
   });
 
   tearDownAll(() async {
@@ -1475,6 +1480,7 @@ void main() {
 
   setUp(() {
     _store = _MemoryConversationStore();
+    LocalAiInterviewScreen.testDefaultCloudTextSelection = false;
   });
   const imagePickerChannel = MethodChannel('plugins.flutter.io/image_picker');
   final messenger =
@@ -1485,12 +1491,45 @@ void main() {
   });
 
   tearDown(() {
+    LocalAiInterviewScreen.testDefaultCloudTextSelection = null;
     messenger.setMockMethodCallHandler(imagePickerChannel, null);
     messenger.setMockMethodCallHandler(
       const MethodChannel('plugins.flutter.io/path_provider'),
       null,
     );
   });
+
+  testWidgets(
+    'settles while the explicit text runtime selection is still being resolved',
+    (tester) async {
+      final service = _TextSendService();
+      final selection = Completer<bool>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            conversationStore: _store,
+            service: service,
+            testResolveCloudTextSelection: () => selection.future,
+          ),
+        ),
+      );
+
+      // The persisted selection is deliberately held open. The screen must
+      // remain visually stable and must not query Native before the runtime
+      // choice is known.
+      await tester.pumpAndSettle();
+      expect(find.text('正在读取文本任务模型配置…'), findsOneWidget);
+      expect(service.statusCalls, 0);
+
+      selection.complete(false);
+      await tester.pump();
+      await tester.pumpAndSettle();
+
+      expect(service.statusCalls, 1);
+      expect(find.text('正在读取文本任务模型配置…'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     're-enables stop after a recorder stop failure and accepts a successful retry',
@@ -8003,5 +8042,57 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     },
   );
 
-}
 
+  testWidgets(
+    'explicit Cloud text selection dispatches without Native status or inference',
+    (tester) async {
+      final service = _TextSendService();
+      var cloudDispatchCalls = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            conversationStore: _store,
+            service: service,
+            testCloudTextSelection: true,
+            testCloudTextReasoningDispatcher: ({
+              required request,
+              required knowledge,
+              required roleContext,
+              required sessionState,
+            }) async {
+              cloudDispatchCalls++;
+              final evidenceIds = request.rankedEvidence
+                  .map((item) => item.evidenceId)
+                  .toList();
+              return ReasoningResponseDecodeResult(
+                status: ReasoningResponseStatus.completed,
+                diagnostics: const [],
+                response: ReasoningResponse(
+                  requestId: request.requestId,
+                  responseKind: ReasoningResponseKind.answer,
+                  status: ReasoningResponseStatus.completed,
+                  segments: const ['Cloud test answer'],
+                  referencedEvidenceIds: evidenceIds,
+                  unknowns: const [],
+                  conflicts: const [],
+                  omittedEvidenceIds: const [],
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(service.statusCalls, 0);
+      await tester.enterText(find.byType(TextField).first, 'Explain how the solar system formed.');
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.arrow_upward));
+      await tester.pumpAndSettle();
+      expect(cloudDispatchCalls, 1);
+      expect(service.statusCalls, 0);
+      expect(service.sentTexts, isEmpty);
+      expect(find.text('Cloud test answer'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
