@@ -1664,3 +1664,17 @@ Files:
 Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored deterministic hybrid evidence ranking policy preserving legacy source limits and pre-ranked ACTIVE-generation vector order without score fusion or source-verification promotion; ownership evidence remains required.
+
+Files:
+ assets/tokenizers/cl100k_base.tiktoken
+Copyright: NOASSERTION
+License: NOASSERTION
+Comment: OpenAI cl100k_base third-party BPE vocabulary, pinned by SHA-256 223921b76ee99bde995b7ff738513eef100fb51d18c93597a113bcffe865b2a7. Preserve upstream MIT provenance; excluded from the Fork commercial grant.
+
+Files:
+ docs/tasks/AI-CL100K-EXACT-TOKENIZER-20261205.md
+ lib/services/ai_cl100k_base_tokenizer.dart
+ test/ai_cl100k_base_tokenizer_test.dart
+Copyright: 2026 just2512 (subject to documented ownership or sufficient sublicensing rights)
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-owned exact cl100k tokenizer integration, reference-vector/checksum tests, and Stage 6 task card; ownership evidence remains required.

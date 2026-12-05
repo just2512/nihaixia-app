@@ -826,6 +826,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.7.12"
+  token_counter:
+    dependency: "direct main"
+    description:
+      name: token_counter
+      sha256: 4b1855b62d64525abf83b09f2ae7f106cfaf65b358c844d47ae2e049141ecab2
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.0"
   tuple:
     dependency: transitive
     description:
