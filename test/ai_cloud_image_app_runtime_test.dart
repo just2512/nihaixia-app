@@ -560,4 +560,64 @@ void main() {
       client.close();
     },
   );
+
+  test(
+    'Provider endpoint changed during preflight blocks generation request',
+    () async {
+      final provider =
+          await configureImageTask(allowImage: true, inheritTextModel: false);
+      final paths = <String>[];
+      final client = MockClient((request) async {
+        paths.add(request.url.path);
+        if (request.url.path == '/v1/responses/input_tokens') {
+          // Keep the Provider identity stable but change its persisted endpoint
+          // while the token preflight is in flight.
+          await repository.saveProvider(
+            AiProviderConfig(
+              providerId: provider.providerId,
+              displayName: provider.displayName,
+              protocolAdapterId: provider.protocolAdapterId,
+              baseUrl: 'https://changed.example.test/v1',
+              credentialRef: provider.credentialRef,
+              enabled: provider.enabled,
+              createdAt: provider.createdAt,
+              updatedAt: provider.updatedAt.add(const Duration(seconds: 1)),
+            ),
+          );
+          return http.Response(
+            jsonEncode({
+              'object': 'response.input_tokens',
+              'input_tokens': 37,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('generation must not be sent', 500);
+      });
+      final transport = AiHttpTransport(client: client);
+      final runtime = await AiCloudImageAppRuntime.create(
+        accessCoordinator: accessCoordinator,
+        repository: repository,
+        consentRepository: consentRepository,
+        credentialVault: vault,
+        transport: transport,
+      );
+
+      await expectLater(
+        runtime.dispatchImage(imageRequest()),
+        throwsA(
+          isA<AiCloudImageInvocationException>().having(
+            (error) => error.code,
+            'code',
+            'AI_PROVIDER_SELECTION_CHANGED',
+          ),
+        ),
+      );
+
+      expect(paths, ['/v1/responses/input_tokens']);
+      runtime.dispose();
+      client.close();
+    },
+  );
 }
