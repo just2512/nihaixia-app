@@ -1,9 +1,9 @@
 # AI-CLOUD-RERANKER-20261202 ? Stage 6 Cloud Reranker Adapter + Invocation Foundation
 
-> Status: Stage 6 Cloud adapter, consent/Gateway invocation, request projection and exact cl100k production counter implemented in PR #709; production App Gateway registration/callsite remains MISSING; exact-head five-gate CI pending
+> Status: Stage 6 Adapter, consent/Gateway invocation, request projection and exact cl100k counter implemented; opt-in live Provider harness added in PR #736; production App Gateway registration/callsite and real Provider call remain MISSING
 > Owner: Remote owns source, tests, task cards, DEP5/Fork inventory, ledger, PR and CI; Local owns Find N2 device TRACE only
-> Base: master@2c100f1244a04ddc817d9888758ea88c1eae5997 (synchronized by merge d5c0096c176ac497040753f49ca0040f2d9405a8)
-> Branch: feat/ai-cloud-reranker-pipeline-post-708-20261205
+> Base: master@0a3bf691fa880564b4c88ff989751c1fe7d203a5
+> Branch: test/ai-cloud-embedding-live-provider-e2e-20261206 (PR #736 harness)
 > Plan: `docs/ai-local-cloud-model-development-plan.md` sections 8, 13.5, 14 Stage 6, 14.1, 15
 
 ## Scope

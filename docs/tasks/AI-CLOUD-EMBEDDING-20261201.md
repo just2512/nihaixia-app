@@ -1,6 +1,6 @@
 # AI-CLOUD-EMBEDDING-20261201 — Stage 6 Cloud Embedding Adapter
 
-> Status: IN_PROGRESS / protocol Adapter + provider-bound Gateway invocation service; live Provider E2E pending
+> Status: IN_PROGRESS / Adapter and provider-bound Gateway invocation service implemented; opt-in live Provider harness added in PR #736; real Provider call MISSING
 > Owner: Remote
 > Base: master \`b6aa3edfbd7babb21ef6a2ca0ed0a93530c56892\`
 > Branch: \`fix/ai-cloud-embedding-response-model-binding-20261204\`
