@@ -491,6 +491,51 @@ void main() {
       client.close();
     });
 
+    test('invalid credentials are rejected before preflight and generation',
+        () async {
+      final invalidCredentials = <String?>[
+        null,
+        '',
+        '   ',
+        'secret\rforged',
+        'secret\nforged',
+      ];
+      final client = _Client((_) async => _reply(_successfulResponse()));
+      final adapter = _adapter(client);
+      final model = _model();
+      final request = _pinned(model, _image());
+
+      for (final credential in invalidCredentials) {
+        await expectLater(
+          adapter.preflight(
+            model: model,
+            request: request,
+            credential: credential,
+          ),
+          throwsA(isA<AiOpenAiResponsesImageException>().having(
+            (error) => error.code,
+            'code',
+            'AI_CREDENTIAL_INVALID',
+          )),
+        );
+        await expectLater(
+          adapter.invoke(
+            model: model,
+            request: request,
+            credential: credential,
+          ),
+          throwsA(isA<AiOpenAiResponsesImageException>().having(
+            (error) => error.code,
+            'code',
+            'AI_CREDENTIAL_INVALID',
+          )),
+        );
+      }
+
+      expect(client.requests, isEmpty);
+      client.close();
+    });
+
     test('provider failures expose stable codes without response body',
         () async {
       final client = _Client((_) async => http.StreamedResponse(
