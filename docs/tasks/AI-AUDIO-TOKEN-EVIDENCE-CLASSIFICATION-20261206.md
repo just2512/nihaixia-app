@@ -95,3 +95,15 @@ Reference material:
 - Adds an audioUnderstanding Gateway regression proving that missing numeric Provider estimate evidence returns TOKEN_BUDGET_UNKNOWN before the Adapter is invoked (dispatch count remains zero).
 - No production Gateway/Adapter behavior changes; no audio capability or live Provider evidence is claimed.
 - Exact commit: 721af680f3c429311ad7781af38f0beb88240e3a. All five required gates must pass on the final PR HEAD.
+
+
+## Exact-HEAD acceptance close-out — 2026-12-06
+
+- Final PR HEAD: `64fb9fbfb98b87ace7975e207229c20b8c88c597`.
+- Branch validation / static analysis / changed tests: SUCCESS (run `47635497665`, job `146037614397`).
+- Flutter full regression: SUCCESS (run `47635497665`, job `146037614655`).
+- Android arm64 APK + JVM: SUCCESS (run `47635497665`, job `146039787073`).
+- PR required gate: SUCCESS (run `47635497665`, job `146041202523`).
+- Fork License inventory/boundary: SUCCESS (run `47635497514`, job `146037571553`).
+- All five required gates are PASS on this exact HEAD. No result is inherited from an earlier SHA.
+- Audio capability remains UNKNOWN: this PR proves no-dispatch on unverified/missing token estimates only; it does not add a production Audio Adapter, a matched generation/preflight upper-bound contract, live Provider evidence, or Find N2 evidence.
