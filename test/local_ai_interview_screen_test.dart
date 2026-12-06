@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -349,6 +350,21 @@ Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
 class _EmptyLocalAiImagePicker implements LocalAiImagePicker {
   @override
   Future<String?> retrieveLostImagePath() async => null;
+
+  @override
+  Future<String?> pickCameraImagePath() async => null;
+
+  @override
+  Future<String?> pickGalleryImagePath() async => null;
+}
+
+class _RecoveredLocalAiImagePicker implements LocalAiImagePicker {
+  _RecoveredLocalAiImagePicker(this.path);
+
+  final String path;
+
+  @override
+  Future<String?> retrieveLostImagePath() async => path;
 
   @override
   Future<String?> pickCameraImagePath() async => null;
@@ -8095,4 +8111,93 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'explicit Cloud text selection retains a recovered image and blocks text-only send',
+    (tester) async {
+      final store = _MemoryConversationStore();
+      final service = _TextSendService();
+      final attachmentDirectory =
+          await Directory.systemTemp.createTemp('cloud-text-image-boundary-');
+      final attachmentStore = LocalAiAttachmentStore(
+        directoryProvider: () async => attachmentDirectory,
+      );
+      final fixturePath = attachmentDirectory.path + '/picked-image.png';
+      var cloudDispatchCalls = 0;
+
+      try {
+        final recorder = ui.PictureRecorder();
+        final canvas = ui.Canvas(
+          recorder,
+          const ui.Rect.fromLTWH(0, 0, 480, 480),
+        );
+        canvas.drawRect(
+          const ui.Rect.fromLTWH(0, 0, 480, 480),
+          ui.Paint()..color = const ui.Color(0xFF808080),
+        );
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(480, 480);
+        final imageData = await image.toByteData(
+          format: ui.ImageByteFormat.png,
+        );
+        image.dispose();
+        picture.dispose();
+        if (imageData == null) {
+          throw StateError('TEST_IMAGE_ENCODING_FAILED');
+        }
+        await File(fixturePath).writeAsBytes(imageData.buffer.asUint8List());
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: LocalAiInterviewScreen(
+              conversationStore: store,
+              service: service,
+              imagePicker: _RecoveredLocalAiImagePicker(fixturePath),
+              attachmentStore: attachmentStore,
+              testCloudTextSelection: true,
+              testCloudTextReasoningDispatcher: ({
+                required request,
+                required knowledge,
+                required roleContext,
+                required sessionState,
+              }) async {
+                cloudDispatchCalls++;
+                throw StateError('UNEXPECTED_CLOUD_TEXT_DISPATCH');
+              },
+            ),
+          ),
+        );
+        await _pumpUntilFound(tester, find.byTooltip('\u79fb\u9664\u7167\u7247'));
+
+        expect(
+          find.text(
+            '\u820c\u8c61\u7167\u7247\u5df2\u9009\u3002\u8bf7\u786e\u8ba4\u5149\u7ebf\u81ea\u7136\u3001\u5bf9\u7126\u6e05\u6670\u3001\u65e0\u6ee4\u955c\u3002',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<TextField>(find.byType(TextField).first).enabled,
+          isFalse,
+          reason: 'Stage 3 text-only Cloud must not accept an image attachment.',
+        );
+        expect(
+          tester.widget<IconButton>(find.byTooltip('\u53d1\u9001')).onPressed,
+          isNull,
+        );
+        expect(await attachmentStore.listOwnedFiles(), hasLength(1));
+        expect(service.statusCalls, 0);
+        expect(service.sentTexts, isEmpty);
+        expect(service.sentAttachmentPaths, isEmpty);
+        expect(cloudDispatchCalls, 0);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await attachmentStore.clearAll();
+        if (await attachmentDirectory.exists()) {
+          await attachmentDirectory.delete(recursive: true);
+        }
+      }
+    },
+  );
+
 }

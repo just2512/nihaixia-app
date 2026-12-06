@@ -47,3 +47,12 @@ PR #719 was merged at 3e2f860514030940a75509f305d54d3cab20475d. PR #726 was merg
 - Regular merge commit `9664e2e2d6da1cf1cefe8149a4199ed7d186a746` brings the Stage 8 scoped model-editor regression merge into this branch; the Stage 3 code paths and single-owner boundaries are unchanged.
 - Previous-parent-SHA CI (not transferable to this task-card update): Fork License SUCCESS (`47611047194`); Branch validation and Flutter full regression are IN_PROGRESS (`47611047127`); Android arm64/JVM and PR required gate have not yet reported.
 - Live Provider E2E remains MISSING. This synchronization does not satisfy Stage 3 exit criteria and does not make the PR mergeable for release; keep Draft.
+
+
+## 2026-12-06 image-attachment boundary regression
+
+- Adds a widget regression to test/local_ai_interview_screen_test.dart for a recovered, valid image while the persisted text task is explicitly Cloud-selected.
+- The test verifies the image remains in the App-owned attachment store, the text input and Send action remain disabled, the Cloud text dispatcher is never called, and no Native status/inference path is invoked.
+- This protects the current Stage 3 text-only boundary while #723 owns the separate Stage 4 image adapter/runtime. It does not add image Assistant callsite wiring or claim Stage 4 completion.
+- The test creates a temporary 480 by 480 PNG in memory; no user photo, external fixture, network call, or API credential is used.
+- Live Provider E2E remains MISSING. The connected Remote session has no configured provider credential in environment variables or repository Actions secrets; no live request is claimed. Keep Draft until a real configured Provider call is recorded.
