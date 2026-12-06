@@ -5,8 +5,16 @@ enum AiTokenCountSource {
   /// An exact tokenizer pinned by ID and revision on the selected model.
   tokenizer,
 
-  /// An explicit provider preflight/count endpoint for the selected provider.
+  /// A provider preflight/count endpoint whose result is accepted as the
+  /// selected model's input-token evidence by its protocol contract.
   providerPreflight,
+
+  /// A provider-reported estimate without a documented upper-bound guarantee.
+  ///
+  /// Estimates must never be promoted to an accepted input-token count. The
+  /// budget policy keeps this source UNKNOWN until a separate, validated
+  /// conservative-bound contract exists.
+  providerEstimate,
 
   /// The selected local model asset's runtime token-count API.
   localRuntime,
@@ -179,6 +187,8 @@ class AiTokenBudgetPolicy {
             model.providerId != null &&
             model.providerId!.trim().isNotEmpty &&
             evidence.providerId == model.providerId;
+      case AiTokenCountSource.providerEstimate:
+        return false;
       case AiTokenCountSource.localRuntime:
         return model.runtimeKind == AiRuntimeKind.local &&
             model.localAssetId != null &&

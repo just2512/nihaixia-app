@@ -1194,6 +1194,14 @@
 The modified Reranker request DTO now carries the App-local immutable Provider/Model/tokenizer binding used during token counting. The final Adapter compares that snapshot with the Gateway-resolved model before HTTP dispatch. Binding metadata is not serialized to the Provider. Existing source/test paths remain covered by their existing DEP5 and inventory entries.
 
 
+## Stage 4 Provider token estimate evidence ? 2026-12-06
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-AUDIO-TOKEN-EVIDENCE-CLASSIFICATION-20261206.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_provider_estimate_gateway_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+Provider estimates remain UNKNOWN and block dispatch even when their numeric value fits the configured input budget. This is a token-evidence guardrail only; it does not implement or validate Cloud audio understanding.
 ## Cloud text live Provider E2E workflow — 2026-12-06
 
 | Path | Status | Classification | SPDX | Rights |
