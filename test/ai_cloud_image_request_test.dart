@@ -80,6 +80,64 @@ void main() {
       );
     });
 
+    test('accepts PNG and WebP signatures only for matching MIME types', () {
+      expect(
+        AiCloudImageRequest(
+          prompt: 'Describe',
+          imageBytes: const [
+            0x89,
+            0x50,
+            0x4e,
+            0x47,
+            0x0d,
+            0x0a,
+            0x1a,
+            0x0a,
+          ],
+          mimeType: 'image/png',
+        ).mimeType,
+        'image/png',
+      );
+      expect(
+        AiCloudImageRequest(
+          prompt: 'Describe',
+          imageBytes: const [
+            0x52,
+            0x49,
+            0x46,
+            0x46,
+            0x00,
+            0x00,
+            0x00,
+            0x00,
+            0x57,
+            0x45,
+            0x42,
+            0x50,
+          ],
+          mimeType: 'image/webp',
+        ).mimeType,
+        'image/webp',
+      );
+      expect(
+        () => AiCloudImageRequest(
+          prompt: 'Describe',
+          imageBytes: const [
+            0x89,
+            0x50,
+            0x4e,
+            0x47,
+            0x0d,
+            0x0a,
+            0x1a,
+            0x0a,
+          ],
+          mimeType: 'image/webp',
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('caps base64 attachment payload below the shared HTTP body limit', () {
       expect(AiCloudImageRequest.maxAttachmentBytes, 5 * 1024 * 1024);
       expect(
