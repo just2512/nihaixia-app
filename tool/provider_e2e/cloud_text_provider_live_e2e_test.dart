@@ -46,15 +46,17 @@ class _EnabledNativeAccessPlatform implements AiModelAccessPlatform {
   Future<void> setEnabled(bool enabled) async {}
 }
 
-/// Records only endpoint URIs. It never logs request headers, bodies or secrets.
+/// Records only endpoint URIs and HTTP methods. It never logs request headers, bodies or secrets.
 /// The delegate is a real dart:io-backed HTTP client, not a MockClient.
 class _RecordingLiveHttpClient extends http.BaseClient {
   final http.Client _delegate = http.Client();
   final List<Uri> requestedUris = [];
+  final List<String> requestedMethods = [];
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) {
     requestedUris.add(request.url);
+    requestedMethods.add(request.method);
     return _delegate.send(request);
   }
 
@@ -227,6 +229,12 @@ void main() {
               'The live call must complete matching provider preflight before one generation dispatch.',
         );
         expect(liveClient.requestedUris, hasLength(2));
+        expect(
+          liveClient.requestedMethods,
+          ['POST', 'POST'],
+          reason:
+              'Both provider-bound token preflight and generation must use POST.',
+        );
       } finally {
         runtime?.dispose();
         liveClient?.close();

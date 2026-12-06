@@ -78,3 +78,10 @@ PR #719 was merged at 3e2f860514030940a75509f305d54d3cab20475d. PR #726 was merg
 - Analyzer follow-up on exact HEAD abd023a82a780cad4a3d3a09f2e645ab355b124f: the separately invoked file under tool/ correctly stayed outside default widget tests, but the Analyzer reported four invalid_use_of_visible_for_testing_member warnings for its existing test-only SQLite/Vault seams. The harness now documents why it lives outside test/ and suppresses only those four call sites, not the whole file; two string-concatenation infos were converted to interpolation. No production API annotation or analyzer rule was changed. This exact-HEAD correction requires a fresh full CI run.
 
 - Analyzer correction on exact HEAD c7d798e2ead8f81d7627a03a641ffcc5a572295c: both the full Flutter analysis and changed-source validation reported one compile error at the live E2E diagnostic string. The Dart interpolation had retained a literal backslash before the dollar sign, causing the nested join expression to be tokenized as extra positional arguments. Removed the unintended escape so request ID and diagnostic details interpolate at runtime. The initial PowerShell here-string also replaced the non-ASCII synthetic prompt/role text with question marks; these were replaced with explicit ASCII-only, non-sensitive prompt text. This fixes only the E2E test fixture; no production path or lint policy changes.
+
+
+## 2026-12-06 Provider E2E HTTP method contract
+
+- The opt-in live HTTP recorder now captures request methods alongside endpoint URIs only; it still never records headers, request/response bodies, prompts, or credentials.
+- The real Provider E2E asserts that both the matching `/responses/input_tokens` preflight and the single `/responses` generation request use HTTP POST. This makes the preflight/generation transport contract explicit without introducing a MockClient or running a real request in default CI.
+- The assertion is part of the opt-in harness and requires a fresh exact-HEAD CI run; live Provider execution remains MISSING until controlled credentials and model configuration are available.
