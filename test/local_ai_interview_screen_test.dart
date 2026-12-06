@@ -8117,8 +8117,12 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     (tester) async {
       final store = _MemoryConversationStore();
       final service = _TextSendService();
-      final attachmentDirectory =
-          await Directory.systemTemp.createTemp('cloud-text-image-boundary-');
+      final attachmentDirectory = await tester.runAsync(
+        () => Directory.systemTemp.createTemp('cloud-text-image-boundary-'),
+      );
+      if (attachmentDirectory == null) {
+        throw StateError('TEST_ATTACHMENT_DIRECTORY_CREATE_FAILED');
+      }
       final attachmentStore = LocalAiAttachmentStore(
         directoryProvider: () async => attachmentDirectory,
       );
@@ -8126,26 +8130,40 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       var cloudDispatchCalls = 0;
 
       try {
-        final recorder = ui.PictureRecorder();
-        final canvas = ui.Canvas(
-          recorder,
-          const ui.Rect.fromLTWH(0, 0, 480, 480),
-        );
-        canvas.drawRect(
-          const ui.Rect.fromLTWH(0, 0, 480, 480),
-          ui.Paint()..color = const ui.Color(0xFF808080),
-        );
-        final picture = recorder.endRecording();
-        final image = await picture.toImage(480, 480);
-        final imageData = await image.toByteData(
-          format: ui.ImageByteFormat.png,
-        );
-        image.dispose();
-        picture.dispose();
-        if (imageData == null) {
-          throw StateError('TEST_IMAGE_ENCODING_FAILED');
+        final fixtureBytes = await tester.runAsync(() async {
+          final recorder = ui.PictureRecorder();
+          final canvas = ui.Canvas(
+            recorder,
+            const ui.Rect.fromLTWH(0, 0, 480, 480),
+          );
+          canvas.drawRect(
+            const ui.Rect.fromLTWH(0, 0, 480, 480),
+            ui.Paint()..color = const ui.Color(0xFF808080),
+          );
+          final picture = recorder.endRecording();
+          try {
+            final image = await picture.toImage(480, 480);
+            try {
+              final imageData = await image.toByteData(
+                format: ui.ImageByteFormat.png,
+              );
+              if (imageData == null) {
+                throw StateError('TEST_IMAGE_ENCODING_FAILED');
+              }
+              return imageData.buffer.asUint8List();
+            } finally {
+              image.dispose();
+            }
+          } finally {
+            picture.dispose();
+          }
+        });
+        if (fixtureBytes == null) {
+          throw StateError('TEST_IMAGE_ENCODING_DID_NOT_COMPLETE');
         }
-        await File(fixturePath).writeAsBytes(imageData.buffer.asUint8List());
+        await tester.runAsync(
+          () => File(fixturePath).writeAsBytes(fixtureBytes),
+        );
 
         await tester.pumpWidget(
           MaterialApp(
@@ -8167,6 +8185,24 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
             ),
           ),
         );
+        var recoveredFiles = <File>[];
+        for (var attempt = 0; attempt < 100 && recoveredFiles.isEmpty; attempt++) {
+          // Allow image-codec/file IO to complete in the real async zone, then
+          // pump the widget test's fake-async zone so recovery continuations run.
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)),
+          );
+          await tester.pump();
+          recoveredFiles =
+              await tester.runAsync(attachmentStore.listOwnedFiles) ?? <File>[];
+        }
+        expect(
+          recoveredFiles,
+          hasLength(1),
+          reason:
+              'Lost image recovery must finish and persist the App-owned copy.',
+        );
+        await tester.pump();
         await _pumpUntilFound(tester, find.byTooltip('\u79fb\u9664\u7167\u7247'));
 
         expect(
@@ -8184,7 +8220,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
           tester.widget<IconButton>(find.byTooltip('\u53d1\u9001')).onPressed,
           isNull,
         );
-        expect(await attachmentStore.listOwnedFiles(), hasLength(1));
+        expect(recoveredFiles, hasLength(1));
         expect(service.statusCalls, 0);
         expect(service.sentTexts, isEmpty);
         expect(service.sentAttachmentPaths, isEmpty);
@@ -8192,10 +8228,12 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
         expect(tester.takeException(), isNull);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
-        await attachmentStore.clearAll();
-        if (await attachmentDirectory.exists()) {
-          await attachmentDirectory.delete(recursive: true);
-        }
+        await tester.runAsync(() async {
+          await attachmentStore.clearAll();
+          if (await attachmentDirectory.exists()) {
+            await attachmentDirectory.delete(recursive: true);
+          }
+        });
       }
     },
   );

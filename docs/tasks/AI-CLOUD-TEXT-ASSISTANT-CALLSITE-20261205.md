@@ -56,3 +56,10 @@ PR #719 was merged at 3e2f860514030940a75509f305d54d3cab20475d. PR #726 was merg
 - This protects the current Stage 3 text-only boundary while #723 owns the separate Stage 4 image adapter/runtime. It does not add image Assistant callsite wiring or claim Stage 4 completion.
 - The test creates a temporary 480 by 480 PNG in memory; no user photo, external fixture, network call, or API credential is used.
 - Live Provider E2E remains MISSING. The connected Remote session has no configured provider credential in environment variables or repository Actions secrets; no live request is claimed. Keep Draft until a real configured Provider call is recorded.
+
+## 2026-12-06 recovered-image Widget regression timeout correction
+
+- Exact parent HEAD fbcdef40007d46ba1436a2061573cf21a703fe84 passed static analysis but both changed-test validation and full Flutter regression timed out on the new explicit Cloud text selection recovered-image boundary test after 10 minutes.
+- The test exercises real image encoding, image decoding/validation and file ownership operations from a Widget test. The correction moves fixture codec work and filesystem setup/cleanup into tester.runAsync, then uses a bounded real-async wait interleaved with Widget-test pumps so asynchronous recovery continuations can run.
+- The semantic assertions remain intact: one App-owned recovered image is retained; text entry and Send stay disabled; Cloud dispatch, Native status and Local inference remain at zero. No timeout threshold was increased, no test was removed or skipped, and no production code or Stage 4 callsite was changed.
+- This test-only remediation is awaiting exact-new-HEAD CI. It is not considered fixed until changed-test validation and full Flutter regression both report SUCCESS.
