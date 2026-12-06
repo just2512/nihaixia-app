@@ -146,12 +146,17 @@ void main() {
           excerpt: 'Excerpt B',
         );
 
+        final selectedModel = _resolved();
         final prepared = await builder.build(
           query: 'query text',
-          model: _resolved(),
+          model: selectedModel,
           candidates: [first, second],
         );
 
+        expect(
+          prepared.request.modelBinding.matchesResolved(selectedModel),
+          isTrue,
+        );
         expect(prepared.request.query, 'query text');
         expect(prepared.request.queryTokenCount, 2);
         expect(

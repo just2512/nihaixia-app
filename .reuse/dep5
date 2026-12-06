@@ -1175,3 +1175,8 @@ Files:
  test/ai_cloud_reasoning_app_runtime_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 3 Cloud text runtime composition and contract tests.
+
+Files:
+ docs/tasks/AI-CLOUD-RERANKER-REQUEST-MODEL-BINDING-20261206.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Reranker exact model-binding race fix task card.
