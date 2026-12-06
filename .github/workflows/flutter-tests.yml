@@ -20,6 +20,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
   group: flutter-tests-v4-${{ github.ref }}
@@ -626,6 +627,20 @@ jobs:
         with:
           ref: ${{ inputs.target_ref }}
           fetch-depth: 1
+
+      - name: Verify checkout is the current PR #720 HEAD
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          checked_out_sha="$(git rev-parse HEAD)"
+          pr_head_sha="$(gh api repos/just2512/nihaixia-app/pulls/720 --jq '.head.sha')"
+          if [[ "$checked_out_sha" != "$pr_head_sha" ]]; then
+            echo "LIVE_PROVIDER_E2E_STALE_TARGET: checkout does not match PR #720 HEAD." >&2
+            exit 1
+          fi
+          echo "Validated exact PR #720 HEAD: $checked_out_sha"
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
