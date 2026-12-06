@@ -334,9 +334,11 @@ void main() {
       find.byKey(const ValueKey('provider-consent-session-state')),
     );
     await tester.pump();
-    await tester.tap(
-      find.byKey(const ValueKey('provider-consent-user-image')),
-    );
+    final imageConsentSwitch =
+        find.byKey(const ValueKey('provider-consent-user-image'));
+    await tester.ensureVisible(imageConsentSwitch);
+    await tester.pump();
+    await tester.tap(imageConsentSwitch);
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('save-cloud-consent')));
     await _pumpUntilUiSettled(tester);
