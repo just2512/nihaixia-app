@@ -22,7 +22,8 @@ class AiCloudReasoningConsentRepository {
       : _databaseHelper = databaseHelper ?? DatabaseHelper.instance;
 
   static const String _keyPrefix = 'ai_cloud_reasoning_consent_v1:';
-  static const int _schemaVersion = 1;
+  static const int _legacySchemaVersion = 1;
+  static const int _schemaVersion = 2;
 
   final DatabaseHelper _databaseHelper;
 
@@ -59,7 +60,10 @@ class AiCloudReasoningConsentRepository {
     }
 
     final grantedAt = stored['grantedAt'];
-    if (stored['schemaVersion'] != _schemaVersion ||
+    final schemaVersion = stored['schemaVersion'];
+    final isLegacyTextOnly = schemaVersion == _legacySchemaVersion;
+    final isCurrent = schemaVersion == _schemaVersion;
+    if ((!isLegacyTextOnly && !isCurrent) ||
         stored['providerId'] != provider.providerId ||
         stored['protocolAdapterId'] != provider.protocolAdapterId ||
         stored['baseUrl'] != provider.baseUrl ||
@@ -67,6 +71,7 @@ class AiCloudReasoningConsentRepository {
         stored['allowUserText'] != true ||
         stored['allowSessionState'] is! bool ||
         stored['allowKnowledge'] is! bool ||
+        (isCurrent && stored['allowUserImage'] is! bool) ||
         grantedAt is! String ||
         DateTime.tryParse(grantedAt) == null) {
       return null;
@@ -78,6 +83,7 @@ class AiCloudReasoningConsentRepository {
       allowUserText: true,
       allowSessionState: stored['allowSessionState'] as bool,
       allowKnowledge: stored['allowKnowledge'] as bool,
+      allowUserImage: isCurrent ? stored['allowUserImage'] as bool : false,
     );
   }
 
@@ -86,6 +92,7 @@ class AiCloudReasoningConsentRepository {
     required bool allowUserText,
     required bool allowSessionState,
     required bool allowKnowledge,
+    bool allowUserImage = false,
   }) async {
     if (!provider.enabled) {
       throw const AiCloudReasoningConsentException(
@@ -129,6 +136,7 @@ class AiCloudReasoningConsentRepository {
         'allowUserText': true,
         'allowSessionState': allowSessionState,
         'allowKnowledge': allowKnowledge,
+        'allowUserImage': allowUserImage,
         'grantedAt': DateTime.now().toUtc().toIso8601String(),
       });
       await txn.insert(
