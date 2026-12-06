@@ -214,7 +214,7 @@ class AiOpenAiResponsesImageAdapter
     return _SelectedImageRequest(
       model: config,
       provider: provider,
-      request: (value as AiCloudImageDispatchRequest).image,
+      request: value.image,
     );
   }
 
