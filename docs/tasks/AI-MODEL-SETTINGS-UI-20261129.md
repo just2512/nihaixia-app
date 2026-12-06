@@ -2,7 +2,7 @@
 
 > 状态：IN_PROGRESS / Batch 1 implementation
 > Owner：Remote（设置 UI、共享执行台账与 Fork License inventory 单写者）
-> Baseline：master `09b4446fdda9c570f45abfc4263bd949f94a429e`
+> Baseline: master `d06f51145733b1e2e2954ba9dae5d125c6723085` (post-#727)
 > 依据：完整模型开发方案 §10、§14、§14.1、§14.2；Stage 1 配置合同与 Stage 2 Gateway 已合并。
 
 ## 1. 任务目标
@@ -186,3 +186,13 @@ The exact-HEAD run on `ae5881f61cac4bb1118042cb5f48eafd853ea7e5` showed the Prov
 
 - The authorized switch subtitle is `启用 AI 学习与辅助功能；关闭后保留模型配置、本地模型和凭证。`.
 - Added an exact Widget assertion for this copy. Unauthorized entitlement reasons remain unchanged.
+
+## 2026-12-06 post-#727 runtime-scoped model editor slice
+
+- Rebuilt from the latest master after #727. The PR diff remains limited to `lib/screens/ai_model_settings_screen.dart` and `test/ai_model_settings_screen_test.dart`; unrelated master changes are inherited, not re-authored here.
+- Added an optional runtime scope to the model settings screen. The unscoped screen continues to show both Local and Cloud configurations; a scoped view filters model choices and shows only its corresponding configuration section.
+- If a persisted TaskSelection points to a model outside the current scope, the existing selection is retained as a disabled current item. Opening a scoped editor must not rewrite or silently clear the persisted selection.
+- Image/audio inheritance is offered only when the text model belongs to the active runtime scope. Embedding/Reranker remain independent and retain deterministic selection semantics.
+- Regression now verifies Local/Cloud labels, selection persistence, per-scope candidate filtering, and preservation/disabled rendering of an out-of-scope persisted selection.
+- This slice does not add provider probing, automatic routing, model import, tokenizer inference, or device acceptance.
+- Exact-HEAD CI is required after the synchronized branch is pushed; no local Flutter result is claimed unless the SDK is actually available.
