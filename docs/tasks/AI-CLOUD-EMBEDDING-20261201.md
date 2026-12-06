@@ -1,6 +1,6 @@
 # AI-CLOUD-EMBEDDING-20261201 — Stage 6 Cloud Embedding Adapter
 
-> Status: IN_PROGRESS / protocol Adapter + provider-bound Gateway invocation service; live Provider E2E pending
+> Status: IN_PROGRESS / Adapter and provider-bound Gateway invocation service implemented; opt-in live Provider harness added in PR #736; real Provider call MISSING
 > Owner: Remote
 > Base: master \`b6aa3edfbd7babb21ef6a2ca0ed0a93530c56892\`
 > Branch: \`fix/ai-cloud-embedding-response-model-binding-20261204\`
@@ -64,3 +64,21 @@ A missing `model` field remains accepted as a protocol response only with `repor
 ## Current rebase closeout — 2026-12-04
 
 The branch was rebased onto exact current master baseline b6aa3edfbd7babb21ef6a2ca0ed0a93530c56892 after PR #689 and PR #696 merged. Previous-base CI evidence does not transfer. Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License must all pass on the final PR head. This patch does not claim real Provider E2E, model-space equivalence, index activation or Find N2 runtime evidence.
+
+
+## 2026-12-06 — manual real Provider E2E harness
+
+The existing adapter test file now includes an opt-in live Provider test, registered only when `YANJI_CLOUD_EMBEDDING_E2E_CONFIRM=yes`. The manual-only hosted workflow injects the Provider configuration from Actions Secrets and checks out the exact requested target SHA.
+
+The live test uses the repository's pinned exact `cl100k_base` tokenizer for both inputs, performs one real `/embeddings` request, and requires the Provider to echo the exact configured model identifier. It validates response count, configured dimension, finite values and L2 normalization. It does not log credentials or payloads.
+
+Required Actions Secrets:
+- `YANJI_CLOUD_EMBEDDING_E2E_BASE_URL`
+- `YANJI_CLOUD_EMBEDDING_E2E_API_KEY`
+- `YANJI_CLOUD_EMBEDDING_E2E_MODEL_ID`
+- `YANJI_CLOUD_EMBEDDING_E2E_MODEL_FINGERPRINT`
+- `YANJI_CLOUD_EMBEDDING_E2E_DIMENSION`
+- `YANJI_CLOUD_EMBEDDING_E2E_MAX_INPUT_TOKENS`
+- `YANJI_CLOUD_EMBEDDING_E2E_MAX_BATCH_ITEMS`
+
+This harness is adapter-level live Provider evidence only. It does not prove Gateway/consent production composition, provider model-space equivalence beyond the returned model identifier, index activation, retrieval quality or Find N2 behavior. Until the manual workflow succeeds on the exact target SHA, live Provider E2E remains MISSING/UNKNOWN.
