@@ -64,6 +64,20 @@ AiTokenCountEvidence providerEvidence({
       promptTokens: tokens,
     );
 
+AiTokenCountEvidence providerEstimateEvidence({
+  int? tokens = 12,
+  String providerId = 'provider-1',
+  String modelConfigId = 'cloud-text-1',
+  String modelIdentifier = 'test-chat-model',
+}) =>
+    AiTokenCountEvidence(
+      source: AiTokenCountSource.providerEstimate,
+      modelConfigId: modelConfigId,
+      modelIdentifier: modelIdentifier,
+      providerId: providerId,
+      promptTokens: tokens,
+    );
+
 AiTokenCountEvidence localEvidence({
   int? tokens = 64,
   String localAssetId = 'asset-1',
@@ -120,6 +134,23 @@ void main() {
       expect(decision.errorCode, isNull);
       expect(decision.availableInputTokens, 88);
     });
+
+    test(
+      'keeps a provider estimate UNKNOWN even when model and provider match',
+      () {
+        final decision = policy.evaluate(
+          model: cloudText(),
+          tokenEvidence: providerEstimateEvidence(tokens: 12),
+          protocolOverheadTokens: 8,
+        );
+
+        expect(decision.status, AiTokenBudgetStatus.unknown);
+        expect(decision.canDispatch, isFalse);
+        expect(decision.countSource, AiTokenCountSource.providerEstimate);
+        expect(decision.promptTokens, 12);
+        expect(decision.errorCode, 'TOKEN_BUDGET_UNKNOWN');
+      },
+    );
 
     test('rejects a prompt that exceeds the remaining input budget', () {
       final decision = policy.evaluate(

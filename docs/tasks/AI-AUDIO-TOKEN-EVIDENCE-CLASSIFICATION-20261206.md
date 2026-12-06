@@ -1,0 +1,59 @@
+# AI-AUDIO-TOKEN-EVIDENCE-CLASSIFICATION-20261206
+
+> Status: PARTIAL / token-evidence safety contract only; no Cloud audio Adapter is claimed
+> Owner: Remote
+> Local boundary: Find N2 device execution and TRACE only; no Local files are changed
+> Base: master@3e2f860514030940a75509f305d54d3cab20475d
+> Branch: feat/ai-audio-token-estimate-evidence-20261206
+> Plan: Sections 5.1-5.3, 9.1, 13.2-13.3, 14, 14.1, 15
+
+## Goal
+
+Prevent a Provider-reported estimate from being mislabeled as an accepted pre-dispatch input-token count. This is a prerequisite guardrail for Stage 4 audio work, not an audio feature implementation.
+
+## Owned paths
+
+- `lib/services/ai_token_budget_policy.dart`
+- `test/ai_token_budget_policy_test.dart`
+- `test/ai_model_gateway_test.dart`
+- `docs/tasks/AI-AUDIO-TOKEN-EVIDENCE-CLASSIFICATION-20261206.md`
+- `.reuse/dep5`
+- `docs/fork-license-file-inventory.json`
+
+No changes to the shared Gateway, Provider DTOs, task resolver, image request path, `local_ai_interview_screen.dart`, Android/Native code, database schema, or Local device handoff.
+
+## Implementation
+
+- Adds `AiTokenCountSource.providerEstimate` as a distinct evidence classification.
+- `AiTokenBudgetPolicy` always treats `providerEstimate` as UNKNOWN and returns `TOKEN_BUDGET_UNKNOWN`, even when its model ID, Provider ID and numeric estimate match the selected configuration.
+- Adds a Gateway-level regression proving an estimate below the configured input budget still returns `TOKEN_BUDGET_UNKNOWN` and never calls the registered task Adapter.
+- Retains existing `providerPreflight` behavior for a protocol contract that the selected adapter is allowed to use as request-budget evidence. Existing exact OpenAI Responses image/text preflight behavior is not changed.
+- Adds a focused policy regression with a deliberately small estimated count, proving the estimate cannot authorize dispatch merely because it is below the configured input budget.
+
+## Audio protocol evidence and boundary
+
+- OpenAI's current audio-chat guide documents audio input through Chat Completions. The Responses guide describes text/image input, so the image adapter's `/responses/input_tokens` route and JSON contract must not be copied to audio.
+- OpenAI's `POST /audio/transcriptions` returns usage in the response; that is post-request accounting, not pre-dispatch token evidence. A transcription endpoint is ASR, not automatically equivalent to semantic audio understanding.
+- Gemini documents `countTokens` before inference and a fixed audio rate of 32 tokens/second. Google support explicitly states that this count cannot guarantee the request fits `inputTokenLimit`, provides no published maximum safety margin, omits `responseSchema`, and has additional per-request token overhead. It therefore remains an estimate unless a separately validated conservative upper-bound contract is established.
+- A raw byte cap or an unverified duration field is not a substitute for a token upper bound. Do not send audio and then rely on response usage, a 400 response, or retry to repair the preflight decision.
+
+Reference material:
+- OpenAI audio input: https://developers.openai.com/api/docs/guides/audio-chat-completions
+- OpenAI transcription reference: https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create
+- Gemini token counting (updated 2026-12-03): https://firebase.google.com/docs/ai-logic/count-tokens
+- Google support answer on the lack of a countTokens fit guarantee (2026-10-29): https://discuss.ai.google.dev/t/need-authoritative-preflight-fit-guarantee-for-counttokens-vs-generatecontent-with-audio/191312
+
+## Not implemented / not claimed
+
+- No Gemini, OpenAI Chat Completions, or transcription Adapter is registered for `audioUnderstanding`.
+- No audio format/duration/byte contract, request serializer, response parser, or stable audio error map is claimed.
+- No live Provider call, audio capability evidence, or Find N2 device acceptance is claimed.
+- No Local-to-Cloud, Provider-to-Provider, or model fallback/retry behavior is added.
+- The Stage 4 audio exit condition remains MISSING until a real protocol adapter, a provable pre-dispatch budget bound, contract tests, and separately recorded live Provider evidence exist.
+
+## Acceptance
+
+- The estimate-classification policy regression must pass on the exact final PR HEAD.
+- `git show --check` and `tool/check_fork_license_inventory.py` must pass.
+- Branch validation, Flutter regression, Android arm64/JVM, PR required gate, and Fork License must all be SUCCESS on the exact final HEAD; SKIPPED is not PASS.
+- After merge, verify the actual merge SHA and master Push CI. Local device-only states remain independently MISSING/UNKNOWN until backed by Find N2 TRACE.
