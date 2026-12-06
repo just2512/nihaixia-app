@@ -925,5 +925,33 @@ void main() {
         ),
       );
     });
+    test('keeps candidate request and ordered response IDs immutable snapshots', () {
+      final sourceCandidates = <AiCloudRerankerCandidate>[
+        _candidate(id: 'candidate-a'),
+      ];
+      final request = AiCloudRerankerRequest(
+        query: '用户当前问题',
+        queryTokenCount: 5,
+        modelBinding: AiTokenizerModelBinding.fromResolved(_resolved()),
+        candidates: sourceCandidates,
+      );
+
+      sourceCandidates.clear();
+      expect(request.candidates.map((candidate) => candidate.id), ['candidate-a']);
+      expect(
+        () => request.candidates.add(_candidate(id: 'candidate-b')),
+        throwsUnsupportedError,
+      );
+
+      final sourceIds = <String>['candidate-a'];
+      final response = AiCloudRerankerResponse(orderedCandidateIds: sourceIds);
+      sourceIds[0] = 'forged-id';
+      sourceIds.add('extra-id');
+      expect(response.orderedCandidateIds, ['candidate-a']);
+      expect(
+        () => response.orderedCandidateIds.add('extra-id'),
+        throwsUnsupportedError,
+      );
+    });
   });
 }
