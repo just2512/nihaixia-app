@@ -534,10 +534,10 @@ void main() {
         .toList();
     expect(localScopeLabels, contains('本地 · Local E4B'));
     expect(localScopeLabels.any((label) => label == '云端 · Cloud Model'), isFalse);
-    final localScopedDropdown = tester.widget<DropdownButtonFormField<String>>(
+    final localScopedDropdown = tester.widget<DropdownButton<String>>(
       find.descendant(
         of: find.byKey(key),
-        matching: find.byType(DropdownButtonFormField<String>),
+        matching: find.byType(DropdownButton<String>),
       ),
     );
     final preservedCloudSelection = localScopedDropdown.items!.singleWhere(
@@ -584,10 +584,10 @@ void main() {
         .toList();
     expect(cloudScopeLabels, contains('云端 · Cloud Model'));
     expect(cloudScopeLabels.any((label) => label == '本地 · Local E4B'), isFalse);
-    final cloudScopedDropdown = tester.widget<DropdownButtonFormField<String>>(
+    final cloudScopedDropdown = tester.widget<DropdownButton<String>>(
       find.descendant(
         of: find.byKey(key),
-        matching: find.byType(DropdownButtonFormField<String>),
+        matching: find.byType(DropdownButton<String>),
       ),
     );
     expect(
