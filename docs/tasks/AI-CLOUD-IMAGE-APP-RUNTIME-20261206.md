@@ -3,7 +3,7 @@
 > Status: IN_PROGRESS / Cloud image adapter and App runtime slice only
 > Owner: Remote
 > Local boundary: Find N2 device execution/TRACE only; this task does not request a Local device run
-> Base: master 22068975d3ca6302a2096644d670229d0e794108 (post-#728 merge)
+> Base: master 0a3bf691fa880564b4c88ff989751c1fe7d203a5 (post-#735 merge)
 > Branch: feat/ai-stage4-cloud-multimodal-20261206
 > Code commits: 05b8a8cd240e20fe12a23b1b5620857f6d12915f (runtime); a06365c2382a4fcc8c43f5e13ff50a97fbf2ceff (byte-range validation)
 > Plan: docs/ai-local-cloud-model-development-plan.md Sections 5, 9, 10, 12, 13, 14, 14.1, 14.2, 15
@@ -146,3 +146,13 @@ Required Actions Secrets:
 - `YANJI_CLOUD_IMAGE_E2E_MAX_OUTPUT_TOKENS`
 
 This is adapter-level live Provider evidence only. It does not prove production App Gateway/consent composition, Assistant/chat attachment callsite wiring, audio understanding, Find N2 behavior or full Stage 4 completion. Until the manual workflow succeeds on the exact target SHA, live Cloud Image Provider E2E remains MISSING/UNKNOWN.
+
+
+## 2026-12-06 current baseline and independent image close-out
+
+- Current master baseline: `0a3bf691fa880564b4c88ff989751c1fe7d203a5`; current PR branch: `feat/ai-stage4-cloud-multimodal-20261206`; exact HEAD at this update: `0a0cb5d65da4849694efd9536237d7717d285c49`.
+- The branch is synchronized with current master by merge commit `78a9877ecfa79969f79f38ce26a9ee1f354230a5`. The shared DEP5 and Fork inventory union retains both the Stage 4 image entries and the #725/#734/#735 master entries; current Fork License CI on this exact HEAD is SUCCESS.
+- Added a manual-only image live Provider test harness using a generated PNG fixture, provider token preflight and generation. This is a harness, not a completed live Provider run.
+- The image Adapter/AppRuntime slice is independent of #720's Assistant/chat attachment callsite. The callsite remains unfinished in its own owner branch; it does not block this adapter-only code slice from integration once this slice's own CI and live Provider acceptance pass.
+- Current exact-HEAD status: Branch validation PASS; Fork License PASS; Flutter regression IN_PROGRESS; Android arm64/JVM and PR required gate pending. No Find N2 device PASS is claimed.
+- Stage 4 as a whole remains partial: audio understanding and Assistant/chat attachment callsite are still open; no live Provider or device evidence is inferred from mocks or CI.
