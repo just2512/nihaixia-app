@@ -1,22 +1,24 @@
-# Cloud text real Provider E2E workflow — 2026-12-06
+# Cloud model real Provider E2E workflow — 2026-12-06
 
 ## Task
 `AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206`
 
 ## Purpose
-Run the existing opt-in live Provider harness on a GitHub-hosted Windows Runner with Flutter installed and the four Provider configuration values injected from GitHub Actions Secrets. This is separate from ordinary Flutter regression CI and must never be inferred from its result.
+Run one explicitly selected live Provider contract (Cloud text or Cloud Embedding) on a GitHub-hosted Windows Runner with Flutter installed and task-specific Provider configuration injected from GitHub Actions Secrets. This is separate from ordinary Flutter regression CI and must never be inferred from its result.
 
 ## Scope
 - Add a manual-only `workflow_dispatch` workflow. It does not run on `pull_request`, `pull_request_target`, or ordinary pushes.
 - Require an explicit `yes` confirmation before the live request job runs.
+- Require an explicit task choice (`text` or `embedding`); the two jobs are independent and only the selected task runs.
 - Check out the selected ref, install the repository CI Flutter version (3.47.0), resolve dependencies, and execute the existing `tool/run_cloud_text_provider_live_e2e.ps1` harness.
-- Inject only these secret names into the test process: `YANJI_CLOUD_TEXT_E2E_BASE_URL`, `YANJI_CLOUD_TEXT_E2E_API_KEY`, `YANJI_CLOUD_TEXT_E2E_MODEL_ID`, and `YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS`. The script itself sets `YANJI_CLOUD_TEXT_E2E=1`.
+- For `text`, inject only `YANJI_CLOUD_TEXT_E2E_BASE_URL`, `YANJI_CLOUD_TEXT_E2E_API_KEY`, `YANJI_CLOUD_TEXT_E2E_MODEL_ID`, and `YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS`; the script itself sets `YANJI_CLOUD_TEXT_E2E=1`.
+- For `embedding`, inject only `YANJI_CLOUD_EMBEDDING_E2E_BASE_URL`, `YANJI_CLOUD_EMBEDDING_E2E_API_KEY`, `YANJI_CLOUD_EMBEDDING_E2E_MODEL_ID`, `YANJI_CLOUD_EMBEDDING_E2E_MODEL_FINGERPRINT`, `YANJI_CLOUD_EMBEDDING_E2E_DIMENSION`, `YANJI_CLOUD_EMBEDDING_E2E_MAX_INPUT_TOKENS`, and `YANJI_CLOUD_EMBEDDING_E2E_MAX_BATCH_ITEMS`. The test uses the pinned exact cl100k tokenizer and requires the Provider to echo the selected model ID.
 - Record only selected ref/SHA and job outcome in the workflow summary. Never print secret values, request headers, request bodies, or full response payloads.
 
 ## Security and execution boundary
 - The workflow is manual-only because repository secrets must not be exposed to untrusted pull-request code through PR-triggered workflows.
 - The workflow must be merged to the default branch before it can be dispatched. Dispatch it against the exact #720 head branch only after confirming that branch is in this repository and its code is trusted.
-- The test makes one real Provider token-preflight request and one generation request. The existing harness validates the decoded response and exact request sequence.
+- The text test makes one real Provider token-preflight request and one generation request. The Embedding test makes one real `/embeddings` request and validates exact model echo, vector count, configured dimension, finite values and L2 normalization. It is adapter-level Provider evidence, not Gateway/consent or index-activation evidence.
 - A successful ordinary Flutter regression, Android CI, or Fork License workflow is not live Provider E2E evidence.
 - Missing secrets, invalid configuration, missing Flutter, request failure, response validation failure, or a skipped confirmation are not PASS.
 
@@ -26,3 +28,11 @@ Run the existing opt-in live Provider harness on a GitHub-hosted Windows Runner 
 3. After this workflow is merged to the default branch, dispatch it with confirmation `yes` against the exact #720 head ref.
 4. Record the workflow run URL, checked-out SHA, successful real preflight/generation test result, and sanitized logs. Do not include secret values.
 5. Only then mark #720 real Provider E2E PASS. Otherwise retain MISSING/UNKNOWN with the exact failure reason.
+
+
+## Cloud Embedding boundary
+
+- A live Embedding run validates the OpenAI-compatible Embeddings adapter against the configured Provider endpoint only.
+- The exact tokenizer is loaded from the pinned repository asset; token counts are not estimated from characters.
+- A Provider response without an exact `model` echo is not accepted as live model-identity evidence.
+- The run does not prove vector-space equivalence, retrieval quality, App Gateway/consent composition, index generation activation or Find N2 behavior. Those remain separate evidence items.

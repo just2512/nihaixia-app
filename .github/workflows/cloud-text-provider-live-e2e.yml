@@ -1,8 +1,16 @@
-name: Cloud text live Provider E2E
+name: Cloud model live Provider E2E
 
 "on":
   workflow_dispatch:
     inputs:
+      task:
+        description: "Provider task contract to validate"
+        required: true
+        type: choice
+        options:
+          - "text"
+          - "embedding"
+        default: "text"
       confirm_live_provider_call:
         description: "Confirm one real Provider preflight and generation request"
         required: true
@@ -20,12 +28,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: cloud-text-live-provider-e2e-${{ github.ref }}
+  group: cloud-model-live-provider-e2e-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   live-provider-e2e:
-    if: inputs.confirm_live_provider_call == 'yes'
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'text'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -67,7 +75,63 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          "Workflow: Cloud text live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Task: ${{ inputs.task }}" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+
+  live-embedding-provider-e2e:
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'embedding'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate exact target SHA
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          if ($env:TARGET_SHA -notmatch '^[0-9a-f]{40}$') {
+            throw "target_sha must be an exact 40-character commit SHA."
+          }
+
+      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud Embedding Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_EMBEDDING_E2E_CONFIRM: ${{ inputs.confirm_live_provider_call }}
+          YANJI_CLOUD_EMBEDDING_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_BASE_URL }}
+          YANJI_CLOUD_EMBEDDING_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_API_KEY }}
+          YANJI_CLOUD_EMBEDDING_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_MODEL_ID }}
+          YANJI_CLOUD_EMBEDDING_E2E_MODEL_FINGERPRINT: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_MODEL_FINGERPRINT }}
+          YANJI_CLOUD_EMBEDDING_E2E_DIMENSION: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_DIMENSION }}
+          YANJI_CLOUD_EMBEDDING_E2E_MAX_INPUT_TOKENS: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_MAX_INPUT_TOKENS }}
+          YANJI_CLOUD_EMBEDDING_E2E_MAX_BATCH_ITEMS: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_MAX_BATCH_ITEMS }}
+        run: flutter test test/ai_cloud_embedding_adapter_test.dart --reporter expanded
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Task: embedding" >> $env:GITHUB_STEP_SUMMARY
           "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
           "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
           "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
