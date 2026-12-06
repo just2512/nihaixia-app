@@ -192,18 +192,18 @@ void main() {
         }
 
         final requestId =
-            'yanji-live-provider-\${DateTime.now().toUtc().microsecondsSinceEpoch}';
+            'yanji-live-provider-${DateTime.now().toUtc().microsecondsSinceEpoch}';
         final result = await runtime.dispatchText(
           reasoningRequest: ReasoningRequest(
             requestId: requestId,
             sessionId: 1,
             userText:
-                '?????????????????????????????????????????????? App ???',
+                'Explain in one short sentence what a real Cloud text E2E verifies. Do not cite sources or claim that any App tool ran.',
             mode: 'learning',
             responseSchemaVersion: 1,
           ),
           knowledge: const AssistantKnowledgeContextResult(text: ''),
-          roleContext: '?????????????????????????',
+          roleContext: 'You are a learning assistant. Explain only the information explicitly supplied in this turn.',
           sessionState: null,
         );
 
@@ -211,7 +211,7 @@ void main() {
           result.isUsable,
           isTrue,
           reason:
-              'Strict response decode failed: \${result.decoded.diagnostics.join(',')}',
+              'Strict response decode failed: ${result.decoded.diagnostics.join(',')}',
         );
         expect(result.decoded.response?.requestId, requestId);
         expect(result.decoded.response?.segments, isNotEmpty);
