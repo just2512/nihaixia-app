@@ -6,6 +6,17 @@ on:
   pull_request:
     branches: [master, integration]
   workflow_dispatch:
+    inputs:
+      run_cloud_text_live_e2e:
+        description: "Run the opt-in real Provider E2E using repository Actions Secrets"
+        required: true
+        default: false
+        type: boolean
+      target_ref:
+        description: "The approved Stage 3 Cloud Text branch to test"
+        required: true
+        default: "feat/ai-cloud-text-assistant-callsite-post719-20261205"
+        type: string
 
 permissions:
   contents: read
@@ -591,6 +602,49 @@ jobs:
           path: build/ci-diagnostics/*.log
           if-no-files-found: ignore
           retention-days: 7
+
+
+  cloud-text-live-provider-e2e:
+    name: Cloud Text live Provider E2E (manual, secret-backed)
+    if: github.event_name == 'workflow_dispatch' && inputs.run_cloud_text_live_e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate approved target ref
+        env:
+          TARGET_REF: ${{ inputs.target_ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$TARGET_REF" != "feat/ai-cloud-text-assistant-callsite-post719-20261205" ]]; then
+            echo "LIVE_PROVIDER_E2E_TARGET_REF_NOT_APPROVED" >&2
+            exit 1
+          fi
+
+      - name: Checkout Stage 3 branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.target_ref }}
+          fetch-depth: 1
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.0'
+          channel: stable
+          cache: true
+
+      - name: Install locked dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Execute real Provider preflight and generation
+        env:
+          YANJI_CLOUD_TEXT_E2E: "1"
+          YANJI_CLOUD_TEXT_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_TEXT_E2E_BASE_URL }}
+          YANJI_CLOUD_TEXT_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_TEXT_E2E_API_KEY }}
+          YANJI_CLOUD_TEXT_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_TEXT_E2E_MODEL_ID }}
+          YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS: ${{ secrets.YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS }}
+        run: flutter test --no-pub tool/provider_e2e/cloud_text_provider_live_e2e_test.dart --reporter expanded
 
 
   pr-required-gate:
