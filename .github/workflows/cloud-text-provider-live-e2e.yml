@@ -1,6 +1,6 @@
 name: Cloud text live Provider E2E
 
-on:
+"on":
   workflow_dispatch:
     inputs:
       confirm_live_provider_call:
