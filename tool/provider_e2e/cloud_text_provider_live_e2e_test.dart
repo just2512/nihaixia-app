@@ -20,6 +20,10 @@ import 'package:nihaisha_app/services/assistant_knowledge_context.dart';
 import 'package:nihaisha_app/services/entitlement_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+// This opt-in harness stays outside test/ so default Flutter regression never
+// sends a real Provider request. It therefore uses the existing test-only
+// seams through narrowly scoped analyzer suppressions below.
+// ignore: invalid_use_of_visible_for_testing_member
 class _InMemoryCredentialStorage implements AiCredentialVaultStorage {
   final Map<String, String> _values = {};
 
@@ -100,6 +104,7 @@ void main() {
       sqfliteFfiInit();
       final databaseDirectory =
           await Directory.systemTemp.createTemp('yanji-live-provider-e2e-');
+      // ignore: invalid_use_of_visible_for_testing_member
       DatabaseHelper.configureTestDatabase(
         'yanji-live-provider-e2e.db',
         factory: databaseFactoryFfi,
@@ -115,6 +120,7 @@ void main() {
       try {
         final repository = AiModelConfigRepository();
         final consentRepository = AiCloudReasoningConsentRepository();
+        // ignore: invalid_use_of_visible_for_testing_member
         final vault = AiCredentialVault.forTesting(
           storage: _InMemoryCredentialStorage(),
           platform: TargetPlatform.windows,
@@ -185,8 +191,8 @@ void main() {
           throw StateError('LIVE_PROVIDER_E2E_CLOUD_RUNTIME_NOT_CREATED');
         }
 
-        final requestId = 'yanji-live-provider-' +
-            DateTime.now().toUtc().microsecondsSinceEpoch.toString();
+        final requestId =
+            'yanji-live-provider-\${DateTime.now().toUtc().microsecondsSinceEpoch}';
         final result = await runtime.dispatchText(
           reasoningRequest: ReasoningRequest(
             requestId: requestId,
@@ -204,8 +210,8 @@ void main() {
         expect(
           result.isUsable,
           isTrue,
-          reason: 'Strict response decode failed: ' +
-              result.decoded.diagnostics.join(','),
+          reason:
+              'Strict response decode failed: \${result.decoded.diagnostics.join(',')}',
         );
         expect(result.decoded.response?.requestId, requestId);
         expect(result.decoded.response?.segments, isNotEmpty);
@@ -227,6 +233,7 @@ void main() {
         accessCoordinator?.dispose();
         entitlement?.dispose();
         aiEnabled?.dispose();
+        // ignore: invalid_use_of_visible_for_testing_member
         await DatabaseHelper.closeTestDatabase();
         if (await databaseDirectory.exists()) {
           await databaseDirectory.delete(recursive: true);
