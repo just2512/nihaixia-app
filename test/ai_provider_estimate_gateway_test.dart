@@ -65,6 +65,10 @@ class _RecordingProviderAdapter implements AiModelTaskAdapter {
 }
 
 class _ProviderEstimateEvidence implements AiTokenBudgetEvidenceProvider {
+  _ProviderEstimateEvidence({this.promptTokens = 12});
+
+  final int? promptTokens;
+
   @override
   Future<AiTokenBudgetPreflight> preflight({
     required AiResolvedTaskModel model,
@@ -82,7 +86,7 @@ class _ProviderEstimateEvidence implements AiTokenBudgetEvidenceProvider {
         modelConfigId: config.modelConfigId,
         modelIdentifier: config.modelIdentifier,
         providerId: provider.providerId,
-        promptTokens: 12,
+        promptTokens: promptTokens,
       ),
       protocolOverheadTokens: 8,
     );
@@ -221,6 +225,36 @@ void main() {
         gateway.invoke(
           taskKind: AiTaskKind.audioUnderstanding,
           request: 'test-only in-memory audio request',
+        ),
+        throwsA(
+          isA<AiModelGatewayException>().having(
+            (error) => error.code,
+            'code',
+            'TOKEN_BUDGET_UNKNOWN',
+          ),
+        ),
+      );
+
+      expect(adapter.calls, 0);
+    },
+  );
+
+  test(
+    'missing Provider estimate cannot authorize audio understanding dispatch',
+    () async {
+      final gateway = AiModelGateway(
+        accessCoordinator: accessCoordinator,
+        taskModelResolver: resolver,
+        credentialVault: vault,
+        adapterRegistry: AiModelTaskAdapterRegistry([adapter]),
+        tokenBudgetEvidenceProvider:
+            _ProviderEstimateEvidence(promptTokens: null),
+      );
+
+      await expectLater(
+        gateway.invoke(
+          taskKind: AiTaskKind.audioUnderstanding,
+          request: 'test-only in-memory audio request without a token count',
         ),
         throwsA(
           isA<AiModelGatewayException>().having(
