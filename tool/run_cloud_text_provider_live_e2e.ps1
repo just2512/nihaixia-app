@@ -36,7 +36,7 @@ $contextWindow = 0
 if (-not [int]::TryParse(
     [Environment]::GetEnvironmentVariable("YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS"),
     [ref]$contextWindow
-  ) -or $contextWindow -le 256) {
+  ) -or $contextWindow -le 1024) {
   throw "LIVE_PROVIDER_E2E_CONTEXT_WINDOW_INVALID"
 }
 
