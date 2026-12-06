@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -8,6 +9,7 @@ import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cloud_reranker_adapter.dart';
+import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
 import 'package:nihaisha_app/services/ai_http_transport.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
 import 'package:nihaisha_app/services/ai_tokenizer_model_binding.dart';
@@ -954,4 +956,112 @@ void main() {
       );
     });
   });
+
+  // This opt-in test is registered only for an explicitly confirmed manual
+  // Provider run. Ordinary PR/Push CI never receives Provider secrets.
+  if (Platform.environment['YANJI_CLOUD_RERANKER_E2E_CONFIRM'] == 'yes') {
+    test('executes a real Cloud Reranker Provider request', () async {
+      String requiredEnv(String name) {
+        final value = Platform.environment[name];
+        if (value == null || value.trim().isEmpty) {
+          throw StateError('AI_CLOUD_RERANKER_E2E_CONFIG_MISSING:$name');
+        }
+        return value;
+      }
+
+      int positiveEnvInt(String name) {
+        final value = int.tryParse(requiredEnv(name));
+        if (value == null || value <= 0) {
+          throw StateError('AI_CLOUD_RERANKER_E2E_CONFIG_INVALID:$name');
+        }
+        return value;
+      }
+
+      final baseUrl = requiredEnv('YANJI_CLOUD_RERANKER_E2E_BASE_URL');
+      final apiKey = requiredEnv('YANJI_CLOUD_RERANKER_E2E_API_KEY');
+      final modelId = requiredEnv('YANJI_CLOUD_RERANKER_E2E_MODEL_ID');
+      final fingerprint =
+          requiredEnv('YANJI_CLOUD_RERANKER_E2E_MODEL_FINGERPRINT');
+      final maxInputTokens =
+          positiveEnvInt('YANJI_CLOUD_RERANKER_E2E_MAX_INPUT_TOKENS');
+      final maxCandidates =
+          positiveEnvInt('YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATES');
+      final maxCandidateTokens =
+          positiveEnvInt('YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATE_TOKENS');
+      if (maxCandidates < 2) {
+        throw StateError('AI_CLOUD_RERANKER_E2E_CANDIDATE_LIMIT_TOO_SMALL');
+      }
+
+      final resolved = _resolved(
+        baseUrl: baseUrl,
+        modelIdentifier: modelId,
+        modelFingerprint: fingerprint,
+        maxInput: maxInputTokens,
+        maxCandidates: maxCandidates,
+        maxCandidateTokens: maxCandidateTokens,
+        tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
+        tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
+      );
+      final tokenizer = await AiCl100kBaseTokenizer.load();
+      const query = 'Which source passage best answers the question?';
+      final candidates = <AiCloudRerankerCandidate>[
+        _candidate(
+          id: 'candidate-1',
+          title: 'First source',
+          text: 'A passage about the requested subject and its context.',
+          tokenCount: 1,
+        ),
+        _candidate(
+          id: 'candidate-2',
+          title: 'Second source',
+          text: 'A separate passage containing related but distinct details.',
+          tokenCount: 1,
+        ),
+      ];
+      final queryTokenCount = await tokenizer.countTokens(query);
+      final exactCandidateCounts = await Future.wait(
+        candidates.map(
+          (candidate) => tokenizer.countTokens(
+            '${candidate.title}\\n${candidate.text}',
+          ),
+        ),
+      );
+      final exactCandidates = <AiCloudRerankerCandidate>[
+        for (var index = 0; index < candidates.length; index++)
+          AiCloudRerankerCandidate(
+            id: candidates[index].id,
+            title: candidates[index].title,
+            text: candidates[index].text,
+            tokenCount: exactCandidateCounts[index],
+          ),
+      ];
+      if (queryTokenCount > maxInputTokens ||
+          exactCandidateCounts.any((count) => count > maxCandidateTokens) ||
+          exactCandidateCounts.fold<int>(queryTokenCount, (sum, count) => sum + count) >
+              maxInputTokens) {
+        throw StateError('AI_CLOUD_RERANKER_E2E_INPUT_EXCEEDS_CONFIGURED_LIMIT');
+      }
+
+      final request = AiCloudRerankerRequest(
+        query: query,
+        queryTokenCount: queryTokenCount,
+        modelBinding: AiTokenizerModelBinding.fromResolved(resolved),
+        candidates: exactCandidates,
+      );
+      final transport = AiHttpTransport();
+      addTearDown(transport.close);
+      final response = await AiOrderedCandidateIdsRerankerAdapter(
+        transport: transport,
+      ).invoke(
+        model: resolved,
+        request: request,
+        credential: apiKey,
+      ) as AiCloudRerankerResponse;
+
+      final inputIds = exactCandidates.map((candidate) => candidate.id).toSet();
+      expect(response.orderedCandidateIds, hasLength(inputIds.length));
+      expect(response.orderedCandidateIds.toSet(), inputIds);
+    });
+  }
+
 }
