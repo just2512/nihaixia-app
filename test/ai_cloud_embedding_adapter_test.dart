@@ -1115,6 +1115,37 @@ void main() {
         )),
       );
     });
+    test('keeps request inputs and nested response vectors immutable snapshots', () {
+      final sourceInputs = <String>['query text'];
+      final sourceTokenCounts = <int>[3];
+      final request = AiCloudEmbeddingRequest(
+        inputs: sourceInputs,
+        tokenCounts: sourceTokenCounts,
+      );
+
+      sourceInputs[0] = 'mutated after construction';
+      sourceTokenCounts[0] = 99;
+      expect(request.inputs, ['query text']);
+      expect(request.tokenCounts, [3]);
+      expect(() => request.inputs.add('another input'), throwsUnsupportedError);
+      expect(() => request.tokenCounts[0] = 4, throwsUnsupportedError);
+
+      final sourceVectors = <List<double>>[
+        <double>[0.6, 0.8],
+      ];
+      final response = AiCloudEmbeddingResponse(
+        embeddings: sourceVectors,
+        dimension: 2,
+        normalization: 'l2',
+        reportedModel: 'embedding-model-v1',
+        usage: const AiCloudEmbeddingUsage(promptTokens: 3, totalTokens: 3),
+      );
+      sourceVectors[0][0] = 9;
+      sourceVectors.add(<double>[1, 1]);
+      expect(response.embeddings, [<double>[0.6, 0.8]]);
+      expect(() => response.embeddings.add(<double>[1, 1]), throwsUnsupportedError);
+      expect(() => response.embeddings.first[0] = 9, throwsUnsupportedError);
+    });
   });
 
 }
