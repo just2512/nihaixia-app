@@ -87,3 +87,11 @@ Reference material:
 - Adds a policy test for `providerEstimate` evidence with no numeric `promptTokens`.
 - The decision must remain UNKNOWN with `TOKEN_BUDGET_UNKNOWN` and `canDispatch=false`; a missing number cannot be interpreted as zero or an accepted budget.
 - This is a contract regression only. No audio adapter, provider preflight guarantee, live request, or Find N2 result is claimed. The new exact HEAD requires all five gates again.
+
+
+## 2026-12-06 Gateway missing-count no-dispatch regression
+
+- Extends the test-only Provider estimate evidence fixture to support a missing numeric prompt-token count.
+- Adds an audioUnderstanding Gateway regression proving that missing numeric Provider estimate evidence returns TOKEN_BUDGET_UNKNOWN before the Adapter is invoked (dispatch count remains zero).
+- No production Gateway/Adapter behavior changes; no audio capability or live Provider evidence is claimed.
+- Exact commit: 721af680f3c429311ad7781af38f0beb88240e3a. All five required gates must pass on the final PR HEAD.
