@@ -97,3 +97,9 @@ Stage 4 image slice remains partial until exact-HEAD CI is green and a separatel
 - These tests exercise the existing Gateway's post-preflight access recheck. They do not add a second authorization mechanism, use real credentials, or claim live Provider E2E.
 - A third AppRuntime regression changes the persisted Provider HTTPS base URL while token preflight is in flight; the Gateway must return `AI_PROVIDER_SELECTION_CHANGED`, with no generation request sent.
 - Local Dart/Flutter execution is unavailable on the connected Windows host. Exact-final-HEAD Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License remain mandatory.
+
+## 2026-12-06 strict response-envelope regression
+
+- Added a focused Adapter test matrix for multiple assistant messages, a non-assistant role, an incomplete message, and an explicit refusal block.
+- The test asserts the exact sanitized rejection code for each malformed/unsupported envelope and confirms exactly one generation HTTP request was made for each scenario; no ambiguous content is accepted as an answer.
+- Production parser behavior is unchanged. This closes a direct assertion gap in the existing strict-response contract and does not wire the chat/interview attachment callsite or claim live Provider E2E.

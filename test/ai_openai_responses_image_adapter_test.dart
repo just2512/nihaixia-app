@@ -346,6 +346,82 @@ void main() {
       client.close();
     });
 
+    test('rejects ambiguous, incomplete and refused response envelopes',
+        () async {
+      final validResponse = _successfulResponse();
+      final validMessage = Map<String, Object?>.from(
+        (validResponse['output'] as List).single as Map,
+      );
+
+      final scenarios = <Map<String, Object?>>[
+        {
+          'body': <String, Object?>{
+            ...validResponse,
+            'output': [validMessage, validMessage],
+          },
+          'code': 'AI_OPENAI_RESPONSES_IMAGE_OUTPUT_INVALID',
+        },
+        {
+          'body': <String, Object?>{
+            ...validResponse,
+            'output': [
+              <String, Object?>{...validMessage, 'role': 'user'},
+            ],
+          },
+          'code': 'AI_OPENAI_RESPONSES_IMAGE_OUTPUT_INVALID',
+        },
+        {
+          'body': <String, Object?>{
+            ...validResponse,
+            'output': [
+              <String, Object?>{...validMessage, 'status': 'in_progress'},
+            ],
+          },
+          'code': 'AI_OPENAI_RESPONSES_IMAGE_OUTPUT_INVALID',
+        },
+        {
+          'body': <String, Object?>{
+            ...validResponse,
+            'output': [
+              <String, Object?>{
+                ...validMessage,
+                'content': [
+                  <String, Object?>{
+                    'type': 'refusal',
+                    'refusal': 'private refusal detail',
+                  },
+                ],
+              },
+            ],
+          },
+          'code': 'AI_OPENAI_RESPONSES_REFUSAL',
+        },
+      ];
+
+      final model = _model();
+      for (final scenario in scenarios) {
+        final client = _Client((_) async => _reply(
+              scenario['body'] as Map<String, Object?>,
+            ));
+        final adapter = _adapter(client);
+
+        await expectLater(
+          adapter.invoke(
+            model: model,
+            request: _pinned(model, _image()),
+            credential: 'short-lived-secret',
+          ),
+          throwsA(isA<AiOpenAiResponsesImageException>().having(
+            (error) => error.code,
+            'code',
+            scenario['code'],
+          )),
+        );
+        expect(client.requests, hasLength(1));
+        client.close();
+      }
+    });
+
     test('checks image consent before input-token preflight', () async {
       final client = _Client((_) async => _reply({
             'object': 'response.input_tokens',
