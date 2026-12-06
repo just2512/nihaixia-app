@@ -3,7 +3,7 @@
 > Status: IN_PROGRESS / Cloud image adapter and App runtime slice only
 > Owner: Remote
 > Local boundary: Find N2 device execution/TRACE only; this task does not request a Local device run
-> Base: master 3e2f860514030940a75509f305d54d3cab20475d
+> Base: master 22068975d3ca6302a2096644d670229d0e794108 (post-#728 merge)
 > Branch: feat/ai-stage4-cloud-multimodal-20261206
 > Code commits: 05b8a8cd240e20fe12a23b1b5620857f6d12915f (runtime); a06365c2382a4fcc8c43f5e13ff50a97fbf2ceff (byte-range validation)
 > Plan: docs/ai-local-cloud-model-development-plan.md Sections 5, 9, 10, 12, 13, 14, 14.1, 14.2, 15
@@ -103,3 +103,14 @@ Stage 4 image slice remains partial until exact-HEAD CI is green and a separatel
 - Added a focused Adapter test matrix for multiple assistant messages, a non-assistant role, an incomplete message, and an explicit refusal block.
 - The test asserts the exact sanitized rejection code for each malformed/unsupported envelope and confirms exactly one generation HTTP request was made for each scenario; no ambiguous content is accepted as an answer.
 - Production parser behavior is unchanged. This closes a direct assertion gap in the existing strict-response contract and does not wire the chat/interview attachment callsite or claim live Provider E2E.
+
+
+## 2026-12-06 post-#728 synchronization and response-envelope coverage
+
+- Latest base: `master@22068975d3ca6302a2096644d670229d0e794108`.
+- Current PR HEAD: `8326c42a00693f274957380479b798906d8be5be`; branch `feat/ai-stage4-cloud-multimodal-20261206`.
+- The branch contains the strict response-envelope test commit `eaafd27e51b2032e41ba8a0bb3e52839a588b617` and a normal merge commit from post-#728 master. The PR diff remains restricted to the Stage 4 image-owned paths; no #720-owned Assistant callsite file is included.
+- New response-envelope regression rejects multiple assistant messages, non-assistant role, incomplete message and explicit refusal with stable codes; production parser behavior is unchanged.
+- Local `git diff --check`: PASS. `tool/check_fork_license_inventory.py`: PASS ? 1173 changed paths, 15 deletions, exact DEP5 path/expression coverage.
+- Exact-HEAD CI: Fork License SUCCESS (`47610943851`); Branch validation SUCCESS and Flutter full regression IN_PROGRESS (`47610943850`); Android arm64/JVM and PR required gate have not yet reported.
+- Live Provider E2E remains MISSING. Chat/interview image attachment call-site wiring remains blocked by #720 ownership/dependency. Audio remains UNKNOWN; no Find N2 result is claimed.
