@@ -1183,3 +1183,12 @@
 | lib/services/ai_cloud_embedding_app_retrieval.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | test/ai_cl100k_embedding_token_counter_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | test/ai_cloud_embedding_app_retrieval_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+
+## Stage 6 Cloud Reranker prepared-request binding guard — 2026-12-06
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-CLOUD-RERANKER-REQUEST-MODEL-BINDING-20261206.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The modified Reranker request DTO now carries the App-local immutable Provider/Model/tokenizer binding used during token counting. The final Adapter compares that snapshot with the Gateway-resolved model before HTTP dispatch. Binding metadata is not serialized to the Provider. Existing source/test paths remain covered by their existing DEP5 and inventory entries.

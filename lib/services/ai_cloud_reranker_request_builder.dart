@@ -239,6 +239,7 @@ class AiCloudRerankerRequestBuilder {
       request: AiCloudRerankerRequest(
         query: query,
         queryTokenCount: queryTokenCount,
+        modelBinding: expectedBinding,
         candidates: projectedCandidates,
       ),
       evidenceByCandidateId: evidenceByCandidateId,

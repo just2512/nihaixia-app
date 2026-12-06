@@ -7,6 +7,7 @@ import '../models/ai_provider_config.dart';
 import '../services/ai_http_transport.dart';
 import '../services/ai_model_gateway.dart';
 import '../services/ai_task_model_resolver.dart';
+import 'ai_tokenizer_model_binding.dart';
 
 /// A request-scoped projection of CandidateEvidence. The adapter deliberately
 /// receives no source identity, verification state, local path or session ID.
@@ -38,6 +39,7 @@ class AiCloudRerankerRequest {
   AiCloudRerankerRequest({
     required this.query,
     required this.queryTokenCount,
+    required this.modelBinding,
     required List<AiCloudRerankerCandidate> candidates,
   }) : candidates = List<AiCloudRerankerCandidate>.unmodifiable(candidates) {
     if (query.trim().isEmpty ||
@@ -55,6 +57,11 @@ class AiCloudRerankerRequest {
 
   /// Exact tokenizer-reported count; never derived from character length.
   final int queryTokenCount;
+
+  /// App-local identity used to prove the Gateway's eventual model resolution
+  /// still matches the model whose tokenizer measured this request. The
+  /// adapter never serializes this binding into the Provider payload.
+  final AiTokenizerModelBinding modelBinding;
 
   final List<AiCloudRerankerCandidate> candidates;
 }
@@ -119,6 +126,20 @@ class AiOrderedCandidateIdsRerankerAdapter implements AiModelTaskAdapter {
         request is! AiCloudRerankerRequest) {
       throw const AiCloudRerankerException(
         'AI_CLOUD_RERANKER_MODEL_CONTRACT_MISMATCH',
+      );
+    }
+
+    final AiTokenizerModelBinding actualBinding;
+    try {
+      actualBinding = AiTokenizerModelBinding.fromResolved(model);
+    } on Object {
+      throw const AiCloudRerankerException(
+        'AI_CLOUD_RERANKER_MODEL_BINDING_CHANGED',
+      );
+    }
+    if (!request.modelBinding.matchesBinding(actualBinding)) {
+      throw const AiCloudRerankerException(
+        'AI_CLOUD_RERANKER_MODEL_BINDING_CHANGED',
       );
     }
 

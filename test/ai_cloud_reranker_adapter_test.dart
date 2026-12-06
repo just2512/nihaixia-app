@@ -10,6 +10,7 @@ import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cloud_reranker_adapter.dart';
 import 'package:nihaisha_app/services/ai_http_transport.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
+import 'package:nihaisha_app/services/ai_tokenizer_model_binding.dart';
 
 class _ResponseClient extends http.BaseClient {
   _ResponseClient(this.handler);
@@ -35,6 +36,8 @@ AiResolvedTaskModel _resolved({
   bool providerEnabled = true,
   bool modelEnabled = true,
   String? configProviderId,
+  String modelIdentifier = 'reranker-model-v1',
+  String modelFingerprint = 'reranker-fingerprint-v1',
   AiTaskKind requestedTask = AiTaskKind.reranking,
 }) {
   final provider = AiProviderConfig(
@@ -50,9 +53,12 @@ AiResolvedTaskModel _resolved({
     displayName: 'Reranker model',
     taskKind: AiTaskKind.reranking,
     runtimeKind: AiRuntimeKind.cloud,
-    modelIdentifier: 'reranker-model-v1',
+    modelIdentifier: modelIdentifier,
     providerId: configProviderId ?? provider.providerId,
     enabled: modelEnabled,
+    modelFingerprint: modelFingerprint,
+    tokenizerId: 'cl100k_base',
+    tokenizerRevision: 'cl100k_base-2024-10-15',
     apiProtocolId: apiProtocol,
     maxInputTokens: maxInput,
     maxCandidates: maxCandidates,
@@ -83,10 +89,12 @@ AiCloudRerankerCandidate _candidate({
 AiCloudRerankerRequest _request({
   String query = '用户当前问题',
   int queryTokenCount = 5,
+  AiResolvedTaskModel? boundModel,
   List<AiCloudRerankerCandidate>? candidates,
 }) => AiCloudRerankerRequest(
   query: query,
   queryTokenCount: queryTokenCount,
+  modelBinding: AiTokenizerModelBinding.fromResolved(boundModel ?? _resolved()),
   candidates:
       candidates ??
       [
@@ -142,9 +150,11 @@ void main() {
           transport: transport,
         );
 
+        final selectedModel =
+            _resolved(baseUrl: 'https://custom.example.test/proxy/v2/');
         final result = await adapter.invoke(
-          model: _resolved(baseUrl: 'https://custom.example.test/proxy/v2/'),
-          request: _request(),
+          model: selectedModel,
+          request: _request(boundModel: selectedModel),
           credential: 'secret-value',
         ) as AiCloudRerankerResponse;
 
@@ -170,6 +180,45 @@ void main() {
           isNot(contains('verificationStatus')),
         );
         expect(utf8.decode(sent.bodyBytes), isNot(contains('sessionId')));
+      },
+    );
+
+    test(
+      'rejects request binding drift before sending to the newly resolved Provider or Model',
+      () async {
+        var calls = 0;
+        final transport = AiHttpTransport(
+          client: _ResponseClient((_) async {
+            calls++;
+            return _jsonResponse(_payload());
+          }),
+        );
+        addTearDown(transport.close);
+        final adapter = AiOrderedCandidateIdsRerankerAdapter(
+          transport: transport,
+        );
+        final preparedModel = _resolved();
+        final request = _request(boundModel: preparedModel);
+        final changedModels = [
+          _resolved(baseUrl: 'https://changed.example.test/v1'),
+          _resolved(modelIdentifier: 'different-reranker-model'),
+          _resolved(modelFingerprint: 'different-model-fingerprint'),
+        ];
+
+        for (final currentModel in changedModels) {
+          await expectLater(
+            adapter.invoke(
+              model: currentModel,
+              request: request,
+              credential: 'secret',
+            ),
+            throwsA(
+              _adapterError('AI_CLOUD_RERANKER_MODEL_BINDING_CHANGED'),
+            ),
+          );
+        }
+
+        expect(calls, 0);
       },
     );
 
