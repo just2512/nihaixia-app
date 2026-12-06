@@ -72,3 +72,11 @@ Reference material:
 - Local `git diff --check`: PASS. `tool/check_fork_license_inventory.py`: PASS ? 1165 changed paths, 15 deletions, exact DEP5 path/expression coverage.
 - Previous-parent-SHA CI (not transferable to this task-card update): Fork License SUCCESS (`47611034004`); Branch validation and Flutter full regression IN_PROGRESS (`47611034020`); Android arm64/JVM and PR required gate have not yet reported.
 - This remains a token-evidence safety prerequisite only. No Cloud audio Adapter, validated generation/preflight audio protocol pair, real Provider E2E or Find N2 audio result is claimed. `audioUnderstanding` remains UNKNOWN.
+
+
+## 2026-12-06 text Gateway regression extension
+
+- Extends the recording test Adapter to accept both textReasoning and audioUnderstanding, while keeping dispatch count observable.
+- Adds an explicit persisted Cloud textReasoning selection and a Gateway-level test proving a matching Provider estimate still returns TOKEN_BUDGET_UNKNOWN before Adapter invocation.
+- The existing audioUnderstanding Gateway regression remains unchanged in intent. Both task paths now prove the shared Gateway cannot promote an estimate into dispatch authorization.
+- No production adapter, live audio request, protocol capability, or Find N2 result is added.

@@ -38,7 +38,7 @@ class _FakeNativeAccessPlatform implements AiModelAccessPlatform {
   Future<void> setEnabled(bool value) async {}
 }
 
-class _RecordingAudioAdapter implements AiModelTaskAdapter {
+class _RecordingProviderAdapter implements AiModelTaskAdapter {
   int calls = 0;
 
   @override
@@ -48,8 +48,10 @@ class _RecordingAudioAdapter implements AiModelTaskAdapter {
   String get protocolId => 'test-audio-v1';
 
   @override
-  Set<AiTaskKind> get supportedTasks =>
-      const {AiTaskKind.audioUnderstanding};
+  Set<AiTaskKind> get supportedTasks => const {
+        AiTaskKind.audioUnderstanding,
+        AiTaskKind.textReasoning,
+      };
 
   @override
   Future<Object?> invoke({
@@ -58,7 +60,7 @@ class _RecordingAudioAdapter implements AiModelTaskAdapter {
     String? credential,
   }) async {
     calls++;
-    return 'unexpected-audio-dispatch';
+    return 'unexpected-provider-dispatch';
   }
 }
 
@@ -101,7 +103,7 @@ void main() {
   late ValueNotifier<bool> aiEnabled;
   late AiRuntimeAccessCoordinator accessCoordinator;
   late AiTaskModelResolver resolver;
-  late _RecordingAudioAdapter adapter;
+  late _RecordingProviderAdapter adapter;
 
   setUp(() async {
     databaseDirectory =
@@ -150,6 +152,26 @@ void main() {
         modelConfigId: 'audio-model',
       ),
     );
+    await repository.saveModelConfig(
+      AiModelConfig(
+        modelConfigId: 'text-model',
+        displayName: 'Text reasoning model',
+        taskKind: AiTaskKind.textReasoning,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'text-reasoning-test-model',
+        providerId: 'audio-provider',
+        apiProtocolId: 'test-audio-v1',
+        contextWindowTokens: 32768,
+        maxOutputTokens: 4096,
+      ),
+    );
+    await repository.saveTaskSelection(
+      AiTaskModelSelection(
+        taskKind: AiTaskKind.textReasoning,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfigId: 'text-model',
+      ),
+    );
 
     entitlement = ValueNotifier<EntitlementSnapshot>(
       EntitlementSnapshot(
@@ -171,7 +193,7 @@ void main() {
       repository: repository,
       credentialVault: vault,
     );
-    adapter = _RecordingAudioAdapter();
+    adapter = _RecordingProviderAdapter();
   });
 
   tearDown(() async {
@@ -199,6 +221,35 @@ void main() {
         gateway.invoke(
           taskKind: AiTaskKind.audioUnderstanding,
           request: 'test-only in-memory audio request',
+        ),
+        throwsA(
+          isA<AiModelGatewayException>().having(
+            (error) => error.code,
+            'code',
+            'TOKEN_BUDGET_UNKNOWN',
+          ),
+        ),
+      );
+
+      expect(adapter.calls, 0);
+    },
+  );
+
+  test(
+    'Provider estimate cannot authorize text reasoning dispatch',
+    () async {
+      final gateway = AiModelGateway(
+        accessCoordinator: accessCoordinator,
+        taskModelResolver: resolver,
+        credentialVault: vault,
+        adapterRegistry: AiModelTaskAdapterRegistry([adapter]),
+        tokenBudgetEvidenceProvider: _ProviderEstimateEvidence(),
+      );
+
+      await expectLater(
+        gateway.invoke(
+          taskKind: AiTaskKind.textReasoning,
+          request: 'test-only text reasoning request',
         ),
         throwsA(
           isA<AiModelGatewayException>().having(
