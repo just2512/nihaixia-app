@@ -5,7 +5,7 @@
 > Local boundary: Find N2 device execution and TRACE only; no Local files are changed
 > Base: master@22068975d3ca6302a2096644d670229d0e794108 (post-#728 merge)
 > Branch: feat/ai-audio-token-estimate-evidence-20261206
-> Post-#727 synchronization: merge commit will preserve the audio-owned changes and the latest Stage 6 master inventory/DEP5 entries; no shared Gateway test file is claimed.
+> Post-#732 synchronization: merge commit preserves the audio-owned policy/tests and the latest master workflow/license inventory/DEP5 entries; no shared Gateway test file is claimed.
 > Plan: Sections 5.1-5.3, 9.1, 13.2-13.3, 14, 14.1, 15
 
 ## Goal
@@ -107,3 +107,12 @@ Reference material:
 - Fork License inventory/boundary: SUCCESS (run `47635497514`, job `146037571553`).
 - All five required gates are PASS on this exact HEAD. No result is inherited from an earlier SHA.
 - Audio capability remains UNKNOWN: this PR proves no-dispatch on unverified/missing token estimates only; it does not add a production Audio Adapter, a matched generation/preflight upper-bound contract, live Provider evidence, or Find N2 evidence.
+
+
+## Post-#732 master synchronization — 2026-12-06
+
+- Latest master baseline: 8c03e414463832d7f7f16d84cc4051e5fc935f2c (PR #732 merged).
+- Regular merge commit: 37e9e19f25e3db3cc1d5903d499ae76670fea9e9; no force-push or Native/Gateway ownership changes.
+- Resolved only the additive shared .reuse/dep5 and license-inventory conflicts; both the audio-owned entries and #732 live-E2E workflow entries are retained.
+- tool/check_fork_license_inventory.py: PASS — 1,167 changed paths, 15 deletions, exact DEP5 path/expression coverage.
+- The current exact HEAD still requires all five §15 gates. Audio remains UNKNOWN; this synchronization does not add an Audio Adapter or live audio evidence.
