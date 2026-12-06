@@ -1180,3 +1180,9 @@ Files:
  docs/tasks/AI-CLOUD-RERANKER-REQUEST-MODEL-BINDING-20261206.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Reranker exact model-binding race fix task card.
+
+Files:
+ .github/workflows/cloud-text-provider-live-e2e.yml
+ docs/tasks/AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored manual live Cloud text Provider E2E workflow and task/acceptance record; execution is opt-in and secrets are not exposed to pull-request events.
