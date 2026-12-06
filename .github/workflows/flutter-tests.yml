@@ -383,6 +383,38 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  live-provider-e2e:
+    name: Real Provider preflight + generation
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 720 && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      YANJI_CLOUD_TEXT_E2E: '1'
+      YANJI_CLOUD_TEXT_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_TEXT_E2E_BASE_URL }}
+      YANJI_CLOUD_TEXT_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_TEXT_E2E_API_KEY }}
+      YANJI_CLOUD_TEXT_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_TEXT_E2E_MODEL_ID }}
+      YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS: ${{ secrets.YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS }}
+    steps:
+      - name: Checkout PR merge commit
+        uses: actions/checkout@v7
+      - name: Set up Java 17
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.0'
+          channel: stable
+          cache: true
+      - name: Install locked dependencies
+        run: flutter pub get --enforce-lockfile
+      - name: Execute real Provider E2E
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter test tool/provider_e2e/cloud_text_provider_live_e2e_test.dart --reporter expanded
   build-apk:
     name: Android arm64 CI verification APK + unit tests
     needs: test
@@ -603,6 +635,7 @@ jobs:
       - branch-validation
       - test
       - build-apk
+      - live-provider-e2e
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -611,6 +644,8 @@ jobs:
           BRANCH_VALIDATION_RESULT: ${{ needs.branch-validation.result }}
           FLUTTER_REGRESSION_RESULT: ${{ needs.test.result }}
           ANDROID_RESULT: ${{ needs.build-apk.result }}
+          LIVE_PROVIDER_E2E_RESULT: ${{ needs.live-provider-e2e.result }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         shell: bash
         run: |
           set -euo pipefail
@@ -627,6 +662,13 @@ jobs:
               failed=1
             fi
           done
+          if [[ "$PR_NUMBER" == "720" ]]; then
+            printf '%-24s %s\n' "live-provider-e2e" "$LIVE_PROVIDER_E2E_RESULT"
+            if [[ "$LIVE_PROVIDER_E2E_RESULT" != "success" ]]; then
+              echo "PR #720 requires a successful real Provider E2E run." >&2
+              failed=1
+            fi
+          fi
           if [[ "$failed" -ne 0 ]]; then
             exit 1
           fi

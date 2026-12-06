@@ -85,3 +85,13 @@ PR #719 was merged at 3e2f860514030940a75509f305d54d3cab20475d. PR #726 was merg
 - The opt-in live HTTP recorder now captures request methods alongside endpoint URIs only; it still never records headers, request/response bodies, prompts, or credentials.
 - The real Provider E2E asserts that both the matching `/responses/input_tokens` preflight and the single `/responses` generation request use HTTP POST. This makes the preflight/generation transport contract explicit without introducing a MockClient or running a real request in default CI.
 - The assertion is part of the opt-in harness and requires a fresh exact-HEAD CI run; live Provider execution remains MISSING until controlled credentials and model configuration are available.
+
+## 2026-12-06 GitHub Actions Secrets-backed live Provider E2E
+
+- Corrected the execution path: the live Provider test is now a dedicated `live-provider-e2e` job in the existing `.github/workflows/flutter-tests.yml`, which is already present on the base branch. This avoids relying on a brand-new workflow file that GitHub would not load from the PR branch before merge.
+- The job runs only for same-repository PR #720. It injects `YANJI_CLOUD_TEXT_E2E_BASE_URL`, `YANJI_CLOUD_TEXT_E2E_API_KEY`, `YANJI_CLOUD_TEXT_E2E_MODEL_ID` and `YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS` from GitHub Actions Secrets, and sets `YANJI_CLOUD_TEXT_E2E=1` explicitly.
+- GitHub-hosted Ubuntu Runner installs the locked Flutter dependencies and executes `flutter test tool/provider_e2e/cloud_text_provider_live_e2e_test.dart --reporter expanded`. The test uses the real HTTP client and production runtime/Gateway/Responses adapter; it checks the matching POST token preflight, one POST generation request and strict decoded response bound to the request ID.
+- `PR required gate` now includes this job and requires `live-provider-e2e=success` specifically for PR #720. Missing Secrets, preflight failure, generation failure or response validation failure therefore cannot silently pass. Other PRs retain their existing required checks and skip this PR-specific live call.
+- The temporary new workflow file was removed; no extra workflow or duplicate E2E path remains.
+- No desktop environment variable is used or checked. No secret value is printed or written to logs.
+- Live Provider acceptance remains `MISSING` until the new job completes successfully on this exact PR HEAD. No real Provider result is inferred from MockClient tests or the ordinary Flutter suite.
