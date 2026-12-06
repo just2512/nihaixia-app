@@ -1192,3 +1192,13 @@
 | docs/tasks/AI-CLOUD-RERANKER-REQUEST-MODEL-BINDING-20261206.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 The modified Reranker request DTO now carries the App-local immutable Provider/Model/tokenizer binding used during token counting. The final Adapter compares that snapshot with the Gateway-resolved model before HTTP dispatch. Binding metadata is not serialized to the Provider. Existing source/test paths remain covered by their existing DEP5 and inventory entries.
+
+
+## Cloud text live Provider E2E workflow — 2026-12-06
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| .github/workflows/cloud-text-provider-live-e2e.yml | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| docs/tasks/AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The workflow is manual-only, runs on a hosted Windows Runner with the pinned CI Flutter version, and injects the four Provider configuration values from Actions Secrets only into the live test process. It is not triggered by pull requests and does not claim Provider E2E PASS until the exact #720 ref completes the real preflight and generation calls with strict response validation.
