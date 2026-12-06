@@ -3,7 +3,7 @@
 > Status: PARTIAL / token-evidence safety contract only; no Cloud audio Adapter is claimed
 > Owner: Remote
 > Local boundary: Find N2 device execution and TRACE only; no Local files are changed
-> Base: master@d06f51145733b1e2e2954ba9dae5d125c6723085
+> Base: master@22068975d3ca6302a2096644d670229d0e794108 (post-#728 merge)
 > Branch: feat/ai-audio-token-estimate-evidence-20261206
 > Post-#727 synchronization: merge commit will preserve the audio-owned changes and the latest Stage 6 master inventory/DEP5 entries; no shared Gateway test file is claimed.
 > Plan: Sections 5.1-5.3, 9.1, 13.2-13.3, 14, 14.1, 15
@@ -62,3 +62,13 @@ Reference material:
 - `git show --check` and `tool/check_fork_license_inventory.py` must pass.
 - Branch validation, Flutter regression, Android arm64/JVM, PR required gate, and Fork License must all be SUCCESS on the exact final HEAD; SKIPPED is not PASS.
 - After merge, verify the actual merge SHA and master Push CI. Local device-only states remain independently MISSING/UNKNOWN until backed by Find N2 TRACE.
+
+
+## Post-#728 baseline synchronization
+
+- Latest base: `master@22068975d3ca6302a2096644d670229d0e794108`.
+- Current PR HEAD: `bd0ded125a3dfb87b147f24f4d85daa73d355bd5`; branch `feat/ai-audio-token-estimate-evidence-20261206`.
+- Regular merge commit incorporates #728's scoped model editor regression; audio token policy/source/tests and no-dispatch behavior are unchanged.
+- Local `git diff --check`: PASS. `tool/check_fork_license_inventory.py`: PASS ? 1165 changed paths, 15 deletions, exact DEP5 path/expression coverage.
+- Exact-HEAD CI: Fork License SUCCESS (`47611034004`); Branch validation and Flutter full regression IN_PROGRESS (`47611034020`); Android arm64/JVM and PR required gate have not yet reported.
+- This remains a token-evidence safety prerequisite only. No Cloud audio Adapter, validated generation/preflight audio protocol pair, real Provider E2E or Find N2 audio result is claimed. `audioUnderstanding` remains UNKNOWN.
