@@ -1194,6 +1194,23 @@
 The modified Reranker request DTO now carries the App-local immutable Provider/Model/tokenizer binding used during token counting. The final Adapter compares that snapshot with the Gateway-resolved model before HTTP dispatch. Binding metadata is not serialized to the Provider. Existing source/test paths remain covered by their existing DEP5 and inventory entries.
 
 
+## Stage 4 Provider token estimate evidence ? 2026-12-06
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-AUDIO-TOKEN-EVIDENCE-CLASSIFICATION-20261206.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_provider_estimate_gateway_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+Provider estimates remain UNKNOWN and block dispatch even when their numeric value fits the configured input budget. This is a token-evidence guardrail only; it does not implement or validate Cloud audio understanding.
+## Cloud text live Provider E2E workflow — 2026-12-06
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| .github/workflows/cloud-text-provider-live-e2e.yml | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| docs/tasks/AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The workflow is manual-only, runs on a hosted Windows Runner with the pinned CI Flutter version, and injects the four Provider configuration values from Actions Secrets only into the live test process. It is not triggered by pull requests and does not claim Provider E2E PASS until the exact #720 ref completes the real preflight and generation calls with strict response validation.
+
 ## 2026-12-06 - Stage 4 partial Cloud image runtime
 
 The following nine newly authored files are classified FORK_COMMERCIAL with LicenseRef-Nihaixia-Fork-Commercial; ownership evidence remains required. This registration does not expand the license grant to upstream or third-party content, and does not claim Stage 4 completion.
@@ -1220,11 +1237,3 @@ The follow-up stacked test branch adds one Fork-authored automated test file. Ow
 | Path | Classification | Status |
 |---|---|---|
 | test/ai_cloud_image_app_runtime_test.dart | FORK_COMMERCIAL | added |
-## Cloud text live Provider E2E workflow — 2026-12-06
-
-| Path | Status | Classification | SPDX | Rights |
-|---|---|---|---|---|
-| .github/workflows/cloud-text-provider-live-e2e.yml | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-| docs/tasks/AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-
-The workflow is manual-only, runs on a hosted Windows Runner with the pinned CI Flutter version, and injects the four Provider configuration values from Actions Secrets only into the live test process. It is not triggered by pull requests and does not claim Provider E2E PASS until the exact #720 ref completes the real preflight and generation calls with strict response validation.
