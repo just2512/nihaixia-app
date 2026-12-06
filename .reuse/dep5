@@ -1177,6 +1177,10 @@ License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 3 Cloud text runtime composition and contract tests.
 
 Files:
- docs/tasks/AI-CLOUD-TEXT-ASSISTANT-CALLSITE-20261205.md
+docs/tasks/AI-CLOUD-TEXT-ASSISTANT-CALLSITE-20261205.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 3 production Assistant Cloud text callsite and regression handoff task record.
+
+docs/tasks/AI-CLOUD-RERANKER-REQUEST-MODEL-BINDING-20261206.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Reranker exact model-binding race fix task card.

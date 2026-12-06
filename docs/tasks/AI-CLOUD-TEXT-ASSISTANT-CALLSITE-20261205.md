@@ -1,9 +1,9 @@
 # AI-CLOUD-TEXT-ASSISTANT-CALLSITE-20261205 — Stage 3 production Assistant wiring
 
-> Status: implementation submitted; rebased onto current master; exact-HEAD CI is running
-> Base: `master@3e2f860514030940a75509f305d54d3cab20475d` (PR #719 merge)
+> Status: production callsite and regressions submitted; synchronized with post-#726 master; exact-HEAD five-gate rerun pending. Stage 3 live Provider E2E remains unverified, so PR stays Draft
+> Base: master@48a9980f48b30bb14d67260cf0a49d5888d88b00 (post-#726 merge)
 > Branch: `feat/ai-cloud-text-assistant-callsite-post719-20261205`
-> Owner: Local + Remote; one active modifier per file
+> Owner: Remote owns code, tests, task card, shared ledger, DEP5/inventory, PR and CI. Local owns Find N2 device TRACE only. One active modifier per file; no third role.
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §3, §9, §10.2, §13.2–13.3 and §14 Stage 3
 
 ## Production path
@@ -37,4 +37,4 @@
 
 ## Integration order
 
-PR #719 was merged at `3e2f860514030940a75509f305d54d3cab20475d`. This branch was rebased onto that exact master SHA; PR #720 is now an independent callsite change. Merge only after all five gates pass on the final PR HEAD.
+PR #719 was merged at 3e2f860514030940a75509f305d54d3cab20475d. PR #726 was subsequently merged at 48a9980f48b30bb14d67260cf0a49d5888d88b00. This branch is synchronized with that latest master before any image-attachment callsite work. The existing interview screen and its tests remain owned by PR #720 until it is integrated. Merge only after a configured Provider E2E is recorded and all five gates pass on the final PR HEAD.
