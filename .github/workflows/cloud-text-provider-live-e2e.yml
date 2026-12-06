@@ -11,6 +11,10 @@ name: Cloud text live Provider E2E
           - "no"
           - "yes"
         default: "no"
+      target_sha:
+        description: "Exact 40-character commit SHA to test"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -25,10 +29,19 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - name: Checkout selected ref
+      - name: Validate exact target SHA
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          if ($env:TARGET_SHA -notmatch '^[0-9a-f]{40}$') {
+            throw "target_sha must be an exact 40-character commit SHA."
+          }
+
+      - name: Checkout exact target commit
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ inputs.target_sha }}
           persist-credentials: false
 
       - name: Set up Flutter
@@ -55,7 +68,8 @@ jobs:
         shell: pwsh
         run: |
           "Workflow: Cloud text live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
-          "Selected ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
-          "Selected SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
           "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
           "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
