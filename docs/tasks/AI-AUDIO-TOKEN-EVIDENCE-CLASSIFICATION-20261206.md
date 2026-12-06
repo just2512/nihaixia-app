@@ -32,13 +32,16 @@ No changes to the shared Gateway, Provider DTOs, task resolver, image request pa
 
 ## Audio protocol evidence and boundary
 
-- OpenAI's current audio-chat guide documents audio input through Chat Completions. The Responses guide describes text/image input, so the image adapter's `/responses/input_tokens` route and JSON contract must not be copied to audio.
+- OpenAI's current audio guide documents audio through Chat Completions, Realtime, and dedicated transcription workflows. The current CLI Responses resource schema also exposes a `response_input_audio` type, so Responses audio is a candidate that must be checked rather than ruled out.
+- The `/responses/input_tokens` reference currently describes its `input` as text, image, or file and does not document `response_input_audio`. Until the generate and count endpoints have a matching, model-specific contract (or an exact live contract test), do not assume the image adapter's existing preflight payload is valid for audio.
 - OpenAI's `POST /audio/transcriptions` returns usage in the response; that is post-request accounting, not pre-dispatch token evidence. A transcription endpoint is ASR, not automatically equivalent to semantic audio understanding.
 - Gemini documents `countTokens` before inference and a fixed audio rate of 32 tokens/second. Google support explicitly states that this count cannot guarantee the request fits `inputTokenLimit`, provides no published maximum safety margin, omits `responseSchema`, and has additional per-request token overhead. It therefore remains an estimate unless a separately validated conservative upper-bound contract is established.
 - A raw byte cap or an unverified duration field is not a substitute for a token upper bound. Do not send audio and then rely on response usage, a 400 response, or retry to repair the preflight decision.
 
 Reference material:
-- OpenAI audio input: https://developers.openai.com/api/docs/guides/audio-chat-completions
+- OpenAI audio input guide: https://developers.openai.com/api/docs/guides/audio-chat-completions
+- OpenAI Responses resource schema (includes `response_input_audio`): https://developers.openai.com/api/reference/cli/resources/responses
+- OpenAI Responses input-token preflight contract: https://developers.openai.com/api/reference/cli/resources/responses/subresources/input_tokens/methods/count
 - OpenAI transcription reference: https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create
 - Gemini token counting (updated 2026-12-03): https://firebase.google.com/docs/ai-logic/count-tokens
 - Google support answer on the lack of a countTokens fit guarantee (2026-10-29): https://discuss.ai.google.dev/t/need-authoritative-preflight-fit-guarantee-for-counttokens-vs-generatecontent-with-audio/191312
