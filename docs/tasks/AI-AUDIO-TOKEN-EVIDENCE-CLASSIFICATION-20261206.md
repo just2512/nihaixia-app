@@ -80,3 +80,10 @@ Reference material:
 - Adds an explicit persisted Cloud textReasoning selection and a Gateway-level test proving a matching Provider estimate still returns TOKEN_BUDGET_UNKNOWN before Adapter invocation.
 - The existing audioUnderstanding Gateway regression remains unchanged in intent. Both task paths now prove the shared Gateway cannot promote an estimate into dispatch authorization.
 - No production adapter, live audio request, protocol capability, or Find N2 result is added.
+
+
+## 2026-12-06 missing-count Provider estimate regression
+
+- Adds a policy test for `providerEstimate` evidence with no numeric `promptTokens`.
+- The decision must remain UNKNOWN with `TOKEN_BUDGET_UNKNOWN` and `canDispatch=false`; a missing number cannot be interpreted as zero or an accepted budget.
+- This is a contract regression only. No audio adapter, provider preflight guarantee, live request, or Find N2 result is claimed. The new exact HEAD requires all five gates again.

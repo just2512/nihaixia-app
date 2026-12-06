@@ -152,6 +152,23 @@ void main() {
       },
     );
 
+    test(
+      'keeps a provider estimate with no numeric count UNKNOWN',
+      () {
+        final decision = policy.evaluate(
+          model: cloudText(),
+          tokenEvidence: providerEstimateEvidence(tokens: null),
+          protocolOverheadTokens: 8,
+        );
+
+        expect(decision.status, AiTokenBudgetStatus.unknown);
+        expect(decision.canDispatch, isFalse);
+        expect(decision.countSource, AiTokenCountSource.providerEstimate);
+        expect(decision.promptTokens, isNull);
+        expect(decision.errorCode, 'TOKEN_BUDGET_UNKNOWN');
+      },
+    );
+
     test('rejects a prompt that exceeds the remaining input budget', () {
       final decision = policy.evaluate(
         model: cloudText(),
