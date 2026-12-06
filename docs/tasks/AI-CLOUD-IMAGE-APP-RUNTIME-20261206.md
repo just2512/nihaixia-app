@@ -108,9 +108,9 @@ Stage 4 image slice remains partial until exact-HEAD CI is green and a separatel
 ## 2026-12-06 post-#728 synchronization and response-envelope coverage
 
 - Latest base: `master@22068975d3ca6302a2096644d670229d0e794108`.
-- Current PR HEAD: `8326c42a00693f274957380479b798906d8be5be`; branch `feat/ai-stage4-cloud-multimodal-20261206`.
+- Parent implementation/restack SHA before this task-card-only update: `8326c42a00693f274957380479b798906d8be5be`; branch `feat/ai-stage4-cloud-multimodal-20261206`.
 - The branch contains the strict response-envelope test commit `eaafd27e51b2032e41ba8a0bb3e52839a588b617` and a normal merge commit from post-#728 master. The PR diff remains restricted to the Stage 4 image-owned paths; no #720-owned Assistant callsite file is included.
 - New response-envelope regression rejects multiple assistant messages, non-assistant role, incomplete message and explicit refusal with stable codes; production parser behavior is unchanged.
 - Local `git diff --check`: PASS. `tool/check_fork_license_inventory.py`: PASS ? 1173 changed paths, 15 deletions, exact DEP5 path/expression coverage.
-- Exact-HEAD CI: Fork License SUCCESS (`47610943851`); Branch validation SUCCESS and Flutter full regression IN_PROGRESS (`47610943850`); Android arm64/JVM and PR required gate have not yet reported.
+- Previous-parent-SHA CI (not transferable to this task-card update): Fork License SUCCESS (`47610943851`); Branch validation SUCCESS and Flutter full regression IN_PROGRESS (`47610943850`); Android arm64/JVM and PR required gate have not yet reported.
 - Live Provider E2E remains MISSING. Chat/interview image attachment call-site wiring remains blocked by #720 ownership/dependency. Audio remains UNKNOWN; no Find N2 result is claimed.
