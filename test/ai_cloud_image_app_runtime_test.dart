@@ -461,4 +461,103 @@ void main() {
     runtime.dispose();
     client.close();
   });
+
+  test(
+    'AI master switch revoked during preflight blocks image generation',
+    () async {
+      await configureImageTask(allowImage: true, inheritTextModel: false);
+      final paths = <String>[];
+      final client = MockClient((request) async {
+        paths.add(request.url.path);
+        if (request.url.path == '/v1/responses/input_tokens') {
+          // The user disables AI while the token preflight is in flight.
+          aiEnabled.value = false;
+          await accessCoordinator.synchronize();
+          return http.Response(
+            jsonEncode({
+              'object': 'response.input_tokens',
+              'input_tokens': 37,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('generation must not be sent', 500);
+      });
+      final transport = AiHttpTransport(client: client);
+      final runtime = await AiCloudImageAppRuntime.create(
+        accessCoordinator: accessCoordinator,
+        repository: repository,
+        consentRepository: consentRepository,
+        credentialVault: vault,
+        transport: transport,
+      );
+
+      await expectLater(
+        runtime.dispatchImage(imageRequest()),
+        throwsA(
+          isA<AiCloudImageInvocationException>().having(
+            (error) => error.code,
+            'code',
+            'AI_DISABLED',
+          ),
+        ),
+      );
+
+      expect(paths, ['/v1/responses/input_tokens']);
+      runtime.dispose();
+      client.close();
+    },
+  );
+
+  test(
+    'ai_access revoked during preflight blocks image generation',
+    () async {
+      await configureImageTask(allowImage: true, inheritTextModel: false);
+      final paths = <String>[];
+      final client = MockClient((request) async {
+        paths.add(request.url.path);
+        if (request.url.path == '/v1/responses/input_tokens') {
+          // Simulate the verified entitlement being revoked during preflight.
+          entitlement.value = EntitlementSnapshot(
+            status: EntitlementServiceStatus.active,
+            aiAccess: false,
+          );
+          await accessCoordinator.synchronize();
+          return http.Response(
+            jsonEncode({
+              'object': 'response.input_tokens',
+              'input_tokens': 37,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('generation must not be sent', 500);
+      });
+      final transport = AiHttpTransport(client: client);
+      final runtime = await AiCloudImageAppRuntime.create(
+        accessCoordinator: accessCoordinator,
+        repository: repository,
+        consentRepository: consentRepository,
+        credentialVault: vault,
+        transport: transport,
+      );
+
+      await expectLater(
+        runtime.dispatchImage(imageRequest()),
+        throwsA(
+          isA<AiCloudImageInvocationException>().having(
+            (error) => error.code,
+            'code',
+            'AI_ACCESS_DENIED',
+          ),
+        ),
+      );
+
+      expect(paths, ['/v1/responses/input_tokens']);
+      runtime.dispose();
+      client.close();
+    },
+  );
 }
