@@ -17,7 +17,7 @@ Run one explicitly selected live Provider contract (Cloud text, Cloud Embedding 
 
 ## Security and execution boundary
 - The workflow is manual-only because repository secrets must not be exposed to untrusted pull-request code through PR-triggered workflows.
-- The workflow must be merged to the default branch before it can be dispatched. Dispatch it against the exact #720 head branch only after confirming that branch is in this repository and its code is trusted.
+- The workflow must be merged to the default branch before it can be dispatched. For the text task, select the exact trusted #720 head SHA. For Embedding or Reranker, select the exact trusted SHA containing the corresponding Adapter and opt-in test harness. Never dispatch repository secrets to an untrusted branch or fork.
 - The text test makes one real Provider token-preflight request and one generation request. The Embedding test makes one real `/embeddings` request and validates exact model echo, vector count, configured dimension, finite values and L2 normalization. It is adapter-level Provider evidence, not Gateway/consent or index-activation evidence.
 - A successful ordinary Flutter regression, Android CI, or Fork License workflow is not live Provider E2E evidence.
 - Missing secrets, invalid configuration, missing Flutter, request failure, response validation failure, or a skipped confirmation are not PASS.
@@ -25,9 +25,9 @@ Run one explicitly selected live Provider contract (Cloud text, Cloud Embedding 
 ## Acceptance
 1. Static analysis and changed tests pass on this PR's exact HEAD.
 2. Flutter full regression, Android arm64/JVM, PR required gate, and Fork License all report SUCCESS on the exact HEAD.
-3. After this workflow is merged to the default branch, dispatch it with confirmation `yes` against the exact #720 head ref.
-4. Record the workflow run URL, checked-out SHA, successful real preflight/generation test result, and sanitized logs. Do not include secret values.
-5. Only then mark #720 real Provider E2E PASS. Otherwise retain MISSING/UNKNOWN with the exact failure reason.
+3. After this workflow is merged to the default branch, dispatch each selected task with confirmation `yes` against its exact trusted target SHA.
+4. Record the workflow run URL, checked-out SHA, task name, successful real request/response validation result, and sanitized logs. Do not include secret values.
+5. Only then mark that task's real Provider E2E PASS. Otherwise retain MISSING/UNKNOWN with the exact failure reason.
 
 
 ## Cloud Embedding boundary
