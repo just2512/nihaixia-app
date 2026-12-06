@@ -15,7 +15,7 @@ Prevent a Provider-reported estimate from being mislabeled as an accepted pre-di
 
 - `lib/services/ai_token_budget_policy.dart`
 - `test/ai_token_budget_policy_test.dart`
-- `test/ai_model_gateway_test.dart`
+- `test/ai_provider_estimate_gateway_test.dart`
 - `docs/tasks/AI-AUDIO-TOKEN-EVIDENCE-CLASSIFICATION-20261206.md`
 - `.reuse/dep5`
 - `docs/fork-license-file-inventory.json`
@@ -26,7 +26,8 @@ No changes to the shared Gateway, Provider DTOs, task resolver, image request pa
 
 - Adds `AiTokenCountSource.providerEstimate` as a distinct evidence classification.
 - `AiTokenBudgetPolicy` always treats `providerEstimate` as UNKNOWN and returns `TOKEN_BUDGET_UNKNOWN`, even when its model ID, Provider ID and numeric estimate match the selected configuration.
-- Adds a Gateway-level regression proving an estimate below the configured input budget still returns `TOKEN_BUDGET_UNKNOWN` and never calls the registered task Adapter.
+- Adds a dedicated Gateway regression for an explicitly persisted `audioUnderstanding` selection. A test-only Adapter is registered to prove a Provider estimate below the configured input budget still returns `TOKEN_BUDGET_UNKNOWN` and no Adapter invocation occurs.
+- The token-budget policy regression separately proves `providerEstimate` remains UNKNOWN for a selected Cloud text model. Neither test establishes production audio protocol support.
 - Retains existing `providerPreflight` behavior for a protocol contract that the selected adapter is allowed to use as request-budget evidence. Existing exact OpenAI Responses image/text preflight behavior is not changed.
 - Adds a focused policy regression with a deliberately small estimated count, proving the estimate cannot authorize dispatch merely because it is below the configured input budget.
 

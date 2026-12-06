@@ -1180,3 +1180,8 @@ Files:
  docs/tasks/AI-AUDIO-TOKEN-EVIDENCE-CLASSIFICATION-20261206.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Cloud audio token evidence safety contract and task card.
+
+Files:
+ test/ai_provider_estimate_gateway_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Cloud audio token estimate fail-closed Gateway regression.
