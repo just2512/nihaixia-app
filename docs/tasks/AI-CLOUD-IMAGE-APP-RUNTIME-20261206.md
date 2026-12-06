@@ -122,3 +122,11 @@ Stage 4 image slice remains partial until exact-HEAD CI is green and a separatel
 - Both token preflight and image generation must return the sanitized `AI_CREDENTIAL_INVALID` code before any HTTP request; the recording client must remain at zero requests for every invalid value.
 - Test-only change; production credential handling, consent, model selection and network transport are unchanged.
 - Commit: `4a7ba8f34df6146fba98f6ce31535c6de48e03d3`. All five required CI gates must pass on the resulting exact PR HEAD. No live Provider E2E or Assistant attachment callsite is claimed.
+
+
+## Post-#732 master synchronization — 2026-12-06
+
+- Latest master baseline: 8c03e414463832d7f7f16d84cc4051e5fc935f2c (PR #732 merged).
+- Regular merge commit: 8dbd9992d6891bf84d3fcb86c9059fd6d750b17a; shared DEP5 and license inventory retain both the image-owned entries and #732 live Provider workflow entries.
+- tool/check_fork_license_inventory.py: PASS — 1,175 changed paths, 15 deletions, exact DEP5 path/expression coverage.
+- Image runtime and AppRuntime tests remain in this slice. Assistant attachment callsite remains blocked by #720 ownership of lib/screens/local_ai_interview_screen.dart. Audio remains UNKNOWN; no live Provider or Find N2 evidence is inferred.
