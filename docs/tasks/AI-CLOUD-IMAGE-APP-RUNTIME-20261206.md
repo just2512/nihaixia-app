@@ -84,6 +84,15 @@ Stage 4 image slice remains partial until exact-HEAD CI is green and a separatel
 - Branch: test/ai-stage4-cloud-image-runtime-20261206
 - Base: current #723 head 3810957411a41c8d92e8e6c2a48d712159904b48
 - Added: test/ai_cloud_image_app_runtime_test.dart
-- Coverage: real SQLite repository + test Credential Vault + Runtime Access Coordinator + AiCloudImageAppRuntime + MockClient, covering AI preference/ai_access denial before secret/network access, explicit image selection, ?14 inherited current text-model selection, exact token-preflight and generation calls, and Provider image-scope denial before network dispatch.
+- Coverage: real SQLite repository + test Credential Vault + Runtime Access Coordinator + AiCloudImageAppRuntime + MockClient, covering AI preference/ai_access denial before secret/network access, explicit image selection, §14 inherited current text-model selection, exact token-preflight and generation calls, and Provider image-scope denial before network dispatch.
 - This branch is stacked on #723 because it tests code introduced there. It does not change the #720-owned chat/interview call-site files.
-- Local Flutter/Dart execution remains unavailable; exact stacked-PR CI will be the automated test evidence. MockClient coverage is not live Provider E2E.
+- Local Flutter/Dart execution remains unavailable; exact PR-head CI is the automated test evidence. MockClient coverage is not live Provider E2E.
+
+## 2026-12-06 AppRuntime authorization-race regression
+
+- Commit: `f255ffef8af67a5c8bb8dd4bb53bac86bcc74247`.
+- Added end-to-end AppRuntime tests over the real SQLite repositories, test Credential Vault, `AiRuntimeAccessCoordinator`, Gateway and MockClient.
+- The first race disables the AI master switch while `/responses/input_tokens` is in flight; the test expects `AI_DISABLED` and asserts that `/responses` is never called.
+- The second race revokes the verified `ai_access` entitlement during the same preflight; the test expects `AI_ACCESS_DENIED` and asserts that `/responses` is never called.
+- These tests exercise the existing Gateway's post-preflight access recheck. They do not add a second authorization mechanism, use real credentials, or claim live Provider E2E.
+- Local Dart/Flutter execution is unavailable on the connected Windows host. Exact-final-HEAD Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License remain mandatory.
