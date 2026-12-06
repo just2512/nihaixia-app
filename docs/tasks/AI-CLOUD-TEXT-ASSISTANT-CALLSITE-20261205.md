@@ -1,7 +1,7 @@
 # AI-CLOUD-TEXT-ASSISTANT-CALLSITE-20261205 — Stage 3 production Assistant wiring
 
-> Status: production callsite and regressions submitted; synchronized with post-#727 master; exact-HEAD five-gate rerun pending. Stage 3 live Provider E2E remains unverified, so PR stays Draft
-> Base: master@d06f51145733b1e2e2954ba9dae5d125c6723085 (post-#727 merge)
+> Status: production callsite and regressions submitted; synchronized with post-#728 master; exact-HEAD five-gate rerun in progress. Stage 3 live Provider E2E remains MISSING, so PR stays Draft
+> Base: master@22068975d3ca6302a2096644d670229d0e794108 (post-#728 merge)
 > Branch: `feat/ai-cloud-text-assistant-callsite-post719-20261205`
 > Owner: Remote owns code, tests, task card, shared ledger, DEP5/inventory, PR and CI. Local owns Find N2 device TRACE only. One active modifier per file; no third role.
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §3, §9, §10.2, §13.2–13.3 and §14 Stage 3
@@ -38,3 +38,12 @@
 ## Integration order
 
 PR #719 was merged at 3e2f860514030940a75509f305d54d3cab20475d. PR #726 was merged at 48a9980f48b30bb14d67260cf0a49d5888d88b00; PR #727's independent Reranker drift regression then merged at d06f51145733b1e2e2954ba9dae5d125c6723085. This branch is synchronized with that latest master in merge commit 6eb25de2baee6114bf4c808d5adecf0bd351c009 before any image-attachment callsite work. The existing interview screen and its tests remain owned by PR #720 until it is integrated. Merge only after a configured Provider E2E is recorded and all five gates pass on the final PR HEAD.
+
+
+## 2026-12-06 post-#728 baseline synchronization
+
+- Latest base: `master@22068975d3ca6302a2096644d670229d0e794108`.
+- Current PR HEAD: `9664e2e2d6da1cf1cefe8149a4199ed7d186a746`; branch `feat/ai-cloud-text-assistant-callsite-post719-20261205`.
+- Regular merge commit `9664e2e2d6da1cf1cefe8149a4199ed7d186a746` brings the Stage 8 scoped model-editor regression merge into this branch; the Stage 3 code paths and single-owner boundaries are unchanged.
+- Exact-HEAD CI: Fork License SUCCESS (`47611047194`); Branch validation and Flutter full regression are IN_PROGRESS (`47611047127`); Android arm64/JVM and PR required gate have not yet reported.
+- Live Provider E2E remains MISSING. This synchronization does not satisfy Stage 3 exit criteria and does not make the PR mergeable for release; keep Draft.
