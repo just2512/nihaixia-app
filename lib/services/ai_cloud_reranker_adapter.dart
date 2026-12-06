@@ -1,9 +1,13 @@
 import 'dart:convert';
 
+import '../data/ai_cloud_reasoning_consent_repository.dart';
+import '../models/ai_cloud_reasoning_consent.dart';
 import '../models/ai_model_config.dart';
+import '../models/ai_provider_config.dart';
 import '../services/ai_http_transport.dart';
 import '../services/ai_model_gateway.dart';
 import '../services/ai_task_model_resolver.dart';
+import 'ai_tokenizer_model_binding.dart';
 
 /// A request-scoped projection of CandidateEvidence. The adapter deliberately
 /// receives no source identity, verification state, local path or session ID.
@@ -35,6 +39,7 @@ class AiCloudRerankerRequest {
   AiCloudRerankerRequest({
     required this.query,
     required this.queryTokenCount,
+    required this.modelBinding,
     required List<AiCloudRerankerCandidate> candidates,
   }) : candidates = List<AiCloudRerankerCandidate>.unmodifiable(candidates) {
     if (query.trim().isEmpty ||
@@ -53,13 +58,18 @@ class AiCloudRerankerRequest {
   /// Exact tokenizer-reported count; never derived from character length.
   final int queryTokenCount;
 
+  /// App-local identity used to prove the Gateway's eventual model resolution
+  /// still matches the model whose tokenizer measured this request. The
+  /// adapter never serializes this binding into the Provider payload.
+  final AiTokenizerModelBinding modelBinding;
+
   final List<AiCloudRerankerCandidate> candidates;
 }
 
 /// A validated complete permutation of the request-scoped candidate IDs.
 class AiCloudRerankerResponse {
   AiCloudRerankerResponse({required List<String> orderedCandidateIds})
-      : orderedCandidateIds = List<String>.unmodifiable(orderedCandidateIds);
+    : orderedCandidateIds = List<String>.unmodifiable(orderedCandidateIds);
 
   final List<String> orderedCandidateIds;
 }
@@ -119,6 +129,20 @@ class AiOrderedCandidateIdsRerankerAdapter implements AiModelTaskAdapter {
       );
     }
 
+    final AiTokenizerModelBinding actualBinding;
+    try {
+      actualBinding = AiTokenizerModelBinding.fromResolved(model);
+    } on Object {
+      throw const AiCloudRerankerException(
+        'AI_CLOUD_RERANKER_MODEL_BINDING_CHANGED',
+      );
+    }
+    if (!request.modelBinding.matchesBinding(actualBinding)) {
+      throw const AiCloudRerankerException(
+        'AI_CLOUD_RERANKER_MODEL_BINDING_CHANGED',
+      );
+    }
+
     final maxInputTokens = config.maxInputTokens;
     final maxCandidates = config.maxCandidates;
     final maxCandidateTokens = config.maxCandidateTokens;
@@ -164,11 +188,13 @@ class AiOrderedCandidateIdsRerankerAdapter implements AiModelTaskAdapter {
       'model': config.modelIdentifier,
       'query': request.query,
       'candidates': request.candidates
-          .map((candidate) => {
-                'id': candidate.id,
-                'title': candidate.title,
-                'text': candidate.text,
-              })
+          .map(
+            (candidate) => {
+              'id': candidate.id,
+              'title': candidate.title,
+              'text': candidate.text,
+            },
+          )
           .toList(growable: false),
     };
 
@@ -227,7 +253,9 @@ class AiOrderedCandidateIdsRerankerAdapter implements AiModelTaskAdapter {
       );
     }
 
-    final inputIds = request.candidates.map((candidate) => candidate.id).toSet();
+    final inputIds = request.candidates
+        .map((candidate) => candidate.id)
+        .toSet();
     final outputIds = ids.toSet();
     if (outputIds.length != ids.length) {
       throw const AiCloudRerankerException(
@@ -278,5 +306,182 @@ class AiOrderedCandidateIdsRerankerAdapter implements AiModelTaskAdapter {
   bool _isJsonContentType(String value) {
     final mediaType = value.split(';').first.trim().toLowerCase();
     return mediaType == 'application/json';
+  }
+}
+
+/// The persisted Provider consent needed for one Cloud Reranker call.
+/// A rerank request contains both the user's query and knowledge excerpts.
+class AiCloudRerankerInvocationException implements Exception {
+  const AiCloudRerankerInvocationException(this.code);
+
+  final String code;
+
+  @override
+  String toString() => 'AiCloudRerankerInvocationException($code)';
+}
+
+typedef AiCloudRerankerConsentLoader =
+    Future<AiCloudReasoningConsent?> Function(AiProviderConfig provider);
+
+typedef AiCloudRerankerDispatch = Future<Object?> Function({
+  required String selectedProviderId,
+  required String selectedModelConfigId,
+  required AiCloudReasoningConsent consent,
+  required AiCloudRerankerRequest request,
+});
+
+/// Provider-bound consent and explicit task selection in front of the single
+/// AiModelGateway boundary.
+///
+/// This service does not read credentials, perform HTTP, retry, change the
+/// selected Provider/Model or fall back to another runtime. The Gateway owns
+/// ai_access, the AI switch, credential access, selection revalidation and
+/// adapter dispatch.
+class AiCloudRerankerInvocationService {
+  AiCloudRerankerInvocationService({
+    required this._resolveRerankingModel,
+    required this._loadConsent,
+    required this._dispatch,
+  });
+
+  factory AiCloudRerankerInvocationService.fromDependencies({
+    required AiTaskModelResolver taskModelResolver,
+    required AiCloudReasoningConsentRepository consentRepository,
+    required AiModelGateway gateway,
+  }) {
+    return AiCloudRerankerInvocationService(
+      resolveRerankingModel: () =>
+          taskModelResolver.resolve(AiTaskKind.reranking),
+      loadConsent: consentRepository.loadForProvider,
+      dispatch:
+          ({
+            required String selectedProviderId,
+            required String selectedModelConfigId,
+            required AiCloudReasoningConsent consent,
+            required AiCloudRerankerRequest request,
+          }) {
+            return gateway.invoke(
+              taskKind: AiTaskKind.reranking,
+              request: request,
+              expectedProviderId: selectedProviderId,
+              expectedModelConfigId: selectedModelConfigId,
+            );
+          },
+    );
+  }
+
+  final Future<AiResolvedTaskModel> Function() _resolveRerankingModel;
+  final AiCloudRerankerConsentLoader _loadConsent;
+  final AiCloudRerankerDispatch _dispatch;
+
+  Future<AiCloudRerankerResponse> rerank({
+    required AiCloudRerankerRequest request,
+  }) async {
+    final AiResolvedTaskModel resolved;
+    try {
+      resolved = await _resolveRerankingModel();
+    } on AiTaskModelResolutionException catch (error) {
+      throw AiCloudRerankerInvocationException(error.code);
+    } on Object {
+      throw const AiCloudRerankerInvocationException(
+        'AI_CLOUD_RERANKER_TASK_SELECTION_UNAVAILABLE',
+      );
+    }
+
+    if (resolved.requestedTaskKind != AiTaskKind.reranking) {
+      throw const AiCloudRerankerInvocationException(
+        'AI_CLOUD_RERANKER_TASK_KIND_MISMATCH',
+      );
+    }
+    final model = resolved.modelConfig;
+    if (model == null || model.taskKind != AiTaskKind.reranking) {
+      throw const AiCloudRerankerInvocationException(
+        'AI_CLOUD_RERANKER_MODEL_NOT_CONFIGURED',
+      );
+    }
+    if (!model.enabled) {
+      throw const AiCloudRerankerInvocationException(
+        'AI_CLOUD_RERANKER_MODEL_DISABLED',
+      );
+    }
+    if (model.runtimeKind != AiRuntimeKind.cloud) {
+      // This is the explicit Cloud path, not an implicit routing policy.
+      throw const AiCloudRerankerInvocationException(
+        'AI_CLOUD_RERANKER_SELECTED_MODEL_NOT_CLOUD',
+      );
+    }
+
+    final provider = resolved.provider;
+    if (provider == null ||
+        !provider.enabled ||
+        model.providerId != provider.providerId) {
+      throw const AiCloudRerankerInvocationException(
+        'AI_CLOUD_RERANKER_PROVIDER_SELECTION_INVALID',
+      );
+    }
+    if (provider.protocolAdapterId !=
+            AiOrderedCandidateIdsRerankerAdapter.adapterIdentity ||
+        model.apiProtocolId !=
+            AiOrderedCandidateIdsRerankerAdapter.protocolIdentity ||
+        model.outputProtocolId !=
+            AiOrderedCandidateIdsRerankerAdapter.protocolIdentity) {
+      throw const AiCloudRerankerInvocationException(
+        'AI_CLOUD_RERANKER_PROTOCOL_UNSUPPORTED',
+      );
+    }
+
+    final AiCloudReasoningConsent? consent;
+    try {
+      consent = await _loadConsent(provider);
+    } on Object {
+      throw const AiCloudRerankerInvocationException(
+        'AI_CLOUD_RERANKER_CONSENT_UNAVAILABLE',
+      );
+    }
+    if (consent == null) {
+      throw const AiCloudRerankerInvocationException(
+        'AI_CLOUD_RERANKER_CONSENT_REQUIRED',
+      );
+    }
+    if (consent.providerId != provider.providerId ||
+        consent.confirmedProviderId != provider.providerId) {
+      throw const AiCloudRerankerInvocationException(
+        'AI_CLOUD_RERANKER_PROVIDER_CONSENT_MISMATCH',
+      );
+    }
+    // The request contains both user-entered query text and knowledge excerpts;
+    // both scopes are required before any Provider dispatch is permitted.
+    if (!consent.allowUserText) {
+      throw const AiCloudRerankerInvocationException(
+        'AI_CLOUD_RERANKER_USER_TEXT_SCOPE_NOT_AUTHORIZED',
+      );
+    }
+    if (!consent.allowKnowledge) {
+      throw const AiCloudRerankerInvocationException(
+        'AI_CLOUD_RERANKER_KNOWLEDGE_SCOPE_NOT_AUTHORIZED',
+      );
+    }
+
+    final Object? result;
+    try {
+      result = await _dispatch(
+        selectedProviderId: provider.providerId,
+        selectedModelConfigId: model.modelConfigId,
+        consent: consent,
+        request: request,
+      );
+    } on AiModelGatewayException {
+      rethrow;
+    } on Object {
+      throw const AiCloudRerankerInvocationException(
+        'AI_CLOUD_RERANKER_DISPATCH_FAILED',
+      );
+    }
+    if (result is! AiCloudRerankerResponse) {
+      throw const AiCloudRerankerInvocationException(
+        'AI_CLOUD_RERANKER_GATEWAY_RESPONSE_INVALID',
+      );
+    }
+    return result;
   }
 }

@@ -534,6 +534,23 @@ void main() {
         .toList();
     expect(localScopeLabels, contains('本地 · Local E4B'));
     expect(localScopeLabels.any((label) => label == '云端 · Cloud Model'), isFalse);
+    final localScopedDropdown = tester.widget<DropdownButtonFormField<String>>(
+      find.descendant(
+        of: find.byKey(key),
+        matching: find.byType(DropdownButtonFormField<String>),
+      ),
+    );
+    final preservedCloudSelection = localScopedDropdown.items!.singleWhere(
+      (item) => item.value == 'runtime-choice-cloud-model',
+    );
+    expect(preservedCloudSelection.enabled, isFalse);
+    expect(
+      (await _runRepositoryRead(
+        tester,
+        () => repository.getTaskSelection(AiTaskKind.textReasoning),
+      ))?.modelConfigId,
+      'runtime-choice-cloud-model',
+    );
 
     await tester.pumpWidget(MaterialApp(
       key: const ValueKey('cloud-runtime-scope-app'),
@@ -567,6 +584,18 @@ void main() {
         .toList();
     expect(cloudScopeLabels, contains('云端 · Cloud Model'));
     expect(cloudScopeLabels.any((label) => label == '本地 · Local E4B'), isFalse);
+    final cloudScopedDropdown = tester.widget<DropdownButtonFormField<String>>(
+      find.descendant(
+        of: find.byKey(key),
+        matching: find.byType(DropdownButtonFormField<String>),
+      ),
+    );
+    expect(
+      cloudScopedDropdown.items!.singleWhere(
+        (item) => item.value == 'runtime-choice-cloud-model',
+      ).enabled,
+      isTrue,
+    );
   });
 
   _boundedTestWidgets('retrieval tasks expose deterministic option, never chat inheritance',
