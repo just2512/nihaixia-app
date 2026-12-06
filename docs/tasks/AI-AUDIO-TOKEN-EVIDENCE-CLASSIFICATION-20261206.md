@@ -67,8 +67,8 @@ Reference material:
 ## Post-#728 baseline synchronization
 
 - Latest base: `master@22068975d3ca6302a2096644d670229d0e794108`.
-- Current PR HEAD: `bd0ded125a3dfb87b147f24f4d85daa73d355bd5`; branch `feat/ai-audio-token-estimate-evidence-20261206`.
+- Parent implementation/restack SHA before this task-card-only update: `bd0ded125a3dfb87b147f24f4d85daa73d355bd5`; branch `feat/ai-audio-token-estimate-evidence-20261206`.
 - Regular merge commit incorporates #728's scoped model editor regression; audio token policy/source/tests and no-dispatch behavior are unchanged.
 - Local `git diff --check`: PASS. `tool/check_fork_license_inventory.py`: PASS ? 1165 changed paths, 15 deletions, exact DEP5 path/expression coverage.
-- Exact-HEAD CI: Fork License SUCCESS (`47611034004`); Branch validation and Flutter full regression IN_PROGRESS (`47611034020`); Android arm64/JVM and PR required gate have not yet reported.
+- Previous-parent-SHA CI (not transferable to this task-card update): Fork License SUCCESS (`47611034004`); Branch validation and Flutter full regression IN_PROGRESS (`47611034020`); Android arm64/JVM and PR required gate have not yet reported.
 - This remains a token-evidence safety prerequisite only. No Cloud audio Adapter, validated generation/preflight audio protocol pair, real Provider E2E or Find N2 audio result is claimed. `audioUnderstanding` remains UNKNOWN.
