@@ -1188,3 +1188,8 @@ Files:
  test/ai_openai_responses_image_adapter_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored partial Stage 4 Cloud image request/Responses adapter/App runtime and consent/privacy regression tests. Audio and chat/interview attachment call-site wiring remain outstanding; ownership evidence remains required.
+
+Files:
+ test/ai_cloud_image_app_runtime_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 4 Cloud image AppRuntime composition, ai_access/master-switch denial, TaskSelection inheritance and provider-scoped consent integration tests.

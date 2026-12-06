@@ -1202,3 +1202,12 @@ The following nine newly authored files are classified FORK_COMMERCIAL with Lice
 | test/ai_openai_responses_image_adapter_test.dart | FORK_COMMERCIAL | added |
 
 Audio understanding and chat/interview attachment call-site wiring remain outstanding. The inventory checker recomputes exact path/status membership against the PR HEAD.
+
+
+## 2026-12-06 - Stage 4 AppRuntime integration test follow-up
+
+The follow-up stacked test branch adds one Fork-authored automated test file. Ownership evidence remains required; this does not represent live Provider or device acceptance.
+
+| Path | Classification | Status |
+|---|---|---|
+| test/ai_cloud_image_app_runtime_test.dart | FORK_COMMERCIAL | added |

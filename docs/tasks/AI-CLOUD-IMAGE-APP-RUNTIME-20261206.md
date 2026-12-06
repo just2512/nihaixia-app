@@ -77,3 +77,13 @@ DEP5 and the Fork inventory record the exact Stage 4 paths, including this task 
 ## Current close-out
 
 Stage 4 image slice remains partial until exact-HEAD CI is green and a separately recorded real Provider test is available. Audio and Assistant attachment callsite work remain open. Device-only states remain MISSING/UNKNOWN unless supported by a real Find N2 TRACE.
+
+
+## AppRuntime test follow-up branch
+
+- Branch: test/ai-stage4-cloud-image-runtime-20261206
+- Base: current #723 head 3810957411a41c8d92e8e6c2a48d712159904b48
+- Added: test/ai_cloud_image_app_runtime_test.dart
+- Coverage: real SQLite repository + test Credential Vault + Runtime Access Coordinator + AiCloudImageAppRuntime + MockClient, covering AI preference/ai_access denial before secret/network access, explicit image selection, ?14 inherited current text-model selection, exact token-preflight and generation calls, and Provider image-scope denial before network dispatch.
+- This branch is stacked on #723 because it tests code introduced there. It does not change the #720-owned chat/interview call-site files.
+- Local Flutter/Dart execution remains unavailable; exact stacked-PR CI will be the automated test evidence. MockClient coverage is not live Provider E2E.
