@@ -13,7 +13,7 @@ name: Cloud model live Provider E2E
           - "reranking"
         default: "text"
       confirm_live_provider_call:
-        description: "Confirm one real Provider preflight and generation request"
+        description: "Confirm one real Provider request for the selected task"
         required: true
         type: choice
         options:

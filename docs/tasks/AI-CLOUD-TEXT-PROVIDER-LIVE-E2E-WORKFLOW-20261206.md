@@ -9,7 +9,7 @@ Run one explicitly selected live Provider contract (Cloud text, Cloud Embedding 
 ## Scope
 - Add a manual-only `workflow_dispatch` workflow. It does not run on `pull_request`, `pull_request_target`, or ordinary pushes.
 - Require an explicit `yes` confirmation before the live request job runs.
-- Require an explicit task choice (`text`, `embedding` or `reranking`); the two jobs are independent and only the selected task runs.
+- Require an explicit task choice (`text`, `embedding` or `reranking`); the three jobs are independent and only the selected task runs.
 - Check out the selected ref, install the repository CI Flutter version (3.47.0), resolve dependencies, and execute the existing `tool/run_cloud_text_provider_live_e2e.ps1` harness.
 - For `text`, inject only `YANJI_CLOUD_TEXT_E2E_BASE_URL`, `YANJI_CLOUD_TEXT_E2E_API_KEY`, `YANJI_CLOUD_TEXT_E2E_MODEL_ID`, and `YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS`; the script itself sets `YANJI_CLOUD_TEXT_E2E=1`.
 - For `embedding`, inject only `YANJI_CLOUD_EMBEDDING_E2E_BASE_URL`, `YANJI_CLOUD_EMBEDDING_E2E_API_KEY`, `YANJI_CLOUD_EMBEDDING_E2E_MODEL_ID`, `YANJI_CLOUD_EMBEDDING_E2E_MODEL_FINGERPRINT`, `YANJI_CLOUD_EMBEDDING_E2E_DIMENSION`, `YANJI_CLOUD_EMBEDDING_E2E_MAX_INPUT_TOKENS`, and `YANJI_CLOUD_EMBEDDING_E2E_MAX_BATCH_ITEMS`. The test uses the pinned exact cl100k tokenizer and requires the Provider to echo the selected model ID.
