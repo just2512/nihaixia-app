@@ -8117,6 +8117,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     (tester) async {
       final store = _MemoryConversationStore();
       final service = _TextSendService();
+      final audioRecorder = _NoopLocalAiAudioRecorder();
       final attachmentDirectory = await tester.runAsync(
         () => Directory.systemTemp.createTemp('cloud-text-image-boundary-'),
       );
@@ -8170,6 +8171,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
             home: LocalAiInterviewScreen(
               conversationStore: store,
               service: service,
+              audioRecorder: audioRecorder,
               imagePicker: _RecoveredLocalAiImagePicker(fixturePath),
               attachmentStore: attachmentStore,
               testCloudTextSelection: true,
@@ -8217,7 +8219,10 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
           reason: 'Stage 3 text-only Cloud must not accept an image attachment.',
         );
         expect(
-          tester.widget<IconButton>(find.byTooltip('\u53d1\u9001')).onPressed,
+          tester
+              .widgetList<IconButton>(find.byType(IconButton))
+              .firstWhere((button) => button.tooltip == '\u53d1\u9001')
+              .onPressed,
           isNull,
         );
         expect(recoveredFiles, hasLength(1));
