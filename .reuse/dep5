@@ -1198,3 +1198,9 @@ Files:
  test/ai_cloud_image_app_runtime_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 4 Cloud image AppRuntime composition, ai_access/master-switch denial, TaskSelection inheritance and provider-scoped consent integration tests.
+
+Files:
+ .github/workflows/cloud-text-provider-live-e2e.yml
+ docs/tasks/AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored manual live Cloud text Provider E2E workflow and task/acceptance record; execution is opt-in and secrets are not exposed to pull-request events.

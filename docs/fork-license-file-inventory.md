@@ -1220,3 +1220,11 @@ The follow-up stacked test branch adds one Fork-authored automated test file. Ow
 | Path | Classification | Status |
 |---|---|---|
 | test/ai_cloud_image_app_runtime_test.dart | FORK_COMMERCIAL | added |
+## Cloud text live Provider E2E workflow — 2026-12-06
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| .github/workflows/cloud-text-provider-live-e2e.yml | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| docs/tasks/AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The workflow is manual-only, runs on a hosted Windows Runner with the pinned CI Flutter version, and injects the four Provider configuration values from Actions Secrets only into the live test process. It is not triggered by pull requests and does not claim Provider E2E PASS until the exact #720 ref completes the real preflight and generation calls with strict response validation.

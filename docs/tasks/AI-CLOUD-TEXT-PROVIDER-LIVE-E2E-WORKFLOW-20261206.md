@@ -1,0 +1,28 @@
+# Cloud text real Provider E2E workflow — 2026-12-06
+
+## Task
+`AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206`
+
+## Purpose
+Run the existing opt-in live Provider harness on a GitHub-hosted Windows Runner with Flutter installed and the four Provider configuration values injected from GitHub Actions Secrets. This is separate from ordinary Flutter regression CI and must never be inferred from its result.
+
+## Scope
+- Add a manual-only `workflow_dispatch` workflow. It does not run on `pull_request`, `pull_request_target`, or ordinary pushes.
+- Require an explicit `yes` confirmation before the live request job runs.
+- Check out the selected ref, install the repository CI Flutter version (3.47.0), resolve dependencies, and execute the existing `tool/run_cloud_text_provider_live_e2e.ps1` harness.
+- Inject only these secret names into the test process: `YANJI_CLOUD_TEXT_E2E_BASE_URL`, `YANJI_CLOUD_TEXT_E2E_API_KEY`, `YANJI_CLOUD_TEXT_E2E_MODEL_ID`, and `YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS`. The script itself sets `YANJI_CLOUD_TEXT_E2E=1`.
+- Record only selected ref/SHA and job outcome in the workflow summary. Never print secret values, request headers, request bodies, or full response payloads.
+
+## Security and execution boundary
+- The workflow is manual-only because repository secrets must not be exposed to untrusted pull-request code through PR-triggered workflows.
+- The workflow must be merged to the default branch before it can be dispatched. Dispatch it against the exact #720 head branch only after confirming that branch is in this repository and its code is trusted.
+- The test makes one real Provider token-preflight request and one generation request. The existing harness validates the decoded response and exact request sequence.
+- A successful ordinary Flutter regression, Android CI, or Fork License workflow is not live Provider E2E evidence.
+- Missing secrets, invalid configuration, missing Flutter, request failure, response validation failure, or a skipped confirmation are not PASS.
+
+## Acceptance
+1. Static analysis and changed tests pass on this PR's exact HEAD.
+2. Flutter full regression, Android arm64/JVM, PR required gate, and Fork License all report SUCCESS on the exact HEAD.
+3. After this workflow is merged to the default branch, dispatch it with confirmation `yes` against the exact #720 head ref.
+4. Record the workflow run URL, checked-out SHA, successful real preflight/generation test result, and sanitized logs. Do not include secret values.
+5. Only then mark #720 real Provider E2E PASS. Otherwise retain MISSING/UNKNOWN with the exact failure reason.
