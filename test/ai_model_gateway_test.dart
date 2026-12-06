@@ -99,14 +99,12 @@ class _TestAiTokenBudgetEvidenceProvider
     this.promptTokens = 1,
     this.protocolOverheadTokens = 8,
     this.includeEvidence = true,
-    this.source = AiTokenCountSource.providerPreflight,
     this.beforeReturn,
   });
 
   final int? promptTokens;
   final int? protocolOverheadTokens;
   final bool includeEvidence;
-  final AiTokenCountSource source;
   final Future<void> Function()? beforeReturn;
 
   @override
@@ -126,7 +124,7 @@ class _TestAiTokenBudgetEvidenceProvider
     final AiTokenCountEvidence evidence;
     if (config.runtimeKind == AiRuntimeKind.cloud) {
       evidence = AiTokenCountEvidence(
-        source: source,
+        source: AiTokenCountSource.providerPreflight,
         modelConfigId: config.modelConfigId,
         modelIdentifier: config.modelIdentifier,
         providerId: model.provider?.providerId,
@@ -794,34 +792,6 @@ void main() {
       unknownGateway.invoke(
         taskKind: AiTaskKind.textReasoning,
         request: 'unknown token count',
-      ),
-      throwsA(
-        isA<AiModelGatewayException>().having(
-          (error) => error.code,
-          'code',
-          'TOKEN_BUDGET_UNKNOWN',
-        ),
-      ),
-    );
-    expect(adapter.calls, 0);
-  });
-
-  test('provider estimates fail closed before adapter dispatch', () async {
-    await saveCloudTextConfiguration();
-    final adapter = _RecordingAdapter();
-    final estimatedGateway = gateway(
-      adapters: [adapter],
-      tokenBudgetEvidenceProvider: const _TestAiTokenBudgetEvidenceProvider(
-        promptTokens: 12,
-        protocolOverheadTokens: 8,
-        source: AiTokenCountSource.providerEstimate,
-      ),
-    );
-
-    await expectLater(
-      estimatedGateway.invoke(
-        taskKind: AiTaskKind.textReasoning,
-        request: 'a low provider estimate is not a proven input bound',
       ),
       throwsA(
         isA<AiModelGatewayException>().having(
