@@ -156,3 +156,13 @@ This is adapter-level live Provider evidence only. It does not prove production 
 - The image Adapter/AppRuntime slice is independent of #720's Assistant/chat attachment callsite. The callsite remains unfinished in its own owner branch; it does not block this adapter-only code slice from integration once this slice's own CI and live Provider acceptance pass.
 - Every new commit requires all five gates to rerun on its exact SHA; earlier SHA results do not transfer. No Find N2 device PASS is claimed.
 - Stage 4 as a whole remains partial: audio understanding and Assistant/chat attachment callsite are still open; no live Provider or device evidence is inferred from mocks or CI.
+
+
+## 2026-12-06 exact-head CI refresh and master delta
+
+- Latest master after PR #737 merge: `a407e84495a984c7edbcb5fd0b811e96736ee8d9`.
+- Last verified #723 branch head before this task-card refresh: `0af6d8e0ad5c59a3399d776354ace8b15b8db7ad`; it is based on `65f4c525406b35e081169979a4c6a6dfcc31fecb` and is now one commit behind master.
+- The only master delta after that base is PR #737's test-only correction in `test/ai_cloud_reranker_adapter_test.dart`; no Image-owned production file changed.
+- Exact #723 head `0af6d8e0ad5c59a3399d776354ace8b15b8db7ad` completed all five required PR gates: Branch validation run `47662564486`, Flutter regression `47662564486`, Android arm64/JVM `47662564486`, PR required gate `47662564486`, and Fork License run `47662564437` — all SUCCESS.
+- This task-card update is a new commit and invalidates the previous exact-head CI as final acceptance evidence. The branch must be synchronized with latest master and all five gates must pass on the resulting final HEAD before merge.
+- Cloud Image live Provider E2E remains MISSING because the required `YANJI_CLOUD_IMAGE_E2E_*` repository secrets are not configured. Audio and #720-owned Assistant attachment callsite remain separate Stage 4 gaps. No Find N2 device PASS is claimed.
