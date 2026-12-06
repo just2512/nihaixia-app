@@ -5,7 +5,7 @@
 > Local boundary: Find N2 device execution/TRACE only; this task does not request a Local device run
 > Base: master 3e2f860514030940a75509f305d54d3cab20475d
 > Branch: feat/ai-stage4-cloud-multimodal-20261206
-> Code commits: 05b8a8cd240e20fe12a23b1b5620857f6d12915f; a06365c2 (byte-range validation refinement)
+> Code commits: 05b8a8cd240e20fe12a23b1b5620857f6d12915f (runtime); a06365c2382a4fcc8c43f5e13ff50a97fbf2ceff (byte-range validation)
 > Plan: docs/ai-local-cloud-model-development-plan.md Sections 5, 9, 10, 12, 13, 14, 14.1, 14.2, 15
 
 ## Goal
@@ -33,7 +33,7 @@ This task does not claim Stage 4 complete. Audio understanding and the user-faci
 - test/ai_model_settings_screen_test.dart
 - docs/tasks/AI-CLOUD-IMAGE-APP-RUNTIME-20261206.md
 
-DEP5 and the Fork inventory record the exact Stage 4 paths, including this task card. The Section 186 execution-ledger entry is appended by Remote in this branch. PR-template paths are excluded from this task because the repository contains case-colliding template names on the connected Windows filesystem; neither path is staged or committed.
+DEP5 and the Fork inventory record the exact Stage 4 paths, including this task card. The shared execution ledger is intentionally deferred: open PR #720 also owns Section 186 from the same master baseline. After #720's ledger update is integrated, Remote will append the Stage 4 entry as the next sequential section on the updated master. This branch does not modify the execution ledger or either PR-template file.
 
 ## Implementation contract
 
