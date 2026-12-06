@@ -1190,3 +1190,9 @@ Files:
  test/ai_provider_estimate_gateway_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Cloud audio token estimate fail-closed Gateway regression.
+
+Files:
+ .github/workflows/cloud-text-provider-live-e2e.yml
+ docs/tasks/AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored manual live Cloud text Provider E2E workflow and task/acceptance record; execution is opt-in and secrets are not exposed to pull-request events.
