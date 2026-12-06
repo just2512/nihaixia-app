@@ -36,12 +36,16 @@ AiResolvedTaskModel _resolved({
   bool providerEnabled = true,
   bool modelEnabled = true,
   String? configProviderId,
+  String providerId = 'user-provider',
+  String modelConfigId = 'reranker-model',
   String modelIdentifier = 'reranker-model-v1',
   String modelFingerprint = 'reranker-fingerprint-v1',
+  String tokenizerId = 'cl100k_base',
+  String tokenizerRevision = 'cl100k_base-2024-10-15',
   AiTaskKind requestedTask = AiTaskKind.reranking,
 }) {
   final provider = AiProviderConfig(
-    providerId: 'user-provider',
+    providerId: providerId,
     displayName: 'User provider',
     protocolAdapterId: providerProtocol,
     baseUrl: baseUrl,
@@ -49,7 +53,7 @@ AiResolvedTaskModel _resolved({
     enabled: providerEnabled,
   );
   final config = AiModelConfig(
-    modelConfigId: 'reranker-model',
+    modelConfigId: modelConfigId,
     displayName: 'Reranker model',
     taskKind: AiTaskKind.reranking,
     runtimeKind: AiRuntimeKind.cloud,
@@ -57,8 +61,8 @@ AiResolvedTaskModel _resolved({
     providerId: configProviderId ?? provider.providerId,
     enabled: modelEnabled,
     modelFingerprint: modelFingerprint,
-    tokenizerId: 'cl100k_base',
-    tokenizerRevision: 'cl100k_base-2024-10-15',
+    tokenizerId: tokenizerId,
+    tokenizerRevision: tokenizerRevision,
     apiProtocolId: apiProtocol,
     maxInputTokens: maxInput,
     maxCandidates: maxCandidates,
@@ -200,9 +204,13 @@ void main() {
         final preparedModel = _resolved();
         final request = _request(boundModel: preparedModel);
         final changedModels = [
+          _resolved(providerId: 'different-provider'),
+          _resolved(modelConfigId: 'different-model-config'),
           _resolved(baseUrl: 'https://changed.example.test/v1'),
           _resolved(modelIdentifier: 'different-reranker-model'),
           _resolved(modelFingerprint: 'different-model-fingerprint'),
+          _resolved(tokenizerId: 'another-tokenizer'),
+          _resolved(tokenizerRevision: 'cl100k_base-2025-01-01'),
         ];
 
         for (final currentModel in changedModels) {

@@ -1,8 +1,8 @@
 # AI-CLOUD-RERANKER-REQUEST-MODEL-BINDING-20261206
 
-> Status: implementation and regression tests added; exact-HEAD CI pending
-> Base: master@3e2f860514030940a75509f305d54d3cab20475d
-> Branch: fix/ai-cloud-reranker-bound-model-dispatch-20261206
+> Status: core binding fix merged by PR #726; full-field no-dispatch regression added in this follow-up PR; exact-HEAD CI pending
+> Base: master@48a9980f48b30bb14d67260cf0a49d5888d88b00
+> Branch: test/ai-cloud-reranker-binding-coverage-20261206
 > Owner: Remote owns code, tests, task card, Fork inventory/DEP5, PR and CI. Local owns Find N2 device TRACE only.
 > Plan: docs/ai-local-cloud-model-development-plan.md Sections 8, 9, 13 and 14 Stage 6
 
@@ -24,7 +24,7 @@ The Gateway's expected Provider/ModelConfig IDs alone do not prove that the prep
 ## Regression
 
 - Builder test proves the prepared request retains the full binding used for token counting.
-- Adapter test pins a request and then simulates a changed Provider base URL, model identifier and model fingerprint while preserving the Provider ID and ModelConfig ID. All three variants must fail before the HTTP client is called.
+- Adapter test pins a request and then simulates changed Provider ID, ModelConfig ID, Provider base URL, model identifier, model fingerprint, tokenizer ID and tokenizer revision. Every variant must fail before the HTTP client is called.
 - Existing request projection, budget, response permutation, consent and Gateway tests remain enabled and unchanged except that request fixtures now include an explicit binding.
 
 ## Owned paths
@@ -47,3 +47,9 @@ No changes to lib/screens/local_ai_interview_screen.dart, lib/services/assistant
 3. Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License are all SUCCESS on the exact final PR SHA. SKIPPED/CANCELLED is not PASS.
 4. After merge, verify master Push CI on the actual merge SHA.
 5. No Live Provider or Find N2 Reranker execution is claimed. Device runtime stays LOCAL ONLY / MISSING / UNKNOWN until Local records a real TRACE bound to source/package/model hashes.
+
+## Follow-up regression coverage
+
+- The first merged patch proved Provider base URL, model identifier and model fingerprint drift. This follow-up expands the same no-dispatch adapter regression to Provider ID, ModelConfig ID, tokenizer ID and tokenizer revision as well.
+- The test keeps the prepared request immutable and verifies the HTTP transport receives zero calls for every changed binding field.
+- This is test-only hardening. It does not change runtime behavior, Provider payload, consent, Gateway, schema, Settings UI or Local device code.
