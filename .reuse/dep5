@@ -1185,3 +1185,9 @@ Files:
  docs/tasks/AI-CLOUD-RERANKER-REQUEST-MODEL-BINDING-20261206.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Reranker exact model-binding race fix task card.
+
+Files:
+ tool/provider_e2e/cloud_text_provider_live_e2e_test.dart
+ tool/run_cloud_text_provider_live_e2e.ps1
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored opt-in real Provider E2E runner for Stage 3 Responses preflight/generation; no credentials or provider content are embedded.

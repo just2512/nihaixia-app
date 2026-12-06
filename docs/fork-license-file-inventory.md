@@ -1198,3 +1198,14 @@
 | docs/tasks/AI-CLOUD-RERANKER-REQUEST-MODEL-BINDING-20261206.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 The modified Reranker request DTO now carries the App-local immutable Provider/Model/tokenizer binding used during token counting. The final Adapter compares that snapshot with the Gateway-resolved model before HTTP dispatch. Binding metadata is not serialized to the Provider. Existing source/test paths remain covered by their existing DEP5 and inventory entries.
+
+## Stage 3 opt-in real Provider E2E runner - 2026-12-06
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| tool/provider_e2e/cloud_text_provider_live_e2e_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| tool/run_cloud_text_provider_live_e2e.ps1 | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+- Updated comparison totals: 1,166 changed paths (1,001 added, 165 modified, 15 deleted).
+- Classification totals: 642 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base exclusions and 2 third-party exclusions.
+- The live test is invoked manually and only with explicit Provider HTTPS endpoint/model/key/context configuration. It is not run by default CI and has not been executed because no Provider credential is configured. No live Provider acceptance is claimed.
