@@ -1,6 +1,6 @@
 # AI-CLOUD-TEXT-ASSISTANT-CALLSITE-20261205 — Stage 3 production Assistant wiring
 
-> Status: production callsite and regressions submitted; synchronized with post-#728 master; exact-HEAD five-gate rerun in progress. Stage 3 live Provider E2E remains MISSING, so PR stays Draft
+> Status: production callsite and regressions submitted; synchronized with post-#728 master; exact-HEAD five-gate rerun required after this task-card-only update. Stage 3 live Provider E2E remains MISSING, so PR stays Draft
 > Base: master@22068975d3ca6302a2096644d670229d0e794108 (post-#728 merge)
 > Branch: `feat/ai-cloud-text-assistant-callsite-post719-20261205`
 > Owner: Remote owns code, tests, task card, shared ledger, DEP5/inventory, PR and CI. Local owns Find N2 device TRACE only. One active modifier per file; no third role.
@@ -43,7 +43,7 @@ PR #719 was merged at 3e2f860514030940a75509f305d54d3cab20475d. PR #726 was merg
 ## 2026-12-06 post-#728 baseline synchronization
 
 - Latest base: `master@22068975d3ca6302a2096644d670229d0e794108`.
-- Current PR HEAD: `9664e2e2d6da1cf1cefe8149a4199ed7d186a746`; branch `feat/ai-cloud-text-assistant-callsite-post719-20261205`.
+- Parent implementation/restack SHA before this task-card-only update: `9664e2e2d6da1cf1cefe8149a4199ed7d186a746`; branch `feat/ai-cloud-text-assistant-callsite-post719-20261205`.
 - Regular merge commit `9664e2e2d6da1cf1cefe8149a4199ed7d186a746` brings the Stage 8 scoped model-editor regression merge into this branch; the Stage 3 code paths and single-owner boundaries are unchanged.
-- Exact-HEAD CI: Fork License SUCCESS (`47611047194`); Branch validation and Flutter full regression are IN_PROGRESS (`47611047127`); Android arm64/JVM and PR required gate have not yet reported.
+- Previous-parent-SHA CI (not transferable to this task-card update): Fork License SUCCESS (`47611047194`); Branch validation and Flutter full regression are IN_PROGRESS (`47611047127`); Android arm64/JVM and PR required gate have not yet reported.
 - Live Provider E2E remains MISSING. This synchronization does not satisfy Stage 3 exit criteria and does not make the PR mergeable for release; keep Draft.
