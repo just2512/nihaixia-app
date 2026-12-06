@@ -1177,6 +1177,11 @@ License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 3 Cloud text runtime composition and contract tests.
 
 Files:
+ docs/tasks/AI-CLOUD-RERANKER-REQUEST-MODEL-BINDING-20261206.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Reranker exact model-binding race fix task card.
+
+Files:
  docs/tasks/AI-CLOUD-IMAGE-APP-RUNTIME-20261206.md
  lib/models/ai_cloud_image_request.dart
  lib/services/ai_cloud_image_app_runtime.dart

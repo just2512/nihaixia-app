@@ -1185,6 +1185,15 @@
 | test/ai_cloud_embedding_app_retrieval_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 
+## Stage 6 Cloud Reranker prepared-request binding guard — 2026-12-06
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-CLOUD-RERANKER-REQUEST-MODEL-BINDING-20261206.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The modified Reranker request DTO now carries the App-local immutable Provider/Model/tokenizer binding used during token counting. The final Adapter compares that snapshot with the Gateway-resolved model before HTTP dispatch. Binding metadata is not serialized to the Provider. Existing source/test paths remain covered by their existing DEP5 and inventory entries.
+
+
 ## 2026-12-06 - Stage 4 partial Cloud image runtime
 
 The following nine newly authored files are classified FORK_COMMERCIAL with LicenseRef-Nihaixia-Fork-Commercial; ownership evidence remains required. This registration does not expand the license grant to upstream or third-party content, and does not claim Stage 4 completion.
