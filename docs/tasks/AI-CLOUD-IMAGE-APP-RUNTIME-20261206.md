@@ -114,3 +114,11 @@ Stage 4 image slice remains partial until exact-HEAD CI is green and a separatel
 - Local `git diff --check`: PASS. `tool/check_fork_license_inventory.py`: PASS ? 1173 changed paths, 15 deletions, exact DEP5 path/expression coverage.
 - Previous-parent-SHA CI (not transferable to this task-card update): Fork License SUCCESS (`47610943851`); Branch validation SUCCESS and Flutter full regression IN_PROGRESS (`47610943850`); Android arm64/JVM and PR required gate have not yet reported.
 - Live Provider E2E remains MISSING. Chat/interview image attachment call-site wiring remains blocked by #720 ownership/dependency. Audio remains UNKNOWN; no Find N2 result is claimed.
+
+
+## 2026-12-06 malformed credential no-dispatch regression
+
+- Added an Adapter regression covering null, empty, whitespace-only, carriage-return and newline-containing credentials.
+- Both token preflight and image generation must return the sanitized `AI_CREDENTIAL_INVALID` code before any HTTP request; the recording client must remain at zero requests for every invalid value.
+- Test-only change; production credential handling, consent, model selection and network transport are unchanged.
+- Commit: `4a7ba8f34df6146fba98f6ce31535c6de48e03d3`. All five required CI gates must pass on the resulting exact PR HEAD. No live Provider E2E or Assistant attachment callsite is claimed.
