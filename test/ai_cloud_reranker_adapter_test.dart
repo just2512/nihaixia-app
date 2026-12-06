@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:nihaisha_app/models/ai_cloud_reasoning_consent.dart';
@@ -13,6 +15,17 @@ import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
 import 'package:nihaisha_app/services/ai_http_transport.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
 import 'package:nihaisha_app/services/ai_tokenizer_model_binding.dart';
+
+
+class _RepositoryTokenizerAssetBundle extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    if (key != AiCl100kBaseTokenizer.vocabularyAssetPath) {
+      throw StateError('Unexpected tokenizer asset path: $key');
+    }
+    return ByteData.sublistView(await File(key).readAsBytes());
+  }
+}
 
 class _ResponseClient extends http.BaseClient {
   _ResponseClient(this.handler);
@@ -1002,7 +1015,9 @@ void main() {
         tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
         tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
       );
-      final tokenizer = await AiCl100kBaseTokenizer.load();
+      final tokenizer = await AiCl100kBaseTokenizer.load(
+        assetBundle: _RepositoryTokenizerAssetBundle(),
+      );
       const query = 'Which source passage best answers the question?';
       final candidates = <AiCloudRerankerCandidate>[
         _candidate(

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:nihaisha_app/models/ai_model_config.dart';
@@ -9,6 +10,17 @@ import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
 import 'package:nihaisha_app/services/ai_http_transport.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
+
+
+class _RepositoryTokenizerAssetBundle extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    if (key != AiCl100kBaseTokenizer.vocabularyAssetPath) {
+      throw StateError('Unexpected tokenizer asset path: $key');
+    }
+    return ByteData.sublistView(await File(key).readAsBytes());
+  }
+}
 
 class _ResponseClient extends http.BaseClient {
   _ResponseClient(this.handler);
