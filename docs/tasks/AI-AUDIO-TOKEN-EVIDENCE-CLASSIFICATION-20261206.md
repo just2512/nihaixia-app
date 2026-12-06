@@ -3,8 +3,9 @@
 > Status: PARTIAL / token-evidence safety contract only; no Cloud audio Adapter is claimed
 > Owner: Remote
 > Local boundary: Find N2 device execution and TRACE only; no Local files are changed
-> Base: master@3e2f860514030940a75509f305d54d3cab20475d
+> Base: master@d06f51145733b1e2e2954ba9dae5d125c6723085
 > Branch: feat/ai-audio-token-estimate-evidence-20261206
+> Post-#727 synchronization: merge commit will preserve the audio-owned changes and the latest Stage 6 master inventory/DEP5 entries; no shared Gateway test file is claimed.
 > Plan: Sections 5.1-5.3, 9.1, 13.2-13.3, 14, 14.1, 15
 
 ## Goal
