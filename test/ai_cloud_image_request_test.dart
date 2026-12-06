@@ -12,6 +12,7 @@ void main() {
       );
       bytes[0] = 0;
       expect(request.bytes.first, 0xff);
+
       expect(
         () => AiCloudImageRequest(
           prompt: ' ',
@@ -27,6 +28,25 @@ void main() {
             'x',
           ).join(),
           imageBytes: const [0xff, 0xd8, 0xff],
+          mimeType: 'image/jpeg',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects values outside the unsigned byte range', () {
+      expect(
+        () => AiCloudImageRequest(
+          prompt: 'describe this image',
+          imageBytes: [0xff, 0xd8, 0xff, 256],
+          mimeType: 'image/jpeg',
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => AiCloudImageRequest(
+          prompt: 'describe this image',
+          imageBytes: [0xff, 0xd8, 0xff, -1],
           mimeType: 'image/jpeg',
         ),
         throwsArgumentError,

@@ -3,23 +3,37 @@ import 'dart:convert';
 /// Immutable, user-selected image bytes only. File paths, local identifiers,
 /// session snapshots, knowledge content and tool data are not representable.
 class AiCloudImageRequest {
-  AiCloudImageRequest({
-    required this.prompt,
+  factory AiCloudImageRequest({
+    required String prompt,
     required List<int> imageBytes,
-    required this.mimeType,
-  }) : bytes = List<int>.unmodifiable(imageBytes) {
+    required String mimeType,
+  }) {
     if (prompt.trim().isEmpty ||
         utf8.encode(prompt).length > maxPromptBytes) {
       throw ArgumentError('AI_CLOUD_IMAGE_PROMPT_INVALID');
     }
-    if (bytes.isEmpty || bytes.length > maxAttachmentBytes) {
+    if (imageBytes.isEmpty || imageBytes.length > maxAttachmentBytes) {
       throw ArgumentError('AI_CLOUD_IMAGE_SIZE_INVALID');
     }
+    if (imageBytes.any((byte) => byte < 0 || byte > 0xff)) {
+      throw ArgumentError('AI_CLOUD_IMAGE_BYTE_VALUE_INVALID');
+    }
     if (!_supportedMimeTypes.contains(mimeType) ||
-        !_matchesImageSignature(bytes, mimeType)) {
+        !_matchesImageSignature(imageBytes, mimeType)) {
       throw ArgumentError('AI_CLOUD_IMAGE_FORMAT_UNSUPPORTED');
     }
+    return AiCloudImageRequest._(
+      prompt: prompt,
+      bytes: List<int>.unmodifiable(imageBytes),
+      mimeType: mimeType,
+    );
   }
+
+  AiCloudImageRequest._({
+    required this.prompt,
+    required this.bytes,
+    required this.mimeType,
+  });
 
   static const int maxPromptBytes = 32 * 1024;
 
