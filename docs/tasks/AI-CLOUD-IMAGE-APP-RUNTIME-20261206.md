@@ -95,4 +95,5 @@ Stage 4 image slice remains partial until exact-HEAD CI is green and a separatel
 - The first race disables the AI master switch while `/responses/input_tokens` is in flight; the test expects `AI_DISABLED` and asserts that `/responses` is never called.
 - The second race revokes the verified `ai_access` entitlement during the same preflight; the test expects `AI_ACCESS_DENIED` and asserts that `/responses` is never called.
 - These tests exercise the existing Gateway's post-preflight access recheck. They do not add a second authorization mechanism, use real credentials, or claim live Provider E2E.
+- A third AppRuntime regression changes the persisted Provider HTTPS base URL while token preflight is in flight; the Gateway must return `AI_PROVIDER_SELECTION_CHANGED`, with no generation request sent.
 - Local Dart/Flutter execution is unavailable on the connected Windows host. Exact-final-HEAD Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License remain mandatory.
