@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -43,6 +44,9 @@ AiResolvedTaskModel _model({
   String protocol = 'openai-responses-v1',
   String adapter = 'openai-responses',
   String baseUrl = 'https://image.example.test/v1',
+  String modelId = 'vision-model-id',
+  int contextWindow = 32768,
+  int maxOutput = 2048,
 }) {
   final provider = AiProviderConfig(
     providerId: 'provider-image',
@@ -56,11 +60,11 @@ AiResolvedTaskModel _model({
     displayName: 'Image Model',
     taskKind: configTask,
     runtimeKind: AiRuntimeKind.cloud,
-    modelIdentifier: 'vision-model-id',
+    modelIdentifier: modelId,
     providerId: provider.providerId,
     apiProtocolId: protocol,
-    contextWindowTokens: 32768,
-    maxOutputTokens: 2048,
+    contextWindowTokens: contextWindow,
+    maxOutputTokens: maxOutput,
   );
   return AiResolvedTaskModel(
     requestedTaskKind: AiTaskKind.imageUnderstanding,
@@ -562,4 +566,76 @@ void main() {
       client.close();
     });
   });
+
+  // Explicit manual Provider E2E only; no PR/Push workflow receives secrets.
+  if (Platform.environment['YANJI_CLOUD_IMAGE_E2E_CONFIRM'] == 'yes') {
+    test('executes real Cloud Image Provider preflight and generation', () async {
+      String requiredEnv(String name) {
+        final value = Platform.environment[name];
+        if (value == null || value.trim().isEmpty) {
+          throw StateError('AI_CLOUD_IMAGE_E2E_CONFIG_MISSING:$name');
+        }
+        return value;
+      }
+
+      int positiveEnvInt(String name) {
+        final value = int.tryParse(requiredEnv(name));
+        if (value == null || value <= 0) {
+          throw StateError('AI_CLOUD_IMAGE_E2E_CONFIG_INVALID:$name');
+        }
+        return value;
+      }
+
+      final baseUrl = requiredEnv('YANJI_CLOUD_IMAGE_E2E_BASE_URL');
+      final apiKey = requiredEnv('YANJI_CLOUD_IMAGE_E2E_API_KEY');
+      final modelId = requiredEnv('YANJI_CLOUD_IMAGE_E2E_MODEL_ID');
+      final contextWindow =
+          positiveEnvInt('YANJI_CLOUD_IMAGE_E2E_CONTEXT_WINDOW_TOKENS');
+      final maxOutput =
+          positiveEnvInt('YANJI_CLOUD_IMAGE_E2E_MAX_OUTPUT_TOKENS');
+      if (contextWindow <= 1024 || maxOutput >= contextWindow) {
+        throw StateError('AI_CLOUD_IMAGE_E2E_CONTEXT_WINDOW_INVALID');
+      }
+
+      final model = _model(
+        baseUrl: baseUrl,
+        modelId: modelId,
+        contextWindow: contextWindow,
+        maxOutput: maxOutput,
+      );
+      // Small generated geometric fixture; no user or private image data.
+      const imageBase64 =
+          'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAY0lEQVR42u3aQQ0AIAwEwdrAAf4FoAQbvMFEaUKYzRmY/8V+vAAAAAAAuAKYvaesJQUAAAAAAAAAAAAAAAAAAAAAUANYSY2kAAAAAAAAAAAAAAAAAAAAAABqAB5bAAAAAF8ADpsKsQ4qp72rAAAAAElFTkSuQmCC';
+      final request = AiCloudImageRequest(
+        prompt: 'Describe the geometric shapes and dominant colors.',
+        imageBytes: base64Decode(imageBase64),
+        mimeType: 'image/png',
+      );
+      final pinnedRequest = _pinned(model, request);
+      final transport = AiHttpTransport();
+      addTearDown(transport.close);
+      final adapter = AiOpenAiResponsesImageAdapter(
+        transport: transport,
+        loadConsent: (_) async => _consent(),
+      );
+
+      final preflight = await adapter.preflight(
+        model: model,
+        request: pinnedRequest,
+        credential: apiKey,
+      );
+      expect(preflight.evidence?.source, AiTokenCountSource.providerPreflight);
+      expect(preflight.evidence?.providerId, model.provider!.providerId);
+      expect(preflight.evidence?.modelConfigId, model.modelConfig!.modelConfigId);
+      expect(preflight.evidence?.promptTokens, greaterThan(0));
+
+      final response = await adapter.invoke(
+        model: model,
+        request: pinnedRequest,
+        credential: apiKey,
+      ) as AiCloudImageResponse;
+      expect(response.content.trim(), isNotEmpty);
+    });
+  }
+
 }

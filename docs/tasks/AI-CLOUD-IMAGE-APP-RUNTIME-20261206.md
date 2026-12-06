@@ -130,3 +130,19 @@ Stage 4 image slice remains partial until exact-HEAD CI is green and a separatel
 - Regular merge commit: 8dbd9992d6891bf84d3fcb86c9059fd6d750b17a; shared DEP5 and license inventory retain both the image-owned entries and #732 live Provider workflow entries.
 - tool/check_fork_license_inventory.py: PASS — 1,175 changed paths, 15 deletions, exact DEP5 path/expression coverage.
 - Image runtime and AppRuntime tests remain in this slice. Assistant attachment callsite remains blocked by #720 ownership of lib/screens/local_ai_interview_screen.dart. Audio remains UNKNOWN; no live Provider or Find N2 evidence is inferred.
+
+
+## 2026-12-06 — manual real Provider E2E harness
+
+The existing image Adapter test file now includes an opt-in live Provider test, registered only when `YANJI_CLOUD_IMAGE_E2E_CONFIRM=yes`. The manual-only hosted workflow checks out the exact target SHA and injects Provider configuration from Actions Secrets.
+
+The live test uses a small generated geometric PNG fixture (no user data), performs one real `/responses/input_tokens` preflight and one real `/responses` generation request, and requires verified positive preflight token evidence plus a non-empty assistant text response. It exercises the exact configured Provider base URL and model identifier. It does not log credentials, headers, image bytes, request payloads or response bodies.
+
+Required Actions Secrets:
+- `YANJI_CLOUD_IMAGE_E2E_BASE_URL`
+- `YANJI_CLOUD_IMAGE_E2E_API_KEY`
+- `YANJI_CLOUD_IMAGE_E2E_MODEL_ID`
+- `YANJI_CLOUD_IMAGE_E2E_CONTEXT_WINDOW_TOKENS`
+- `YANJI_CLOUD_IMAGE_E2E_MAX_OUTPUT_TOKENS`
+
+This is adapter-level live Provider evidence only. It does not prove production App Gateway/consent composition, Assistant/chat attachment callsite wiring, audio understanding, Find N2 behavior or full Stage 4 completion. Until the manual workflow succeeds on the exact target SHA, live Cloud Image Provider E2E remains MISSING/UNKNOWN.
