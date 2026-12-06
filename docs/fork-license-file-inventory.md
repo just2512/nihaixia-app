@@ -1183,3 +1183,22 @@
 | lib/services/ai_cloud_embedding_app_retrieval.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | test/ai_cl100k_embedding_token_counter_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | test/ai_cloud_embedding_app_retrieval_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+
+## 2026-12-06 - Stage 4 partial Cloud image runtime
+
+The following nine newly authored files are classified FORK_COMMERCIAL with LicenseRef-Nihaixia-Fork-Commercial; ownership evidence remains required. This registration does not expand the license grant to upstream or third-party content, and does not claim Stage 4 completion.
+
+| Path | Classification | Status |
+|---|---|---|
+| docs/tasks/AI-CLOUD-IMAGE-APP-RUNTIME-20261206.md | FORK_COMMERCIAL | added |
+| lib/models/ai_cloud_image_request.dart | FORK_COMMERCIAL | added |
+| lib/services/ai_cloud_image_app_runtime.dart | FORK_COMMERCIAL | added |
+| lib/services/ai_cloud_image_dispatch_request.dart | FORK_COMMERCIAL | added |
+| lib/services/ai_cloud_image_invocation_service.dart | FORK_COMMERCIAL | added |
+| lib/services/ai_openai_responses_image_adapter.dart | FORK_COMMERCIAL | added |
+| test/ai_cloud_image_invocation_service_test.dart | FORK_COMMERCIAL | added |
+| test/ai_cloud_image_request_test.dart | FORK_COMMERCIAL | added |
+| test/ai_openai_responses_image_adapter_test.dart | FORK_COMMERCIAL | added |
+
+Audio understanding and chat/interview attachment call-site wiring remain outstanding. The inventory checker recomputes exact path/status membership against the PR HEAD.

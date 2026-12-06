@@ -1,43 +1,79 @@
-# AI-CLOUD-IMAGE-APP-RUNTIME-20261206
+# AI-CLOUD-IMAGE-APP-RUNTIME-20261206 - Stage 4 Cloud image slice
 
-- Plan: docs/ai-local-cloud-model-development-plan.md ?14, Stage 4
-- File Owner: Remote (Local is not assigned this Cloud runtime slice)
-- Branch: feat/ai-stage4-cloud-multimodal-20261206
-- Base SHA: 3e2f860514030940a75509f305d54d3cab20475d
-- Scope: Cloud image_understanding request DTO, OpenAI Responses image adapter, provider-scoped image consent, unified Gateway composition and focused tests.
-- State: PARTIAL / DRAFT. This is not Stage 4 completion.
+> Status: IN_PROGRESS / Cloud image adapter and App runtime slice only
+> Owner: Remote
+> Local boundary: Find N2 device execution/TRACE only; this task does not request a Local device run
+> Base: master 3e2f860514030940a75509f305d54d3cab20475d
+> Branch: feat/ai-stage4-cloud-multimodal-20261206
+> Code commits: 05b8a8cd240e20fe12a23b1b5620857f6d12915f; a06365c2 (byte-range validation refinement)
+> Plan: docs/ai-local-cloud-model-development-plan.md Sections 5, 9, 10, 12, 13, 14, 14.1, 14.2, 15
 
-## Implemented in this batch
+## Goal
 
-1. AiCloudImageRequest is immutable and contains only the current user-provided prompt and image bytes. It does not model or carry a file path, conversation/session identifier, prior turns, knowledge-base content, tool state or API credential. MIME must match JPEG, PNG or WebP file signatures. Image bytes are capped at 5 MiB to keep base64 expansion below the shared 8 MiB HTTP request-body boundary; the existing Local attachment limit is unchanged.
-2. AiOpenAiResponsesImageAdapter implements the documented Responses image-input request and /responses/input_tokens preflight. It uses the exact same user input for token preflight and generation, sets store:false, requires a completed text response, and rejects malformed counts, incomplete responses, tool/function outputs and non-text output.
-3. Explicit image_understanding model selection is supported. Under ?14, inheritTextReasoning is also supported using the exact currently selected Cloud Provider, Model and protocol. No model-name heuristics, protocol switching, Provider switching, Local fallback or Cloud-to-Cloud fallback are added. Unsupported inherited model capability is left to the selected Provider's actual rejection; only a validated, bounded Provider code/type identifier is projected into a safe error code.
-4. Provider/model database-row snapshots are pinned in an in-memory dispatch envelope and compared against the Gateway's resolved selection before network traffic. The snapshot is never serialized into the vendor request.
-5. Image scope is independently persisted in the existing Provider-bound consent record. New schema v2 keeps legacy v1 text/session/knowledge authorization readable, but legacy v1 grants image scope as false. The Provider settings dialog adds a default-off image switch. Both /responses/input_tokens and /responses independently re-read the current Provider consent immediately before sending; unknown or revoked consent prevents transmission.
-6. The existing ai_access, AI global preference, Runtime Access Coordinator, Task Model Resolver, Credential Vault, HTTPS transport, Token Budget policy and unified Gateway remain the only authorization/routing infrastructure.
+Implement a bounded Cloud image-understanding request path as the image slice of Stage 4, reusing the existing ai_access + AI master-switch coordinator, persisted Provider/Model selection, Credential Vault, Provider-bound data-scope consent, and AiModelGateway.
 
-## Explicit non-scope / outstanding work
+This task does not claim Stage 4 complete. Audio understanding and the user-facing Assistant/chat attachment callsite remain separate unfinished slices.
 
-- audio_understanding: MISSING / UNKNOWN in this batch. No audio request format or Token Budget contract is claimed here.
-- Chat/interview composer attachment-to-runtime call-site wiring: not included; this batch provides the Cloud image runtime API and Provider consent boundary, not an end-to-end screen interaction.
-- Live Provider/account E2E: not run. Mock HTTP contract tests are not live-provider evidence.
-- Find N2 device acceptance: not run and not required to validate this Cloud slice.
-- Local Reranker runtime remains MISSING; Production Release restoration remains BLOCK under the separate trust-anchor/signature boundary.
+## Owned paths
 
-## Focused verification added
+- lib/models/ai_cloud_image_request.dart
+- lib/models/ai_cloud_reasoning_consent.dart
+- lib/models/ai_cloud_image_dispatch_request.dart
+- lib/data/ai_cloud_reasoning_consent_repository.dart
+- lib/services/ai_cloud_image_app_runtime.dart
+- lib/services/ai_cloud_image_invocation_service.dart
+- lib/services/ai_openai_responses_image_adapter.dart
+- lib/services/ai_model_gateway.dart
+- lib/screens/ai_model_settings_screen.dart
+- test/ai_cloud_image_request_test.dart
+- test/ai_cloud_image_invocation_service_test.dart
+- test/ai_openai_responses_image_adapter_test.dart
+- test/ai_cloud_reasoning_consent_repository_test.dart
+- test/ai_model_gateway_test.dart
+- test/ai_model_settings_screen_test.dart
+- docs/tasks/AI-CLOUD-IMAGE-APP-RUNTIME-20261206.md
 
-- image DTO immutability, MIME/signature and byte/prompt bounds;
-- Responses request shape and exact preflight/generation input parity;
-- explicit and inherited model selection, Provider/model snapshot changes and protocol mismatch;
-- safe Provider error projection and raw response-body redaction;
-- default-off / provider-bound image scope, legacy v1 compatibility and revalidation before both network requests;
-- Gateway typed-safe-error passthrough while arbitrary preflight failures remain TOKEN_BUDGET_UNKNOWN.
+DEP5 and the Fork inventory record the exact Stage 4 paths, including this task card. The Section 186 execution-ledger entry is appended by Remote in this branch. PR-template paths are excluded from this task because the repository contains case-colliding template names on the connected Windows filesystem; neither path is staged or committed.
 
-Local Flutter/Dart execution is unavailable on the current Remote machine (no SDK executable found). Exact-head GitHub Actions results are therefore the cloud acceptance evidence once this Draft PR is opened. Do not label tests or CI PASS until those runs complete.
+## Implementation contract
 
-## Exit conditions for this partial PR
+- Task key is imageUnderstanding. An explicit image-task model is honored; when no dedicated image selection exists, the existing resolver's configured text-model inheritance is honored without model-name heuristics or capability probes.
+- Only the current user prompt and the explicitly attached in-memory image bytes are representable in the request. No local path, URI, attachment ID, session snapshot, knowledge excerpt, tool output, or hidden Assistant context enters the Provider payload.
+- Accepted images are JPEG, PNG, and WebP with matching leading format signatures. Prompt UTF-8 length is capped at 32 KiB and image bytes at 5 MiB to remain within the existing 8 MiB HTTP request limit after Base64 encoding.
+- The OpenAI Responses adapter is selected only by the exact registered openai-responses adapter / openai-responses-v1 protocol contract. The endpoint is derived from the selected HTTPS Provider base URL. No default Provider, alternate protocol, model-name inference, probe, retry, or fallback is added.
+- Token preflight sends the same pinned prompt/image content as inference to /responses/input_tokens. Unknown/malformed token evidence fails closed before generation.
+- The image data scope is a separate Provider-bound consent field, default-off. Consent persistence advances to schema v2; a legacy v1 text grant remains usable for its prior scopes but maps allowUserImage=false. The selected Provider identity and endpoint must still match the stored consent.
+- The UI exposes the image scope separately from text/session/knowledge scope and states that image attachment data is not authorized until explicitly enabled. API keys and credentialRef are never written to the consent record.
+- All requests continue through the existing AiModelGateway and AiRuntimeAccessCoordinator; each request rechecks the single signed ai_access entitlement and AI master switch. Native AiModelAccessGate is not changed.
+- Responses are strict: incomplete, refused, malformed, non-text, tool/action, or unexpected payloads are not executed or treated as successful answers. Provider errors expose stable sanitized codes only.
+- The preflight path preserves typed sanitized Provider errors, while untyped failures remain TOKEN_BUDGET_UNKNOWN; no raw Provider response body or credential is surfaced.
+- Execution uses only the existing Local and Remote workstreams. Remote owns this Cloud code, tests, task card, ledger, DEP5, inventory, PR and CI. Local owns Find N2 device execution and raw TRACE. No Integration/Architecture actor or third-party review dependency is introduced.
 
-- The three new focused test files and changed consent/Gateway suites pass on the exact PR HEAD.
-- PR required gate and Fork license inventory and boundary pass on that same SHA.
-- Review confirms no edits to the unrelated uncommitted .github/PULL_REQUEST_TEMPLATE.md.
-- Keep this PR Draft until Stage 4 audio, the chat/interview call site and separate Provider integration evidence are complete.
+## Explicit exclusions
+
+- Audio understanding / ASR adapters and consent scope.
+- Assistant, interview-screen, or chat attachment callsite wiring.
+- Provider live-account E2E; no API key is requested in chat, added to source, or placed in CI.
+- Local image runtime, Local Reranker, Find N2 execution, release-signing/trust-anchor restoration, model installation, DB schema changes, and user AI master-switch redesign.
+- No claim that image understanding or Stage 4 as a whole is production-complete.
+
+## Automated coverage
+
+- Image prompt/byte bounds, supported MIME/signature validation, immutable byte ownership, and unsigned-byte validation.
+- Explicit/inherited task selection, Provider identity binding, text+image consent checks, Local/unconfigured denial, and Gateway denial.
+- Exact image payload parity between token preflight and generation, exact endpoint/model pinning, and no network dispatch for invalid contracts.
+- Consent migration v1 -> v2 without silently granting image scope; consent revocation/UNKNOWN blocks preflight and generation.
+- Strict response decoding, unsupported tool/non-text output rejection, sanitized Provider errors, and UNKNOWN token preflight behavior.
+- Existing Settings/Gateway regression suites retain AI master-switch and entitlement enforcement.
+
+## Verification at registration
+
+- Connected Windows session has Python but no flutter, dart, or java executable in PATH. No local Dart/Flutter test or analyzer result is claimed.
+- git diff --check is required before commit.
+- Exact final PR HEAD must report SUCCESS for Branch validation, Flutter regression, Android arm64/JVM, PR required gate, and Fork License. SKIPPED is not PASS.
+- After merge, check the actual merge SHA and master Push Flutter, Android, and Fork License workflows independently.
+- No Find N2 device PASS is claimed by CI or desktop execution.
+
+## Current close-out
+
+Stage 4 image slice remains partial until exact-HEAD CI is green and a separately recorded real Provider test is available. Audio and Assistant attachment callsite work remain open. Device-only states remain MISSING/UNKNOWN unless supported by a real Find N2 TRACE.
