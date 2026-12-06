@@ -4,12 +4,12 @@
 `AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206`
 
 ## Purpose
-Run one explicitly selected live Provider contract (Cloud text, Cloud Embedding or Cloud Reranker) on a GitHub-hosted Windows Runner with Flutter installed and task-specific Provider configuration injected from GitHub Actions Secrets. This is separate from ordinary Flutter regression CI and must never be inferred from its result.
+Run one explicitly selected live Provider contract (Cloud text, Cloud Embedding, Cloud Reranker or Cloud Image) on a GitHub-hosted Windows Runner with Flutter installed and task-specific Provider configuration injected from GitHub Actions Secrets. This is separate from ordinary Flutter regression CI and must never be inferred from its result.
 
 ## Scope
 - Add a manual-only `workflow_dispatch` workflow. It does not run on `pull_request`, `pull_request_target`, or ordinary pushes.
 - Require an explicit `yes` confirmation before the live request job runs.
-- Require an explicit task choice (`text`, `embedding` or `reranking`); the three jobs are independent and only the selected task runs.
+- Require an explicit task choice (`text`, `embedding`, `reranking` or `image`); the three jobs are independent and only the selected task runs.
 - Check out the selected ref, install the repository CI Flutter version (3.47.0), resolve dependencies, and execute the existing `tool/run_cloud_text_provider_live_e2e.ps1` harness.
 - For `text`, inject only `YANJI_CLOUD_TEXT_E2E_BASE_URL`, `YANJI_CLOUD_TEXT_E2E_API_KEY`, `YANJI_CLOUD_TEXT_E2E_MODEL_ID`, and `YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS`; the script itself sets `YANJI_CLOUD_TEXT_E2E=1`.
 - For `embedding`, inject only `YANJI_CLOUD_EMBEDDING_E2E_BASE_URL`, `YANJI_CLOUD_EMBEDDING_E2E_API_KEY`, `YANJI_CLOUD_EMBEDDING_E2E_MODEL_ID`, `YANJI_CLOUD_EMBEDDING_E2E_MODEL_FINGERPRINT`, `YANJI_CLOUD_EMBEDDING_E2E_DIMENSION`, `YANJI_CLOUD_EMBEDDING_E2E_MAX_INPUT_TOKENS`, and `YANJI_CLOUD_EMBEDDING_E2E_MAX_BATCH_ITEMS`. The test uses the pinned exact cl100k tokenizer and requires the Provider to echo the selected model ID.
@@ -44,3 +44,10 @@ Run one explicitly selected live Provider contract (Cloud text, Cloud Embedding 
 - The test uses the pinned exact cl100k tokenizer for the query and title/newline/text candidate projections, then makes one real `/rerank` request.
 - The response must be a complete, unique permutation of the request-local candidate IDs. The provider receives no source IDs, local paths, verification state or session identifiers.
 - This validates the Adapter protocol against the selected Provider only; production App Gateway registration/callsite and Find N2 runtime acceptance remain separate.
+
+
+## Cloud Image boundary
+
+- For `image`, the manual job injects only the task-specific `YANJI_CLOUD_IMAGE_E2E_*` secrets and runs the image Adapter test file at the exact target SHA.
+- The live test uses a small generated geometric PNG fixture, performs one real `/responses/input_tokens` preflight and one `/responses` generation request, and requires positive provider-reported token evidence and non-empty assistant text.
+- This validates the image Adapter protocol against the selected Provider only; persisted consent/Gateway composition, chat/interview attachment callsite wiring, audio understanding and Find N2 acceptance remain separate.
