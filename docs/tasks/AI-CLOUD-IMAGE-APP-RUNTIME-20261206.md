@@ -150,9 +150,9 @@ This is adapter-level live Provider evidence only. It does not prove production 
 
 ## 2026-12-06 current baseline and independent image close-out
 
-- Current master baseline: `0a3bf691fa880564b4c88ff989751c1fe7d203a5`; current PR branch: `feat/ai-stage4-cloud-multimodal-20261206`; exact HEAD at this update: `0a0cb5d65da4849694efd9536237d7717d285c49`.
+- Current master baseline: `0a3bf691fa880564b4c88ff989751c1fe7d203a5`; current PR branch: `feat/ai-stage4-cloud-multimodal-20261206`. The PR checks, not this task card, are the source of truth for the current exact HEAD.
 - The branch is synchronized with current master by merge commit `78a9877ecfa79969f79f38ce26a9ee1f354230a5`. The shared DEP5 and Fork inventory union retains both the Stage 4 image entries and the #725/#734/#735 master entries; current Fork License CI on this exact HEAD is SUCCESS.
 - Added a manual-only image live Provider test harness using a generated PNG fixture, provider token preflight and generation. This is a harness, not a completed live Provider run.
 - The image Adapter/AppRuntime slice is independent of #720's Assistant/chat attachment callsite. The callsite remains unfinished in its own owner branch; it does not block this adapter-only code slice from integration once this slice's own CI and live Provider acceptance pass.
-- Current exact-HEAD status: Branch validation PASS; Fork License PASS; Flutter regression IN_PROGRESS; Android arm64/JVM and PR required gate pending. No Find N2 device PASS is claimed.
+- Every new commit requires all five gates to rerun on its exact SHA; earlier SHA results do not transfer. No Find N2 device PASS is claimed.
 - Stage 4 as a whole remains partial: audio understanding and Assistant/chat attachment callsite are still open; no live Provider or device evidence is inferred from mocks or CI.
