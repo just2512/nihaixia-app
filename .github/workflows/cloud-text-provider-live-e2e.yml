@@ -70,7 +70,6 @@ jobs:
           YANJI_CLOUD_TEXT_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_TEXT_E2E_BASE_URL }}
           YANJI_CLOUD_TEXT_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_TEXT_E2E_API_KEY }}
           YANJI_CLOUD_TEXT_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_TEXT_E2E_MODEL_ID }}
-          YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS: ${{ secrets.YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS }}
         run: ./tool/run_cloud_text_provider_live_e2e.ps1
 
       - name: Record sanitized result
