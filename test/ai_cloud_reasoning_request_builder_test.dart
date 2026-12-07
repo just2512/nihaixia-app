@@ -116,6 +116,10 @@ void main() {
         sessionState: _sessionState(),
       );
 
+      expect(cloud.authorization?.providerId, 'provider-a');
+      expect(cloud.authorization?.allowUserText, isTrue);
+      expect(cloud.authorization?.allowSessionState, isTrue);
+      expect(cloud.authorization?.allowKnowledge, isTrue);
       final prompt = cloud.messages.map((m) => m.content).join('\n');
       expect(cloud.messages.last.role, AiCloudTextRole.user);
       expect(cloud.messages.last.content, request.userText);
@@ -203,6 +207,8 @@ void main() {
       expect(prompt, isNot(contains('用户已确认正在学习')));
       expect(prompt, isNot(contains('不得发送的来源引用')));
       expect(prompt, isNot(contains('不得发送的资料正文')));
+      expect(cloud.authorization?.allowSessionState, isFalse);
+      expect(cloud.authorization?.allowKnowledge, isFalse);
       expect(prompt, isNot(contains('private-source-id')));
       expect(prompt, contains('解释本轮资料的核心观点'));
     });
