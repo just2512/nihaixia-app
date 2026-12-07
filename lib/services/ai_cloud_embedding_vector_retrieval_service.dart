@@ -253,6 +253,18 @@ class AiCloudEmbeddingVectorRetrievalService {
         values.any((value) => !value.isFinite)) {
       throw StateError('AI_EMBEDDING_QUERY_VECTOR_INVALID');
     }
+    if (identity.normalization == 'l2') {
+      var squaredNorm = 0.0;
+      for (final value in values) {
+        squaredNorm += value * value;
+      }
+      // Allow small floating-point serialization drift, but do not trust the
+      // Provider's normalization label as proof that the returned values are
+      // actually unit length.
+      if (!squaredNorm.isFinite || (squaredNorm - 1).abs() > 0.002) {
+        throw StateError('AI_EMBEDDING_QUERY_VECTOR_NORMALIZATION_INVALID');
+      }
+    }
     return AiEmbeddingQueryVector(
       modelFingerprint: identity.modelFingerprint,
       dimension: identity.dimension,
