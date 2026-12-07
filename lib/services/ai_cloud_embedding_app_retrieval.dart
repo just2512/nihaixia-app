@@ -286,6 +286,13 @@ class AiCloudEmbeddingAppRetrieval {
         'AI_CLOUD_EMBEDDING_RESULT_REQUEST_MISMATCH',
       );
     }
+    if (batch.derivedQueries.length != 1 ||
+        batch.derivedQueries.single.queryId != queryId ||
+        batch.derivedQueries.single.query != embeddingQuery) {
+      throw const AiCloudEmbeddingAppRetrievalException(
+        'AI_CLOUD_EMBEDDING_RESULT_QUERY_MISMATCH',
+      );
+    }
     if (batch.diagnostics.contains(_indexNotConfigured)) {
       throw const AiCloudEmbeddingAppRetrievalException(
         _indexNotConfigured,
