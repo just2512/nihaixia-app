@@ -9375,6 +9375,22 @@
       "license": "LicenseRef-Nihaixia-Fork-Commercial",
       "reason": "Fork-authored Cloud audio request boundary and focused contract tests; ownership evidence required.",
       "rights_status": "OWNERSHIP_EVIDENCE_REQUIRED"
+    },
+    {
+      "path": "lib/services/ai_cloud_audio_dispatch_request.dart",
+      "status": "added",
+      "classification": "FORK_COMMERCIAL",
+      "license": "LicenseRef-Nihaixia-Fork-Commercial",
+      "reason": "Fork-authored Cloud audio Provider/Model dispatch binding and focused race-guard tests; ownership evidence required.",
+      "rights_status": "OWNERSHIP_EVIDENCE_REQUIRED"
+    },
+    {
+      "path": "test/ai_cloud_audio_dispatch_request_test.dart",
+      "status": "added",
+      "classification": "FORK_COMMERCIAL",
+      "license": "LicenseRef-Nihaixia-Fork-Commercial",
+      "reason": "Fork-authored Cloud audio Provider/Model dispatch binding and focused race-guard tests; ownership evidence required.",
+      "rights_status": "OWNERSHIP_EVIDENCE_REQUIRED"
     }
   ],
   "deleted_paths": [
