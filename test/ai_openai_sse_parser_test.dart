@@ -100,6 +100,33 @@ void main() {
       );
     });
 
+    test('accepts multiline data exactly at the configured character bound', () async {
+      const limited = AiOpenAiSseParser(maxEventDataCharacters: 12);
+      const body = 'data: 12345\n' 'data: 123456\n' '\n';
+      final events = await limited
+          .parse(Stream<List<int>>.value(utf8.encode(body)))
+          .toList();
+
+      expect(events, hasLength(1));
+      expect(events.single.data, '12345\n123456');
+    });
+
+    test('counts the inserted multiline separator toward the event bound', () async {
+      const limited = AiOpenAiSseParser(maxEventDataCharacters: 11);
+      const body = 'data: 12345\n' 'data: 123456\n' '\n';
+
+      await expectLater(
+        limited.parse(Stream<List<int>>.value(utf8.encode(body))).toList(),
+        throwsA(
+          isA<AiOpenAiSseParserException>().having(
+            (error) => error.code,
+            'code',
+            'AI_SSE_EVENT_TOO_LARGE',
+          ),
+        ),
+      );
+    });
+
     test('rejects an event above the configured character bound', () async {
       const limited = AiOpenAiSseParser(maxEventDataCharacters: 5);
       await expectLater(
