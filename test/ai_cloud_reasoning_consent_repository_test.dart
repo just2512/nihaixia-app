@@ -142,6 +142,28 @@ void main() {
       expect(loaded?.allowUserAudio, isFalse);
     });
 
+    test('schema v3 without an explicit audio boolean fails closed', () async {
+      final p = provider();
+      await persist(p);
+      await db.insert('user_settings', {
+        'key': keyFor(p.providerId),
+        'value': jsonEncode({
+          'schemaVersion': 3,
+          'providerId': p.providerId,
+          'protocolAdapterId': p.protocolAdapterId,
+          'baseUrl': p.baseUrl,
+          'providerCreatedAt': p.createdAt.toIso8601String(),
+          'allowUserText': true,
+          'allowSessionState': false,
+          'allowKnowledge': false,
+          'allowUserImage': true,
+          'grantedAt': DateTime.utc(2026, 12, 7).toIso8601String(),
+        }),
+      });
+
+      expect(await repository.loadForProvider(p), isNull);
+    });
+
     test('does not persist credentialRef or secret material', () async {
       const credentialRef =
           'aicred:v1:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB';
