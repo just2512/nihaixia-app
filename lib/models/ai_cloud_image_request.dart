@@ -68,9 +68,16 @@ class AiCloudImageRequest {
       case 'image/webp':
         return bytes.length >= 12 &&
             ascii.decode(bytes.sublist(0, 4), allowInvalid: true) == 'RIFF' &&
+            _readUint32LittleEndian(bytes, 4) == bytes.length - 8 &&
             ascii.decode(bytes.sublist(8, 12), allowInvalid: true) == 'WEBP';
       default:
         return false;
     }
   }
+
+  static int _readUint32LittleEndian(List<int> bytes, int offset) =>
+      bytes[offset] |
+      (bytes[offset + 1] << 8) |
+      (bytes[offset + 2] << 16) |
+      (bytes[offset + 3] << 24);
 }
