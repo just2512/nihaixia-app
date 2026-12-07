@@ -144,7 +144,8 @@ AiOrderedCandidateIdsRerankerAdapter _adapter(
 }) =>
     AiOrderedCandidateIdsRerankerAdapter(
       transport: transport,
-      loadConsent: loadConsent ?? (_) async => _adapterConsent(),
+      loadConsent: loadConsent ?? (provider) async =>
+          _adapterConsent(providerId: provider.providerId),
     );
 
 Map<String, Object?> _payload({
