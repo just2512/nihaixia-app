@@ -21,6 +21,9 @@ import '../services/assistant_knowledge_context.dart';
 import '../services/ai_cloud_embedding_app_retrieval.dart';
 import '../services/ai_cloud_reranker_app_integration.dart';
 import '../services/ai_runtime_access_coordinator.dart';
+import '../services/ai_cloud_reasoning_app_runtime.dart';
+import '../services/ai_cloud_reasoning_dispatcher.dart';
+import '../services/ai_cloud_reasoning_invocation_service.dart';
 import '../models/ai_evidence.dart';
 import '../services/ai_context_resolver.dart';
 import '../services/reasoning_knowledge_answer_adapter.dart';
@@ -31,6 +34,9 @@ import '../services/assistant_tool_invocation_ledger.dart';
 import '../services/assistant_reasoning_turn_ledger.dart';
 import '../services/assistant_tool_execution_coordinator.dart';
 import '../models/reasoning_request.dart';
+import '../models/reasoning_response.dart';
+import '../models/ai_model_config.dart';
+import '../models/ai_task_model_selection.dart';
 import '../services/assistant_conversation_orchestrator.dart';
 import '../services/headless_tool_dispatcher.dart';
 import '../services/headless_tool_result_handler.dart';
@@ -40,6 +46,7 @@ import '../services/tool_argument_support.dart';
 import '../services/tcm_interview_conversation_controller.dart';
 import 'assistant_tool_router.dart';
 import '../data/database_helper.dart';
+import '../data/ai_model_config_repository.dart';
 import '../data/saved_chart_repository.dart';
 import '../data/assistant_conversation_store.dart';
 import '../data/settings_repository.dart';
@@ -185,7 +192,19 @@ class _PluginLocalAiImagePicker implements LocalAiImagePicker {
   }
 }
 
+typedef AiCloudTextReasoningScreenTestDispatcher = Future<ReasoningResponseDecodeResult> Function({
+  required ReasoningRequest request,
+  required AssistantKnowledgeContextResult knowledge,
+  required String roleContext,
+  required SessionStateSnapshot? sessionState,
+});
+
 class LocalAiInterviewScreen extends StatefulWidget {
+  /// Suite-wide default for tests that intentionally exercise the Local path.
+  /// Individual widget overrides and delayed resolver tests take precedence.
+  @visibleForTesting
+  static bool? testDefaultCloudTextSelection;
+
   const LocalAiInterviewScreen({
     super.key,
     this.service,
@@ -210,6 +229,9 @@ class LocalAiInterviewScreen extends StatefulWidget {
     this.traceRecorder,
     this.testCloudEmbeddingRetrieval,
     this.testCloudRerankerAppIntegration,
+    this.testCloudTextSelection,
+    this.testResolveCloudTextSelection,
+    this.testCloudTextReasoningDispatcher,
     this.initialUserMessage,
     this.autoSendInitialMessage = false,
     this.resolveContextualKnowledgeEntry = false,
@@ -294,6 +316,16 @@ class LocalAiInterviewScreen extends StatefulWidget {
   @visibleForTesting
   final AiCloudRerankerAppIntegration? testCloudRerankerAppIntegration;
 
+  @visibleForTesting
+  final bool? testCloudTextSelection;
+
+  /// Controls the async persisted-selection lookup in startup widget tests.
+  @visibleForTesting
+  final Future<bool> Function()? testResolveCloudTextSelection;
+
+  @visibleForTesting
+  final AiCloudTextReasoningScreenTestDispatcher? testCloudTextReasoningDispatcher;
+
   /// Physical-panel anchor inherited from the control that opened this route.
   final Offset? preferredAnchorPoint;
 
@@ -373,7 +405,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
   LocalAiModelStatus? _status;
   bool _statusUnknown = false;
-  bool _checking = true;
+  // Task selection is resolved before choosing a runtime. Keep this phase
+  // visually stable: an indeterminate progress bar prevents widget trees
+  // from settling while the asynchronous SQLite lookup is still pending.
+  bool _resolvingTaskSelection = true;
+  bool _checking = false;
   bool _loading = false;
   bool _importingModel = false;
   bool _sending = false;
@@ -385,6 +421,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   TcmInterviewConversationController? _tcmInterviewController;
   late Future<int?> _conversationIdFuture;
   AiRuntimeAccessCoordinator? _aiRuntimeAccessCoordinator;
+  AiCloudReasoningAppRuntime? _cloudReasoningAppRuntime;
+  bool _cloudTextSelected = false;
   AiCloudEmbeddingAppRetrieval? _cloudEmbeddingAppRetrieval;
   AiCloudRerankerAppIntegration? _cloudRerankerAppIntegration;
   Future<void> _taskStateWrite = Future<void>.value();
@@ -425,14 +463,85 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   AssistantConversationStore get _conversationStore =>
       widget.conversationStore ?? DatabaseHelper.instance;
 
+  bool get _textRuntimeReady => _cloudTextSelected
+      ? widget.testCloudTextSelection == true ||
+          _aiRuntimeAccessCoordinator?.canUseCloudAi == true
+      : _status?.ready == true;
+
+  bool get _localRuntimeReady =>
+      !_cloudTextSelected && _status?.ready == true;
+
+  void _handleAiRuntimeAccessChanged() {
+    if (mounted) setState(() {});
+  }
+
+  Future<bool> _hasExplicitCloudTextSelection() async {
+    final override = widget.testCloudTextSelection;
+    if (override != null) return override;
+    final testResolver = widget.testResolveCloudTextSelection;
+    if (testResolver != null) return testResolver();
+    final testDefault = LocalAiInterviewScreen.testDefaultCloudTextSelection;
+    if (testDefault != null) return testDefault;
+
+    // Read configuration metadata only. The credential vault is opened only
+    // after the shared access coordinator acknowledges ai_access and AI on.
+    final repository = AiModelConfigRepository();
+    final selection = await repository.getTaskSelection(AiTaskKind.textReasoning);
+    if (selection == null) return false;
+    if (selection.selectionMode != AiTaskModelSelectionMode.explicit ||
+        selection.modelConfigId == null) {
+      throw StateError('AI_TEXT_REASONING_SELECTION_INVALID');
+    }
+    final model = await repository.getModelConfig(selection.modelConfigId!);
+    if (model == null || model.taskKind != AiTaskKind.textReasoning) {
+      throw StateError('AI_TEXT_REASONING_MODEL_SELECTION_UNRESOLVED');
+    }
+    return model.runtimeKind == AiRuntimeKind.cloud;
+  }
+
+  String? _cloudReasoningFailureCode(Object error) {
+    if (error is AiCloudReasoningAppRuntimeException) return error.code;
+    if (error is AiCloudReasoningInvocationException) return error.code;
+    if (error is AiCloudReasoningDispatchException) return error.code;
+    return null;
+  }
+
+  bool _cloudReasoningFailureIsAmbiguous(Object error) {
+    // Selection, authorization, vault, consent, token-budget and schema
+    // rejections happen before dispatch or are explicit provider responses.
+    if (error is AiCloudReasoningAppRuntimeException ||
+        error is AiCloudReasoningInvocationException ||
+        error is StateError ||
+        error is ArgumentError) {
+      return false;
+    }
+    if (error is AiCloudReasoningDispatchException) {
+      return const {
+        'AI_HTTP_TIMEOUT',
+        'AI_HTTP_NETWORK_FAILED',
+        'AI_HTTP_REQUEST_FAILED',
+        'AI_OPENAI_CHAT_STREAM_READ_FAILED',
+        'AI_OPENAI_CHAT_STREAM_INCOMPLETE',
+      }.contains(error.code);
+    }
+    // An unclassified failure at the transport boundary is conservatively
+    // UNKNOWN. It must not be replayed or rerouted to another runtime.
+    return true;
+  }
+
   // One conversation trace can pass through _send -> routing -> tool execution.
   // Keep the originating trace context explicit across those boundaries so
   // events from one request do not leak into another conversation.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _aiRuntimeAccessCoordinator =
+    final nextCoordinator =
         AiRuntimeAccessCoordinatorScope.maybeOf(context);
+    if (!identical(nextCoordinator, _aiRuntimeAccessCoordinator)) {
+      _aiRuntimeAccessCoordinator?.removeListener(_handleAiRuntimeAccessChanged);
+      _aiRuntimeAccessCoordinator = nextCoordinator;
+      _aiRuntimeAccessCoordinator?.addListener(_handleAiRuntimeAccessChanged);
+    }
   }
 
   @override
@@ -475,6 +584,33 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       });
     }
     try {
+      final cloudTextSelected = await _hasExplicitCloudTextSelection();
+      if (!mounted) return;
+      if (cloudTextSelected) {
+        // An explicit Cloud selection is authoritative. Do not query Native
+        // status and never fall back to Local when Cloud is unavailable.
+        await _aiRuntimeAccessCoordinator?.synchronize();
+        if (!mounted) return;
+        setState(() {
+          _cloudTextSelected = true;
+          _resolvingTaskSelection = false;
+          _status = null;
+          _statusUnknown = false;
+          _checking = false;
+          _error = _textRuntimeReady
+              ? null
+              : '\u4e91\u7aef AI \u5f53\u524d\u4e0d\u53ef\u7528\uff1a\u8bf7\u68c0\u67e5\u4e13\u4e1a\u7248 ai_access \u6388\u6743\u4e0e\u201c\u4f7f\u7528 AI\u201d\u603b\u5f00\u5173\u3002';
+        });
+        if (_textRuntimeReady) unawaited(_tryAutoSendInitialMessage());
+        return;
+      }
+      setState(() {
+        _resolvingTaskSelection = false;
+        _checking = true;
+      });
+      if (_cloudTextSelected) {
+        setState(() => _cloudTextSelected = false);
+      }
       final status = await _service.getStatus();
       final shouldClearStaleConversation = _statusUnknown && !status.ready;
       if (shouldClearStaleConversation) {
@@ -504,6 +640,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
       setState(() {
         _status = status;
+        _resolvingTaskSelection = false;
+        _cloudTextSelected = false;
         _statusUnknown = false;
         _checking = false;
         if (shouldClearStaleConversation) {
@@ -529,6 +667,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       if (!mounted) return;
       setState(() {
         _status = null;
+        _resolvingTaskSelection = false;
         _statusUnknown = true;
         _checking = false;
         _error = error.message ?? '无法确认本地模型状态，请重新检查后继续。';
@@ -537,6 +676,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       if (!mounted) return;
       setState(() {
         _status = null;
+        _resolvingTaskSelection = false;
         _statusUnknown = true;
         _checking = false;
         _error = '本地 E4B 推理目前仅接入 Android 版本，无法确认模型状态。';
@@ -545,6 +685,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       if (!mounted) return;
       setState(() {
         _status = null;
+        _resolvingTaskSelection = false;
         _statusUnknown = true;
         _checking = false;
         _error = '读取本地模型状态失败：$error。请重新检查后继续。';
@@ -560,7 +701,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _initialAutoSendStarted ||
         _initialAutoSendInProgress ||
         !mounted ||
-        _status?.ready != true ||
+        !_textRuntimeReady ||
         _statusUnknown ||
         _checking ||
         _sending ||
@@ -574,7 +715,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       // first turn is submitted, otherwise a new context could bind to old history.
       await _conversationIdFuture;
       if (!mounted ||
-          _status?.ready != true ||
+          !_textRuntimeReady ||
           _contextualInitializationPending ||
           _contextRefInvalid ||
           _contextResolutionError != null ||
@@ -1360,6 +1501,52 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     return snapshot;
   }
 
+  Future<ReasoningResponseDecodeResult> _dispatchCloudTextReasoning({
+    required ReasoningRequest request,
+    required AssistantKnowledgeContextResult knowledge,
+    required String roleContext,
+    required SessionStateSnapshot? sessionState,
+  }) async {
+    final testDispatcher = widget.testCloudTextReasoningDispatcher;
+    if (testDispatcher != null) {
+      return testDispatcher(
+        request: request,
+        knowledge: knowledge,
+        roleContext: roleContext,
+        sessionState: sessionState,
+      );
+    }
+    final coordinator = _aiRuntimeAccessCoordinator;
+    if (coordinator == null) {
+      throw const AiCloudReasoningAppRuntimeException(
+        'AI_CLOUD_ACCESS_COORDINATOR_UNAVAILABLE',
+      );
+    }
+    var runtime = _cloudReasoningAppRuntime;
+    if (runtime == null) {
+      runtime = await AiCloudReasoningAppRuntime.createIfCloudConfigured(
+        accessCoordinator: coordinator,
+      );
+      if (!mounted) {
+        runtime?.dispose();
+        throw StateError('AI_CLOUD_SCREEN_DISPOSED');
+      }
+      if (runtime == null) {
+        throw const AiCloudReasoningAppRuntimeException(
+          'AI_CLOUD_TEXT_SELECTION_CHANGED',
+        );
+      }
+      _cloudReasoningAppRuntime = runtime;
+    }
+    final result = await runtime.dispatchText(
+      reasoningRequest: request,
+      knowledge: knowledge,
+      roleContext: roleContext,
+      sessionState: sessionState,
+    );
+    return result.decoded;
+  }
+
   Future<_AssistantTurnResponse> _sendTextWithKnowledgeContext(
     String text, {
     required int conversationId,
@@ -1369,6 +1556,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     String? attachmentPath,
     ReasoningAttachmentType? attachmentType,
   }) async {
+    if (_cloudTextSelected && attachmentType != null) {
+      throw const AiCloudReasoningAppRuntimeException(
+        'AI_CLOUD_TEXT_ATTACHMENT_UNSUPPORTED',
+      );
+    }
     if ((attachmentPath == null) != (attachmentType == null)) {
       throw ArgumentError('REASONING_ATTACHMENT_PATH_TYPE_MISMATCH');
     }
@@ -1431,8 +1623,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         AssistantMode.metaphysics => '玄学助手',
       };
       final reasoningLedger = AssistantReasoningTurnLedger(_conversationStore);
+      final useCloudText = _cloudTextSelected && attachmentType == null;
       var nativeRequestMayBePending = false;
       var nativeFinalizeConfirmed = false;
+      var cloudRequestMayBePending = false;
+      var cloudResponseReceived = false;
+      var cloudProtocolRejected = false;
+      String? cloudFailureCode;
       String? validatedAnswer;
       List<String> validatedSourceIds = const [];
       try {
@@ -1459,7 +1656,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         if (startStatus != AssistantReasoningTurnStartStatus.started) {
           throw StateError('REASONING_TURN_DUPLICATE_OR_CONFLICT:$startStatus');
         }
-        nativeRequestMayBePending = true;
         Future<LocalAiReasoningPendingReply> invokeReasoning() {
           if (attachmentPath != null) {
             final selectedAttachmentType = attachmentType!.name;
@@ -1510,24 +1706,57 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 );
         }
 
-        final pending = await invokeReasoning();
-        final decoded = modeNeutral
-            ? ReasoningKnowledgeAnswerAdapter.decodeConversationAnswer(
-                raw: pending.reply,
-                request: request,
-                knowledge: knowledge,
-              )
-            : ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
-                raw: pending.reply,
-                request: request,
-                knowledge: knowledge,
-              );
-        if (!decoded.isUsable) {
-          await _service.rejectReasoningTurn(
-            conversationId: conversationId,
-            requestId: requestId,
+        late final ReasoningKnowledgeAnswerResult decoded;
+        if (useCloudText) {
+          cloudRequestMayBePending = true;
+          final cloudDecoded = await _dispatchCloudTextReasoning(
+            request: request,
+            knowledge: knowledge,
+            roleContext: guardedContext,
+            sessionState: sessionStateSnapshot,
           );
+          cloudResponseReceived = true;
+          cloudRequestMayBePending = false;
+          decoded = ReasoningKnowledgeAnswerAdapter.resolveDecodedConversationAnswer(
+            decoded: cloudDecoded,
+            request: request,
+            knowledge: knowledge,
+            requireEvidenceForAnswer:
+                modeNeutral ? request.rankedEvidence.isNotEmpty : true,
+          );
+          await _traceRecorder.record(
+            traceContext,
+            stage: AiTraceStage.dispatch,
+            status: AiTraceStatus.succeeded,
+            route: 'cloud_text_reasoning',
+            mode: answerMode.name,
+          );
+        } else {
+          nativeRequestMayBePending = true;
+          final pending = await invokeReasoning();
+          decoded = modeNeutral
+              ? ReasoningKnowledgeAnswerAdapter.decodeConversationAnswer(
+                  raw: pending.reply,
+                  request: request,
+                  knowledge: knowledge,
+                )
+              : ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
+                  raw: pending.reply,
+                  request: request,
+                  knowledge: knowledge,
+                );
+        }
+        if (!decoded.isUsable) {
+          cloudProtocolRejected = useCloudText;
+          cloudFailureCode = decoded.failureCode ?? 'REASONING_RESPONSE_REJECTED';
+          if (!useCloudText) {
+            await _service.rejectReasoningTurn(
+              conversationId: conversationId,
+              requestId: requestId,
+            );
+          }
           nativeRequestMayBePending = false;
+          cloudRequestMayBePending = false;
           final rejectionWrite = await reasoningLedger.recordTerminal(
             conversationId: conversationId,
             requestId: requestId,
@@ -1542,6 +1771,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             text: '本轮$modeLabel回复未通过结构化协议或证据引用校验，已拒绝并丢弃；'
                 '未写入成功历史。可以补充信息后重新发送。',
             knowledgeStatus: 'PROTOCOL_REJECTED',
+            nativeInferenceStatus:
+                useCloudText ? AiTraceStatus.notStarted : AiTraceStatus.succeeded,
             protocolValidated: false,
             protocolFailureCode: decoded.failureCode ?? 'REASONING_RESPONSE_REJECTED',
             reasoningRequestId: requestId,
@@ -1549,13 +1780,16 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         }
         validatedAnswer = decoded.answerText;
         validatedSourceIds = decoded.sourceIds;
-        await _service.finalizeReasoningTurn(
-          conversationId: conversationId,
-          requestId: requestId,
-          validatedAnswer: decoded.answerText,
-        );
-        nativeFinalizeConfirmed = true;
+        if (!useCloudText) {
+          await _service.finalizeReasoningTurn(
+            conversationId: conversationId,
+            requestId: requestId,
+            validatedAnswer: decoded.answerText,
+          );
+          nativeFinalizeConfirmed = true;
+        }
         nativeRequestMayBePending = false;
+        cloudRequestMayBePending = false;
         final finalizedWrite = await reasoningLedger.recordTerminal(
           conversationId: conversationId,
           requestId: requestId,
@@ -1571,10 +1805,57 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           text: decoded.answerText,
           sourceIds: decoded.sourceIds,
           knowledgeStatus: knowledge.statusLabel,
+          nativeInferenceStatus:
+              useCloudText ? AiTraceStatus.notStarted : AiTraceStatus.succeeded,
           reasoningRequestId: requestId,
         );
       } catch (error, stackTrace) {
-        if (nativeFinalizeConfirmed && validatedAnswer != null) {
+        if (useCloudText && cloudResponseReceived && validatedAnswer != null) {
+          // The Cloud reply is already validated. Retry only its durable
+          // acknowledgement; never dispatch the inference request again.
+          try {
+            await reasoningLedger.recordTerminal(
+              conversationId: conversationId,
+              requestId: requestId,
+              status: AssistantReasoningTurnStatus.finalized,
+              answerText: validatedAnswer,
+              sourceIds: validatedSourceIds,
+            );
+          } catch (_) {}
+        } else if (useCloudText && cloudResponseReceived && cloudProtocolRejected) {
+          try {
+            await reasoningLedger.recordTerminal(
+              conversationId: conversationId,
+              requestId: requestId,
+              status: AssistantReasoningTurnStatus.rejected,
+              failureCode: cloudFailureCode ?? 'REASONING_RESPONSE_REJECTED',
+            );
+          } catch (_) {}
+        } else if (useCloudText && cloudRequestMayBePending &&
+            _cloudReasoningFailureIsAmbiguous(error)) {
+          // Transport completion is ambiguous. Preserve UNKNOWN and do not
+          // retry, replay, or fall back to another Provider or Local model.
+          try {
+            await reasoningLedger.recordTerminal(
+              conversationId: conversationId,
+              requestId: requestId,
+              status: AssistantReasoningTurnStatus.unknown,
+              failureCode: _cloudReasoningFailureCode(error) ??
+                  'AI_CLOUD_COMPLETION_ACK_UNKNOWN',
+            );
+          } catch (_) {}
+        } else if (useCloudText) {
+          final failureCode =
+              _cloudReasoningFailureCode(error) ?? 'AI_CLOUD_RUNTIME_NOT_STARTED';
+          try {
+            await reasoningLedger.recordTerminal(
+              conversationId: conversationId,
+              requestId: requestId,
+              status: AssistantReasoningTurnStatus.rejected,
+              failureCode: failureCode,
+            );
+          } catch (_) {}
+        } else if (nativeFinalizeConfirmed && validatedAnswer != null) {
           // Native committed the validated turn. Retry only the durable SQLite
           // acknowledgement; never invoke inference again.
           try {
@@ -1639,6 +1920,17 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     Future<_AssistantTurnResponse> sendStructuredTools(
       AssistantKnowledgeContextResult knowledge,
     ) async {
+      if (_cloudTextSelected) {
+        return _AssistantTurnResponse(
+          text: '\u5f53\u524d\u9009\u62e9\u7684\u662f\u4e91\u7aef\u6587\u672c\u6a21\u578b\uff1b\u6b64\u901a\u9053\u4ec5\u652f\u6301\u6587\u672c\u63a8\u7406\uff0c\u4e0d\u652f\u6301\u5de5\u5177\u63d0\u6848\u6216\u6267\u884c\u3002\u672c\u8f6e\u672a\u8f6c\u4ea4\u672c\u5730\u6a21\u578b\uff0c\u4e5f\u672a\u6267\u884c\u4efb\u4f55\u5de5\u5177\u3002\u8bf7\u5207\u6362\u5230\u5df2\u914d\u7f6e\u7684\u672c\u5730\u6587\u672c\u6a21\u578b\uff0c\u6216\u76f4\u63a5\u4f7f\u7528 App \u63d0\u4f9b\u7684\u786e\u5b9a\u6027\u5de5\u5177\u5165\u53e3\u3002',
+
+
+          knowledgeStatus: 'CLOUD_TEXT_TOOL_SCOPE_UNSUPPORTED',
+          nativeInferenceStatus: AiTraceStatus.notStarted,
+          protocolValidated: false,
+          protocolFailureCode: 'AI_CLOUD_REASONING_TOOL_SCOPE_UNSUPPORTED',
+        );
+      }
       final requestId = _newReasoningRequestId(traceId);
       final capabilityAllowlist =
           ReasoningActionProposalGate.supportedCapabilityIds;
@@ -8366,6 +8658,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _recording ||
         _recordingBusy ||
         _statusUnknown ||
+        !_textRuntimeReady ||
         (text.isEmpty && imagePath == null && audioPath == null)) {
       return;
     }
@@ -10162,14 +10455,18 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       _pendingToolSelection = false;
       effectiveMode = AssistantMode.consultation;
     }
-    if (_status?.ready != true) {
-      setState(() => _error = '本地模型尚未加载。可以先使用上方 App 内置工具；AI 对话请先加载 Gemma 4 E4B。');
+    if (!_textRuntimeReady) {
+      setState(() => _error = _cloudTextSelected
+          ? '\u4e91\u7aef AI \u6388\u6743\u6216\u603b\u5f00\u5173\u672a\u5f00\u653e'
+          : '\u8bf7\u5148\u5b89\u88c5\u5e76\u52a0\u8f7d\u672c\u5730\u6a21\u578b\u3002');
       await _traceRecorder.record(
         traceContext,
         stage: AiTraceStage.finalRender,
         status: AiTraceStatus.succeeded,
         mode: effectiveMode.name,
-        errorCode: 'LOCAL_MODEL_NOT_READY',
+        errorCode: _cloudTextSelected
+            ? 'AI_CLOUD_ACCESS_UNAVAILABLE'
+            : 'LOCAL_MODEL_NOT_READY',
       );
       return;
     }
@@ -10191,6 +10488,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     var resultValidationCompleted = false;
     var persistenceStarted = false;
     var persistenceRecorded = false;
+    final cloudTextTurn = _cloudTextSelected;
+    var cloudInferenceReturned = false;
     try {
       final turnResponse = await _sendTextWithKnowledgeContext(
         text,
@@ -10205,6 +10504,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 : null,
       );
       final reply = turnResponse.text;
+      cloudInferenceReturned = cloudTextTurn;
       nativeInferenceCompleted =
           turnResponse.nativeInferenceStatus == AiTraceStatus.succeeded;
       await _traceRecorder.record(
@@ -10271,7 +10571,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
       persistenceRecorded = true;
       await _deleteCachedAttachments([imagePath, audioPath]);
-      final refreshedStatus = await _readNativeStatus();
+      final refreshedStatus = cloudTextTurn ? null : await _readNativeStatus();
       if (!mounted) {
         await _traceRecorder.record(
           traceContext,
@@ -10289,7 +10589,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           refreshedStatus != null && !refreshedStatus.ready;
       setState(() {
         _status = refreshedStatus;
-        _statusUnknown = refreshedStatus == null;
+        _statusUnknown = !cloudTextTurn && refreshedStatus == null;
         if (nativeRuntimeUnavailable) {
           _messages
             ..clear()
@@ -10317,11 +10617,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _sending = false;
         _imagePath = null;
         _audioPath = null;
-        _error = refreshedStatus == null
-            ? '本轮回复已生成，但无法确认本地模型状态。请重新检查后继续。'
+        _error = !cloudTextTurn && refreshedStatus == null
+            ? '\u672c\u5730\u6a21\u578b\u72b6\u6001\u6682\u4e0d\u53ef\u7528\u3002'
             : turnResponse.protocolValidated
                 ? null
-                : '本轮结构化回复已拒绝，未写入成功历史。';
+                : '\u6a21\u578b\u7ed3\u6784\u5316\u56de\u7b54\u5df2\u62d2\u7edd\uff0c\u672a\u5199\u5165\u6210\u529f\u5386\u53f2\u3002';
       });
       _scrollToBottom();
       await _traceRecorder.record(
@@ -10386,7 +10686,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           );
         }
       }
-      final refreshedStatus = await _readNativeStatus();
+      final refreshedStatus = cloudTextTurn ? null : await _readNativeStatus();
       if (!mounted) {
         await _deleteCachedAttachments([imagePath, audioPath]);
         await _traceRecorder.record(
@@ -10400,7 +10700,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
       setState(() {
         _status = refreshedStatus;
-        _statusUnknown = refreshedStatus == null;
+        _statusUnknown = !cloudTextTurn && refreshedStatus == null;
         if (_messages.isNotEmpty &&
             _messages.last.isUser &&
             _messages.last.text == userLabel) {
@@ -10427,12 +10727,15 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final message = accessMessage != null
             ? '$accessMessage（${error.code}）'
             : error.message ?? '本地推理失败';
-        _error = nativeCommitUnknown
-            ? 'Native 提交确认状态未知：本轮未自动重放，也未写入成功历史。'
-                '请先确认会话状态后再继续。'
-            : refreshedStatus == null
-                ? '$message；无法确认本地模型状态，请重新检查后继续。'
-                : message;
+        _error = cloudTextTurn
+            ? (cloudInferenceReturned
+                ? '\u4e91\u7aef\u56de\u7b54\u5df2\u8fd4\u56de\uff0c\u4f46\u672c\u8f6e\u4f1a\u8bdd\u8bb0\u5f55\u672a\u80fd\u5b8c\u6574\u786e\u8ba4\uff1b\u8bf7\u5148\u68c0\u67e5\u5386\u53f2\uff0c\u4e0d\u8981\u7acb\u5373\u91cd\u53d1\u3002'
+                : '\u4e91\u7aef\u6587\u672c\u8bf7\u6c42\u5931\u8d25\uff1a' + error.code + '\u3002\u672a\u81ea\u52a8\u91cd\u8bd5\uff0c\u4e5f\u672a\u5207\u6362\u5230\u672c\u5730\u6a21\u578b\u3002')
+            : nativeCommitUnknown
+                ? 'Native \u63d0\u4ea4\u786e\u8ba4\u72b6\u6001\u672a\u77e5\uff1a\u672c\u8f6e\u672a\u81ea\u52a8\u91cd\u653e\uff0c\u4e5f\u672a\u5199\u5165\u6210\u529f\u5386\u53f2\u3002\u8bf7\u5148\u786e\u8ba4\u4f1a\u8bdd\u72b6\u6001\u540e\u518d\u7ee7\u7eed\u3002'
+                : refreshedStatus == null
+                    ? message + '\uff1b\u65e0\u6cd5\u786e\u8ba4\u672c\u5730\u6a21\u578b\u72b6\u6001\uff0c\u8bf7\u91cd\u65b0\u68c0\u67e5\u540e\u7ee7\u7eed\u3002'
+                    : message;
       });
       await _traceRecorder.record(
         traceContext,
@@ -10442,7 +10745,16 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         errorCode: error.code,
       );
     } catch (error) {
-      if (!nativeInferenceCompleted) {
+      if (cloudTextTurn && !cloudInferenceReturned) {
+        await _traceRecorder.record(
+          traceContext,
+          stage: AiTraceStage.dispatch,
+          status: AiTraceStatus.unknown,
+          route: 'cloud_text_reasoning',
+          mode: effectiveMode.name,
+          errorCode: 'AI_CLOUD_DISPATCH_FAILED',
+        );
+      } else if (!cloudTextTurn && !nativeInferenceCompleted) {
         await _traceRecorder.record(
           traceContext,
           stage: AiTraceStage.nativeInference,
@@ -10479,7 +10791,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           );
         }
       }
-      final refreshedStatus = await _readNativeStatus();
+      final refreshedStatus = cloudTextTurn ? null : await _readNativeStatus();
       if (!mounted) {
         await _deleteCachedAttachments([imagePath, audioPath]);
         await _traceRecorder.record(
@@ -10493,7 +10805,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
       setState(() {
         _status = refreshedStatus;
-        _statusUnknown = refreshedStatus == null;
+        _statusUnknown = !cloudTextTurn && refreshedStatus == null;
         if (_messages.isNotEmpty &&
             _messages.last.isUser &&
             _messages.last.text == userLabel) {
@@ -10511,9 +10823,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           _confirmedDraft = null;
         }
         _sending = false;
-        _error = refreshedStatus == null
-            ? '处理失败：$error；无法确认本地模型状态，请重新检查后继续。'
-            : '处理失败：$error';
+        _error = cloudTextTurn
+            ? (cloudInferenceReturned
+                ? '\u4e91\u7aef\u56de\u7b54\u5df2\u8fd4\u56de\uff0c\u4f46\u672c\u8f6e\u4f1a\u8bdd\u8bb0\u5f55\u672a\u80fd\u5b8c\u6574\u786e\u8ba4\uff1b\u8bf7\u5148\u68c0\u67e5\u5386\u53f2\uff0c\u4e0d\u8981\u7acb\u5373\u91cd\u53d1\u3002'
+                : '\u4e91\u7aef\u6587\u672c\u8bf7\u6c42\u5931\u8d25\uff1a' + error.toString() + '\u3002\u672a\u81ea\u52a8\u91cd\u8bd5\uff0c\u4e5f\u672a\u5207\u6362\u5230\u672c\u5730\u6a21\u578b\u3002')
+            : refreshedStatus == null
+                ? '\u56de\u590d\u5931\u8d25\uff1a' + error.toString() + '\uff1b\u65e0\u6cd5\u786e\u8ba4\u672c\u5730\u6a21\u578b\u72b6\u6001\uff0c\u8bf7\u91cd\u65b0\u68c0\u67e5\u540e\u7ee7\u7eed\u3002'
+                : '\u56de\u590d\u5931\u8d25\uff1a' + error.toString();
       });
       await _traceRecorder.record(
         traceContext,
@@ -10522,9 +10838,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         mode: effectiveMode.name,
         errorCode: persistenceStarted && !persistenceRecorded
             ? 'PERSISTENCE_STATE_UNKNOWN'
-            : nativeInferenceCompleted
-                ? 'RESULT_STATE_UNKNOWN'
-                : 'NATIVE_CALL_FAILED',
+            : cloudTextTurn
+                ? 'AI_CLOUD_DISPATCH_FAILED'
+                : nativeInferenceCompleted
+                    ? 'RESULT_STATE_UNKNOWN'
+                    : 'NATIVE_CALL_FAILED',
       );
     }
   }
@@ -11013,6 +11331,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         ? const <String?>[]
         : <String?>[_imagePath, _audioPath];
     unawaited(_disposeRecorder(pendingAttachments));
+    _aiRuntimeAccessCoordinator?.removeListener(_handleAiRuntimeAccessChanged);
+    _cloudReasoningAppRuntime?.dispose();
     _cloudEmbeddingAppRetrieval?.dispose();
     _cloudRerankerAppIntegration?.dispose();
     _inputController.dispose();
@@ -11066,7 +11386,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final ready = _status?.ready == true;
+    final ready = _localRuntimeReady;
+    final textReady = _textRuntimeReady;
+    final cloudTextCannotSendTools =
+        _cloudTextSelected && _assistantMode == AssistantMode.tools;
+    final cloudTextHasAttachment =
+        _cloudTextSelected && (_imagePath != null || _audioPath != null);
     final showTcmLearningDisclaimer =
         _assistantMode == AssistantMode.consultation ||
         _lastEffectiveMode == AssistantMode.consultation ||
@@ -11273,6 +11598,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                         IconButton(
                           tooltip: '拍摄舌象',
                           onPressed: ready &&
+                                  !_cloudTextSelected &&
                                   !_attachmentBusy &&
                                   !_modelControlBusy &&
                                   !_sending &&
@@ -11288,6 +11614,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                         IconButton(
                           tooltip: _recording ? '停止录音' : '录制语音（最长 30 秒）',
                           onPressed: ready &&
+                                  !_cloudTextSelected &&
                                   !_attachmentBusy &&
                                   !_modelControlBusy &&
                                   !_sending &&
@@ -11306,7 +11633,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                             controller: _inputController,
                             minLines: 1,
                             maxLines: 4,
-                            enabled: ready &&
+                            enabled: textReady &&
+                                !cloudTextCannotSendTools &&
+                                !cloudTextHasAttachment &&
                                 !_attachmentBusy &&
                                 !_modelControlBusy &&
                                 !_sending &&
@@ -11319,7 +11648,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                             // 点击对话区任意处（含消息气泡）收起键盘、退出输入模式。
                             onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
                             decoration: InputDecoration(
-                              hintText: ready ? '描述你的情况…' : '请先安装并加载本地模型',
+                              hintText: textReady
+                                  ? '\u63cf\u8ff0\u4f60\u7684\u60c5\u51b5\u2026'
+                                  : _cloudTextSelected
+                                      ? '\u4e91\u7aef AI \u6388\u6743\u6216\u603b\u5f00\u5173\u672a\u5f00\u653e'
+                                      : '\u8bf7\u5148\u5b89\u88c5\u5e76\u52a0\u8f7d\u672c\u5730\u6a21\u578b',
                               filled: true,
                               fillColor: scheme.surfaceContainerLow,
                               border: OutlineInputBorder(
@@ -11336,7 +11669,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                         const SizedBox(width: AppSpacing.xs),
                         IconButton.filled(
                           tooltip: '发送',
-                          onPressed: ready &&
+                          onPressed: textReady &&
+                                  !cloudTextCannotSendTools &&
+                                  !cloudTextHasAttachment &&
                                   !_attachmentBusy &&
                                   !_modelControlBusy &&
                                   !_sending &&
@@ -11345,8 +11680,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                                   !_recordingBusy &&
                                   _confirmedDraft == null &&
                                   (_inputController.text.trim().isNotEmpty ||
-                                      _imagePath != null ||
-                                      _audioPath != null)
+                                      (!_cloudTextSelected &&
+                                          (_imagePath != null || _audioPath != null)))
                               ? _send
                               : null,
                           icon: const Icon(Icons.arrow_upward),
@@ -11472,6 +11807,88 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
   Widget _buildModelPanel(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    if (_cloudTextSelected) {
+      final cloudReady = _textRuntimeReady;
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.md,
+          AppSpacing.lg,
+          AppSpacing.md,
+        ),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: scheme.outlineVariant),
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.cloud_outlined,
+              size: 19,
+              color: cloudReady ? scheme.primary : scheme.error,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '\u5f53\u524d\u6587\u672c\u4efb\u52a1\uff1a\u4e91\u7aef AI',
+                    style: TextStyle(
+                      fontSize: AppType.caption,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    cloudReady
+                        ? '\u6587\u672c\u56de\u7b54\u5c06\u901a\u8fc7\u73b0\u6709 Gateway \u8c03\u7528\u5df2\u9009\u4f9b\u5e94\u5546\u3002\u6388\u6743\u3001\u51ed\u636e\u3001\u9690\u79c1\u540c\u610f\u548c Token \u95e8\u7981\u4f1a\u5728\u6bcf\u6b21\u8c03\u7528\u65f6\u91cd\u65b0\u6821\u9a8c\u3002'
+                        : '\u4e91\u7aef\u8c03\u7528\u672a\u5f00\u653e\u3002\u8bf7\u68c0\u67e5\u4e13\u4e1a\u7248 ai_access \u6388\u6743\u548c\u201c\u4f7f\u7528 AI\u201d\u603b\u5f00\u5173\uff1b\u4e0d\u4f1a\u81ea\u52a8\u5207\u6362\u5230\u672c\u5730\u6a21\u578b\u3002',
+                    style: TextStyle(
+                      fontSize: AppType.caption,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: '\u91cd\u65b0\u68c0\u67e5\u4e91\u7aef AI \u72b6\u6001',
+              onPressed: _checking || _sending
+                  ? null
+                  : () => _refreshStatus(showProgress: true),
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+      );
+    }
+    if (_resolvingTaskSelection && !_checking) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.md,
+          AppSpacing.lg,
+          AppSpacing.md,
+        ),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: scheme.outlineVariant),
+          ),
+        ),
+        child: Text(
+          '正在读取文本任务模型配置…',
+          style: TextStyle(
+            fontSize: AppType.caption,
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      );
+    }
     if (_checking) {
       return const LinearProgressIndicator(minHeight: 2);
     }
