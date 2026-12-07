@@ -14,7 +14,7 @@ List<int> _chunk(String id, List<int> payload) => [
 List<int> _wave({
   List<int>? format,
   List<int>? data,
-  List<int> extraChunks = const [],
+  List<List<int>> extraChunks = const [],
 }) {
   final chunks = [
     if (format != null) _chunk('fmt ', format),
