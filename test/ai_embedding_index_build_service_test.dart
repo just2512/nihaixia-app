@@ -649,6 +649,54 @@ void main() {
     expect(resolverCalls, 0);
     expect(await store.getGeneration('generation-duplicate-source'), isNull);
   });
+
+  test('builds and activates Local Embedding generations through the existing index store', () async {
+    final localModel = _localResolved();
+    final localRequests = <AiLocalEmbeddingRequest>[];
+    final builder = AiEmbeddingIndexBuildService(
+      store: store,
+      resolveEmbeddingModel: () async => localModel,
+      embedLocalBatch: ({required request}) async {
+        localRequests.add(request);
+        return _localResponse(request, resolved: localModel);
+      },
+      tokenCounter: _FixedTokenCounter(
+        tokenizerId: 'embeddinggemma_sentencepiece',
+        tokenizerRevision: '8c9f652b5233a80313d5c848f3656e492cf0397f',
+      ),
+      chunker: AiEmbeddingChunker(maxCodeUnits: 4),
+      clock: () => DateTime.utc(2026, 12, 4),
+    );
+
+    final result = await builder.build(
+      generationId: 'generation-local',
+      sources: [
+        _source(sourceId: 'source-b'),
+        _source(sourceId: 'source-a'),
+      ],
+    );
+
+    expect(result.generation.status, AiEmbeddingIndexGenerationStatus.active);
+    expect(result.generation.modelConfigId, 'local-embedding-config');
+    expect(result.generation.modelFingerprint, _localFingerprint);
+    expect(result.generation.dimension, 2);
+    expect(result.batchCount, 2);
+    expect(localRequests, hasLength(2));
+    expect(
+      localRequests.every(
+        (request) => request.purpose == AiLocalEmbeddingPurpose.document,
+      ),
+      isTrue,
+    );
+    expect(
+      localRequests.map((request) => request.inputs.length),
+      everyElement(2),
+    );
+    final snapshot = await store.loadActiveSnapshot();
+    expect(snapshot?.generation.generationId, 'generation-local');
+    expect(snapshot?.vectors, hasLength(4));
+  });
+
 }
 
 Future<void> _seedActiveGeneration(
@@ -701,53 +749,5 @@ Future<void> _seedActiveGeneration(
     generationId,
     expectedActiveGenerationId: await store.getActiveGenerationId(),
   );
-
-  test('builds and activates Local Embedding generations through the existing index store', () async {
-    final localModel = _localResolved();
-    final localRequests = <AiLocalEmbeddingRequest>[];
-    final builder = AiEmbeddingIndexBuildService(
-      store: store,
-      resolveEmbeddingModel: () async => localModel,
-      embedLocalBatch: ({required request}) async {
-        localRequests.add(request);
-        return _localResponse(request, resolved: localModel);
-      },
-      tokenCounter: _FixedTokenCounter(
-        tokenizerId: 'embeddinggemma_sentencepiece',
-        tokenizerRevision: '8c9f652b5233a80313d5c848f3656e492cf0397f',
-      ),
-      chunker: AiEmbeddingChunker(maxCodeUnits: 4),
-      clock: () => DateTime.utc(2026, 12, 4),
-    );
-
-    final result = await builder.build(
-      generationId: 'generation-local',
-      sources: [
-        _source(sourceId: 'source-b'),
-        _source(sourceId: 'source-a'),
-      ],
-    );
-
-    expect(result.generation.status, AiEmbeddingIndexGenerationStatus.active);
-    expect(result.generation.modelConfigId, 'local-embedding-config');
-    expect(result.generation.modelFingerprint, _localFingerprint);
-    expect(result.generation.dimension, 2);
-    expect(result.batchCount, 2);
-    expect(localRequests, hasLength(2));
-    expect(
-      localRequests.every(
-        (request) => request.purpose == AiLocalEmbeddingPurpose.document,
-      ),
-      isTrue,
-    );
-    expect(
-      localRequests.map((request) => request.inputs.length),
-      everyElement(2),
-    );
-    final snapshot = await store.loadActiveSnapshot();
-    expect(snapshot?.generation.generationId, 'generation-local');
-    expect(snapshot?.vectors, hasLength(4));
-  });
-
 
 }
