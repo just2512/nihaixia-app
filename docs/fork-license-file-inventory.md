@@ -1266,6 +1266,21 @@ The first Cloud Audio runtime slice validates a completed WAV recording, pins th
 
 The existing manual-only Cloud model workflow now supports `task=audio`. The live harness generates a synthetic 16 kHz mono WAV tone, makes one exact Provider `/responses/input_tokens` preflight and one `/responses` generation request, and records only sanitized endpoint/method metadata. It requires only the Audio HTTPS Base URL, API Key and Model ID Secrets; context-window metadata is unset and no user audio is sent. The workflow remains unexecuted until an explicit dispatch against an exact target SHA.
 
+## Stage 3 Cloud Text production Assistant callsite — 2026-12-07
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-CLOUD-TEXT-ASSISTANT-CALLSITE-20261205.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| tool/provider_e2e/cloud_text_provider_live_e2e_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| tool/run_cloud_text_provider_live_e2e.ps1 | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The Stage 3 Cloud Text Assistant callsite uses the existing Cloud reasoning runtime and Gateway while preserving the Local path and disallowing automatic fallback. The manual Provider runner tests exact preflight + generation and does not require a context-window Secret. It has not yet been executed against a real Provider.
+
+## Latest inventory totals — master + Stage 3 Cloud Text callsite
+
+- Changed paths: 1207 (1027 added, 165 modified, 15 deleted).
+- Classification: 668 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 2 third-party excluded.
+
 
 ## Stage 4 Cloud Image live Provider E2E — 2026-12-07
 
@@ -1277,3 +1292,8 @@ The existing manual-only Cloud model workflow now supports `task=audio`. The liv
 | tool/run_cloud_image_provider_live_e2e.ps1 | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 The manual image workflow now runs one real Provider token preflight and one generation request through the existing Cloud Image AppRuntime, using a synthetic 1x1 PNG. It requires only Base URL, API Key and Model ID; context-window configuration is unset. Live Provider execution remains MISSING until explicit dispatch against an exact target SHA.
+
+## Latest inventory totals — master + Cloud Text + Cloud Image
+
+- Changed paths: 1195 (1030 added, 165 modified, 15 deleted).
+- Classification: 671 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 2 third-party excluded.

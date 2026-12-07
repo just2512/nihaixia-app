@@ -100,6 +100,14 @@ class _NoopAssistantConversationStore implements AssistantConversationStore {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  setUp(() {
+    LocalAiInterviewScreen.testDefaultCloudTextSelection = false;
+  });
+
+  tearDown(() {
+    LocalAiInterviewScreen.testDefaultCloudTextSelection = null;
+  });
+
   testWidgets('HomeScreen 默认显示 AI 一级入口，设置可从根导航直接进入', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(402, 790);

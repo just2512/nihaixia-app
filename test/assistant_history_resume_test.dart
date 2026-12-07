@@ -350,6 +350,17 @@ class _MemoryConversationStore implements AssistantConversationStore {
 }
 
 void main() {
+  setUp(() {
+    // This suite verifies Native Local history restoration. The production
+    // path resolves the persisted task selection asynchronously; pin Local
+    // explicitly so the fixture exercises the intended runtime contract.
+    LocalAiInterviewScreen.testDefaultCloudTextSelection = false;
+  });
+
+  tearDown(() {
+    LocalAiInterviewScreen.testDefaultCloudTextSelection = null;
+  });
+
   testWidgets('恢复历史会话时保留尚未执行的工具操作入口', (tester) async {
     final store = _MemoryConversationStore();
     final service = _HistoryResumeService();

@@ -1236,8 +1236,20 @@ License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored opt-in manual Cloud Audio live Provider E2E runner and synthetic WAV harness; no context-window secret, user recording or default regression network call.
 
 Files:
+ docs/tasks/AI-CLOUD-TEXT-ASSISTANT-CALLSITE-20261205.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 3 production Assistant Cloud text callsite and regression handoff task record.
+
+Files:
+ tool/provider_e2e/cloud_text_provider_live_e2e_test.dart
+ tool/run_cloud_text_provider_live_e2e.ps1
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored opt-in real Provider E2E runner for Stage 3 Responses preflight/generation; no credentials or provider content are embedded.
+
+Files:
   docs/tasks/AI-CLOUD-IMAGE-LIVE-PROVIDER-E2E-20261207.md
  tool/provider_e2e/cloud_image_provider_live_e2e_test.dart
  tool/run_cloud_image_provider_live_e2e.ps1
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored opt-in real Cloud Image Provider E2E workflow/harness using a synthetic PNG and the existing AppRuntime; no context-window secret, user image, credential or request content is logged.
+
