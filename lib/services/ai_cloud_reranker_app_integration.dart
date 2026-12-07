@@ -175,18 +175,22 @@ class AiCloudRerankerAppIntegration {
       }
 
       transport = AiHttpTransport();
+      final consentRepository = AiCloudReasoningConsentRepository();
       final gateway = AiModelGateway(
         accessCoordinator: coordinator,
         taskModelResolver: resolver,
         credentialVault: vault,
         adapterRegistry: AiModelTaskAdapterRegistry([
-          AiOrderedCandidateIdsRerankerAdapter(transport: transport),
+          AiOrderedCandidateIdsRerankerAdapter(
+            transport: transport,
+            loadConsent: consentRepository.loadForProvider,
+          ),
         ]),
         tokenBudgetPolicy: const AiTokenBudgetPolicy(),
       );
       final invocation = AiCloudRerankerInvocationService.fromDependencies(
         taskModelResolver: resolver,
-        consentRepository: AiCloudReasoningConsentRepository(),
+        consentRepository: consentRepository,
         gateway: gateway,
       );
       final requestBuilder =
