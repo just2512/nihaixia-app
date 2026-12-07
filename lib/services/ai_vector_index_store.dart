@@ -127,6 +127,31 @@ class AiVectorIndexStore {
     );
   }
 
+  /// Returns the active generation identity without loading vector payloads.
+  ///
+  /// A builder captures this pointer before asynchronous work and supplies it
+  /// to [activateGeneration]. The final activation transaction then performs a
+  /// compare-and-swap so an older concurrent build cannot replace a newer one.
+  Future<String?> getActiveGenerationId() async {
+    final db = await _databaseHelper.database;
+    final rows = await db.query(
+      _generationsTable,
+      columns: ['generation_id'],
+      where: 'status = ?',
+      whereArgs: [AiEmbeddingIndexGenerationStatus.active.name],
+      limit: 2,
+    );
+    if (rows.length > 1) {
+      throw StateError('AI_EMBEDDING_MULTIPLE_ACTIVE_GENERATIONS');
+    }
+    if (rows.isEmpty) return null;
+    final generationId = rows.single['generation_id'];
+    if (generationId is! String || generationId.isEmpty) {
+      throw StateError('AI_EMBEDDING_ACTIVE_GENERATION_ID_INVALID');
+    }
+    return generationId;
+  }
+
   Future<AiEmbeddingIndexGeneration?> getGeneration(
     String generationId,
   ) async {
@@ -234,8 +259,9 @@ class AiVectorIndexStore {
   ///
   /// SQLite rolls back both status updates if either transition fails.
   Future<AiEmbeddingIndexGeneration> activateGeneration(
-    String generationId,
-  ) async {
+    String generationId, {
+    required String? expectedActiveGenerationId,
+  }) async {
     final db = await _databaseHelper.database;
     return db.transaction((txn) async {
       final candidate = await _requireGeneration(txn, generationId);
@@ -269,6 +295,7 @@ class AiVectorIndexStore {
 
       final activeRows = await txn.query(
         _generationsTable,
+        columns: ['generation_id'],
         where: 'status = ?',
         whereArgs: [AiEmbeddingIndexGenerationStatus.active.name],
         limit: 2,
@@ -276,8 +303,18 @@ class AiVectorIndexStore {
       if (activeRows.length > 1) {
         throw StateError('AI_EMBEDDING_MULTIPLE_ACTIVE_GENERATIONS');
       }
+      final currentActiveGenerationId = activeRows.isEmpty
+          ? null
+          : activeRows.single['generation_id'];
+      if (currentActiveGenerationId != expectedActiveGenerationId) {
+        throw StateError('AI_EMBEDDING_ACTIVE_GENERATION_CHANGED');
+      }
       if (activeRows.isNotEmpty) {
-        final previous = _generationFromRow(activeRows.single);
+        final activeGenerationId = activeRows.single['generation_id'];
+        if (activeGenerationId is! String || activeGenerationId.isEmpty) {
+          throw StateError('AI_EMBEDDING_ACTIVE_GENERATION_ID_INVALID');
+        }
+        final previous = await _requireGeneration(txn, activeGenerationId);
         final retired = previous.transitionTo(
           AiEmbeddingIndexGenerationStatus.retired,
         );
