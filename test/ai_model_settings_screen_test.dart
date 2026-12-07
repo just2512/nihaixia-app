@@ -1047,7 +1047,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
     await _pumpUntilUiSettled(tester);
     expect(find.text('请选择已启用的供应商'), findsOneWidget);
-    expect(find.text('请输入正整数'), findsNWidgets(2));
+    expect(find.text('请输入正整数'), findsOneWidget);
     expect(await _runRepositoryRead(tester, () => repository.listModelConfigs()), isEmpty);
 
     await tester.tap(find.byKey(const ValueKey('model-provider')));
@@ -1056,13 +1056,9 @@ void main() {
     await _pumpUntilUiSettled(tester);
     await tester.tap(find.widgetWithText(FilledButton, '保存'));
     await _pumpUntilUiSettled(tester);
-    expect(find.text('请输入正整数'), findsNWidgets(2));
+    expect(find.text('请输入正整数'), findsOneWidget);
     expect(await _runRepositoryRead(tester, () => repository.listModelConfigs()), isEmpty);
 
-    await tester.enterText(
-      find.byKey(const ValueKey('model-context-window')),
-      '32768',
-    );
     await tester.enterText(
       find.byKey(const ValueKey('model-max-output')),
       '4096',
@@ -1073,7 +1069,7 @@ void main() {
     final saved = await _runRepositoryRead(tester, () => repository.listModelConfigs());
     expect(saved, hasLength(1));
     expect(saved.single.providerId, providerB.providerId);
-    expect(saved.single.contextWindowTokens, 32768);
+    expect(saved.single.contextWindowTokens, isNull);
     expect(saved.single.maxOutputTokens, 4096);
     expect(tester.takeException(), isNull);
   });
