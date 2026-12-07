@@ -19,7 +19,7 @@ class AiCloudAudioRequest {
     if (audioBytes.any((byte) => byte < 0 || byte > 0xff)) {
       throw ArgumentError('AI_CLOUD_AUDIO_BYTE_VALUE_INVALID');
     }
-    if (mimeType != wavMimeType || !_hasWaveSignature(audioBytes)) {
+    if (mimeType != wavMimeType || !_isCompleteWaveFile(audioBytes)) {
       throw ArgumentError('AI_CLOUD_AUDIO_FORMAT_UNSUPPORTED');
     }
     return AiCloudAudioRequest._(
@@ -42,14 +42,51 @@ class AiCloudAudioRequest {
   final List<int> bytes;
   final String mimeType;
 
-  static bool _hasWaveSignature(List<int> bytes) =>
-      bytes.length >= 12 &&
-      bytes[0] == 0x52 && // R
-      bytes[1] == 0x49 && // I
-      bytes[2] == 0x46 && // F
-      bytes[3] == 0x46 && // F
-      bytes[8] == 0x57 && // W
-      bytes[9] == 0x41 && // A
-      bytes[10] == 0x56 && // V
-      bytes[11] == 0x45; // E
+  static bool _isCompleteWaveFile(List<int> bytes) {
+    if (bytes.length < 12 ||
+        !_matchesAscii(bytes, 0, 'RIFF') ||
+        !_matchesAscii(bytes, 8, 'WAVE')) {
+      return false;
+    }
+
+    final riffEnd = _readUint32(bytes, 4) + 8;
+    if (riffEnd != bytes.length || riffEnd < 12) return false;
+
+    var cursor = 12;
+    var hasFormat = false;
+    var hasAudioData = false;
+    while (cursor < riffEnd) {
+      if (riffEnd - cursor < 8) return false;
+      final chunkLength = _readUint32(bytes, cursor + 4);
+      final chunkDataStart = cursor + 8;
+      final chunkEnd = chunkDataStart + chunkLength;
+      if (chunkEnd > riffEnd) return false;
+
+      if (_matchesAscii(bytes, cursor, 'fmt ')) {
+        if (chunkLength < 16) return false;
+        hasFormat = true;
+      } else if (_matchesAscii(bytes, cursor, 'data')) {
+        if (chunkLength == 0) return false;
+        hasAudioData = true;
+      }
+
+      cursor = chunkEnd + (chunkLength.isOdd ? 1 : 0);
+      if (cursor > riffEnd) return false;
+    }
+    return cursor == riffEnd && hasFormat && hasAudioData;
+  }
+
+  static bool _matchesAscii(List<int> bytes, int offset, String value) {
+    if (offset < 0 || offset + value.length > bytes.length) return false;
+    for (var index = 0; index < value.length; index++) {
+      if (bytes[offset + index] != value.codeUnitAt(index)) return false;
+    }
+    return true;
+  }
+
+  static int _readUint32(List<int> bytes, int offset) =>
+      bytes[offset] |
+      (bytes[offset + 1] << 8) |
+      (bytes[offset + 2] << 16) |
+      (bytes[offset + 3] << 24);
 }
