@@ -87,12 +87,6 @@ void main() {
       final apiKey = requiredEnvironment('YANJI_CLOUD_TEXT_E2E_API_KEY');
       final modelIdentifier =
           requiredEnvironment('YANJI_CLOUD_TEXT_E2E_MODEL_ID');
-      final contextWindowTokens = int.tryParse(
-        requiredEnvironment('YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS'),
-      );
-      if (contextWindowTokens == null || contextWindowTokens <= 1024) {
-        throw StateError('LIVE_PROVIDER_E2E_CONTEXT_WINDOW_INVALID');
-      }
       final baseUri = Uri.tryParse(baseUrl);
       if (baseUri == null ||
           baseUri.scheme.toLowerCase() != 'https' ||
@@ -145,7 +139,7 @@ void main() {
             modelIdentifier: modelIdentifier,
             providerId: provider.providerId,
             apiProtocolId: AiOpenAiResponsesAdapter.protocolIdentifier,
-            contextWindowTokens: contextWindowTokens,
+            contextWindowTokens: null,
             maxOutputTokens: 256,
           ),
         );
