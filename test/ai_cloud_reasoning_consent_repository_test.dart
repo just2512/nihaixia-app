@@ -73,6 +73,7 @@ void main() {
         allowUserText: true,
         allowSessionState: true,
         allowKnowledge: false,
+        allowUserImage: true,
       );
 
       final loaded = await repository.loadForProvider(p);
@@ -82,6 +83,34 @@ void main() {
       expect(loaded.allowUserText, isTrue);
       expect(loaded.allowSessionState, isTrue);
       expect(loaded.allowKnowledge, isFalse);
+      expect(loaded.allowUserImage, isTrue);
+    });
+
+
+    test('legacy v1 text consent does not authorize image', () async {
+      final p = provider();
+      await persist(p);
+      await db.insert('user_settings', {
+        'key': keyFor(p.providerId),
+        'value': jsonEncode({
+          'schemaVersion': 1,
+          'providerId': p.providerId,
+          'protocolAdapterId': p.protocolAdapterId,
+          'baseUrl': p.baseUrl,
+          'providerCreatedAt': p.createdAt.toIso8601String(),
+          'allowUserText': true,
+          'allowSessionState': true,
+          'allowKnowledge': false,
+          'grantedAt': DateTime.utc(2026, 12, 5).toIso8601String(),
+        }),
+      });
+
+      final loaded = await repository.loadForProvider(p);
+
+      expect(loaded?.allowUserText, isTrue);
+      expect(loaded?.allowSessionState, isTrue);
+      expect(loaded?.allowKnowledge, isFalse);
+      expect(loaded?.allowUserImage, isFalse);
     });
 
     test('does not persist credentialRef or secret material', () async {
@@ -107,6 +136,8 @@ void main() {
       expect(value, isNot(contains('api-key-secret')));
       expect(value, contains('"allowSessionState":false'));
       expect(value, contains('"allowKnowledge":true'));
+      expect(value, contains('"schemaVersion":2'));
+      expect(value, contains('"allowUserImage":false'));
     });
 
     test('invalidates consent when provider endpoint or adapter changes', () async {

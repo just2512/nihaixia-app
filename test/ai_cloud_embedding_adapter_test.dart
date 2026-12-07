@@ -1,5 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:nihaisha_app/models/ai_model_config.dart';
@@ -7,8 +10,20 @@ import 'package:nihaisha_app/models/ai_cloud_reasoning_consent.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
+import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
 import 'package:nihaisha_app/services/ai_http_transport.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
+
+
+class _RepositoryTokenizerAssetBundle extends CachingAssetBundle {
+  @override
+  Future<ByteData> load(String key) async {
+    if (key != AiCl100kBaseTokenizer.vocabularyAssetPath) {
+      throw StateError('Unexpected tokenizer asset path: $key');
+    }
+    return ByteData.sublistView(await File(key).readAsBytes());
+  }
+}
 
 class _ResponseClient extends http.BaseClient {
   _ResponseClient(this.handler);
@@ -1115,6 +1130,130 @@ void main() {
         )),
       );
     });
+    test('keeps request inputs and nested response vectors immutable snapshots', () {
+      final sourceInputs = <String>['query text'];
+      final sourceTokenCounts = <int>[3];
+      final request = AiCloudEmbeddingRequest(
+        inputs: sourceInputs,
+        tokenCounts: sourceTokenCounts,
+      );
+
+      sourceInputs[0] = 'mutated after construction';
+      sourceTokenCounts[0] = 99;
+      expect(request.inputs, ['query text']);
+      expect(request.tokenCounts, [3]);
+      expect(() => request.inputs.add('another input'), throwsUnsupportedError);
+      expect(() => request.tokenCounts[0] = 4, throwsUnsupportedError);
+
+      final sourceVectors = <List<double>>[
+        <double>[0.6, 0.8],
+      ];
+      final response = AiCloudEmbeddingResponse(
+        embeddings: sourceVectors,
+        dimension: 2,
+        normalization: 'l2',
+        reportedModel: 'embedding-model-v1',
+        usage: const AiCloudEmbeddingUsage(promptTokens: 3, totalTokens: 3),
+      );
+      sourceVectors[0][0] = 9;
+      sourceVectors.add(<double>[1, 1]);
+      expect(response.embeddings, [<double>[0.6, 0.8]]);
+      expect(() => response.embeddings.add(<double>[1, 1]), throwsUnsupportedError);
+      expect(() => response.embeddings.first[0] = 9, throwsUnsupportedError);
+    });
   });
+
+
+  // This opt-in test is registered only for an explicitly confirmed manual
+  // Provider run. Ordinary PR/Push CI never receives Provider secrets.
+  if (Platform.environment['YANJI_CLOUD_EMBEDDING_E2E_CONFIRM'] == 'yes') {
+    test('executes a real Cloud Embedding Provider request', () async {
+      String requiredEnv(String name) {
+        final value = Platform.environment[name];
+        if (value == null || value.trim().isEmpty) {
+          throw StateError('AI_CLOUD_EMBEDDING_E2E_CONFIG_MISSING:$name');
+        }
+        return value;
+      }
+
+      int positiveEnvInt(String name) {
+        final value = int.tryParse(requiredEnv(name));
+        if (value == null || value <= 0) {
+          throw StateError('AI_CLOUD_EMBEDDING_E2E_CONFIG_INVALID:$name');
+        }
+        return value;
+      }
+
+      final baseUrl = requiredEnv('YANJI_CLOUD_EMBEDDING_E2E_BASE_URL');
+      final apiKey = requiredEnv('YANJI_CLOUD_EMBEDDING_E2E_API_KEY');
+      final modelId = requiredEnv('YANJI_CLOUD_EMBEDDING_E2E_MODEL_ID');
+      final fingerprint =
+          requiredEnv('YANJI_CLOUD_EMBEDDING_E2E_MODEL_FINGERPRINT');
+      final dimension = positiveEnvInt('YANJI_CLOUD_EMBEDDING_E2E_DIMENSION');
+      final maxInputTokens =
+          positiveEnvInt('YANJI_CLOUD_EMBEDDING_E2E_MAX_INPUT_TOKENS');
+      final maxBatchItems =
+          positiveEnvInt('YANJI_CLOUD_EMBEDDING_E2E_MAX_BATCH_ITEMS');
+      if (maxBatchItems < 2) {
+        throw StateError('AI_CLOUD_EMBEDDING_E2E_BATCH_LIMIT_TOO_SMALL');
+      }
+
+      final resolved = _resolved(
+        baseUrl: baseUrl,
+        modelId: modelId,
+        dimension: dimension,
+        maxBatch: maxBatchItems,
+        maxInput: maxInputTokens,
+        normalization: 'l2',
+        modelFingerprint: fingerprint,
+        tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
+        tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
+      );
+      final tokenizer = await AiCl100kBaseTokenizer.load(
+        assetBundle: _RepositoryTokenizerAssetBundle(),
+      );
+      final inputs = <String>[
+        'Yanji Cloud Embedding live provider verification query.',
+        'A separate source passage for vector dimension and order validation.',
+      ];
+      final tokenCounts = await Future.wait(
+        inputs.map(tokenizer.countTokens),
+      );
+      if (tokenCounts.any((count) => count > maxInputTokens)) {
+        throw StateError('AI_CLOUD_EMBEDDING_E2E_INPUT_EXCEEDS_CONFIGURED_LIMIT');
+      }
+
+      final request = AiCloudEmbeddingRequest(
+        inputs: inputs,
+        tokenCounts: tokenCounts,
+        expectedModelIdentity:
+            AiCloudEmbeddingModelIdentity.fromResolved(resolved),
+      );
+      final transport = AiHttpTransport();
+      addTearDown(transport.close);
+      final response = await AiOpenAiEmbeddingAdapter(
+        transport: transport,
+      ).invoke(
+        model: resolved,
+        request: request,
+        credential: apiKey,
+      ) as AiCloudEmbeddingResponse;
+
+      // A live Provider run must echo the exact configured model identifier;
+      // an omitted model field remains UNKNOWN and is not accepted as E2E proof.
+      expect(response.reportedModel, modelId);
+      expect(response.embeddings, hasLength(inputs.length));
+      expect(response.dimension, dimension);
+      for (final vector in response.embeddings) {
+        expect(vector, hasLength(dimension));
+        expect(vector.every((value) => value.isFinite), isTrue);
+        final norm = vector.fold<double>(
+          0,
+          (sum, value) => sum + value * value,
+        );
+        expect(norm, closeTo(1, 1e-6));
+      }
+    });
+  }
 
 }

@@ -1,9 +1,9 @@
 # AI-CLOUD-RERANKER-20261202 ? Stage 6 Cloud Reranker Adapter + Invocation Foundation
 
-> Status: Stage 6 Cloud adapter, consent/Gateway invocation, request projection and exact cl100k production counter implemented in PR #709; production App Gateway registration/callsite remains MISSING; exact-head five-gate CI pending
+> Status: Stage 6 Adapter, consent/Gateway invocation, request projection and exact cl100k counter implemented; opt-in live Provider harness added in PR #736; production App Gateway registration/callsite and real Provider call remain MISSING
 > Owner: Remote owns source, tests, task cards, DEP5/Fork inventory, ledger, PR and CI; Local owns Find N2 device TRACE only
-> Base: master@2c100f1244a04ddc817d9888758ea88c1eae5997 (synchronized by merge d5c0096c176ac497040753f49ca0040f2d9405a8)
-> Branch: feat/ai-cloud-reranker-pipeline-post-708-20261205
+> Base: master@0a3bf691fa880564b4c88ff989751c1fe7d203a5
+> Branch: test/ai-cloud-embedding-live-provider-e2e-20261206 (PR #736 harness)
 > Plan: `docs/ai-local-cloud-model-development-plan.md` sections 8, 13.5, 14 Stage 6, 14.1, 15
 
 ## Scope
@@ -82,3 +82,21 @@ Keep Draft while the production tokenizer, Gateway registration and real App cal
 - Combined Fork inventory is 1,152 paths (987 added, 165 modified, 15 deleted); the repository checker passes exact DEP5 path/expression coverage.
 - The former PR #714 counter change is now part of PR #709's combined Stage 6 batch. Keep PR #709 Draft until the remaining App Gateway registration/callsite decision is resolved; do not represent the adapter/counter foundation as end-to-end production availability.
 - All five mandatory checks must run on the exact final PR HEAD. No live Provider account E2E or Find N2 Local Reranker PASS is claimed.
+
+
+## 2026-12-06 — manual real Provider E2E harness
+
+The existing adapter test file now includes an opt-in live Provider test, registered only when `YANJI_CLOUD_RERANKER_E2E_CONFIRM=yes`. The manual-only hosted workflow injects the Provider configuration from Actions Secrets and checks out the exact requested target SHA.
+
+The live test uses the pinned exact `cl100k_base` tokenizer for the query and each exact `title + newline + text` projection, sends one real `/rerank` request, and requires the response to be a complete, unique permutation of the two request-local candidate IDs. No source IDs, local paths, verification state or session identifiers are included in the request.
+
+Required Actions Secrets:
+- `YANJI_CLOUD_RERANKER_E2E_BASE_URL`
+- `YANJI_CLOUD_RERANKER_E2E_API_KEY`
+- `YANJI_CLOUD_RERANKER_E2E_MODEL_ID`
+- `YANJI_CLOUD_RERANKER_E2E_MODEL_FINGERPRINT`
+- `YANJI_CLOUD_RERANKER_E2E_MAX_INPUT_TOKENS`
+- `YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATES`
+- `YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATE_TOKENS`
+
+This harness is adapter-level live Provider evidence only. The production App Gateway registration/callsite remains MISSING, and no Find N2 Local Reranker TRACE is claimed. Until the manual workflow succeeds on the exact target SHA, live Provider E2E remains MISSING/UNKNOWN.

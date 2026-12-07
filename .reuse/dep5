@@ -1177,14 +1177,48 @@ License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 3 Cloud text runtime composition and contract tests.
 
 Files:
- docs/tasks/AI-CLOUD-TEXT-ASSISTANT-CALLSITE-20261205.md
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Stage 3 production Assistant Cloud text callsite and regression handoff task record.
-
-Files:
  docs/tasks/AI-CLOUD-RERANKER-REQUEST-MODEL-BINDING-20261206.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Reranker exact model-binding race fix task card.
+
+Files:
+ docs/tasks/AI-AUDIO-TOKEN-EVIDENCE-CLASSIFICATION-20261206.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Cloud audio token evidence safety contract and task card.
+
+Files:
+ test/ai_provider_estimate_gateway_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Cloud audio token estimate fail-closed Gateway regression.
+
+Files:
+ docs/tasks/AI-CLOUD-IMAGE-APP-RUNTIME-20261206.md
+ lib/models/ai_cloud_image_request.dart
+ lib/services/ai_cloud_image_app_runtime.dart
+ lib/services/ai_cloud_image_dispatch_request.dart
+ lib/services/ai_cloud_image_invocation_service.dart
+ lib/services/ai_openai_responses_image_adapter.dart
+ test/ai_cloud_image_invocation_service_test.dart
+ test/ai_cloud_image_request_test.dart
+ test/ai_openai_responses_image_adapter_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored partial Stage 4 Cloud image request/Responses adapter/App runtime and consent/privacy regression tests. Audio and chat/interview attachment call-site wiring remain outstanding; ownership evidence remains required.
+
+Files:
+ test/ai_cloud_image_app_runtime_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 4 Cloud image AppRuntime composition, ai_access/master-switch denial, TaskSelection inheritance and provider-scoped consent integration tests.
+
+Files:
+ .github/workflows/cloud-text-provider-live-e2e.yml
+ docs/tasks/AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored manual live Cloud text Provider E2E workflow and task/acceptance record; execution is opt-in and secrets are not exposed to pull-request events.
+
+Files:
+ docs/tasks/AI-CLOUD-TEXT-ASSISTANT-CALLSITE-20261205.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 3 production Assistant Cloud text callsite and regression handoff task record.
 
 Files:
  tool/provider_e2e/cloud_text_provider_live_e2e_test.dart

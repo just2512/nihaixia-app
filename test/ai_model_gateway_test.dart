@@ -93,6 +93,28 @@ class _RecordingAdapter implements AiModelTaskAdapter {
   }
 }
 
+class _RecordingAudioAdapter extends _RecordingAdapter {
+  @override
+  Set<AiTaskKind> get supportedTasks =>
+      const {AiTaskKind.audioUnderstanding};
+}
+
+class _FailingAiTokenBudgetEvidenceProvider
+    implements AiTokenBudgetEvidenceProvider {
+  const _FailingAiTokenBudgetEvidenceProvider({this.error});
+
+  final Object? error;
+
+  @override
+  Future<AiTokenBudgetPreflight> preflight({
+    required AiResolvedTaskModel model,
+    required Object request,
+    String? credential,
+  }) async {
+    throw error ?? StateError('sensitive provider response body');
+  }
+}
+
 class _TestAiTokenBudgetEvidenceProvider
     implements AiTokenBudgetEvidenceProvider {
   const _TestAiTokenBudgetEvidenceProvider({
@@ -238,6 +260,40 @@ void main() {
         taskKind: AiTaskKind.textReasoning,
         selectionMode: AiTaskModelSelectionMode.explicit,
         modelConfigId: 'cloud-text-1',
+      ),
+    );
+    return credentialRef;
+  }
+
+  Future<String> saveCloudAudioConfiguration() async {
+    final credentialRef = await vault.createCredential('transient-audio-provider-secret');
+    await repository.saveProvider(
+      AiProviderConfig(
+        providerId: 'provider-1',
+        displayName: 'Provider',
+        protocolAdapterId: 'provider-chat-v1',
+        baseUrl: 'https://api.example.test/v1',
+        credentialRef: credentialRef,
+      ),
+    );
+    await repository.saveModelConfig(
+      AiModelConfig(
+        modelConfigId: 'cloud-audio-1',
+        displayName: 'Cloud audio',
+        taskKind: AiTaskKind.audioUnderstanding,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'audio-model-id',
+        providerId: 'provider-1',
+        apiProtocolId: 'chat-completions-v1',
+        contextWindowTokens: 32768,
+        maxOutputTokens: 4096,
+      ),
+    );
+    await repository.saveTaskSelection(
+      AiTaskModelSelection(
+        taskKind: AiTaskKind.audioUnderstanding,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfigId: 'cloud-audio-1',
       ),
     );
     return credentialRef;
@@ -750,6 +806,39 @@ void main() {
     );
   });
 
+  test('fails closed before reading the Audio secret without exact token evidence', () async {
+    await saveCloudAudioConfiguration();
+    final adapter = _RecordingAudioAdapter();
+    final readsBeforeRequest = storage.readCount;
+    final unmeteredGateway = AiModelGateway(
+      accessCoordinator: coordinator,
+      taskModelResolver: resolver,
+      credentialVault: vault,
+      adapterRegistry: AiModelTaskAdapterRegistry([adapter]),
+    );
+
+    await expectLater(
+      unmeteredGateway.invoke(
+        taskKind: AiTaskKind.audioUnderstanding,
+        request: 'audio-request',
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          'TOKEN_BUDGET_UNKNOWN',
+        ),
+      ),
+    );
+    expect(adapter.calls, 0);
+    expect(
+      storage.readCount,
+      readsBeforeRequest + 1,
+      reason: 'resolver may verify the opaque credential reference, but Gateway must not read the secret without exact Audio token evidence',
+    );
+    expect(storage.values.values, contains('transient-audio-provider-secret'));
+  });
+
   test('rejects an over-budget prompt before adapter dispatch', () async {
     await saveCloudTextConfiguration();
     final adapter = _RecordingAdapter();
@@ -800,6 +889,56 @@ void main() {
           'TOKEN_BUDGET_UNKNOWN',
         ),
       ),
+    );
+    expect(adapter.calls, 0);
+  });
+
+  test('preserves typed sanitized Provider rejection from token preflight',
+      () async {
+    await saveCloudTextConfiguration();
+    final adapter = _RecordingAdapter();
+    final providerRejected = gateway(
+      adapters: [adapter],
+      tokenBudgetEvidenceProvider:
+          const _FailingAiTokenBudgetEvidenceProvider(
+        error: AiModelGatewayException(
+          'AI_OPENAI_RESPONSES_PROVIDER_REJECTED_UNSUPPORTED_IMAGE_INPUT',
+        ),
+      ),
+    );
+
+    await expectLater(
+      providerRejected.invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'selected model rejected media input',
+      ),
+      throwsA(isA<AiModelGatewayException>().having(
+        (error) => error.code,
+        'code',
+        'AI_OPENAI_RESPONSES_PROVIDER_REJECTED_UNSUPPORTED_IMAGE_INPUT',
+      )),
+    );
+    expect(adapter.calls, 0);
+  });
+
+  test('normalizes untyped token preflight errors to UNKNOWN', () async {
+    await saveCloudTextConfiguration();
+    final adapter = _RecordingAdapter();
+    final failingGateway = gateway(
+      adapters: [adapter],
+      tokenBudgetEvidenceProvider:
+          const _FailingAiTokenBudgetEvidenceProvider(),
+    );
+
+    await expectLater(
+      failingGateway.invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'must not disclose untyped preflight exception',
+      ),
+      throwsA(isA<AiModelGatewayException>()
+          .having((error) => error.code, 'code', 'TOKEN_BUDGET_UNKNOWN')
+          .having((error) => error.toString(), 'redacted',
+              isNot(contains('sensitive provider response body')))),
     );
     expect(adapter.calls, 0);
   });
@@ -1039,4 +1178,57 @@ void main() {
       expect(adapter.lastCredential, isNull);
     },
   );
+
+  test(
+    'rejects an Audio ModelConfig edit during token preflight before dispatch',
+    () async {
+      await saveCloudAudioConfiguration();
+      final adapter = _RecordingAudioAdapter();
+      final preflightStarted = Completer<void>();
+      final releasePreflight = Completer<void>();
+      final evidenceProvider = _TestAiTokenBudgetEvidenceProvider(
+        beforeReturn: () async {
+          if (!preflightStarted.isCompleted) preflightStarted.complete();
+          await releasePreflight.future;
+        },
+      );
+      final pending = gateway(
+        adapters: [adapter],
+        tokenBudgetEvidenceProvider: evidenceProvider,
+      ).invoke(
+        taskKind: AiTaskKind.audioUnderstanding,
+        request: 'audio request must not use a stale model selection',
+      );
+
+      await preflightStarted.future;
+      await repository.saveModelConfig(
+        AiModelConfig(
+          modelConfigId: 'cloud-audio-1',
+          displayName: 'Cloud audio',
+          taskKind: AiTaskKind.audioUnderstanding,
+          runtimeKind: AiRuntimeKind.cloud,
+          modelIdentifier: 'changed-audio-model-id',
+          providerId: 'provider-1',
+          apiProtocolId: 'chat-completions-v1',
+          contextWindowTokens: 32768,
+          maxOutputTokens: 4096,
+        ),
+      );
+      releasePreflight.complete();
+
+      await expectLater(
+        pending,
+        throwsA(
+          isA<AiModelGatewayException>().having(
+            (error) => error.code,
+            'code',
+            'AI_MODEL_SELECTION_CHANGED',
+          ),
+        ),
+      );
+      expect(adapter.calls, 0);
+      expect(adapter.lastCredential, isNull);
+    },
+  );
+
 }

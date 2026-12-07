@@ -1159,8 +1159,8 @@
 | docs/tasks/LOCAL-SQLITE-NATIVE-ASSET-PREWARM-20261204.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | tool/prewarm_sqlite_android_assets.py | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | tool/test_prewarmsqlite_android_assets.py | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-- Changed paths: 1,164 (added 999, modified 165); deleted paths: 15.
-- Classification: Apache 2.0 + Fork dual-license 159; Fork commercial candidates 640; knowledge-base excluded 363; third-party excluded 2.
+- Changed paths: 1,150 (added 985, modified 165); deleted paths: 15.
+- Classification: Apache 2.0 + Fork dual-license 159; Fork commercial candidates 626; knowledge-base excluded 363; third-party excluded 2.
 - .reuse/dep5 对每个非许可元数据的变更路径逐项精确登记；知识库与第三方排除项使用 NOASSERTION，不产生新的授权。
 - 自动检查以共同上游基线为比较点，在实际 PR HEAD 上重算新增、修改、重命名和删除；许可元数据本身从待授权文件集合排除。未来新增、修改或删除文件若未同步更新清单和 DEP5，CI 失败。
 - 清单和 SPDX 映射证明工程分类完整性，不代替贡献者权属/再许可权证明，也不构成法律意见。
@@ -1185,12 +1185,6 @@
 | test/ai_cloud_embedding_app_retrieval_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 
-## Stage 3 Cloud Text production Assistant callsite ? 2026-12-05
-
-| Path | Status | Classification | SPDX | Rights |
-|---|---|---|---|---|
-| docs/tasks/AI-CLOUD-TEXT-ASSISTANT-CALLSITE-20261205.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-
 ## Stage 6 Cloud Reranker prepared-request binding guard — 2026-12-06
 
 | Path | Status | Classification | SPDX | Rights |
@@ -1198,6 +1192,57 @@
 | docs/tasks/AI-CLOUD-RERANKER-REQUEST-MODEL-BINDING-20261206.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 The modified Reranker request DTO now carries the App-local immutable Provider/Model/tokenizer binding used during token counting. The final Adapter compares that snapshot with the Gateway-resolved model before HTTP dispatch. Binding metadata is not serialized to the Provider. Existing source/test paths remain covered by their existing DEP5 and inventory entries.
+
+
+## Stage 4 Provider token estimate evidence ? 2026-12-06
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-AUDIO-TOKEN-EVIDENCE-CLASSIFICATION-20261206.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_provider_estimate_gateway_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+Provider estimates remain UNKNOWN and block dispatch even when their numeric value fits the configured input budget. This is a token-evidence guardrail only; it does not implement or validate Cloud audio understanding.
+## Cloud text live Provider E2E workflow — 2026-12-06
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| .github/workflows/cloud-text-provider-live-e2e.yml | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| docs/tasks/AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The workflow is manual-only, runs on a hosted Windows Runner with the pinned CI Flutter version, and injects the four Provider configuration values from Actions Secrets only into the live test process. It is not triggered by pull requests and does not claim Provider E2E PASS until the exact #720 ref completes the real preflight and generation calls with strict response validation.
+
+## 2026-12-06 - Stage 4 partial Cloud image runtime
+
+The following nine newly authored files are classified FORK_COMMERCIAL with LicenseRef-Nihaixia-Fork-Commercial; ownership evidence remains required. This registration does not expand the license grant to upstream or third-party content, and does not claim Stage 4 completion.
+
+| Path | Classification | Status |
+|---|---|---|
+| docs/tasks/AI-CLOUD-IMAGE-APP-RUNTIME-20261206.md | FORK_COMMERCIAL | added |
+| lib/models/ai_cloud_image_request.dart | FORK_COMMERCIAL | added |
+| lib/services/ai_cloud_image_app_runtime.dart | FORK_COMMERCIAL | added |
+| lib/services/ai_cloud_image_dispatch_request.dart | FORK_COMMERCIAL | added |
+| lib/services/ai_cloud_image_invocation_service.dart | FORK_COMMERCIAL | added |
+| lib/services/ai_openai_responses_image_adapter.dart | FORK_COMMERCIAL | added |
+| test/ai_cloud_image_invocation_service_test.dart | FORK_COMMERCIAL | added |
+| test/ai_cloud_image_request_test.dart | FORK_COMMERCIAL | added |
+| test/ai_openai_responses_image_adapter_test.dart | FORK_COMMERCIAL | added |
+
+Audio understanding and chat/interview attachment call-site wiring remain outstanding. The inventory checker recomputes exact path/status membership against the PR HEAD.
+
+
+## 2026-12-06 - Stage 4 AppRuntime integration test follow-up
+
+The follow-up stacked test branch adds one Fork-authored automated test file. Ownership evidence remains required; this does not represent live Provider or device acceptance.
+
+| Path | Classification | Status |
+|---|---|---|
+| test/ai_cloud_image_app_runtime_test.dart | FORK_COMMERCIAL | added |
+
+## Stage 3 Cloud Text production Assistant callsite ? 2026-12-05
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-CLOUD-TEXT-ASSISTANT-CALLSITE-20261205.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 ## Stage 3 opt-in real Provider E2E runner - 2026-12-06
 
@@ -1209,3 +1254,8 @@ The modified Reranker request DTO now carries the App-local immutable Provider/M
 - Updated comparison totals: 1,166 changed paths (1,001 added, 165 modified, 15 deleted).
 - Classification totals: 642 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base exclusions and 2 third-party exclusions.
 - The live test is invoked manually and only with explicit Provider HTTPS endpoint/model/key/context configuration. It is not run by default CI and has not been executed because no Provider credential is configured. No live Provider acceptance is claimed.
+
+## Latest merged inventory totals — master + Stage 3 Cloud Text callsite
+
+- Changed paths: 1180 (added 1015, modified 165, deleted 15).
+- Classification: 656 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded, 2 third-party excluded.

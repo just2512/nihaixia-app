@@ -411,12 +411,17 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
     final consentKnown =
         _cloudConsentReadSucceeded[provider.providerId] == true;
     final consentStatus = !provider.enabled
-        ? '云端数据范围：供应商已停用（授权不生效）'
+        ? '\u4e91\u7aef\u6570\u636e\u8303\u56f4\uff1a\u4f9b\u5e94\u5546\u5df2\u505c\u7528\uff08\u6388\u6743\u4e0d\u751f\u6548\uff09'
         : !consentKnown
-            ? '云端数据范围：状态未知'
+            ? '\u4e91\u7aef\u6570\u636e\u8303\u56f4\uff1a\u72b6\u6001\u672a\u77e5'
             : consent == null
-                ? '云端数据范围：未授权'
-                : '云端数据范围：已授权 · 会话状态${consent.allowSessionState ? '已允许' : '未允许'} · 知识库${consent.allowKnowledge ? '已允许' : '未允许'}';
+                ? '\u4e91\u7aef\u6570\u636e\u8303\u56f4\uff1a\u672a\u6388\u6743'
+                : '\u4e91\u7aef\u6570\u636e\u8303\u56f4\uff1a\u5df2\u6388\u6743 \u00b7 \u4f1a\u8bdd\u72b6\u6001' +
+                    (consent.allowSessionState ? '\u5df2\u5141\u8bb8' : '\u672a\u5141\u8bb8') +
+                    ' \u00b7 \u77e5\u8bc6\u5e93' +
+                    (consent.allowKnowledge ? '\u5df2\u5141\u8bb8' : '\u672a\u5141\u8bb8') +
+                    ' \u00b7 \u56fe\u7247' +
+                    (consent.allowUserImage ? '\u5df2\u5141\u8bb8' : '\u672a\u5141\u8bb8');
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -487,6 +492,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
 
       var allowSessionState = existing?.allowSessionState ?? false;
       var allowKnowledge = existing?.allowKnowledge ?? false;
+      var allowUserImage = existing?.allowUserImage ?? false;
       final action = await showFoldAwareDialog<_CloudConsentDialogAction>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
@@ -543,10 +549,21 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                         '允许发送本轮检索并排序后的知识片段；默认关闭。',
                       ),
                     ),
+                    SwitchListTile(
+                      key: const ValueKey('provider-consent-user-image'),
+                      contentPadding: EdgeInsets.zero,
+                      value: allowUserImage,
+                      onChanged: (value) =>
+                          setDialogState(() => allowUserImage = value),
+                      title: const Text('\u672c\u8f6e\u56fe\u7247\u9644\u4ef6'),
+                      subtitle: const Text(
+                        '\u5141\u8bb8\u5c06\u7528\u6237\u672c\u8f6e\u660e\u786e\u9644\u52a0\u7684\u56fe\u7247\u53d1\u9001\u7ed9\u5f53\u524d\u4f9b\u5e94\u5546\uff1b\u9ed8\u8ba4\u5173\u95ed\u3002',
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     const Text(
-                      'API Key 和 credentialRef 不属于数据范围授权内容，不会写入授权记录。'
-                      '图片/音频附件及工具调用当前不在此授权范围内。',
+                      'API Key \u548c credentialRef \u4e0d\u5c5e\u4e8e\u6570\u636e\u8303\u56f4\u6388\u6743\u5185\u5bb9\uff0c\u4e0d\u4f1a\u5199\u5165\u6388\u6743\u8bb0\u5f55\u3002'
+                      '\u5de5\u5177\u8c03\u7528\u4e0d\u5728\u6b64\u6388\u6743\u8303\u56f4\u5185\u3002',
                     ),
                   ],
                 ),
@@ -591,6 +608,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
             allowUserText: true,
             allowSessionState: allowSessionState,
             allowKnowledge: allowKnowledge,
+            allowUserImage: allowUserImage,
           ),
         );
         _message('云端数据范围授权已保存；未进行网络请求。');
