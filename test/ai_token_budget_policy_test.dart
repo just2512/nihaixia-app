@@ -254,7 +254,9 @@ void main() {
       expect(wrongModel.status, AiTokenBudgetStatus.unknown);
     });
 
-    test('requires local runtime counts to match selected asset and fingerprint', () {
+    test(
+      'requires local runtime counts to match selected asset and fingerprint',
+      () {
       final valid = policy.evaluate(
         model: localText(),
         tokenEvidence: localEvidence(),
