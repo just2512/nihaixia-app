@@ -30,8 +30,11 @@ class AiOpenAiChatCompletionsUsage implements AiCloudTextUsage {
     this.totalTokens,
   });
 
+  @override
   final int? promptTokens;
+  @override
   final int? completionTokens;
+  @override
   final int? totalTokens;
 }
 
@@ -42,7 +45,9 @@ class AiOpenAiChatCompletionsResponse implements AiCloudTextCompletionResponse {
     this.usage,
   });
 
+  @override
   final String content;
+  @override
   final AiOpenAiChatCompletionsUsage? usage;
 }
 
@@ -52,10 +57,9 @@ class AiOpenAiChatCompletionsResponse implements AiCloudTextCompletionResponse {
 /// immediately before invoking this adapter. This adapter stores neither.
 class AiOpenAiChatCompletionsAdapter implements AiModelTaskAdapter {
   AiOpenAiChatCompletionsAdapter({
-    required AiHttpTransport transport,
-    AiOpenAiSseParser parser = const AiOpenAiSseParser(),
-  })  : _transport = transport,
-        _parser = parser;
+    required this._transport,
+    this._parser = const AiOpenAiSseParser(),
+  });
 
   static const adapterIdentifier = 'openai-chat-completions';
   static const protocolIdentifier = 'openai-chat-completions-v1';
