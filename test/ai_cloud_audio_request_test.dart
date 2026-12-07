@@ -21,7 +21,7 @@ List<int> _wave({
     ...extraChunks,
     if (data != null) _chunk('data', data),
   ];
-  final body = [...'WAVE'.codeUnits, ...chunks];
+  final body = [...'WAVE'.codeUnits, ...chunks.expand((chunk) => chunk)];
   final riffSize = body.length;
   return [
     ...'RIFF'.codeUnits,
