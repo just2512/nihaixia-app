@@ -2,7 +2,8 @@
 
 > Status: IN_PROGRESS / activation compare-and-swap implemented; exact-HEAD CI pending
 > Owner: Remote (store, builder, regression tests, task card, license metadata, PR and CI); Local (Find N2 device TRACE only)
-> Base: master@081450c3a5711551e92fce4271dda36c031abcef
+> Stacked base: PR #742 `feat/ai-stage4-cloud-audio-contract-restack-20261207` @ `d3ce266727129efd6c0c918b46939774a924fe6d`
+> Code inspection baseline: `master@081450c3a5711551e92fce4271dda36c031abcef`
 > Plan: docs/ai-local-cloud-model-development-plan.md §§7, 13.4, 14 Stage 7, 14.1, 14.2, 15, 16
 
 ## Problem
