@@ -1257,5 +1257,5 @@ The follow-up stacked test branch adds one Fork-authored automated test file. Ow
 
 ## Latest merged inventory totals — master + Stage 3 Cloud Text callsite
 
-- Changed paths: 1180 (added 1015, modified 165, deleted 15).
+- Changed paths: 1,180 (added 1,015, modified 165, deleted 15).
 - Classification: 656 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded, 2 third-party excluded.

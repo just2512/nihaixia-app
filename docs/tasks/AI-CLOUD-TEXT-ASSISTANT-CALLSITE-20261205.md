@@ -1,7 +1,7 @@
 # AI-CLOUD-TEXT-ASSISTANT-CALLSITE-20261205 — Stage 3 production Assistant wiring
 
 > Status: production callsite and regressions submitted; synchronized with post-#728 master; exact-HEAD five-gate rerun required after this task-card-only update. Stage 3 live Provider E2E remains MISSING, so PR stays Draft
-> Base: master@0d398d82a3bc98a6f6a4aa0df235aeb56249b5a2
+> Base: master@b60bb023f92ea4eea0ba28ada8a535558a0405b1
 > Branch: `feat/ai-cloud-text-assistant-callsite-post719-20261205`
 > Owner: Remote owns code, tests, task card, shared ledger, DEP5/inventory, PR and CI. Local owns Find N2 device TRACE only. One active modifier per file; no third role.
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §3, §9, §10.2, §13.2–13.3 and §14 Stage 3
