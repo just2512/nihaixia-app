@@ -296,7 +296,10 @@ void main() {
       store,
       expectedVectors: [_vector('chunk-second', [0.8, 0.6])],
     );
-    final activated = await store.activateGeneration(second.generationId);
+    final activated = await store.activateGeneration(
+      second.generationId,
+      expectedActiveGenerationId: first.generationId,
+    );
 
     final previous = await store.getGeneration(first.generationId);
     final snapshot = await store.loadActiveSnapshot();
@@ -365,7 +368,10 @@ void main() {
     );
 
     await expectLater(
-      store.activateGeneration(unknown.generationId),
+      store.activateGeneration(
+        unknown.generationId,
+        expectedActiveGenerationId: active.generationId,
+      ),
       throwsStateError,
     );
 
@@ -382,6 +388,56 @@ void main() {
       active.generationId,
     );
   });
+
+  test(
+    'activation compare-and-swap rejects a stale expected ACTIVE pointer',
+    () async {
+      final first = _buildingGeneration(id: 'generation-current');
+      await _stageAndActivate(first, store, 'current-chunk');
+
+      final stale = _buildingGeneration(id: 'generation-stale');
+      await store.createGeneration(stale);
+      await store.addVectors(
+        generationId: stale.generationId,
+        vectors: [_vector('stale-chunk', [0.6, 0.8])],
+      );
+      await _markValidating(
+        stale,
+        store,
+        expectedVectors: [_vector('stale-chunk', [0.6, 0.8])],
+      );
+
+      await expectLater(
+        store.activateGeneration(
+          stale.generationId,
+          expectedActiveGenerationId: null,
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'AI_EMBEDDING_ACTIVE_GENERATION_CHANGED',
+          ),
+        ),
+      );
+
+      expect(await store.getActiveGenerationId(), first.generationId);
+      expect(
+        (await store.getGeneration(first.generationId))?.status,
+        AiEmbeddingIndexGenerationStatus.active,
+      );
+      expect(
+        (await store.getGeneration(stale.generationId))?.status,
+        AiEmbeddingIndexGenerationStatus.validating,
+      );
+
+      await store.activateGeneration(
+        stale.generationId,
+        expectedActiveGenerationId: first.generationId,
+      );
+      expect(await store.getActiveGenerationId(), stale.generationId);
+    },
+  );
 
   test('only failed or retired generations can be deleted', () async {
     final active = _buildingGeneration(id: 'generation-active');
@@ -436,7 +492,10 @@ Future<void> _stageAndActivate(
     store,
     expectedVectors: [_vector(chunkId, [0.6, 0.8])],
   );
-  await store.activateGeneration(generation.generationId);
+  await store.activateGeneration(
+    generation.generationId,
+    expectedActiveGenerationId: await store.getActiveGenerationId(),
+  );
 }
 
 AiEmbeddingIndexGeneration _buildingGeneration({
