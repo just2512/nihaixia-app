@@ -1220,3 +1220,9 @@ Files:
  test/ai_cloud_audio_request_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 4 Cloud audio request contract and complete RIFF/WAVE structural validation tests; Provider protocol and endpoint remain unselected.
+
+Files:
+ lib/services/ai_cloud_audio_dispatch_request.dart
+ test/ai_cloud_audio_dispatch_request_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 4 Cloud audio Provider/Model dispatch binding and configuration-race regression tests; no protocol endpoint is selected.
