@@ -166,38 +166,39 @@ class AiCloudReasoningRequestBuilder {
         allowKnowledge: consent.allowKnowledge,
       ),
       messages: [
-      const AiCloudTextMessage(
-        role: AiCloudTextRole.system,
-        content: _responseContract,
-      ),
-      AiCloudTextMessage(
-        role: AiCloudTextRole.system,
-        content: normalizedRoleContext,
-      ),
-      AiCloudTextMessage(
-        role: AiCloudTextRole.system,
-        content: supplemental,
-      ),
-      if (sessionStateText.isNotEmpty)
+        const AiCloudTextMessage(
+          role: AiCloudTextRole.system,
+          content: _responseContract,
+        ),
         AiCloudTextMessage(
           role: AiCloudTextRole.system,
-          content: sessionStateText,
+          content: normalizedRoleContext,
         ),
-      if (modelContext.isNotEmpty)
         AiCloudTextMessage(
           role: AiCloudTextRole.system,
-          content: '【本轮允许使用的本地资料正文】\n$modelContext',
+          content: supplemental,
         ),
-      if (evidenceIndex.isNotEmpty)
+        if (sessionStateText.isNotEmpty)
+          AiCloudTextMessage(
+            role: AiCloudTextRole.system,
+            content: sessionStateText,
+          ),
+        if (modelContext.isNotEmpty)
+          AiCloudTextMessage(
+            role: AiCloudTextRole.system,
+            content: '【本轮允许使用的本地资料正文】\\n$modelContext',
+          ),
+        if (evidenceIndex.isNotEmpty)
+          AiCloudTextMessage(
+            role: AiCloudTextRole.system,
+            content: evidenceIndex,
+          ),
         AiCloudTextMessage(
-          role: AiCloudTextRole.system,
-          content: evidenceIndex,
+          role: AiCloudTextRole.user,
+          content: reasoningRequest.userText,
         ),
-      AiCloudTextMessage(
-        role: AiCloudTextRole.user,
-        content: reasoningRequest.userText,
-      ),
-    ]);
+      ],
+    );
   }
 
   static String _formatCloudRequestMetadata(ReasoningRequest request) {

@@ -131,11 +131,17 @@ void main() {
     test('unsupported assistant history fails before network',() async {
       final client=_Client((_) async=>_reply({'object':'response.input_tokens','input_tokens':37}));
       final adapter=_adapter(client);
-      final request=AiCloudTextRequest(messages:const [
-        AiCloudTextMessage(role:AiCloudTextRole.user,content:'first'),
-        AiCloudTextMessage(role:AiCloudTextRole.assistant,content:'prior'),
-        AiCloudTextMessage(role:AiCloudTextRole.user,content:'second'),
-      ]);
+      final request = AiCloudTextRequest(
+        authorization: const AiCloudTextRequestAuthorization(
+          providerId: 'provider-a',
+          allowUserText: true,
+        ),
+        messages: const [
+          AiCloudTextMessage(role: AiCloudTextRole.user, content: 'first'),
+          AiCloudTextMessage(role: AiCloudTextRole.assistant, content: 'prior'),
+          AiCloudTextMessage(role: AiCloudTextRole.user, content: 'second'),
+        ],
+      );
       await expectLater(adapter.preflight(model:_model(),request:request,credential:'secret'),
         throwsA(isA<AiOpenAiResponsesException>().having((e)=>e.code,'code','AI_OPENAI_RESPONSES_ASSISTANT_HISTORY_UNSUPPORTED')));
       expect(client.requests,isEmpty);

@@ -21,11 +21,8 @@ class AiCloudTextMessage {
       };
 }
 
-/// A complete, App-assembled prompt for one cloud text request.
-///
-/// Evidence, session state and the response contract must already have been
-/// assembled by the existing App request/knowledge adapters. Do not construct
-/// this object from raw model output or place API secrets in it.
+/// Provider-bound data-scope snapshot used to assemble one Cloud text request.
+/// The adapter rechecks that these scopes remain granted before each network call.
 class AiCloudTextRequestAuthorization {
   const AiCloudTextRequestAuthorization({
     required this.providerId,
@@ -40,6 +37,11 @@ class AiCloudTextRequestAuthorization {
   final bool allowKnowledge;
 }
 
+/// A complete, App-assembled prompt for one cloud text request.
+///
+/// Evidence, session state and the response contract must already have been
+/// assembled by the existing App request/knowledge adapters. Do not construct
+/// this object from raw model output or place API secrets in it.
 class AiCloudTextRequest {
   AiCloudTextRequest({
     required List<AiCloudTextMessage> messages,
