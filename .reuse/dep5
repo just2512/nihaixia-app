@@ -1192,6 +1192,24 @@ License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Cloud audio token estimate fail-closed Gateway regression.
 
 Files:
+ docs/tasks/AI-CLOUD-IMAGE-APP-RUNTIME-20261206.md
+ lib/models/ai_cloud_image_request.dart
+ lib/services/ai_cloud_image_app_runtime.dart
+ lib/services/ai_cloud_image_dispatch_request.dart
+ lib/services/ai_cloud_image_invocation_service.dart
+ lib/services/ai_openai_responses_image_adapter.dart
+ test/ai_cloud_image_invocation_service_test.dart
+ test/ai_cloud_image_request_test.dart
+ test/ai_openai_responses_image_adapter_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored partial Stage 4 Cloud image request/Responses adapter/App runtime and consent/privacy regression tests. Audio and chat/interview attachment call-site wiring remain outstanding; ownership evidence remains required.
+
+Files:
+ test/ai_cloud_image_app_runtime_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 4 Cloud image AppRuntime composition, ai_access/master-switch denial, TaskSelection inheritance and provider-scoped consent integration tests.
+
+Files:
  .github/workflows/cloud-text-provider-live-e2e.yml
  docs/tasks/AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206.md
 License: LicenseRef-Nihaixia-Fork-Commercial

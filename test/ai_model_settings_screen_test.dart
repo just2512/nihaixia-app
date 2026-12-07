@@ -324,11 +324,21 @@ void main() {
     expect(find.text('本轮用户输入文本（必需）'), findsOneWidget);
     expect(find.text('会话状态快照'), findsOneWidget);
     expect(find.text('本轮检索知识片段'), findsOneWidget);
+    expect(find.text('\u672c\u8f6e\u56fe\u7247\u9644\u4ef6'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(
+      find.byKey(const ValueKey('provider-consent-user-image')),
+    ).value, isFalse);
     expect(find.byKey(const ValueKey('provider-consent-user-text')), findsOneWidget);
 
     await tester.tap(
       find.byKey(const ValueKey('provider-consent-session-state')),
     );
+    await tester.pump();
+    final imageConsentSwitch =
+        find.byKey(const ValueKey('provider-consent-user-image'));
+    await tester.ensureVisible(imageConsentSwitch);
+    await tester.pump();
+    await tester.tap(imageConsentSwitch);
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('save-cloud-consent')));
     await _pumpUntilUiSettled(tester);
@@ -341,6 +351,8 @@ void main() {
     expect(granted?.allowUserText, isTrue);
     expect(granted?.allowSessionState, isTrue);
     expect(granted?.allowKnowledge, isFalse);
+    expect(granted?.allowUserImage, isTrue);
+    expect(find.textContaining('\u56fe\u7247\u5df2\u5141\u8bb8'), findsOneWidget);
     expect(find.textContaining('会话状态已允许'), findsOneWidget);
 
     await tester.tap(

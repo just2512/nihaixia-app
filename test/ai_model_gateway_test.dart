@@ -93,6 +93,22 @@ class _RecordingAdapter implements AiModelTaskAdapter {
   }
 }
 
+class _FailingAiTokenBudgetEvidenceProvider
+    implements AiTokenBudgetEvidenceProvider {
+  const _FailingAiTokenBudgetEvidenceProvider({this.error});
+
+  final Object? error;
+
+  @override
+  Future<AiTokenBudgetPreflight> preflight({
+    required AiResolvedTaskModel model,
+    required Object request,
+    String? credential,
+  }) async {
+    throw error ?? StateError('sensitive provider response body');
+  }
+}
+
 class _TestAiTokenBudgetEvidenceProvider
     implements AiTokenBudgetEvidenceProvider {
   const _TestAiTokenBudgetEvidenceProvider({
@@ -800,6 +816,56 @@ void main() {
           'TOKEN_BUDGET_UNKNOWN',
         ),
       ),
+    );
+    expect(adapter.calls, 0);
+  });
+
+  test('preserves typed sanitized Provider rejection from token preflight',
+      () async {
+    await saveCloudTextConfiguration();
+    final adapter = _RecordingAdapter();
+    final providerRejected = gateway(
+      adapters: [adapter],
+      tokenBudgetEvidenceProvider:
+          const _FailingAiTokenBudgetEvidenceProvider(
+        error: AiModelGatewayException(
+          'AI_OPENAI_RESPONSES_PROVIDER_REJECTED_UNSUPPORTED_IMAGE_INPUT',
+        ),
+      ),
+    );
+
+    await expectLater(
+      providerRejected.invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'selected model rejected media input',
+      ),
+      throwsA(isA<AiModelGatewayException>().having(
+        (error) => error.code,
+        'code',
+        'AI_OPENAI_RESPONSES_PROVIDER_REJECTED_UNSUPPORTED_IMAGE_INPUT',
+      )),
+    );
+    expect(adapter.calls, 0);
+  });
+
+  test('normalizes untyped token preflight errors to UNKNOWN', () async {
+    await saveCloudTextConfiguration();
+    final adapter = _RecordingAdapter();
+    final failingGateway = gateway(
+      adapters: [adapter],
+      tokenBudgetEvidenceProvider:
+          const _FailingAiTokenBudgetEvidenceProvider(),
+    );
+
+    await expectLater(
+      failingGateway.invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'must not disclose untyped preflight exception',
+      ),
+      throwsA(isA<AiModelGatewayException>()
+          .having((error) => error.code, 'code', 'TOKEN_BUDGET_UNKNOWN')
+          .having((error) => error.toString(), 'redacted',
+              isNot(contains('sensitive provider response body')))),
     );
     expect(adapter.calls, 0);
   });

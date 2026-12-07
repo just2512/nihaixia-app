@@ -193,6 +193,11 @@ class AiModelGateway {
           request: request,
           credential: credential,
         );
+      } on AiModelGatewayException {
+        // Adapters may surface an already-sanitized, stable Provider rejection
+        // (for example, the selected inherited text model rejects image input).
+        // Preserve that code without exposing the raw Provider body/message.
+        rethrow;
       } on Object {
         throw const AiModelGatewayException('TOKEN_BUDGET_UNKNOWN');
       }

@@ -1210,3 +1210,30 @@ Provider estimates remain UNKNOWN and block dispatch even when their numeric val
 | docs/tasks/AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 The workflow is manual-only, runs on a hosted Windows Runner with the pinned CI Flutter version, and injects the four Provider configuration values from Actions Secrets only into the live test process. It is not triggered by pull requests and does not claim Provider E2E PASS until the exact #720 ref completes the real preflight and generation calls with strict response validation.
+
+## 2026-12-06 - Stage 4 partial Cloud image runtime
+
+The following nine newly authored files are classified FORK_COMMERCIAL with LicenseRef-Nihaixia-Fork-Commercial; ownership evidence remains required. This registration does not expand the license grant to upstream or third-party content, and does not claim Stage 4 completion.
+
+| Path | Classification | Status |
+|---|---|---|
+| docs/tasks/AI-CLOUD-IMAGE-APP-RUNTIME-20261206.md | FORK_COMMERCIAL | added |
+| lib/models/ai_cloud_image_request.dart | FORK_COMMERCIAL | added |
+| lib/services/ai_cloud_image_app_runtime.dart | FORK_COMMERCIAL | added |
+| lib/services/ai_cloud_image_dispatch_request.dart | FORK_COMMERCIAL | added |
+| lib/services/ai_cloud_image_invocation_service.dart | FORK_COMMERCIAL | added |
+| lib/services/ai_openai_responses_image_adapter.dart | FORK_COMMERCIAL | added |
+| test/ai_cloud_image_invocation_service_test.dart | FORK_COMMERCIAL | added |
+| test/ai_cloud_image_request_test.dart | FORK_COMMERCIAL | added |
+| test/ai_openai_responses_image_adapter_test.dart | FORK_COMMERCIAL | added |
+
+Audio understanding and chat/interview attachment call-site wiring remain outstanding. The inventory checker recomputes exact path/status membership against the PR HEAD.
+
+
+## 2026-12-06 - Stage 4 AppRuntime integration test follow-up
+
+The follow-up stacked test branch adds one Fork-authored automated test file. Ownership evidence remains required; this does not represent live Provider or device acceptance.
+
+| Path | Classification | Status |
+|---|---|---|
+| test/ai_cloud_image_app_runtime_test.dart | FORK_COMMERCIAL | added |
