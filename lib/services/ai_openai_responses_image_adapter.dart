@@ -203,10 +203,7 @@ class AiOpenAiResponsesImageAdapter
         'AI_OPENAI_RESPONSES_IMAGE_MODEL_CONTRACT_MISMATCH',
       );
     }
-    if (config.contextWindowTokens == null ||
-        config.maxOutputTokens == null ||
-        config.maxOutputTokens! < 16 ||
-        config.contextWindowTokens! <= config.maxOutputTokens!) {
+    if (config.maxOutputTokens == null || config.maxOutputTokens! < 16) {
       throw const AiOpenAiResponsesImageException(
         'AI_OPENAI_RESPONSES_IMAGE_TOKEN_LIMITS_NOT_CONFIGURED',
       );
