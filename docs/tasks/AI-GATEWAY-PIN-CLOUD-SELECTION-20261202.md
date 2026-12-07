@@ -48,3 +48,15 @@ Keep Draft until Branch validation including changed tests, Flutter regression, 
 - Preserved this task's Gateway and Gateway test changes on top of the new base; no #671-owned request-builder files are modified.
 - Shared DEP5 and Fork inventory were reconstructed from current master and then extended only with this PR's task-card path. The three #671 paths remain registered.
 - All five gates must be re-run on the new final HEAD; the prior `e292a45b...` results are historical only.
+
+
+
+## Audio task parity follow-up — 2026-12-07
+
+- Task ID: `AI-AUDIO-GATEWAY-PREFLIGHT-SELECTION-RACE-20261207`.
+- Base: `master@081450c3a5711551e92fce4271dda36c031abcef`.
+- Owner: Remote.
+- Scope: extend the already-owned Gateway regression file to cover Audio task ModelConfig mutation during asynchronous token preflight; no production behavior change.
+- Regression: save an Audio Provider/Model/selection, pause token preflight, mutate the same ModelConfig ID, then assert `AI_MODEL_SELECTION_CHANGED`, zero Adapter calls and no credential exposure.
+- Reuse: existing `AiModelGateway`, resolver, token-budget preflight seam, Audio task fixture and Fork license registration; no dependency, schema or migration change.
+- Acceptance: exact PR HEAD must pass Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License. Device TRACE is not applicable to this Gateway race regression.
