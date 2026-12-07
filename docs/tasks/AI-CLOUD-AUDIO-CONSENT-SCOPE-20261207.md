@@ -3,7 +3,7 @@
 - Status: IN_PROGRESS / Cloud WAV runtime landed; Assistant attachment callsite and real Provider E2E remain outstanding
 - Plan: `docs/ai-local-cloud-model-development-plan.md` §1.1, §3.3, §5.1–5.5, §9, §10, §12, §14 Stage 4, §15
 - Owner: Remote for Cloud implementation/CI; Local for Find N2 device TRACE only
-- Base: `master@876a05a77ff3735a933353a211010a6bafa21beb`
+- Base: `master@b2da2e8aa7024a885e17b90c6490a766a98a7b22` (post-#780)
 - Branch: `feat/cloud-audio-responses-v1-20261207`
 
 ## Implemented
