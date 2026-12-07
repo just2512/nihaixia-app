@@ -3,7 +3,7 @@
 - Status: IN_PROGRESS / consent model, persistence and settings slice
 - Plan: `docs/ai-local-cloud-model-development-plan.md` §9, §12, §14 Stage 4, §15
 - Owner: Remote
-- Base: stacked on PR #743, which carries the latest-master Stage 4 Audio request and dispatch contracts
+- Base: stacked on PR #747, which carries the current #742 WAV request and Audio dispatch binding
 - Scope: Provider-bound audio attachment consent only
 
 ## Owned files
