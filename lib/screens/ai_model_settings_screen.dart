@@ -8,6 +8,7 @@ import '../models/ai_provider_config.dart';
 import '../models/ai_cloud_reasoning_consent.dart';
 import '../models/ai_task_model_selection.dart';
 import '../services/ai_credential_vault.dart';
+import '../services/local_ai_embedding_asset_import_service.dart';
 import '../utils/fold_aware_routes.dart';
 
 typedef AiModelSettingsAsyncExecutor = Future<T?> Function<T>(
@@ -26,17 +27,20 @@ class AiModelSettingsScreen extends StatefulWidget {
     AiCredentialVault? credentialVault,
     AiCloudReasoningConsentRepository? consentRepository,
     AiModelSettingsAsyncExecutor? asyncExecutor,
+    LocalAiEmbeddingAssetImportService? embeddingAssetImportService,
   })  : _runtimeScope = runtimeScope,
         _repository = repository,
         _credentialVault = credentialVault,
         _consentRepository = consentRepository,
-        _asyncExecutor = asyncExecutor;
+        _asyncExecutor = asyncExecutor,
+        _embeddingAssetImportService = embeddingAssetImportService;
 
   final AiRuntimeKind? _runtimeScope;
   final AiModelConfigRepository? _repository;
   final AiCredentialVault? _credentialVault;
   final AiCloudReasoningConsentRepository? _consentRepository;
   final AiModelSettingsAsyncExecutor? _asyncExecutor;
+  final LocalAiEmbeddingAssetImportService? _embeddingAssetImportService;
 
   @override
   State<AiModelSettingsScreen> createState() => _AiModelSettingsScreenState();
@@ -51,10 +55,14 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
       widget._repository ?? AiModelConfigRepository();
   late final AiCloudReasoningConsentRepository _consentRepository =
       widget._consentRepository ?? AiCloudReasoningConsentRepository();
+  late final LocalAiEmbeddingAssetImportService _embeddingAssetImportService =
+      widget._embeddingAssetImportService ??
+      LocalAiEmbeddingAssetImportService(repository: _repository);
 
   AiCredentialVault? _vault;
   String? _vaultError;
   bool _loading = true;
+  bool _importingLocalEmbedding = false;
   List<AiProviderConfig> _providers = const [];
   List<AiModelConfig> _models = const [];
   List<AiLocalModelAsset> _assets = const [];
@@ -359,17 +367,43 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                     if (localModels.isEmpty)
                       const ListTile(
                         title: Text('尚未登记本地模型'),
-                        subtitle: Text('本地模型资产由已验证的设备导入流程登记；不会从云端供应商列表推断。'),
+                        subtitle: Text('本地模型资产由 Native 导入器校验后登记；不会从云端供应商列表推断。'),
                       ),
                     ...localModels.map(_modelTile),
                     const SizedBox(height: 8),
-                    const Card(
-                      child: ListTile(
-                        leading: Icon(Icons.info_outline),
-                        title: Text('本地模型导入尚未开放'),
-                        subtitle: Text(
-                          '本地 Embedding/Reranker 需要先完成 Stage 5 的运行时、Manifest、Tokenizer 和设备验收。'
-                          '现有 E4B 加载与 GPU/CPU 设置仍在“设置 → 本地 AI”中管理。',
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('EmbeddingGemma 文件导入',
+                                style: theme.textTheme.titleMedium),
+                            const SizedBox(height: 8),
+                            const Text(
+                              '当前仅支持固定版本 EmbeddingGemma 2 Text 270M。'
+                              '文件会在设备端校验 SHA-256、LiteRT-LM 模型签名和输入长度后，登记到现有模型资产库。'
+                              '此操作只导入和校验文件，不代表推理或 Find N2 App 路径已验收。'
+                              'Local Reranker 导入仍未开放。',
+                            ),
+                            const SizedBox(height: 12),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: OutlinedButton.icon(
+                                key: const ValueKey('import-local-embedding-model'),
+                                onPressed: defaultTargetPlatform == TargetPlatform.android &&
+                                        !_importingLocalEmbedding
+                                    ? _importLocalEmbeddingAsset
+                                    : null,
+                                icon: const Icon(Icons.file_open_outlined),
+                                label: Text(_importingLocalEmbedding
+                                    ? '正在导入…'
+                                    : '导入 EmbeddingGemma 2 Text 270M'),
+                              ),
+                            ),
+                            if (defaultTargetPlatform != TargetPlatform.android)
+                              const Text('本地 Embedding 文件导入仅支持 Android。'),
+                          ],
                         ),
                       ),
                     ),
@@ -700,6 +734,96 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         ),
       ),
     );
+  }
+
+  Future<int?> _requestEmbeddingInputLimit() async {
+    final controller = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+    try {
+      return await showFoldAwareDialog<int>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Embedding 输入长度'),
+          content: SizedBox(
+            width: 420,
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '填写该模型文件内已编译支持的输入 Token 长度。'
+                    'Native 导入器会读取模型元数据再次校验；不支持的值会拒绝安装。'
+                    '这里不根据字符数估算，也不替模型猜测输入上限。',
+                  ),
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    key: const ValueKey('local-embedding-max-input-tokens'),
+                    controller: controller,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: '最大输入 Token',
+                    ),
+                    validator: (value) {
+                      final parsed = int.tryParse(value?.trim() ?? '');
+                      return parsed == null ||
+                              parsed <= 0 ||
+                              parsed > 2147483647
+                          ? '请输入有效的正整数'
+                          : null;
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('取消'),
+            ),
+            FilledButton(
+              key: const ValueKey('confirm-local-embedding-import'),
+              onPressed: () {
+                if (formKey.currentState?.validate() != true) return;
+                Navigator.pop(dialogContext, int.parse(controller.text.trim()));
+              },
+              child: const Text('选择模型文件'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
+  Future<void> _importLocalEmbeddingAsset() async {
+    if (_importingLocalEmbedding) return;
+    final maxInputTokens = await _requestEmbeddingInputLimit();
+    if (!mounted || maxInputTokens == null) return;
+
+    setState(() => _importingLocalEmbedding = true);
+    try {
+      final asset = await _execute(
+        () => _embeddingAssetImportService.importModel(
+          maxInputTokens: maxInputTokens,
+        ),
+      );
+      if (asset == null || !mounted) return;
+      await _reload();
+      if (!mounted) return;
+      _message(
+        'Embedding 模型文件已校验并登记（' +
+            asset.maxInputTokens.toString() +
+            ' Token）；推理可用性仍须经真实调用和设备 TRACE 验收。',
+      );
+    } catch (error) {
+      _message('导入本地 Embedding 模型失败：' + _safeError(error));
+    } finally {
+      if (mounted) setState(() => _importingLocalEmbedding = false);
+    }
   }
 
   Widget _assetTile(AiLocalModelAsset asset) => Card(
