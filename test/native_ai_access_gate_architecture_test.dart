@@ -36,9 +36,11 @@ void main() {
     const maintenanceOnly = {
       'setAiModelAccess',
       'getModelStatus',
+      'getEmbeddingModelStatus',
       'setBackendPreference',
       'importModel',
       'releaseModel',
+      'releaseEmbeddingModel',
       'clearRuntimeCache',
     };
     const legacyFailClosed = {
@@ -54,6 +56,41 @@ void main() {
           : handler.length;
       final body = handler.substring(match.start, end);
       if (maintenanceOnly.contains(name)) continue;
+      if (name == 'importEmbeddingModel') {
+        // File selection begins on the main thread, outside runAiTask. Both
+        // the picker entry and the queued import after returning from the
+        // system picker must re-check the same process-wide Native Gate.
+        final beginImportStart =
+            mainActivity.indexOf('private fun beginEmbeddingModelImport(');
+        expect(beginImportStart, greaterThanOrEqualTo(0));
+        final beginImportEnd =
+            mainActivity.indexOf('private fun beginModelImport(', beginImportStart + 1);
+        final beginImportBody = mainActivity.substring(
+          beginImportStart,
+          beginImportEnd < 0 ? mainActivity.length : beginImportEnd,
+        );
+        expect(
+          beginImportBody,
+          contains('aiModelAccessGate.requireAccess()'),
+          reason: 'Embedding file picker must require current Native AI access',
+        );
+
+        final resultImportStart =
+            mainActivity.indexOf('private fun handleEmbeddingModelImportResult(');
+        expect(resultImportStart, greaterThanOrEqualTo(0));
+        final resultImportEnd =
+            mainActivity.indexOf('override fun onDestroy(', resultImportStart + 1);
+        final resultImportBody = mainActivity.substring(
+          resultImportStart,
+          resultImportEnd < 0 ? mainActivity.length : resultImportEnd,
+        );
+        expect(
+          resultImportBody,
+          contains('aiModelAccessGate.requireAccess()'),
+          reason: 'Embedding import must re-check access after the system picker',
+        );
+        continue;
+      }
       final failureCode = legacyFailClosed[name];
       if (failureCode != null) {
         // Retired unstructured endpoints must fail closed before inference.

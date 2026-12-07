@@ -1559,4 +1559,105 @@ void main() {
 
   });
 
+
+  group('LocalAiService Local Embedding channel contract', () {
+    test(
+      'imports the selected Embedding signature through the shared channel',
+      () async {
+        MethodCall? received;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          received = call;
+          return <String, Object?>{
+            'local_asset_id': 'local-embedding-asset',
+            'model_identifier':
+                'litert-community/embeddinggemma-2-text-270m-litert-lm',
+          };
+        });
+
+        final payload =
+            await LocalAiService(channel: channel).importEmbeddingModel(
+          maxInputTokens: 512,
+        );
+
+        expect(received?.method, 'importEmbeddingModel');
+        expect(received?.arguments, {'max_input_tokens': 512});
+        expect(payload?['local_asset_id'], 'local-embedding-asset');
+      },
+    );
+
+    test(
+      'routes load, batch, status and release through one LocalAiService owner',
+      () async {
+        final calls = <MethodCall>[];
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          switch (call.method) {
+            case 'loadEmbeddingModel':
+              return <Object?, Object?>{
+                'loaded': true,
+                'model_config_id': 'embedding-config',
+              };
+            case 'embedLocalBatch':
+              return <Object?, Object?>{
+                'purpose': 'query',
+                'vectors': [
+                  [0.6, 0.8],
+                ],
+              };
+            case 'getEmbeddingModelStatus':
+              return <String, Object?>{'loaded': false};
+            case 'releaseEmbeddingModel':
+              return null;
+            default:
+              throw StateError('Unexpected method: ${call.method}');
+          }
+        });
+
+        final service = LocalAiService(channel: channel);
+        final identity = <String, Object?>{
+          'model_config_id': 'embedding-config',
+          'dimension': 768,
+        };
+        await service.loadEmbeddingModel(identity);
+        await service.embedLocalBatch({
+          'purpose': 'query',
+          'inputs': [
+            {'text': '搜索问题'},
+          ],
+        });
+        final status = await service.getEmbeddingModelStatus();
+        await service.releaseEmbeddingModel();
+
+        expect(
+          calls.map((call) => call.method),
+          [
+            'loadEmbeddingModel',
+            'embedLocalBatch',
+            'getEmbeddingModelStatus',
+            'releaseEmbeddingModel',
+          ],
+        );
+        expect(calls.first.arguments, identity);
+        expect(status?['loaded'], isFalse);
+      },
+    );
+
+    test(
+      'rejects an unknown Embedding input signature before Native invocation',
+      () async {
+        var invoked = false;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          invoked = true;
+          return <String, Object?>{};
+        });
+
+        await expectLater(
+          LocalAiService(channel: channel).importEmbeddingModel(maxInputTokens: 0),
+          throwsArgumentError,
+        );
+        expect(invoked, isFalse);
+      },
+    );
+  });
+
 }

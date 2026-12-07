@@ -1266,7 +1266,6 @@ The first Cloud Audio runtime slice validates a completed WAV recording, pins th
 
 The existing manual-only Cloud model workflow now supports `task=audio`. The live harness generates a synthetic 16 kHz mono WAV tone, makes one exact Provider `/responses/input_tokens` preflight and one `/responses` generation request, and records only sanitized endpoint/method metadata. It requires only the Audio HTTPS Base URL, API Key and Model ID Secrets; context-window metadata is unset and no user audio is sent. The workflow remains unexecuted until an explicit dispatch against an exact target SHA.
 
-
 ## Stage 4 Cloud Image live Provider E2E — 2026-12-07
 
 | Path | Status | Classification | SPDX | Rights |
@@ -1277,3 +1276,40 @@ The existing manual-only Cloud model workflow now supports `task=audio`. The liv
 | tool/run_cloud_image_provider_live_e2e.ps1 | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 The manual image workflow now runs one real Provider token preflight and one generation request through the existing Cloud Image AppRuntime, using a synthetic 1x1 PNG. It requires only Base URL, API Key and Model ID; context-window configuration is unset. Live Provider execution remains MISSING until explicit dispatch against an exact target SHA.
+
+## Stage 5 Local Embedding runtime and exact SentencePiece tokenizer ? 2026-12-06
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiEmbeddingRuntime.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiModelResourceReleasePolicy.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingModelImportFilePolicy.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingModelImporter.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingRuntimePolicy.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiModelResourceReleasePolicyTest.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingModelImportFilePolicyTest.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingModelImporterTest.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingRuntimePolicyTest.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| docs/tasks/LOCAL-EMBED-RUNTIME-PRODUCTION-20261205.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| lib/services/ai_local_embedding_gateway_adapter.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| lib/services/local_ai_service.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_local_embedding_gateway_adapter_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/fixtures/embeddinggemma2-tokenizer.model.gz | added | THIRD_PARTY_EXCLUDED | NOASSERTION | SOURCE_LICENSE_REVIEW |
+| test/local_ai_service_legacy_entrypoint_audit_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/local_ai_service_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/native_ai_access_gate_architecture_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+Stage 5 adds the private-model importer, Native serialized runtime, existing Gateway adapter, and exact SentencePiece tokenizer integration. The model/tokenizer test fixture remains third-party excluded material; no Find N2 runtime or retrieval activation PASS is claimed.
+
+## Stage 5 tokenizer asset addition
+
+The compressed tokenizer fixture is byte-identical to the 4,689,013-byte SentencePiece range embedded in the pinned EmbeddingGemma 2 Text 270M model. It remains classified as third-party excluded material, not Fork-authored content. Runtime model/tokenizer identities are recorded in the Stage 5 task card.
+
+## Latest inventory totals — master + Cloud Image + Local Embedding
+
+- Changed paths: 1206 (1041 added, 165 modified, 15 deleted).
+- Classification: 681 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+## Latest inventory totals — master + Cloud Image + Local Embedding
+
+- Changed paths: 1206 (1041 added, 165 modified, 15 deleted).
+- Classification: 681 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
