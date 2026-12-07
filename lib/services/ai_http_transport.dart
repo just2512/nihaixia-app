@@ -53,8 +53,9 @@ class AiHttpStreamingTransportResponse {
 /// Bounded HTTPS-only POST transport for explicitly registered task adapters.
 ///
 /// It enforces the same origin, redirect, header, byte and total-deadline
-/// boundaries for buffered and streaming requests. It does not retry, probe,
-/// or fall back between providers.
+/// boundaries for buffered and streaming requests. Streaming responses also
+/// have an independent first-chunk/inter-chunk idle deadline. It does not
+/// retry, probe, or fall back between providers.
 class AiHttpTransport {
   AiHttpTransport({
     http.Client? client,
