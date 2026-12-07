@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
 import 'package:nihaisha_app/data/ai_cloud_reasoning_consent_repository.dart';
@@ -13,6 +14,8 @@ import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/screens/ai_model_settings_screen.dart';
 import 'package:nihaisha_app/services/ai_credential_vault.dart';
+import 'package:nihaisha_app/services/local_ai_embedding_asset_import_service.dart';
+import 'package:nihaisha_app/services/local_ai_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 /// Execute a one-off test-owned SQLite/Vault operation in real async time.
@@ -1387,6 +1390,109 @@ void main() {
     expect(staleInheritance.enabled, isFalse);
     expect((staleInheritance.child as Text).data,
         contains('当前继承配置不可用（模型已停用）'));
+    expect(tester.takeException(), isNull);
+  });
+
+  _boundedTestWidgets(
+      'Local Embedding import uses the Native importer and persists the verified asset',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
+    const channel = MethodChannel('com.nihaisha.app/local_ai');
+    int? requestedInputTokens;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'importEmbeddingModel');
+      final arguments = call.arguments as Map<Object?, Object?>;
+      requestedInputTokens = arguments['max_input_tokens'] as int?;
+      return <String, Object?>{
+        'local_asset_id': 'embedding-asset-imported',
+        'model_identifier':
+            'litert-community/embeddinggemma-2-text-270m-litert-lm',
+        'task_kind': 'embedding',
+        'asset_source': 'user_import',
+        'runtime_adapter_id': 'litertlm_embedding_v1',
+        'model_format': 'litertlm',
+        'private_relative_path':
+            'ai_models/embeddinggemma-2-text-270m.litertlm',
+        'byte_length': 164626432,
+        'sha256':
+            '2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb',
+        'manifest_json':
+            '{"manifest_version":1,"task_kind":"embedding","max_input_tokens":512}',
+        'install_status': 'installed',
+        'model_revision': '8c9f652b5233a80313d5c848f3656e492cf0397f',
+        'tokenizer_id': 'embeddinggemma_sentencepiece',
+        'tokenizer_revision': '8c9f652b5233a80313d5c848f3656e492cf0397f',
+        'max_input_tokens': requestedInputTokens,
+        'embedding_dimension': 768,
+        'embedding_normalization': 'l2',
+        'max_batch_items': 1,
+        'license_id': 'Apache-2.0',
+        'license_url': 'https://www.apache.org/licenses/LICENSE-2.0',
+        'notice':
+            'User-imported model. Preserve the upstream Apache-2.0 license notice.',
+      };
+    });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        repository: repository,
+        credentialVault: vault,
+        embeddingAssetImportService: LocalAiEmbeddingAssetImportService(
+          repository: repository,
+          localAiService: LocalAiService(channel: channel),
+        ),
+        asyncExecutor: <T>(operation) =>
+            _queueScreenOperation<T>(tester, operation),
+      ),
+    ));
+    await _pumpUntilUiSettled(tester);
+    final importButton =
+        find.byKey(const ValueKey('import-local-embedding-model'));
+    await tester.scrollUntilVisible(
+      importButton,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _pumpUntilUiSettled(tester);
+    await tester.tap(importButton);
+    await _pumpUntilUiSettled(tester);
+
+    expect(find.byKey(const ValueKey('local-embedding-max-input-tokens')),
+        findsOneWidget);
+    await tester.tap(
+      find.byKey(const ValueKey('confirm-local-embedding-import')),
+    );
+    await _pumpUntilUiSettled(tester);
+    expect(find.text('请输入有效的正整数'), findsOneWidget);
+    expect(requestedInputTokens, isNull);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('local-embedding-max-input-tokens')),
+      '512',
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('confirm-local-embedding-import')),
+    );
+    await _pumpUntilUiSettled(tester);
+
+    expect(requestedInputTokens, 512);
+    final assets = await _runRepositoryRead(tester, repository.listLocalAssets);
+    expect(assets, hasLength(1));
+    expect(assets.single.localAssetId, 'embedding-asset-imported');
+    expect(assets.single.taskKind, AiTaskKind.embedding);
+    expect(assets.single.maxInputTokens, 512);
+    expect(assets.single.embeddingDimension, 768);
+    expect(assets.single.installStatus, 'installed');
+    expect(find.text(
+      'litert-community/embeddinggemma-2-text-270m-litert-lm',
+    ), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
