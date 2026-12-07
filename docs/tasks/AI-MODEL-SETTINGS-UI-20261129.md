@@ -12,7 +12,7 @@
 ## 2. 本批交付范围
 
 - Provider：新增/编辑/删除名称、协议适配器标识、HTTPS base URL、启用状态；API Key 只存 Credential Vault，SQLite 只保存 opaque credentialRef。
-- Model：按五种 taskKind 手工配置云端 ModelConfig；新建模型必须由用户显式选择 Provider，不默认第一条或任何推荐供应商；生成类模型配置 context/max output，Embedding 配置 max input/dimension/normalization/batch，Reranker 配置 max input/candidate count/candidate token/output protocol。
+- Model：按五种 taskKind 手工配置云端 ModelConfig；新建模型必须由用户显式选择 Provider，不默认第一条或任何推荐供应商；生成类模型必须配置 max output，Cloud context window 可留空（无窗口配置时由 Gateway 要求精确 Provider preflight），Local 生成模型仍必须配置 context window；Embedding 配置 max input/dimension/normalization/batch，Reranker 配置 max input/candidate count/candidate token/output protocol。
 - TaskSelection：展示五个全局任务槽；文本推理必须显式选择；图片/音频可显式选择或继承文本推理；Embedding/Reranker 只允许显式选择或 deterministic_unconfigured，绝不继承聊天模型。
 - 现有本地资产只读展示；本批不实现模型文件导入、Tokenizer、Native runtime 或 Reranker runtime。
 
@@ -23,7 +23,7 @@
 - 用户手动填写模型 ID 与协议标识；用户明确选择 Provider 和 Model；新建 Model 不可隐式选中第一条 enabled Provider。多个 Provider 只按用户选择绑定，不提供自动路由、能力探针、模型推荐、助手级模型覆盖或失败后切换。
 - Provider/Model 候选不能因当前配置顺序而被隐式默认；当前 adapter 未实现/未知时，不将其显示为在线或 Ready，实际 dispatch 仍由 Gateway 对未注册 Adapter fail closed。
 - API Key 不回显、不进入 DTO/SQLite/日志；编辑时空输入保持现有凭证，新凭证写入失败必须失败关闭。
-- 新建任何生成/Embedding/Reranker 模型时，context/output/input token 上限、Embedding dimension/batch、Reranker candidate 数量/token 上限等模型专属限制必须从该 Model 的官方规格或可追溯资料由用户明确填写。不得预填通用猜测值；未知时留空并阻止保存为可调用配置。Tokenizer ID/revision 等未取得证据的元数据继续为 null/UNKNOWN。编辑已有配置必须保留已保存值，不因打开表单重置。
+- 新建模型的必需限制必须从该 Model 的官方规格或可追溯资料明确填写，不得预填通用猜测值。Cloud 生成模型的 contextWindowTokens 允许留空；留空不代表无限容量，Gateway 仅在精确匹配 Provider/Model 的 Token preflight 成功后允许 dispatch。Local 生成模型仍必须配置 context window；maxOutputTokens、Embedding dimension/batch、Reranker candidate 数量/token 上限等其余必需限制仍按原合同填写。Tokenizer ID/revision 等未取得证据的元数据继续为 null/UNKNOWN。编辑已有配置必须保留已保存值，不因打开表单重置。
 - Embedding normalization 必须由用户显式选择；不默认替用户推断模型/索引契约。
 - Provider 删除前检查引用 Model；Model 删除由 Repository 检查 TaskSelection 引用；取消文本默认模型前不能遗留图片/音频继承关系。
 - 禁止把 E4B 文本模型用作 Embedding 或 Reranker；本地资产导入 UI 等待 Stage 5 的运行时/manifest/设备证据。
