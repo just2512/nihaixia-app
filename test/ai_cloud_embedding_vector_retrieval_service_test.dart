@@ -374,6 +374,33 @@ void main() {
       );
     });
 
+    test('rejects L2 query vectors that contradict the declared normalization', () async {
+      final source = _source();
+      for (final values in [
+        [0.6, 0.7],
+        [0.0, 0.0],
+      ]) {
+        final service = _service(
+          snapshot: _snapshot(source),
+          response: (_) async => _response(values: values),
+        );
+        await expectLater(
+          service.retrieve(
+            requestId: 'request-1',
+            originalQuery: 'query',
+            embeddingQuery: 'query',
+            queryId: 'query-1',
+            topK: 3,
+          ),
+          throwsA(isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'AI_EMBEDDING_QUERY_VECTOR_NORMALIZATION_INVALID',
+          )),
+        );
+      }
+    });
+
     test('rejects response dimension, normalization, count and non-finite values', () async {
       final source = _source();
       Future<void> expectResponseFailure(
