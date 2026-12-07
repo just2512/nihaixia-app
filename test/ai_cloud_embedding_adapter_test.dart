@@ -822,8 +822,6 @@ void main() {
         expect(calls, 1, reason: 'transport failures must not be retried');
       }
     });
-  });
-
 
     test(
       'rechecks revoked knowledge consent immediately before HTTP dispatch',
@@ -942,7 +940,7 @@ void main() {
         expect(calls, 0);
       },
     );
-  }
+  });
 
   group('AiCloudEmbeddingInvocationService', () {
     test('rejects a changed pinned model space before loading consent', () async {
