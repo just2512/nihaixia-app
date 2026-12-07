@@ -1227,8 +1227,12 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                           const InputDecoration(labelText: 'Tokenizer 版本（可选）'),
                     ),
                     if (task.isGenerative) ...[
-                      _number(contextWindow, '上下文 Token 上限',
-                          'model-context-window'),
+                      _number(
+                        contextWindow,
+                        '上下文 Token 上限（可选）',
+                        'model-context-window',
+                        optional: true,
+                      ),
                       _number(maxOutput, '最大输出 Token', 'model-max-output'),
                     ] else if (task == AiTaskKind.embedding) ...[
                       _number(maxInput, '最大输入 Token', 'model-max-input'),
@@ -1340,6 +1344,11 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
 
     try {
       int number(String key) => int.parse(values[key] as String);
+      int? optionalNumber(String key) {
+        final value = (values[key] as String).trim();
+        return value.isEmpty ? null : int.parse(value);
+      }
+
       String? optional(String key) {
         final value = values[key] as String;
         return value.isEmpty ? null : value;
@@ -1359,8 +1368,9 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         modelRevision: optional('modelRevision'),
         tokenizerId: optional('tokenizerId'),
         tokenizerRevision: optional('tokenizerRevision'),
-        contextWindowTokens:
-            selectedTask.isGenerative ? number('contextWindowTokens') : null,
+        contextWindowTokens: selectedTask.isGenerative
+            ? optionalNumber('contextWindowTokens')
+            : null,
         maxOutputTokens:
             selectedTask.isGenerative ? number('maxOutputTokens') : null,
         maxInputTokens:
@@ -1393,17 +1403,26 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
     }
   }
 
-  Widget _number(TextEditingController controller, String label, String key) =>
+  Widget _number(
+    TextEditingController controller,
+    String label,
+    String key, {
+    bool optional = false,
+  }) =>
       TextFormField(
         key: ValueKey(key),
         controller: controller,
         decoration: InputDecoration(
           labelText: label,
-          helperText: '按该模型官方规格或可追溯资料填写；未知时不要猜测。',
+          helperText: optional
+              ? '可留空；未配置时仅在精确供应商 Token 预检成功后允许云端调用。'
+              : '按该模型官方规格或可追溯资料填写；未知时不要猜测。',
         ),
         keyboardType: TextInputType.number,
         validator: (value) {
-          final number = int.tryParse(value?.trim() ?? '');
+          final raw = value?.trim() ?? '';
+          if (optional && raw.isEmpty) return null;
+          final number = int.tryParse(raw);
           return number == null || number <= 0 ? '请输入正整数' : null;
         },
       );
