@@ -3,7 +3,7 @@ import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/services/ai_token_budget_policy.dart';
 
 AiModelConfig cloudText({
-  int contextWindowTokens = 128,
+  int? contextWindowTokens = 128,
   int maxOutputTokens = 32,
   String? tokenizerId = 'test-tokenizer',
   String? tokenizerRevision = 'rev-1',
@@ -135,39 +135,65 @@ void main() {
       expect(decision.availableInputTokens, 88);
     });
 
-    test(
-      'keeps a provider estimate UNKNOWN even when model and provider match',
-      () {
-        final decision = policy.evaluate(
-          model: cloudText(),
-          tokenEvidence: providerEstimateEvidence(tokens: 12),
-          protocolOverheadTokens: 8,
-        );
+    test('dispatches after exact Provider preflight when Cloud context is unset', () {
+      final decision = policy.evaluate(
+        model: cloudText(contextWindowTokens: null),
+        tokenEvidence: providerEvidence(tokens: 80),
+        protocolOverheadTokens: null,
+      );
 
-        expect(decision.status, AiTokenBudgetStatus.unknown);
-        expect(decision.canDispatch, isFalse);
-        expect(decision.countSource, AiTokenCountSource.providerEstimate);
-        expect(decision.promptTokens, 12);
-        expect(decision.errorCode, 'TOKEN_BUDGET_UNKNOWN');
-      },
-    );
+      expect(decision.status, AiTokenBudgetStatus.notConfigured);
+      expect(decision.canDispatch, isTrue);
+      expect(decision.contextWindowTokens, isNull);
+      expect(decision.availableInputTokens, isNull);
+      expect(decision.errorCode, isNull);
+    });
 
-    test(
-      'keeps a provider estimate with no numeric count UNKNOWN',
-      () {
-        final decision = policy.evaluate(
-          model: cloudText(),
-          tokenEvidence: providerEstimateEvidence(tokens: null),
-          protocolOverheadTokens: 8,
-        );
+    test('does not dispatch without exact Provider preflight when context is unset', () {
+      final missingEvidence = policy.evaluate(
+        model: cloudText(contextWindowTokens: null),
+        tokenEvidence: null,
+        protocolOverheadTokens: null,
+      );
+      final estimatedEvidence = policy.evaluate(
+        model: cloudText(contextWindowTokens: null),
+        tokenEvidence: providerEstimateEvidence(),
+        protocolOverheadTokens: null,
+      );
 
-        expect(decision.status, AiTokenBudgetStatus.unknown);
-        expect(decision.canDispatch, isFalse);
-        expect(decision.countSource, AiTokenCountSource.providerEstimate);
-        expect(decision.promptTokens, isNull);
-        expect(decision.errorCode, 'TOKEN_BUDGET_UNKNOWN');
-      },
-    );
+      expect(missingEvidence.status, AiTokenBudgetStatus.unknown);
+      expect(missingEvidence.canDispatch, isFalse);
+      expect(estimatedEvidence.status, AiTokenBudgetStatus.unknown);
+      expect(estimatedEvidence.canDispatch, isFalse);
+    });
+
+    test('keeps a provider estimate UNKNOWN even when model and provider match', () {
+      final decision = policy.evaluate(
+        model: cloudText(),
+        tokenEvidence: providerEstimateEvidence(tokens: 12),
+        protocolOverheadTokens: 8,
+      );
+
+      expect(decision.status, AiTokenBudgetStatus.unknown);
+      expect(decision.canDispatch, isFalse);
+      expect(decision.countSource, AiTokenCountSource.providerEstimate);
+      expect(decision.promptTokens, 12);
+      expect(decision.errorCode, 'TOKEN_BUDGET_UNKNOWN');
+    });
+
+    test('keeps a provider estimate with no numeric count UNKNOWN', () {
+      final decision = policy.evaluate(
+        model: cloudText(),
+        tokenEvidence: providerEstimateEvidence(tokens: null),
+        protocolOverheadTokens: 8,
+      );
+
+      expect(decision.status, AiTokenBudgetStatus.unknown);
+      expect(decision.canDispatch, isFalse);
+      expect(decision.countSource, AiTokenCountSource.providerEstimate);
+      expect(decision.promptTokens, isNull);
+      expect(decision.errorCode, 'TOKEN_BUDGET_UNKNOWN');
+    });
 
     test('rejects a prompt that exceeds the remaining input budget', () {
       final decision = policy.evaluate(
