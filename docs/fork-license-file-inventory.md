@@ -1264,10 +1264,5 @@ The in-memory Gateway envelope pins Provider and Model database-row snapshots an
 | Path | Status | Classification | SPDX | Rights |
 |---|---|---|---|---|
 | docs/tasks/AI-CLOUD-AUDIO-CONSENT-SCOPE-20261207.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-| lib/models/ai_cloud_reasoning_consent.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-| lib/data/ai_cloud_reasoning_consent_repository.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-| lib/screens/ai_model_settings_screen.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-| test/ai_cloud_reasoning_consent_repository_test.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-| test/ai_model_settings_screen_test.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
-Consent schema v3 adds an independent default-off audio scope. Existing v2 image consent preserves image permission but cannot authorize audio; v1 remains text-only. Missing v3 audio scope fails closed.
+The existing fork-owned consent model, repository, Settings UI and tests are extended with an independent default-off audio scope. Schema v3 preserves v2 image permission but cannot infer audio permission; v1 remains text-only. Missing v3 audio scope fails closed.
