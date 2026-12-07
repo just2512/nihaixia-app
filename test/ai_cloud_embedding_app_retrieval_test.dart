@@ -1,10 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/models/ai_evidence.dart';
+import 'package:nihaisha_app/models/ai_local_model_asset.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_app_retrieval.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
+import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
 import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
 
@@ -43,14 +45,39 @@ AiResolvedTaskModel _cloudEmbedding({
 }
 
 AiResolvedTaskModel _localEmbedding() {
+  const fingerprint =
+      'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+  const revision = '8c9f652b5233a80313d5c848f3656e492cf0397f';
+  final asset = AiLocalModelAsset(
+    localAssetId: 'local-embedding-asset',
+    modelIdentifier: 'local-embedding-id',
+    taskKind: AiTaskKind.embedding,
+    runtimeAdapterId: AiLocalEmbeddingGatewayAdapter.adapterIdentity,
+    modelFormat: AiLocalEmbeddingGatewayAdapter.protocolIdentity,
+    privateRelativePath: 'ai_models/embedding/model.litertlm',
+    byteLength: 1024,
+    sha256: fingerprint,
+    manifestJson: '{}',
+    installStatus: 'installed',
+    modelRevision: revision,
+    tokenizerId: 'embeddinggemma_sentencepiece',
+    tokenizerRevision: revision,
+    maxInputTokens: 512,
+    embeddingDimension: 3,
+    embeddingNormalization: 'l2',
+    maxBatchItems: 8,
+  );
   final model = AiModelConfig(
     modelConfigId: 'local-embedding-model',
     displayName: 'Local Embedding',
     taskKind: AiTaskKind.embedding,
     runtimeKind: AiRuntimeKind.local,
-    modelIdentifier: 'local-embedding-id',
-    localAssetId: 'local-embedding-asset',
-    modelFingerprint: 'local-embedding-fingerprint',
+    modelIdentifier: asset.modelIdentifier,
+    localAssetId: asset.localAssetId,
+    modelRevision: revision,
+    modelFingerprint: fingerprint,
+    tokenizerId: asset.tokenizerId,
+    tokenizerRevision: revision,
     maxInputTokens: 512,
     embeddingDimension: 3,
     embeddingNormalization: 'l2',
@@ -60,6 +87,7 @@ AiResolvedTaskModel _localEmbedding() {
     requestedTaskKind: AiTaskKind.embedding,
     selectionMode: AiTaskModelSelectionMode.explicit,
     modelConfig: model,
+    localAsset: asset,
   );
 }
 
@@ -117,36 +145,40 @@ void main() {
     expect(dispatchCount, 0);
   });
 
-  test('explicit Local Embedding selection fails without Cloud fallback', () async {
+  test('explicit Local Embedding selection runs its Local retrieval path and ensures the index', () async {
+    var localIndexEnsures = 0;
+    var retrievalCalls = 0;
     final app = AiCloudEmbeddingAppRetrieval.forTesting(
       resolveIfConfigured: () async => _localEmbedding(),
+      ensureIndex: () async => localIndexEnsures++,
       retrieve: ({
         required requestId,
         required originalQuery,
         required embeddingQuery,
         required queryId,
         required topK,
-      }) async => _emptyBatch(
-        requestId: requestId,
-        originalQuery: originalQuery,
-      ),
+      }) async {
+        retrievalCalls++;
+        return _emptyBatch(
+          requestId: requestId,
+          originalQuery: originalQuery,
+          queryId: queryId,
+          embeddingQuery: embeddingQuery,
+        );
+      },
     );
 
-    await expectLater(
-      app.retrieveIfConfigured(
-        requestId: 'request-2',
-        originalQuery: 'query',
-        embeddingQuery: 'query',
-        queryId: 'embedding-query',
-      ),
-      throwsA(
-        isA<AiCloudEmbeddingAppRetrievalException>().having(
-          (error) => error.code,
-          'code',
-          'AI_EMBEDDING_LOCAL_RUNTIME_NOT_REGISTERED',
-        ),
-      ),
+    final result = await app.retrieveIfConfigured(
+      requestId: 'request-2',
+      originalQuery: 'history plus query',
+      embeddingQuery: 'current turn only',
+      queryId: 'embedding-query',
     );
+
+    expect(localIndexEnsures, 1);
+    expect(retrievalCalls, 1);
+    expect(result?.status, CandidateEvidenceBatchStatus.missing);
+    expect(result?.diagnostics, contains('AI_EMBEDDING_VECTOR_NO_MATCHES'));
   });
 
   test('unknown tokenizer identity fails before any Cloud retrieval', () async {

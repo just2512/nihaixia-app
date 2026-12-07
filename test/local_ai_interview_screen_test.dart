@@ -7898,7 +7898,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
   );
 
   testWidgets(
-    'configured Cloud Embedding failure stops the answer instead of silently falling back',
+    'configured Embedding failure stops the answer instead of silently falling back',
     (tester) async {
       final store = _MemoryConversationStore();
       final service = _TextSendService();
@@ -7965,9 +7965,9 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       expect(
         service.sentTexts,
         isEmpty,
-        reason: '配置的 Cloud Embedding 失败后，不得调用生成模型或退回旧检索。',
+        reason: '配置的 Embedding 失败后，不得调用生成模型或退回旧检索。',
       );
-      expect(find.textContaining('云端 Embedding 知识检索未能完成'), findsOneWidget);
+      expect(find.textContaining('Embedding 知识检索未能完成'), findsOneWidget);
       expect(find.textContaining('未自动切换到其他检索方式或模型'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },

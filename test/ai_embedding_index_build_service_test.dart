@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/database_helper.dart';
 import 'package:nihaisha_app/models/ai_embedding_index_generation.dart';
+import 'package:nihaisha_app/models/ai_local_model_asset.dart';
+import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
@@ -96,6 +98,84 @@ AiEmbeddingSourceDocument _source({
       content: content,
       assetId: 'assets/shanghan/clause_001.md',
     );
+
+const _localFingerprint =
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+AiResolvedTaskModel _localResolved({
+  String fingerprint = _localFingerprint,
+  String assetId = 'local-embedding-asset',
+  String modelConfigId = 'local-embedding-config',
+  String tokenizerId = 'embeddinggemma_sentencepiece',
+  String tokenizerRevision = '8c9f652b5233a80313d5c848f3656e492cf0397f',
+  int dimension = 2,
+  int maxBatchItems = 2,
+}) {
+  final asset = AiLocalModelAsset(
+    localAssetId: assetId,
+    modelIdentifier: 'local-embedding-model',
+    taskKind: AiTaskKind.embedding,
+    runtimeAdapterId: AiLocalEmbeddingGatewayAdapter.adapterIdentity,
+    modelFormat: AiLocalEmbeddingGatewayAdapter.protocolIdentity,
+    privateRelativePath: 'ai_models/embedding/model.litertlm',
+    byteLength: 1024,
+    sha256: fingerprint,
+    manifestJson: '{}',
+    installStatus: 'installed',
+    modelRevision: tokenizerRevision,
+    tokenizerId: tokenizerId,
+    tokenizerRevision: tokenizerRevision,
+    maxInputTokens: 8,
+    embeddingDimension: dimension,
+    embeddingNormalization: 'l2',
+    maxBatchItems: maxBatchItems,
+  );
+  final model = AiModelConfig(
+    modelConfigId: modelConfigId,
+    displayName: 'Local Embedding',
+    taskKind: AiTaskKind.embedding,
+    runtimeKind: AiRuntimeKind.local,
+    modelIdentifier: asset.modelIdentifier,
+    localAssetId: assetId,
+    modelRevision: tokenizerRevision,
+    modelFingerprint: fingerprint,
+    tokenizerId: tokenizerId,
+    tokenizerRevision: tokenizerRevision,
+    maxInputTokens: 8,
+    embeddingDimension: dimension,
+    embeddingNormalization: 'l2',
+    maxBatchItems: maxBatchItems,
+  );
+  return AiResolvedTaskModel(
+    requestedTaskKind: AiTaskKind.embedding,
+    selectionMode: AiTaskModelSelectionMode.explicit,
+    modelConfig: model,
+    localAsset: asset,
+  );
+}
+
+AiLocalEmbeddingResponse _localResponse(
+  AiLocalEmbeddingRequest request, {
+  AiResolvedTaskModel? resolved,
+}) {
+  final model = resolved ?? _localResolved();
+  final dimension = model.modelConfig!.embeddingDimension!;
+  final vector = List<double>.filled(dimension, 0);
+  vector[0] = 0.6;
+  vector[1] = 0.8;
+  return AiLocalEmbeddingResponse(
+    modelConfigId: model.modelConfig!.modelConfigId,
+    localAssetId: model.localAsset!.localAssetId,
+    modelFingerprint: model.localAsset!.sha256,
+    dimension: dimension,
+    normalization: model.modelConfig!.embeddingNormalization!,
+    purpose: request.purpose,
+    vectors: List<List<double>>.generate(
+      request.inputs.length,
+      (_) => vector,
+    ),
+  );
+}
 
 AiCloudEmbeddingResponse _response(
   AiCloudEmbeddingRequest request, {
@@ -569,6 +649,54 @@ void main() {
     expect(resolverCalls, 0);
     expect(await store.getGeneration('generation-duplicate-source'), isNull);
   });
+
+  test('builds and activates Local Embedding generations through the existing index store', () async {
+    final localModel = _localResolved();
+    final localRequests = <AiLocalEmbeddingRequest>[];
+    final builder = AiEmbeddingIndexBuildService(
+      store: store,
+      resolveEmbeddingModel: () async => localModel,
+      embedLocalBatch: ({required request}) async {
+        localRequests.add(request);
+        return _localResponse(request, resolved: localModel);
+      },
+      tokenCounter: _FixedTokenCounter(
+        tokenizerId: 'embeddinggemma_sentencepiece',
+        tokenizerRevision: '8c9f652b5233a80313d5c848f3656e492cf0397f',
+      ),
+      chunker: AiEmbeddingChunker(maxCodeUnits: 4),
+      clock: () => DateTime.utc(2026, 12, 4),
+    );
+
+    final result = await builder.build(
+      generationId: 'generation-local',
+      sources: [
+        _source(sourceId: 'source-b'),
+        _source(sourceId: 'source-a'),
+      ],
+    );
+
+    expect(result.generation.status, AiEmbeddingIndexGenerationStatus.active);
+    expect(result.generation.modelConfigId, 'local-embedding-config');
+    expect(result.generation.modelFingerprint, _localFingerprint);
+    expect(result.generation.dimension, 2);
+    expect(result.batchCount, 2);
+    expect(localRequests, hasLength(2));
+    expect(
+      localRequests.every(
+        (request) => request.purpose == AiLocalEmbeddingPurpose.document,
+      ),
+      isTrue,
+    );
+    expect(
+      localRequests.map((request) => request.inputs.length),
+      everyElement(2),
+    );
+    final snapshot = await store.loadActiveSnapshot();
+    expect(snapshot?.generation.generationId, 'generation-local');
+    expect(snapshot?.vectors, hasLength(4));
+  });
+
 }
 
 Future<void> _seedActiveGeneration(
@@ -621,4 +749,5 @@ Future<void> _seedActiveGeneration(
     generationId,
     expectedActiveGenerationId: await store.getActiveGenerationId(),
   );
+
 }
