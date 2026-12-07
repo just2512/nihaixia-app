@@ -1037,7 +1037,7 @@ void main() {
       final exactCandidateCounts = await Future.wait(
         candidates.map(
           (candidate) => tokenizer.countTokens(
-            '${candidate.title}\\n${candidate.text}',
+            '${candidate.title}\n${candidate.text}',
           ),
         ),
       );
