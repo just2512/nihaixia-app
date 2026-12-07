@@ -2,7 +2,6 @@ name: Fork license boundary
 
 on:
   pull_request:
-    branches: [master]
   push:
     branches: [master, 'work/**']
   workflow_dispatch:
