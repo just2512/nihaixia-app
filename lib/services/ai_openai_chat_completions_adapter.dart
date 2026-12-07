@@ -88,6 +88,9 @@ class AiOpenAiChatCompletionsAdapter implements AiModelTaskAdapter {
         provider == null ||
         config.runtimeKind != AiRuntimeKind.cloud ||
         config.taskKind != AiTaskKind.textReasoning ||
+        !config.enabled ||
+        !provider.enabled ||
+        config.providerId != provider.providerId ||
         provider.protocolAdapterId != adapterId ||
         config.apiProtocolId != protocolId) {
       throw const AiOpenAiChatCompletionsException(
