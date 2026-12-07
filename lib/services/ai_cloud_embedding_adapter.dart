@@ -13,11 +13,14 @@ import '../services/ai_task_model_resolver.dart';
 ///
 /// Token counts must come from a tokenizer or another documented exact source;
 /// this adapter never estimates tokens from characters.
+enum AiCloudEmbeddingDataScope { userText, knowledge }
+
 class AiCloudEmbeddingRequest {
   AiCloudEmbeddingRequest({
     required List<String> inputs,
     required List<int> tokenCounts,
     this.expectedModelIdentity,
+    this.dataScope = AiCloudEmbeddingDataScope.userText,
   })  : inputs = List<String>.unmodifiable(inputs),
         tokenCounts = List<int>.unmodifiable(tokenCounts) {
     if (this.inputs.isEmpty ||
@@ -35,6 +38,15 @@ class AiCloudEmbeddingRequest {
   /// It is checked both before consent and again by the Gateway-dispatched
   /// adapter, so a changed task selection cannot receive the batch.
   final AiCloudEmbeddingModelIdentity? expectedModelIdentity;
+  final AiCloudEmbeddingDataScope dataScope;
+
+  AiCloudEmbeddingRequest withDataScope(AiCloudEmbeddingDataScope scope) =>
+      AiCloudEmbeddingRequest(
+        inputs: inputs,
+        tokenCounts: tokenCounts,
+        expectedModelIdentity: expectedModelIdentity,
+        dataScope: scope,
+      );
 }
 
 /// Exact selected Cloud Embedding model-space identity. No value is inferred
@@ -203,13 +215,19 @@ class AiCloudEmbeddingException implements Exception {
 /// OpenAI-compatible Embeddings protocol adapter. Provider identity and host
 /// remain user-defined; this class identifies only the wire protocol.
 class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
-  AiOpenAiEmbeddingAdapter({required this.transport});
+  AiOpenAiEmbeddingAdapter({
+    required this.transport,
+    required Future<AiCloudReasoningConsent?> Function(AiProviderConfig provider)
+        loadConsent,
+  }) : _loadConsent = loadConsent;
 
   static const String adapterIdentity = 'openai-embeddings';
   static const String protocolIdentity = 'openai-embeddings-v1';
   static const String _endpointSuffix = '/embeddings';
 
   final AiHttpTransport transport;
+  final Future<AiCloudReasoningConsent?> Function(AiProviderConfig provider)
+      _loadConsent;
 
   @override
   String get adapterId => adapterIdentity;
@@ -279,6 +297,11 @@ class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
         'AI_CLOUD_EMBEDDING_INPUT_LIMIT_EXCEEDED',
       );
     }
+
+    // Consent is checked again at the final HTTP boundary. Gateway credential
+    // access and model re-resolution are asynchronous, so the user's scope may
+    // have been revoked after the Invocation Service's initial check.
+    await _requireCurrentConsent(provider, request.dataScope);
 
     final uri = _endpoint(provider);
     final body = <String, Object?>{
@@ -442,6 +465,43 @@ class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
     );
   }
 
+  Future<void> _requireCurrentConsent(
+    AiProviderConfig provider,
+    AiCloudEmbeddingDataScope dataScope,
+  ) async {
+    final AiCloudReasoningConsent? consent;
+    try {
+      consent = await _loadConsent(provider);
+    } on Object {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_CONSENT_STATUS_UNKNOWN',
+      );
+    }
+    if (consent == null) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_CONSENT_REQUIRED',
+      );
+    }
+    if (consent.providerId != provider.providerId ||
+        consent.confirmedProviderId != provider.providerId) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_PROVIDER_CONSENT_MISMATCH',
+      );
+    }
+    if (dataScope == AiCloudEmbeddingDataScope.userText &&
+        !consent.allowUserText) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_USER_TEXT_SCOPE_NOT_AUTHORIZED',
+      );
+    }
+    if (dataScope == AiCloudEmbeddingDataScope.knowledge &&
+        !consent.allowKnowledge) {
+      throw const AiCloudEmbeddingException(
+        'AI_CLOUD_EMBEDDING_KNOWLEDGE_SCOPE_NOT_AUTHORIZED',
+      );
+    }
+  }
+
   Uri _endpoint(AiProviderConfig provider) {
     final base = Uri.tryParse(provider.baseUrl);
     if (base == null ||
@@ -483,8 +543,6 @@ class AiOpenAiEmbeddingAdapter implements AiModelTaskAdapter {
 
 /// The data category of one explicit Cloud Embedding batch.
 /// Query text and indexed knowledge are authorized independently.
-enum AiCloudEmbeddingDataScope { userText, knowledge }
-
 class AiCloudEmbeddingInvocationException implements Exception {
   const AiCloudEmbeddingInvocationException(this.code);
 
@@ -648,7 +706,7 @@ class AiCloudEmbeddingInvocationService {
         selectedProviderId: provider.providerId,
         selectedModelConfigId: model.modelConfigId,
         consent: consent,
-        request: request,
+        request: request.withDataScope(dataScope),
       );
     } on AiModelGatewayException {
       rethrow;
