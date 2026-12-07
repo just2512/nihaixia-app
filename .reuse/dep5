@@ -1214,3 +1214,9 @@ Files:
  docs/tasks/AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored manual live Cloud text Provider E2E workflow and task/acceptance record; execution is opt-in and secrets are not exposed to pull-request events.
+
+Files:
+ lib/models/ai_cloud_audio_request.dart
+ test/ai_cloud_audio_request_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 4 Cloud audio request contract and complete RIFF/WAVE structural validation tests; Provider protocol and endpoint remain unselected.
