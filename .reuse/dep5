@@ -1225,3 +1225,8 @@ Files:
  docs/tasks/AI-EMBEDDING-INDEX-ACTIVATION-CAS-20261207.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 7 index activation compare-and-swap task card; no runtime or device acceptance claim.
+
+Files:
+ docs/tasks/AI-CLOUD-CHAT-ADAPTER-PROVIDER-BINDING-20261207.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 3 Chat Completions Provider/Model binding task card; no Provider E2E or device acceptance claim.
