@@ -1247,3 +1247,13 @@ The follow-up stacked test branch adds one Fork-authored automated test file. Ow
 | test/ai_cloud_audio_request_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 The request DTO copies bytes immutably, validates RIFF/WAVE container boundaries, requires both a valid fmt chunk and non-empty data chunk, and enforces the existing bounded transport raw-byte ceiling. Provider endpoint, multipart framing and model protocol remain unselected pending the Stage 4 Audio adapter contract.
+
+
+## Stage 4 Cloud Audio dispatch selection binding — 2026-12-07
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| lib/services/ai_cloud_audio_dispatch_request.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_cloud_audio_dispatch_request_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The in-memory Gateway envelope pins Provider and Model database-row snapshots and rejects changed selections or a non-Audio resolved task before Adapter dispatch. It does not select a Provider protocol or endpoint.
