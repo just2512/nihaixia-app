@@ -1237,3 +1237,31 @@ The follow-up stacked test branch adds one Fork-authored automated test file. Ow
 | Path | Classification | Status |
 |---|---|---|
 | test/ai_cloud_image_app_runtime_test.dart | FORK_COMMERCIAL | added |
+
+
+## Stage 4 Cloud Audio WAV Responses runtime — 2026-12-07
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-CLOUD-AUDIO-CONSENT-SCOPE-20261207.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| lib/models/ai_cloud_audio_request.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_cloud_audio_request_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| lib/services/ai_cloud_audio_dispatch_request.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_cloud_audio_dispatch_request_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| lib/services/ai_cloud_audio_invocation_service.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| lib/services/ai_cloud_audio_app_runtime.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| lib/services/ai_openai_responses_audio_adapter.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_openai_responses_audio_adapter_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_cloud_audio_app_runtime_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The first Cloud Audio runtime slice validates a completed WAV recording, pins the exact Provider/Model selection, requires independent default-off audio consent, and sends identical Base64 WAV input through exact Responses input-token preflight and one Responses generation via the existing Gateway, Vault and AI access coordinator. Assistant recording callsite, real Provider E2E and Find N2 acceptance remain outstanding.
+
+
+## Stage 4 Cloud Audio live Provider E2E — 2026-12-07
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| tool/provider_e2e/cloud_audio_provider_live_e2e_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| tool/run_cloud_audio_provider_live_e2e.ps1 | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The existing manual-only Cloud model workflow now supports `task=audio`. The live harness generates a synthetic 16 kHz mono WAV tone, makes one exact Provider `/responses/input_tokens` preflight and one `/responses` generation request, and records only sanitized endpoint/method metadata. It requires only the Audio HTTPS Base URL, API Key and Model ID Secrets; context-window metadata is unset and no user audio is sent. The workflow remains unexecuted until an explicit dispatch against an exact target SHA.

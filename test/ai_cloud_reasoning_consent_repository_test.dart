@@ -74,6 +74,7 @@ void main() {
         allowSessionState: true,
         allowKnowledge: false,
         allowUserImage: true,
+        allowUserAudio: true,
       );
 
       final loaded = await repository.loadForProvider(p);
@@ -84,6 +85,7 @@ void main() {
       expect(loaded.allowSessionState, isTrue);
       expect(loaded.allowKnowledge, isFalse);
       expect(loaded.allowUserImage, isTrue);
+      expect(loaded.allowUserAudio, isTrue);
     });
 
 
@@ -111,6 +113,55 @@ void main() {
       expect(loaded?.allowSessionState, isTrue);
       expect(loaded?.allowKnowledge, isFalse);
       expect(loaded?.allowUserImage, isFalse);
+      expect(loaded?.allowUserAudio, isFalse);
+    });
+
+    test('legacy v2 image consent does not authorize audio', () async {
+      final p = provider();
+      await persist(p);
+      await db.insert('user_settings', {
+        'key': keyFor(p.providerId),
+        'value': jsonEncode({
+          'schemaVersion': 2,
+          'providerId': p.providerId,
+          'protocolAdapterId': p.protocolAdapterId,
+          'baseUrl': p.baseUrl,
+          'providerCreatedAt': p.createdAt.toIso8601String(),
+          'allowUserText': true,
+          'allowSessionState': false,
+          'allowKnowledge': false,
+          'allowUserImage': true,
+          'grantedAt': DateTime.utc(2026, 12, 6).toIso8601String(),
+        }),
+      });
+
+      final loaded = await repository.loadForProvider(p);
+
+      expect(loaded?.allowUserText, isTrue);
+      expect(loaded?.allowUserImage, isTrue);
+      expect(loaded?.allowUserAudio, isFalse);
+    });
+
+    test('schema v3 without an explicit audio boolean fails closed', () async {
+      final p = provider();
+      await persist(p);
+      await db.insert('user_settings', {
+        'key': keyFor(p.providerId),
+        'value': jsonEncode({
+          'schemaVersion': 3,
+          'providerId': p.providerId,
+          'protocolAdapterId': p.protocolAdapterId,
+          'baseUrl': p.baseUrl,
+          'providerCreatedAt': p.createdAt.toIso8601String(),
+          'allowUserText': true,
+          'allowSessionState': false,
+          'allowKnowledge': false,
+          'allowUserImage': true,
+          'grantedAt': DateTime.utc(2026, 12, 7).toIso8601String(),
+        }),
+      });
+
+      expect(await repository.loadForProvider(p), isNull);
     });
 
     test('does not persist credentialRef or secret material', () async {
@@ -136,8 +187,9 @@ void main() {
       expect(value, isNot(contains('api-key-secret')));
       expect(value, contains('"allowSessionState":false'));
       expect(value, contains('"allowKnowledge":true'));
-      expect(value, contains('"schemaVersion":2'));
+      expect(value, contains('"schemaVersion":3'));
       expect(value, contains('"allowUserImage":false'));
+      expect(value, contains('"allowUserAudio":false'));
     });
 
     test('invalidates consent when provider endpoint or adapter changes', () async {

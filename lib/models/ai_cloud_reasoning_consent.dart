@@ -11,6 +11,7 @@ class AiCloudReasoningConsent {
     required this.allowSessionState,
     required this.allowKnowledge,
     this.allowUserImage = false,
+    this.allowUserAudio = false,
   });
 
   final String providerId;
@@ -19,4 +20,5 @@ class AiCloudReasoningConsent {
   final bool allowSessionState;
   final bool allowKnowledge;
   final bool allowUserImage;
+  final bool allowUserAudio;
 }
