@@ -1230,3 +1230,8 @@ Files:
  docs/tasks/AI-CLOUD-CHAT-ADAPTER-PROVIDER-BINDING-20261207.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 3 Chat Completions Provider/Model binding task card; no Provider E2E or device acceptance claim.
+
+Files:
+ docs/tasks/AI-HTTP-STREAM-IDLE-TIMEOUT-20261207.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 3 streaming transport idle-timeout task card; no Provider E2E or device acceptance claim.
