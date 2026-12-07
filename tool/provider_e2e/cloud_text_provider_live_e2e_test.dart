@@ -23,6 +23,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 // Opt-in live Provider contract check. It is outside test/ and is never part
 // of the default Flutter regression suite. Only a synthetic text challenge is
 // sent; no user conversation or knowledge-base content is included.
+// This opt-in harness deliberately uses an in-memory Vault backend so the
+// Provider API key is never written to the runner's platform credential store.
+// ignore: invalid_use_of_visible_for_testing_member
 class _LiveCredentialStorage implements AiCredentialVaultStorage {
   final Map<String, String> _values = <String, String>{};
 
