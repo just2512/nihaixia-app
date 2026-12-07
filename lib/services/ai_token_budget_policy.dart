@@ -54,6 +54,11 @@ class AiTokenCountEvidence {
 
 enum AiTokenBudgetStatus {
   allowed,
+
+  /// Cloud model has no configured context window. Exact Provider preflight
+  /// still ran and matched the selected model; capacity enforcement is left
+  /// to the Provider rather than blocking the request on optional metadata.
+  notConfigured,
   exceeded,
   unknown,
 }
@@ -78,11 +83,14 @@ class AiTokenBudgetDecision {
   final int? promptTokens;
   final int? availableInputTokens;
 
-  bool get canDispatch => status == AiTokenBudgetStatus.allowed;
+  bool get canDispatch =>
+      status == AiTokenBudgetStatus.allowed ||
+      status == AiTokenBudgetStatus.notConfigured;
 
   String? get errorCode {
     switch (status) {
       case AiTokenBudgetStatus.allowed:
+      case AiTokenBudgetStatus.notConfigured:
         return null;
       case AiTokenBudgetStatus.exceeded:
         return 'TOKEN_BUDGET_EXCEEDED';
@@ -92,12 +100,12 @@ class AiTokenBudgetDecision {
   }
 }
 
-/// Applies the plan's fail-closed generation-token budget before dispatch.
+/// Applies a configured generation-token budget before dispatch.
 ///
-/// The caller must supply token-count evidence bound to the exact selected
-/// model and an explicitly known protocol-overhead count. This policy
-/// deliberately does not tokenize, estimate from characters, truncate
-/// content, mutate the request or issue network calls.
+/// If a Cloud model has no context-window metadata, an exact matching Provider
+/// preflight is still required, but the optional capacity limit is not enforced
+/// locally. The Provider remains responsible for rejecting requests beyond its
+/// actual model limit. This does not permit estimates or missing token evidence.
 class AiTokenBudgetPolicy {
   const AiTokenBudgetPolicy();
 
@@ -130,8 +138,27 @@ class AiTokenBudgetPolicy {
     final sourceIsVerifiable = tokenEvidence != null &&
         _evidenceMatchesModel(model: model, evidence: tokenEvidence);
 
-    if (contextWindowTokens == null ||
-        maxOutputTokens == null ||
+    if (contextWindowTokens == null) {
+      final exactCloudPreflightAvailable =
+          model.runtimeKind == AiRuntimeKind.cloud &&
+              maxOutputTokens != null &&
+              promptTokens != null &&
+              countSource == AiTokenCountSource.providerPreflight &&
+              sourceIsVerifiable;
+      return AiTokenBudgetDecision(
+        status: exactCloudPreflightAvailable
+            ? AiTokenBudgetStatus.notConfigured
+            : AiTokenBudgetStatus.unknown,
+        countSource: countSource,
+        contextWindowTokens: null,
+        maxOutputTokens: maxOutputTokens,
+        protocolOverheadTokens: protocolOverheadTokens,
+        promptTokens: promptTokens,
+        availableInputTokens: null,
+      );
+    }
+
+    if (maxOutputTokens == null ||
         protocolOverheadTokens == null ||
         promptTokens == null ||
         countSource == AiTokenCountSource.unknown ||
