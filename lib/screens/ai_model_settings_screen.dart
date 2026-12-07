@@ -421,7 +421,9 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                     ' \u00b7 \u77e5\u8bc6\u5e93' +
                     (consent.allowKnowledge ? '\u5df2\u5141\u8bb8' : '\u672a\u5141\u8bb8') +
                     ' \u00b7 \u56fe\u7247' +
-                    (consent.allowUserImage ? '\u5df2\u5141\u8bb8' : '\u672a\u5141\u8bb8');
+                    (consent.allowUserImage ? '\u5df2\u5141\u8bb8' : '\u672a\u5141\u8bb8') +
+                    ' \u00b7 \u97f3\u9891' +
+                    (consent.allowUserAudio ? '\u5df2\u5141\u8bb8' : '\u672a\u5141\u8bb8');
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -493,6 +495,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
       var allowSessionState = existing?.allowSessionState ?? false;
       var allowKnowledge = existing?.allowKnowledge ?? false;
       var allowUserImage = existing?.allowUserImage ?? false;
+      var allowUserAudio = existing?.allowUserAudio ?? false;
       final action = await showFoldAwareDialog<_CloudConsentDialogAction>(
         context: context,
         builder: (dialogContext) => StatefulBuilder(
@@ -560,6 +563,17 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                         '\u5141\u8bb8\u5c06\u7528\u6237\u672c\u8f6e\u660e\u786e\u9644\u52a0\u7684\u56fe\u7247\u53d1\u9001\u7ed9\u5f53\u524d\u4f9b\u5e94\u5546\uff1b\u9ed8\u8ba4\u5173\u95ed\u3002',
                       ),
                     ),
+                    SwitchListTile(
+                      key: const ValueKey('provider-consent-user-audio'),
+                      contentPadding: EdgeInsets.zero,
+                      value: allowUserAudio,
+                      onChanged: (value) =>
+                          setDialogState(() => allowUserAudio = value),
+                      title: const Text('本轮音频附件'),
+                      subtitle: const Text(
+                        '允许将用户本轮明确附加的音频发送给当前供应商；默认关闭。',
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     const Text(
                       'API Key \u548c credentialRef \u4e0d\u5c5e\u4e8e\u6570\u636e\u8303\u56f4\u6388\u6743\u5185\u5bb9\uff0c\u4e0d\u4f1a\u5199\u5165\u6388\u6743\u8bb0\u5f55\u3002'
@@ -609,6 +623,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
             allowSessionState: allowSessionState,
             allowKnowledge: allowKnowledge,
             allowUserImage: allowUserImage,
+            allowUserAudio: allowUserAudio,
           ),
         );
         _message('云端数据范围授权已保存；未进行网络请求。');
