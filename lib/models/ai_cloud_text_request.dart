@@ -21,6 +21,22 @@ class AiCloudTextMessage {
       };
 }
 
+/// Provider-bound data-scope snapshot used to assemble one Cloud text request.
+/// The adapter rechecks that these scopes remain granted before each network call.
+class AiCloudTextRequestAuthorization {
+  const AiCloudTextRequestAuthorization({
+    required this.providerId,
+    required this.allowUserText,
+    this.allowSessionState = false,
+    this.allowKnowledge = false,
+  });
+
+  final String providerId;
+  final bool allowUserText;
+  final bool allowSessionState;
+  final bool allowKnowledge;
+}
+
 /// A complete, App-assembled prompt for one cloud text request.
 ///
 /// Evidence, session state and the response contract must already have been
@@ -29,15 +45,22 @@ class AiCloudTextMessage {
 class AiCloudTextRequest {
   AiCloudTextRequest({
     required List<AiCloudTextMessage> messages,
+    this.authorization,
   }) : messages = List<AiCloudTextMessage>.unmodifiable(messages) {
     if (this.messages.isEmpty ||
         !this.messages.any((message) => message.role == AiCloudTextRole.user) ||
         this.messages.any((message) => message.content.trim().isEmpty)) {
       throw ArgumentError('AI_CLOUD_TEXT_MESSAGES_INVALID');
     }
+    final scope = authorization;
+    if (scope != null &&
+        (scope.providerId.trim().isEmpty || !scope.allowUserText)) {
+      throw ArgumentError('AI_CLOUD_TEXT_AUTHORIZATION_INVALID');
+    }
   }
 
   final List<AiCloudTextMessage> messages;
+  final AiCloudTextRequestAuthorization? authorization;
 
   List<Map<String, Object?>> toOpenAiMessages() => List.unmodifiable(
         messages.map((message) => message.toOpenAiMap()),
