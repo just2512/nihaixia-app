@@ -157,7 +157,15 @@ class AiCloudReasoningRequestBuilder {
         ? ReasoningKnowledgeAnswerAdapter.evidenceIndexContext(promptRequest)
         : '';
 
-    return AiCloudTextRequest(messages: [
+    return AiCloudTextRequest(
+      authorization: AiCloudTextRequestAuthorization(
+        providerId: providerId,
+        allowUserText: true,
+        // Pin the scope snapshot that was used to assemble this prompt.
+        allowSessionState: consent.allowSessionState,
+        allowKnowledge: consent.allowKnowledge,
+      ),
+      messages: [
       const AiCloudTextMessage(
         role: AiCloudTextRole.system,
         content: _responseContract,

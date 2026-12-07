@@ -1,5 +1,6 @@
 import 'dart:convert';
 import '../models/ai_cloud_text_request.dart';
+import '../models/ai_cloud_reasoning_consent.dart';
 import '../models/ai_cloud_text_response.dart';
 import '../models/ai_model_config.dart';
 import '../models/ai_provider_config.dart';
@@ -38,21 +39,34 @@ class AiOpenAiResponsesResponse implements AiCloudTextCompletionResponse {
 /// Text-only explicit Responses protocol and matching exact input-token counter.
 /// Register this instance as both Gateway adapter and token evidence provider.
 class AiOpenAiResponsesAdapter implements AiModelTaskAdapter, AiTokenBudgetEvidenceProvider {
-  AiOpenAiResponsesAdapter({required AiHttpTransport transport}) : _transport=transport;
+  AiOpenAiResponsesAdapter({
+    required AiHttpTransport transport,
+    required Future<AiCloudReasoningConsent?> Function(AiProviderConfig provider)
+        loadConsent,
+  }) : _transport = transport,
+       _loadConsent = loadConsent;
   static const adapterIdentifier='openai-responses';
   static const protocolIdentifier='openai-responses-v1';
   static const _countPath='/responses/input_tokens';
   static const _responsePath='/responses';
   final AiHttpTransport _transport;
+  final Future<AiCloudReasoningConsent?> Function(AiProviderConfig provider)
+      _loadConsent;
   @override String get adapterId=>adapterIdentifier;
   @override String get protocolId=>protocolIdentifier;
   @override Set<AiTaskKind> get supportedTasks=>const {AiTaskKind.textReasoning};
 
   @override
   Future<AiTokenBudgetPreflight> preflight({required AiResolvedTaskModel model,required Object request,String? credential}) async {
-    final selected=_validate(model);
-    final token=_credential(credential);
-    final response=await _post(_endpoint(selected.$2,_countPath),token,_payload(selected.$1,_request(request)));
+    final selected = _validate(model);
+    final cloudRequest = _request(request);
+    await _requireCurrentConsent(selected.$2, cloudRequest);
+    final token = _credential(credential);
+    final response = await _post(
+      _endpoint(selected.$2, _countPath),
+      token,
+      _payload(selected.$1, cloudRequest),
+    );
     _success(response);
     final body=_object(response,'AI_OPENAI_RESPONSES_TOKEN_COUNT_INVALID');
     final count=body['input_tokens'];
@@ -73,9 +87,11 @@ class AiOpenAiResponsesAdapter implements AiModelTaskAdapter, AiTokenBudgetEvide
 
   @override
   Future<Object?> invoke({required AiResolvedTaskModel model,required Object request,String? credential}) async {
-    final selected=_validate(model);
-    final token=_credential(credential);
-    final payload=_payload(selected.$1,_request(request))
+    final selected = _validate(model);
+    final cloudRequest = _request(request);
+    await _requireCurrentConsent(selected.$2, cloudRequest);
+    final token = _credential(credential);
+    final payload = _payload(selected.$1, cloudRequest)
       ..['max_output_tokens']=selected.$1.maxOutputTokens
       ..['store']=false;
     final response=await _post(_endpoint(selected.$2,_responsePath),token,payload);
@@ -111,6 +127,53 @@ class AiOpenAiResponsesAdapter implements AiModelTaskAdapter, AiTokenBudgetEvide
   AiCloudTextRequest _request(Object value) {
     if(value is! AiCloudTextRequest) throw const AiOpenAiResponsesException('AI_OPENAI_RESPONSES_REQUEST_TYPE_INVALID');
     return value;
+  }
+
+  Future<void> _requireCurrentConsent(
+    AiProviderConfig provider,
+    AiCloudTextRequest request,
+  ) async {
+    final scope = request.authorization;
+    if (scope == null ||
+        scope.providerId != provider.providerId ||
+        !scope.allowUserText) {
+      throw const AiOpenAiResponsesException(
+        'AI_CLOUD_REQUEST_AUTHORIZATION_INVALID',
+      );
+    }
+
+    final AiCloudReasoningConsent? consent;
+    try {
+      consent = await _loadConsent(provider);
+    } on Object {
+      throw const AiOpenAiResponsesException(
+        'AI_CLOUD_CONSENT_STATUS_UNKNOWN',
+      );
+    }
+    if (consent == null) {
+      throw const AiOpenAiResponsesException('AI_CLOUD_CONSENT_REQUIRED');
+    }
+    if (consent.providerId != provider.providerId ||
+        consent.confirmedProviderId != provider.providerId) {
+      throw const AiOpenAiResponsesException(
+        'AI_CLOUD_PROVIDER_CONSENT_MISMATCH',
+      );
+    }
+    if (!consent.allowUserText) {
+      throw const AiOpenAiResponsesException(
+        'AI_CLOUD_USER_TEXT_SCOPE_NOT_AUTHORIZED',
+      );
+    }
+    if (scope.allowSessionState && !consent.allowSessionState) {
+      throw const AiOpenAiResponsesException(
+        'AI_CLOUD_SESSION_STATE_SCOPE_NOT_AUTHORIZED',
+      );
+    }
+    if (scope.allowKnowledge && !consent.allowKnowledge) {
+      throw const AiOpenAiResponsesException(
+        'AI_CLOUD_KNOWLEDGE_SCOPE_NOT_AUTHORIZED',
+      );
+    }
   }
 
   String _credential(String? value) {

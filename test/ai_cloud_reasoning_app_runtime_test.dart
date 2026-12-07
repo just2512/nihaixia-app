@@ -269,6 +269,69 @@ void main() {
   );
 
   test(
+    'revoking the granted Knowledge scope after token preflight blocks generation',
+    () async {
+      await configureCloudText(
+        protocolAdapterId: AiOpenAiResponsesAdapter.adapterIdentifier,
+        apiProtocolId: AiOpenAiResponsesAdapter.protocolIdentifier,
+      );
+      final provider = (await repository.getProvider('provider-cloud-text'))!;
+      final paths = <String>[];
+      final client = MockClient((request) async {
+        paths.add(request.url.path);
+        if (request.url.path == '/v1/responses/input_tokens') {
+          // Narrow the persisted grant while exact token counting is in flight.
+          await consentRepository.saveForProvider(
+            provider,
+            allowUserText: true,
+            allowSessionState: false,
+            allowKnowledge: false,
+          );
+          return http.Response(
+            jsonEncode({
+              'object': 'response.input_tokens',
+              'input_tokens': 128,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('generation must not be sent', 500);
+      });
+      final transport = AiHttpTransport(client: client);
+      final runtime = await AiCloudReasoningAppRuntime.createIfCloudConfigured(
+        accessCoordinator: accessCoordinator,
+        repository: repository,
+        consentRepository: consentRepository,
+        credentialVault: vault,
+        transport: transport,
+      );
+
+      expect(runtime, isNotNull);
+      await expectLater(
+        runtime!.dispatchText(
+          reasoningRequest: request(),
+          knowledge: const AssistantKnowledgeContextResult(
+            text: '本轮已授权的学习资料正文',
+          ),
+          roleContext: '当前角色：学习助手。',
+          sessionState: null,
+        ),
+        throwsA(
+          isA<AiCloudReasoningDispatchException>().having(
+            (error) => error.code,
+            'code',
+            'AI_CLOUD_KNOWLEDGE_SCOPE_NOT_AUTHORIZED',
+          ),
+        ),
+      );
+      expect(paths, ['/v1/responses/input_tokens']);
+      runtime!.dispose();
+      client.close();
+    },
+  );
+
+  test(
     'Chat Completions without matching preflight remains TOKEN_BUDGET_UNKNOWN',
     () async {
       await configureCloudText(
