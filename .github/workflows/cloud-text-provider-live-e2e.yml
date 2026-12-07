@@ -36,17 +36,33 @@ concurrency:
 
 jobs:
   live-provider-e2e:
-    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'text'
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'text' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - name: Validate exact target SHA
+      - name: Check out trusted master history
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate exact target SHA is already merged to master
         shell: pwsh
         env:
           TARGET_SHA: ${{ inputs.target_sha }}
         run: |
-          if ($env:TARGET_SHA -notmatch '^[0-9a-f]{40}$') {
+          $target = $env:TARGET_SHA.ToLowerInvariant()
+          if ($target -notmatch '^[0-9a-f]{40}$') {
             throw "target_sha must be an exact 40-character commit SHA."
+          }
+          $resolved = git rev-parse --verify "${target}^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($resolved)) {
+            throw "LIVE_PROVIDER_TARGET_COMMIT_NOT_FOUND"
+          }
+          git merge-base --is-ancestor $resolved HEAD
+          if ($LASTEXITCODE -ne 0) {
+            throw "LIVE_PROVIDER_TARGET_SHA_NOT_MERGED_TO_MASTER"
           }
 
       - name: Checkout exact target commit
@@ -71,6 +87,7 @@ jobs:
           YANJI_CLOUD_TEXT_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_TEXT_E2E_BASE_URL }}
           YANJI_CLOUD_TEXT_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_TEXT_E2E_API_KEY }}
           YANJI_CLOUD_TEXT_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_TEXT_E2E_MODEL_ID }}
+          YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS: ${{ secrets.YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS }}
         run: ./tool/run_cloud_text_provider_live_e2e.ps1
 
       - name: Record sanitized result
@@ -86,17 +103,33 @@ jobs:
           "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
 
   live-embedding-provider-e2e:
-    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'embedding'
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'embedding' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - name: Validate exact target SHA
+      - name: Check out trusted master history
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate exact target SHA is already merged to master
         shell: pwsh
         env:
           TARGET_SHA: ${{ inputs.target_sha }}
         run: |
-          if ($env:TARGET_SHA -notmatch '^[0-9a-f]{40}$') {
+          $target = $env:TARGET_SHA.ToLowerInvariant()
+          if ($target -notmatch '^[0-9a-f]{40}$') {
             throw "target_sha must be an exact 40-character commit SHA."
+          }
+          $resolved = git rev-parse --verify "${target}^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($resolved)) {
+            throw "LIVE_PROVIDER_TARGET_COMMIT_NOT_FOUND"
+          }
+          git merge-base --is-ancestor $resolved HEAD
+          if ($LASTEXITCODE -ne 0) {
+            throw "LIVE_PROVIDER_TARGET_SHA_NOT_MERGED_TO_MASTER"
           }
 
       - name: Checkout exact target commit
@@ -141,17 +174,33 @@ jobs:
           "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
 
   live-reranker-provider-e2e:
-    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'reranking'
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'reranking' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - name: Validate exact target SHA
+      - name: Check out trusted master history
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate exact target SHA is already merged to master
         shell: pwsh
         env:
           TARGET_SHA: ${{ inputs.target_sha }}
         run: |
-          if ($env:TARGET_SHA -notmatch '^[0-9a-f]{40}$') {
+          $target = $env:TARGET_SHA.ToLowerInvariant()
+          if ($target -notmatch '^[0-9a-f]{40}$') {
             throw "target_sha must be an exact 40-character commit SHA."
+          }
+          $resolved = git rev-parse --verify "${target}^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($resolved)) {
+            throw "LIVE_PROVIDER_TARGET_COMMIT_NOT_FOUND"
+          }
+          git merge-base --is-ancestor $resolved HEAD
+          if ($LASTEXITCODE -ne 0) {
+            throw "LIVE_PROVIDER_TARGET_SHA_NOT_MERGED_TO_MASTER"
           }
 
       - name: Checkout exact target commit
@@ -196,17 +245,33 @@ jobs:
           "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
 
   live-image-provider-e2e:
-    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'image'
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'image' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - name: Validate exact target SHA
+      - name: Check out trusted master history
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate exact target SHA is already merged to master
         shell: pwsh
         env:
           TARGET_SHA: ${{ inputs.target_sha }}
         run: |
-          if ($env:TARGET_SHA -notmatch '^[0-9a-f]{40}$') {
+          $target = $env:TARGET_SHA.ToLowerInvariant()
+          if ($target -notmatch '^[0-9a-f]{40}$') {
             throw "target_sha must be an exact 40-character commit SHA."
+          }
+          $resolved = git rev-parse --verify "${target}^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($resolved)) {
+            throw "LIVE_PROVIDER_TARGET_COMMIT_NOT_FOUND"
+          }
+          git merge-base --is-ancestor $resolved HEAD
+          if ($LASTEXITCODE -ne 0) {
+            throw "LIVE_PROVIDER_TARGET_SHA_NOT_MERGED_TO_MASTER"
           }
 
       - name: Checkout exact target commit
@@ -247,17 +312,33 @@ jobs:
           "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
 
   live-audio-provider-e2e:
-    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'audio'
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'audio' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - name: Validate exact target SHA
+      - name: Check out trusted master history
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate exact target SHA is already merged to master
         shell: pwsh
         env:
           TARGET_SHA: ${{ inputs.target_sha }}
         run: |
-          if ($env:TARGET_SHA -notmatch '^[0-9a-f]{40}$') {
+          $target = $env:TARGET_SHA.ToLowerInvariant()
+          if ($target -notmatch '^[0-9a-f]{40}$') {
             throw "target_sha must be an exact 40-character commit SHA."
+          }
+          $resolved = git rev-parse --verify "${target}^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($resolved)) {
+            throw "LIVE_PROVIDER_TARGET_COMMIT_NOT_FOUND"
+          }
+          git merge-base --is-ancestor $resolved HEAD
+          if ($LASTEXITCODE -ne 0) {
+            throw "LIVE_PROVIDER_TARGET_SHA_NOT_MERGED_TO_MASTER"
           }
 
       - name: Checkout exact target commit

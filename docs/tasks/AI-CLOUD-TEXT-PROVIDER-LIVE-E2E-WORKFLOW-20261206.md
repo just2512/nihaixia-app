@@ -51,3 +51,12 @@ Run one explicitly selected live Provider contract (Cloud text, Cloud Embedding,
 - For `image`, the manual job injects only the task-specific `YANJI_CLOUD_IMAGE_E2E_*` secrets and runs the image Adapter test file at the exact target SHA.
 - The live test uses a small generated geometric PNG fixture, performs one real `/responses/input_tokens` preflight and one `/responses` generation request, and requires positive provider-reported token evidence and non-empty assistant text.
 - This validates the image Adapter protocol against the selected Provider only; persisted consent/Gateway composition, chat/interview attachment callsite wiring, audio understanding and Find N2 acceptance remain separate.
+
+
+## 2026-12-07 Stage 3 Cloud Text live-harness correction
+
+- **Defect:** the manual workflow referenced `tool/run_cloud_text_provider_live_e2e.ps1`, but neither that runner nor its Dart harness existed in the repository. The workflow also omitted the `YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS` Secret documented by this task, so it could not create a valid Cloud text ModelConfig.
+- **Code:** add `tool/run_cloud_text_provider_live_e2e.ps1` and `tool/provider_e2e/cloud_text_provider_live_e2e_test.dart`. The harness seeds a temporary FFI database, an in-memory test Vault, one explicitly selected Responses Provider/Model, and userText-only consent; it calls the existing `AiCloudReasoningAppRuntime` and validates one provider token-preflight plus one generation request against the strict ReasoningResponse v1 contract. Only endpoint/method metadata is retained.
+- **Secrets:** the Text job now injects the exact context-window Secret required by ModelConfig. The runner validates HTTPS and a positive context window; no context-window estimate is substituted.
+- **Trust boundary:** all live task jobs require manual dispatch from `master` by the repository owner. They check that the target SHA is an existing commit already merged into master before checking out it with no persisted checkout credentials. This prevents passing repository Secrets to unmerged PR/fork code. The real request remains opt-in and is not part of PR regression.
+- **Status:** this correction makes the workflow executable; it does not make the actual Provider E2E PASS. Status remains MISSING until a manual `task=text`, `confirm_live_provider_call=yes` run completes against a trusted merged SHA. No image/audio functionality or UI entry is added.
