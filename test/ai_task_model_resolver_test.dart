@@ -92,12 +92,13 @@ void main() {
     String id = 'provider-1',
     String? credentialRef,
     bool enabled = true,
+    String protocolAdapterId = 'provider-chat-v1',
   }) async {
     await repository.saveProvider(
       AiProviderConfig(
         providerId: id,
         displayName: 'Provider',
-        protocolAdapterId: 'provider-chat-v1',
+        protocolAdapterId: protocolAdapterId,
         baseUrl: 'https://api.example.test/v1',
         credentialRef: credentialRef,
         enabled: enabled,
@@ -312,6 +313,46 @@ void main() {
     );
     final reResolved = await resolver.resolve(AiTaskKind.imageUnderstanding);
     expect(reResolved.modelConfig?.modelConfigId, 'cloud-text-2');
+  });
+
+  test('explicit Audio selection resolves its own Cloud model and credential', () async {
+    final credentialRef = await saveCredential();
+    await saveProvider(
+      credentialRef: credentialRef,
+      protocolAdapterId: 'openai-responses',
+    );
+    await repository.saveModelConfig(
+      AiModelConfig(
+        modelConfigId: 'cloud-audio-1',
+        displayName: 'Cloud audio',
+        taskKind: AiTaskKind.audioUnderstanding,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'audio-model-id',
+        providerId: 'provider-1',
+        apiProtocolId: 'openai-responses-v1',
+        contextWindowTokens: 32768,
+        maxOutputTokens: 4096,
+      ),
+    );
+    await repository.saveTaskSelection(
+      AiTaskModelSelection(
+        taskKind: AiTaskKind.audioUnderstanding,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfigId: 'cloud-audio-1',
+      ),
+    );
+
+    final resolved = await resolver.resolve(AiTaskKind.audioUnderstanding);
+
+    expect(resolved.requestedTaskKind, AiTaskKind.audioUnderstanding);
+    expect(resolved.selectionMode, AiTaskModelSelectionMode.explicit);
+    expect(resolved.modelConfig?.taskKind, AiTaskKind.audioUnderstanding);
+    expect(resolved.modelConfig?.modelConfigId, 'cloud-audio-1');
+    expect(resolved.modelConfig?.modelIdentifier, 'audio-model-id');
+    expect(resolved.provider?.providerId, 'provider-1');
+    expect(resolved.credentialRef, credentialRef);
+    expect(resolved.adapterId, 'openai-responses');
+    expect(resolved.protocolId, 'openai-responses-v1');
   });
 
   test('inheritance without a current text model fails instead of guessing', () async {
