@@ -1380,8 +1380,13 @@ void main() {
       );
       final transport = AiHttpTransport();
       addTearDown(transport.close);
-      final response = await AiOpenAiEmbeddingAdapter(
-        transport: transport,
+      final response = await _embeddingAdapter(
+        transport,
+        loadConsent: (provider) async => _embeddingAdapterConsent(
+          providerId: provider.providerId,
+          allowUserText: true,
+          allowKnowledge: true,
+        ),
       ).invoke(
         model: resolved,
         request: request,
