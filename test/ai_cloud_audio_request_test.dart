@@ -152,6 +152,61 @@ void main() {
       );
     });
 
+    test(
+      'rejects WAV encoding, channel, sample-rate and sample-width drift',
+      () {
+        final unsupported = <List<int>>[
+          // IEEE float instead of the recorder's PCM format.
+          _wave(
+            format: const [
+              0x03, 0x00, 0x01, 0x00, 0x00, 0x3e, 0x00, 0x00,
+              0x00, 0x7d, 0x00, 0x00, 0x02, 0x00, 0x10, 0x00,
+            ],
+            data: const [0x01, 0x00],
+          ),
+          // Stereo instead of mono.
+          _wave(
+            format: const [
+              0x01, 0x00, 0x02, 0x00, 0x00, 0x3e, 0x00, 0x00,
+              0x00, 0xfa, 0x00, 0x00, 0x04, 0x00, 0x10, 0x00,
+            ],
+            data: const [0x01, 0x00, 0x02, 0x00],
+          ),
+          // 48 kHz instead of 16 kHz.
+          _wave(
+            format: const [
+              0x01, 0x00, 0x01, 0x00, 0x80, 0xbb, 0x00, 0x00,
+              0x00, 0x77, 0x01, 0x00, 0x02, 0x00, 0x10, 0x00,
+            ],
+            data: const [0x01, 0x00],
+          ),
+          // 8-bit samples instead of 16-bit samples.
+          _wave(
+            format: const [
+              0x01, 0x00, 0x01, 0x00, 0x80, 0x3e, 0x00, 0x00,
+              0x00, 0x7d, 0x00, 0x00, 0x01, 0x00, 0x08, 0x00,
+            ],
+            data: const [0x01],
+          ),
+          // A 16-bit PCM data chunk must contain complete sample frames.
+          _wave(
+            format: const [
+              0x01, 0x00, 0x01, 0x00, 0x80, 0x3e, 0x00, 0x00,
+              0x00, 0x7d, 0x00, 0x00, 0x02, 0x00, 0x10, 0x00,
+            ],
+            data: const [0x01],
+          ),
+        ];
+
+        for (final payload in unsupported) {
+          expect(
+            () => AiCloudAudioRequest(audioBytes: payload),
+            throwsArgumentError,
+          );
+        }
+      },
+    );
+
     test('rejects malformed chunk lengths and missing required chunks', () {
       final badDeclaredSize = [...validWave]..[4] = validWave[4] - 1;
       expect(
