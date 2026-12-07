@@ -31,6 +31,9 @@ AiResolvedTaskModel _resolved({
   String modelIdentifier = 'deepseek/deepseek-v4.1-flash-1017-free',
   String protocolIdentifier = 'openai-chat-completions-v1',
   String providerProtocol = 'openai-chat-completions',
+  bool providerEnabled = true,
+  bool modelEnabled = true,
+  String? configProviderId,
 }) {
   final provider = AiProviderConfig(
     providerId: providerId,
@@ -38,6 +41,7 @@ AiResolvedTaskModel _resolved({
     protocolAdapterId: providerProtocol,
     baseUrl: baseUrl,
     credentialRef: 'aicred:v1:opaque-reference',
+    enabled: providerEnabled,
   );
   final model = AiModelConfig(
     modelConfigId: 'model-$providerId',
@@ -45,8 +49,9 @@ AiResolvedTaskModel _resolved({
     taskKind: AiTaskKind.textReasoning,
     runtimeKind: AiRuntimeKind.cloud,
     modelIdentifier: modelIdentifier,
-    providerId: provider.providerId,
+    providerId: configProviderId ?? provider.providerId,
     apiProtocolId: protocolIdentifier,
+    enabled: modelEnabled,
     contextWindowTokens: 32768,
     maxOutputTokens: 1024,
   );
@@ -324,6 +329,52 @@ void main() {
       );
       expect(calls, 0);
     });
+
+    test(
+      'rejects disabled or Provider-mismatched model bindings before HTTP',
+      () async {
+        var calls = 0;
+        final client = _StreamResponseClient((request) async {
+          calls++;
+          return http.StreamedResponse(
+            _split(_validStream('{"answer":"unexpected"}')),
+            200,
+            headers: const {'content-type': 'text/event-stream'},
+          );
+        });
+        final transport = AiHttpTransport(client: client);
+        addTearDown(transport.close);
+        final adapter = AiOpenAiChatCompletionsAdapter(transport: transport);
+
+        final cases = [
+          (
+            model: _resolved(modelEnabled: false),
+            code: 'disabled-model',
+          ),
+          (
+            model: _resolved(providerEnabled: false),
+            code: 'disabled-provider',
+          ),
+          (
+            model: _resolved(configProviderId: 'different-provider'),
+            code: 'provider-binding-mismatch',
+          ),
+        ];
+        for (final item in cases) {
+          await expectLater(
+            adapter.invoke(
+              model: item.model,
+              request: _request(),
+              credential: 'must-not-be-sent',
+            ),
+            throwsA(adapterError('AI_OPENAI_CHAT_MODEL_CONTRACT_MISMATCH')),
+            reason: item.code,
+          );
+        }
+
+        expect(calls, 0);
+      },
+    );
 
     test('maps HTTP authorization and rate-limit failures without body leakage or retry',
         () async {
