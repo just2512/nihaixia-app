@@ -15,19 +15,21 @@ AiResolvedTaskModel _resolved({
   AiRuntimeKind runtime = AiRuntimeKind.cloud,
   AiTaskModelSelectionMode selection =
       AiTaskModelSelectionMode.explicit,
+  String baseUrl = 'https://provider.example.test/v1',
+  String modelIdentifier = 'model-identifier',
 }) {
   final provider = AiProviderConfig(
     providerId: 'provider-a',
     displayName: 'Provider A',
     protocolAdapterId: 'openai-responses',
-    baseUrl: 'https://provider.example.test/v1',
+    baseUrl: baseUrl,
   );
   final model = AiModelConfig(
     modelConfigId: 'model-a',
     displayName: 'Model A',
     taskKind: modelTask,
     runtimeKind: runtime,
-    modelIdentifier: 'model-identifier',
+    modelIdentifier: modelIdentifier,
     providerId: runtime == AiRuntimeKind.cloud ? provider.providerId : null,
     localAssetId: runtime == AiRuntimeKind.local ? 'local-asset' : null,
     apiProtocolId:
@@ -65,6 +67,35 @@ AiCloudReasoningConsent _consent({
 
 void main() {
   group('AiCloudImageInvocationService', () {
+    test('dispatch snapshot rejects provider and model configuration drift',
+        () async {
+      final original = _resolved();
+      final image = _image();
+      final pinned = AiCloudImageDispatchRequest.pin(
+        image: image,
+        provider: original.provider!,
+        model: original.modelConfig!,
+      );
+
+      expect(pinned.matches(original), isTrue);
+      expect(
+        pinned.matches(_resolved(baseUrl: 'https://changed.example.test/v1')),
+        isFalse,
+      );
+      expect(
+        pinned.matches(_resolved(modelIdentifier: 'changed-model')),
+        isFalse,
+      );
+      expect(
+        () => pinned.providerSnapshot['probe'] = true,
+        throwsUnsupportedError,
+      );
+      expect(
+        () => pinned.modelSnapshot['probe'] = true,
+        throwsUnsupportedError,
+      );
+    });
+
     test('requires provider-bound image scope before dispatch', () async {
       var gatewayCalls = 0;
       final service = AiCloudImageInvocationService(
