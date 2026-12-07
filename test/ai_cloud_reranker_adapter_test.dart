@@ -122,6 +122,31 @@ AiCloudRerankerRequest _request({
       ],
 );
 
+
+AiCloudReasoningConsent _adapterConsent({
+  String providerId = 'user-provider',
+  String? confirmedProviderId,
+  bool allowUserText = true,
+  bool allowKnowledge = true,
+}) =>
+    AiCloudReasoningConsent(
+      providerId: providerId,
+      confirmedProviderId: confirmedProviderId ?? providerId,
+      allowUserText: allowUserText,
+      allowSessionState: false,
+      allowKnowledge: allowKnowledge,
+    );
+
+AiOrderedCandidateIdsRerankerAdapter _adapter(
+  AiHttpTransport transport, {
+  Future<AiCloudReasoningConsent?> Function(AiProviderConfig provider)?
+      loadConsent,
+}) =>
+    AiOrderedCandidateIdsRerankerAdapter(
+      transport: transport,
+      loadConsent: loadConsent ?? (_) async => _adapterConsent(),
+    );
+
 Map<String, Object?> _payload({
   Object? ids = const ['candidate-b', 'candidate-a'],
 }) => {'ordered_candidate_ids': ids};
@@ -165,9 +190,7 @@ void main() {
           }),
         );
         addTearDown(transport.close);
-        final adapter = AiOrderedCandidateIdsRerankerAdapter(
-          transport: transport,
-        );
+        final adapter = _adapter(transport);
 
         final selectedModel =
             _resolved(baseUrl: 'https://custom.example.test/proxy/v2/');
@@ -213,9 +236,7 @@ void main() {
           }),
         );
         addTearDown(transport.close);
-        final adapter = AiOrderedCandidateIdsRerankerAdapter(
-          transport: transport,
-        );
+        final adapter = _adapter(transport);
         final preparedModel = _resolved();
         final request = _request(boundModel: preparedModel);
         final changedModels = [
@@ -269,9 +290,7 @@ void main() {
         }),
       );
       addTearDown(transport.close);
-      final adapter = AiOrderedCandidateIdsRerankerAdapter(
-        transport: transport,
-      );
+      final adapter = _adapter(transport);
 
       final cases = [
         _resolved(providerProtocol: 'other-adapter'),
@@ -312,9 +331,7 @@ void main() {
         }),
       );
       addTearDown(transport.close);
-      final adapter = AiOrderedCandidateIdsRerankerAdapter(
-        transport: transport,
-      );
+      final adapter = _adapter(transport);
 
       await expectLater(
         adapter.invoke(
@@ -415,9 +432,7 @@ void main() {
           client: _ResponseClient((_) async => _jsonResponse(item.payload)),
         );
         addTearDown(transport.close);
-        final adapter = AiOrderedCandidateIdsRerankerAdapter(
-          transport: transport,
-        );
+        final adapter = _adapter(transport);
         await expectLater(
           adapter.invoke(
             model: _resolved(),
@@ -449,9 +464,7 @@ void main() {
             ),
           );
           addTearDown(transport.close);
-          final adapter = AiOrderedCandidateIdsRerankerAdapter(
-            transport: transport,
-          );
+          final adapter = _adapter(transport);
           await expectLater(
             adapter.invoke(
               model: _resolved(),
@@ -478,9 +491,7 @@ void main() {
         ),
       );
       addTearDown(redirectTransport.close);
-      final adapter = AiOrderedCandidateIdsRerankerAdapter(
-        transport: redirectTransport,
-      );
+      final adapter = _adapter(redirectTransport);
       await expectLater(
         adapter.invoke(
           model: _resolved(),
@@ -497,9 +508,7 @@ void main() {
         ),
       );
       addTearDown(mediaTransport.close);
-      final mediaAdapter = AiOrderedCandidateIdsRerankerAdapter(
-        transport: mediaTransport,
-      );
+      final mediaAdapter = _adapter(mediaTransport);
       await expectLater(
         mediaAdapter.invoke(
           model: _resolved(),
@@ -522,9 +531,7 @@ void main() {
           ),
         );
         addTearDown(transport.close);
-        final adapter = AiOrderedCandidateIdsRerankerAdapter(
-          transport: transport,
-        );
+        final adapter = _adapter(transport);
 
         final result = await adapter.invoke(
           model: _resolved(),
@@ -546,9 +553,7 @@ void main() {
           requestTimeout: const Duration(milliseconds: 20),
         );
         addTearDown(timeoutTransport.close);
-        final timeoutAdapter = AiOrderedCandidateIdsRerankerAdapter(
-          transport: timeoutTransport,
-        );
+        final timeoutAdapter = _adapter(timeoutTransport);
         await expectLater(
           timeoutAdapter.invoke(
             model: _resolved(),
@@ -564,9 +569,7 @@ void main() {
           }),
         );
         addTearDown(networkTransport.close);
-        final networkAdapter = AiOrderedCandidateIdsRerankerAdapter(
-          transport: networkTransport,
-        );
+        final networkAdapter = _adapter(networkTransport);
         await expectLater(
           networkAdapter.invoke(
             model: _resolved(),
@@ -590,9 +593,7 @@ void main() {
         }),
       );
       addTearDown(transport.close);
-      final adapter = AiOrderedCandidateIdsRerankerAdapter(
-        transport: transport,
-      );
+      final adapter = _adapter(transport);
 
       final response = await adapter.invoke(
         model: _resolved(),
@@ -617,9 +618,7 @@ void main() {
         }),
       );
       addTearDown(transport.close);
-      final adapter = AiOrderedCandidateIdsRerankerAdapter(
-        transport: transport,
-      );
+      final adapter = _adapter(transport);
 
       for (final credential in ['', ' \t\n ']) {
         await expectLater(
@@ -643,9 +642,7 @@ void main() {
         }),
       );
       addTearDown(transport.close);
-      final adapter = AiOrderedCandidateIdsRerankerAdapter(
-        transport: transport,
-      );
+      final adapter = _adapter(transport);
 
       for (final credential in [
         'secret\r\nX-Injected: yes',
@@ -663,6 +660,76 @@ void main() {
       expect(calls, 0);
     });
   });
+
+  test(
+    'rechecks current Provider-bound scopes immediately before HTTP',
+    () async {
+      var calls = 0;
+      var consentLoads = 0;
+      final transport = AiHttpTransport(
+        client: _ResponseClient((_) async {
+          calls++;
+          return _jsonResponse(_payload());
+        }),
+      );
+      addTearDown(transport.close);
+      final adapter = _adapter(
+        transport,
+        loadConsent: (provider) async {
+          consentLoads++;
+          expect(provider.providerId, 'user-provider');
+          // Model selection was already resolved and consent was initially
+          // granted by the Invocation Service; knowledge scope is now revoked.
+          return _adapterConsent(allowKnowledge: false);
+        },
+      );
+
+      await expectLater(
+        adapter.invoke(
+          model: _resolved(),
+          request: _request(),
+          credential: 'secret',
+        ),
+        throwsA(
+          _adapterError(
+            'AI_CLOUD_RERANKER_KNOWLEDGE_SCOPE_NOT_AUTHORIZED',
+          ),
+        ),
+      );
+      expect(consentLoads, 1);
+      expect(calls, 0);
+    },
+  );
+
+  test(
+    'unknown current consent state blocks HTTP without exposing loader error',
+    () async {
+      var calls = 0;
+      final transport = AiHttpTransport(
+        client: _ResponseClient((_) async {
+          calls++;
+          return _jsonResponse(_payload());
+        }),
+      );
+      addTearDown(transport.close);
+      final adapter = _adapter(
+        transport,
+        loadConsent: (_) async => throw StateError('private consent detail'),
+      );
+
+      await expectLater(
+        adapter.invoke(
+          model: _resolved(),
+          request: _request(),
+          credential: 'secret',
+        ),
+        throwsA(
+          _adapterError('AI_CLOUD_RERANKER_CONSENT_STATUS_UNKNOWN'),
+        ),
+      );
+      expect(calls, 0);
+    },
+  );
 
   group('AiCloudRerankerInvocationService', () {
     AiCloudReasoningConsent consent({
@@ -1065,9 +1132,7 @@ void main() {
       );
       final transport = AiHttpTransport();
       addTearDown(transport.close);
-      final response = await AiOrderedCandidateIdsRerankerAdapter(
-        transport: transport,
-      ).invoke(
+      final response = await _adapter(transport).invoke(
         model: resolved,
         request: request,
         credential: apiKey,
