@@ -66,7 +66,7 @@ class AiCloudReasoningConsentRepository {
     final isImageSchema =
         schemaVersion == _imageSchemaVersion || schemaVersion == _schemaVersion;
     final isCurrent = schemaVersion == _schemaVersion;
-    if ((!isLegacyTextOnly && !isCurrent) ||
+    if ((!isLegacyTextOnly && !isImageSchema) ||
         stored['providerId'] != provider.providerId ||
         stored['protocolAdapterId'] != provider.protocolAdapterId ||
         stored['baseUrl'] != provider.baseUrl ||
