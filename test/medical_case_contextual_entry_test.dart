@@ -25,6 +25,8 @@ void main() {
   });
 
   setUp(() async {
+    // Contextual Ask AI entry opens the Native Local Assistant in this suite.
+    LocalAiInterviewScreen.testDefaultCloudTextSelection = false;
     DatabaseHelper.configureTestDatabase(
       'medical_case_contextual_entry_${_databaseSequence++}.db',
       factory: databaseFactoryFfi,
@@ -33,6 +35,7 @@ void main() {
   });
 
   tearDown(() async {
+    LocalAiInterviewScreen.testDefaultCloudTextSelection = null;
     await DatabaseHelper.closeTestDatabase();
   });
 
