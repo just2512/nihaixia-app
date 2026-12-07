@@ -257,27 +257,28 @@ void main() {
     test(
       'requires local runtime counts to match selected asset and fingerprint',
       () {
-      final valid = policy.evaluate(
-        model: localText(),
-        tokenEvidence: localEvidence(),
-        protocolOverheadTokens: 8,
-      );
-      final wrongAsset = policy.evaluate(
-        model: localText(),
-        tokenEvidence: localEvidence(localAssetId: 'other-asset'),
-        protocolOverheadTokens: 8,
-      );
-      final wrongFingerprint = policy.evaluate(
-        model: localText(),
-        tokenEvidence: localEvidence(modelFingerprint: 'other-fingerprint'),
-        protocolOverheadTokens: 8,
-      );
+        final valid = policy.evaluate(
+          model: localText(),
+          tokenEvidence: localEvidence(),
+          protocolOverheadTokens: 8,
+        );
+        final wrongAsset = policy.evaluate(
+          model: localText(),
+          tokenEvidence: localEvidence(localAssetId: 'other-asset'),
+          protocolOverheadTokens: 8,
+        );
+        final wrongFingerprint = policy.evaluate(
+          model: localText(),
+          tokenEvidence: localEvidence(modelFingerprint: 'other-fingerprint'),
+          protocolOverheadTokens: 8,
+        );
 
-      expect(valid.status, AiTokenBudgetStatus.allowed);
-      expect(valid.availableInputTokens, 88);
-      expect(wrongAsset.status, AiTokenBudgetStatus.unknown);
-      expect(wrongFingerprint.status, AiTokenBudgetStatus.unknown);
-    });
+        expect(valid.status, AiTokenBudgetStatus.allowed);
+        expect(valid.availableInputTokens, 88);
+        expect(wrongAsset.status, AiTokenBudgetStatus.unknown);
+        expect(wrongFingerprint.status, AiTokenBudgetStatus.unknown);
+      },
+    );
 
     test('rejects local runtime evidence for a cloud model', () {
       final evidence = localEvidence();
