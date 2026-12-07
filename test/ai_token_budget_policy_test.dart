@@ -207,6 +207,19 @@ void main() {
       expect(decision.errorCode, 'TOKEN_BUDGET_EXCEEDED');
     });
 
+    test('rejects a negative remaining input capacity even for an empty prompt', () {
+      final decision = policy.evaluate(
+        model: cloudText(contextWindowTokens: 32, maxOutputTokens: 31),
+        tokenEvidence: tokenizerEvidence(tokens: 0),
+        protocolOverheadTokens: 2,
+      );
+
+      expect(decision.status, AiTokenBudgetStatus.exceeded);
+      expect(decision.canDispatch, isFalse);
+      expect(decision.availableInputTokens, -1);
+      expect(decision.errorCode, 'TOKEN_BUDGET_EXCEEDED');
+    });
+
     test('keeps missing token evidence UNKNOWN without estimating text', () {
       final decision = policy.evaluate(
         model: cloudText(),
