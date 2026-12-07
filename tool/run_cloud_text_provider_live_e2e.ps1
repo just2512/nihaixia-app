@@ -5,8 +5,7 @@ $ErrorActionPreference = "Stop"
 $requiredVariables = @(
   "YANJI_CLOUD_TEXT_E2E_BASE_URL",
   "YANJI_CLOUD_TEXT_E2E_API_KEY",
-  "YANJI_CLOUD_TEXT_E2E_MODEL_ID",
-  "YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS"
+  "YANJI_CLOUD_TEXT_E2E_MODEL_ID"
 )
 
 $missing = @(
@@ -30,14 +29,6 @@ if ($uri.Scheme -ne "https" -or [string]::IsNullOrWhiteSpace($uri.Host) -or
     -not [string]::IsNullOrEmpty($uri.Query) -or
     -not [string]::IsNullOrEmpty($uri.Fragment)) {
   throw "LIVE_PROVIDER_E2E_BASE_URL_INVALID"
-}
-
-$contextWindow = 0
-if (-not [int]::TryParse(
-    [Environment]::GetEnvironmentVariable("YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS"),
-    [ref]$contextWindow
-  ) -or $contextWindow -le 1024) {
-  throw "LIVE_PROVIDER_E2E_CONTEXT_WINDOW_INVALID"
 }
 
 if (-not (Get-Command flutter -ErrorAction SilentlyContinue)) {
