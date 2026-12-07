@@ -121,9 +121,12 @@ class AiCloudReasoningAppRuntime {
 
     final httpTransport = transport ?? AiHttpTransport();
     final ownsTransport = transport == null;
+    final consentStore =
+        consentRepository ?? AiCloudReasoningConsentRepository();
     try {
       final responsesAdapter = AiOpenAiResponsesAdapter(
         transport: httpTransport,
+        loadConsent: consentStore.loadForProvider,
       );
       final chatCompletionsAdapter = AiOpenAiChatCompletionsAdapter(
         transport: httpTransport,
@@ -145,8 +148,6 @@ class AiCloudReasoningAppRuntime {
         tokenBudgetPolicy: const AiTokenBudgetPolicy(),
       );
       final dispatcher = AiCloudReasoningDispatcher.fromGateway(gateway);
-      final consentStore =
-          consentRepository ?? AiCloudReasoningConsentRepository();
       final invocation = AiCloudReasoningInvocationService.fromDependencies(
         taskModelResolver: resolver,
         loadConsent: consentStore.loadForProvider,
