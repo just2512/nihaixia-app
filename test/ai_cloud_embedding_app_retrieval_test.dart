@@ -66,6 +66,8 @@ AiResolvedTaskModel _localEmbedding() {
 CandidateEvidenceBatch _emptyBatch({
   required String requestId,
   required String originalQuery,
+  String queryId = 'embedding-query',
+  String embeddingQuery = 'query',
   CandidateEvidenceBatchStatus status = CandidateEvidenceBatchStatus.missing,
   List<String> diagnostics = const ['AI_EMBEDDING_VECTOR_NO_MATCHES'],
 }) =>
@@ -74,8 +76,8 @@ CandidateEvidenceBatch _emptyBatch({
       originalQuery: originalQuery,
       derivedQueries: [
         DerivedEvidenceQuery(
-          queryId: 'embedding-query',
-          query: 'current user turn',
+          queryId: queryId,
+          query: embeddingQuery,
           reasons: const ['CURRENT_USER_TEXT'],
         ),
       ],
@@ -198,6 +200,8 @@ void main() {
         return _emptyBatch(
           requestId: requestId,
           originalQuery: originalQuery,
+          queryId: queryId,
+          embeddingQuery: embeddingQuery,
         );
       },
     );
@@ -214,6 +218,45 @@ void main() {
     expect(capturedEmbeddingQuery, 'current user-authored turn only');
     expect(capturedEmbeddingQuery, isNot(contains('earlier conversation history')));
     expect(capturedQueryId, 'embedding-query');
+  });
+
+  test('rejects a retrieval result bound to a different query ID or text', () async {
+    for (final mismatch in [
+      (queryId: 'different-query-id', embeddingQuery: 'query'),
+      (queryId: 'embedding-query', embeddingQuery: 'different query'),
+    ]) {
+      final app = AiCloudEmbeddingAppRetrieval.forTesting(
+        resolveIfConfigured: () async => _cloudEmbedding(),
+        retrieve: ({
+          required requestId,
+          required originalQuery,
+          required embeddingQuery,
+          required queryId,
+          required topK,
+        }) async => _emptyBatch(
+          requestId: requestId,
+          originalQuery: originalQuery,
+          queryId: mismatch.queryId,
+          embeddingQuery: mismatch.embeddingQuery,
+        ),
+      );
+
+      await expectLater(
+        app.retrieveIfConfigured(
+          requestId: 'request-query-binding',
+          originalQuery: 'original question',
+          embeddingQuery: 'query',
+          queryId: 'embedding-query',
+        ),
+        throwsA(
+          isA<AiCloudEmbeddingAppRetrievalException>().having(
+            (error) => error.code,
+            'code',
+            'AI_CLOUD_EMBEDDING_RESULT_QUERY_MISMATCH',
+          ),
+        ),
+      );
+    }
   });
 
   test('missing active index fails instead of silently falling back', () async {
