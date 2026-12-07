@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -213,6 +214,62 @@ void main() {
       {'source-a', 'source-b'},
     );
   });
+
+  test(
+    'an older overlapping build cannot replace a newer ACTIVE generation',
+    () async {
+      await service().build(
+        generationId: 'generation-initial',
+        sources: [_source(sourceId: 'source-initial')],
+      );
+      final embedStarted = Completer<void>();
+      final releaseOlderBuild = Completer<void>();
+
+      final olderBuilder = service(
+        executor: ({
+          required AiCloudEmbeddingRequest request,
+          required AiCloudEmbeddingDataScope dataScope,
+        }) async {
+          if (!embedStarted.isCompleted) embedStarted.complete();
+          await releaseOlderBuild.future;
+          return _response(request);
+        },
+      );
+      final olderBuild = olderBuilder.build(
+        generationId: 'generation-older',
+        sources: [_source(sourceId: 'source-older')],
+      );
+
+      await embedStarted.future;
+      final newer = await service().build(
+        generationId: 'generation-newer',
+        sources: [_source(sourceId: 'source-newer')],
+      );
+      releaseOlderBuild.complete();
+
+      await expectLater(
+        olderBuild,
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'AI_EMBEDDING_ACTIVE_GENERATION_CHANGED',
+          ),
+        ),
+      );
+
+      expect(newer.generation.status, AiEmbeddingIndexGenerationStatus.active);
+      expect(await store.getActiveGenerationId(), 'generation-newer');
+      expect(
+        (await store.getGeneration('generation-older'))?.status,
+        AiEmbeddingIndexGenerationStatus.failed,
+      );
+      expect(
+        (await store.getGeneration('generation-initial'))?.status,
+        AiEmbeddingIndexGenerationStatus.retired,
+      );
+    },
+  );
 
   test('source snapshot hash is independent of caller source order', () async {
     final builder = service();
