@@ -119,6 +119,30 @@ class AiCloudEmbeddingAdapterErrorMatcher extends Matcher {
       description.add('AiCloudEmbeddingException($code)');
 }
 
+AiCloudReasoningConsent _embeddingAdapterConsent({
+  String providerId = 'user-provider',
+  String? confirmedProviderId,
+  bool allowUserText = true,
+  bool allowKnowledge = true,
+}) =>
+    AiCloudReasoningConsent(
+      providerId: providerId,
+      confirmedProviderId: confirmedProviderId ?? providerId,
+      allowUserText: allowUserText,
+      allowSessionState: false,
+      allowKnowledge: allowKnowledge,
+    );
+
+AiOpenAiEmbeddingAdapter _embeddingAdapter(
+  AiHttpTransport transport, {
+  Future<AiCloudReasoningConsent?> Function(AiProviderConfig provider)?
+      loadConsent,
+}) =>
+    AiOpenAiEmbeddingAdapter(
+      transport: transport,
+      loadConsent: loadConsent ?? (_) async => _embeddingAdapterConsent(),
+    );
+
 void main() {
   group('AiOpenAiEmbeddingAdapter', () {
     test('rejects a changed pinned model space before HTTP dispatch', () async {
@@ -133,7 +157,7 @@ void main() {
       });
       final transport = AiHttpTransport(client: client);
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
       final expected = AiCloudEmbeddingModelIdentity.fromResolved(
         _resolved(
           modelFingerprint: 'fingerprint-a',
@@ -177,7 +201,7 @@ void main() {
       });
       final transport = AiHttpTransport(client: client);
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
 
       final result = await adapter.invoke(
         model: _resolved(),
@@ -215,7 +239,7 @@ void main() {
             )),
       );
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
 
       await expectLater(
         adapter.invoke(
@@ -237,7 +261,7 @@ void main() {
             )),
       );
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
 
       final result = await adapter.invoke(
         model: _resolved(),
@@ -256,7 +280,7 @@ void main() {
           ));
       final transport = AiHttpTransport(client: client);
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
       final result = await adapter.invoke(
         model: _resolved(normalization: 'none'),
         request: _request(),
@@ -272,7 +296,7 @@ void main() {
         throw StateError('Unexpected HTTP dispatch');
       }));
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
       await expectLater(
         adapter.invoke(
           model: _resolved(providerProtocol: 'other-adapter'),
@@ -299,7 +323,7 @@ void main() {
         throw StateError('Unexpected HTTP dispatch');
       }));
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
       for (final model in [
         _resolved(modelEnabled: false),
         _resolved(providerEnabled: false),
@@ -322,7 +346,7 @@ void main() {
         throw StateError('Unexpected HTTP dispatch');
       }));
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
       await expectLater(
         adapter.invoke(
           model: _resolved(maxBatch: 1),
@@ -367,7 +391,7 @@ void main() {
               200,
               headers: const {'content-type': 'application/json'},
             )));
-        final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+        final adapter = _embeddingAdapter(transport);
         await expectLater(
           adapter.invoke(
             model: _resolved(),
@@ -395,7 +419,7 @@ void main() {
               200,
               headers: const {'content-type': 'application/json'},
             )));
-        final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+        final adapter = _embeddingAdapter(transport);
         final result = await adapter.invoke(
           model: _resolved(),
           request: _request(),
@@ -419,7 +443,7 @@ void main() {
             headers: const {'content-type': 'application/json'},
           )));
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
       await expectLater(
         adapter.invoke(model: _resolved(), request: _request(), credential: 'secret'),
         throwsA(adapterError('AI_CLOUD_EMBEDDING_VECTOR_NORM_INVALID')),
@@ -437,7 +461,7 @@ void main() {
         );
       }));
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
       await expectLater(
         adapter.invoke(model: _resolved(), request: _request(), credential: 'private-secret'),
         throwsA(adapterError('AI_CLOUD_EMBEDDING_RATE_LIMITED')),
@@ -465,7 +489,7 @@ void main() {
             headers: const {'content-type': 'application/json'},
           );
         }));
-        final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+        final adapter = _embeddingAdapter(transport);
 
         Object? capturedError;
         try {
@@ -504,7 +528,7 @@ void main() {
         );
       }));
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
 
       await expectLater(
         adapter.invoke(
@@ -540,7 +564,7 @@ void main() {
               200,
               headers: const {'content-type': 'application/json'},
             )));
-        final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+        final adapter = _embeddingAdapter(transport);
         final result = await adapter.invoke(
           model: _resolved(),
           request: _request(),
@@ -590,7 +614,7 @@ void main() {
           ),
         );
         addTearDown(transport.close);
-        final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+        final adapter = _embeddingAdapter(transport);
         await expectLater(
           adapter.invoke(
             model: _resolved(),
@@ -625,7 +649,7 @@ void main() {
             headers: const {'content-type': 'text/plain'},
           )));
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
       await expectLater(
         adapter.invoke(model: _resolved(), request: _request(), credential: 'secret'),
         throwsA(adapterError('AI_CLOUD_EMBEDDING_CONTENT_TYPE_UNSUPPORTED')),
@@ -640,7 +664,7 @@ void main() {
             headers: const {'content-type': 'application/jsonp'},
           )));
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
 
       await expectLater(
         adapter.invoke(model: _resolved(), request: _request(), credential: 'secret'),
@@ -659,7 +683,7 @@ void main() {
         );
       }));
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
 
       await adapter.invoke(
         model: _resolved(baseUrl: 'https://api.example.test/proxy/v2/'),
@@ -687,7 +711,7 @@ void main() {
         }),
       );
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
 
       final response = await adapter.invoke(
         model: _resolved(),
@@ -710,7 +734,7 @@ void main() {
         throw StateError('blank credentials must not be dispatched');
       }));
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
 
       for (final credential in ['', ' \t\n ']) {
         await expectLater(
@@ -732,7 +756,7 @@ void main() {
         throw StateError('HTTP dispatch must not occur for an invalid header');
       }));
       addTearDown(transport.close);
-      final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+      final adapter = _embeddingAdapter(transport);
 
       for (final credential in [
         'secret\r\nX-Injected: yes',
@@ -776,7 +800,7 @@ void main() {
             throw item.failure;
           }),
         );
-        final adapter = AiOpenAiEmbeddingAdapter(transport: transport);
+        final adapter = _embeddingAdapter(transport);
         Object? capturedError;
         try {
           await adapter.invoke(
@@ -799,6 +823,88 @@ void main() {
     });
   });
 
+
+    test(
+      'rechecks revoked knowledge consent immediately before HTTP dispatch',
+      () async {
+        var calls = 0;
+        var consentLoads = 0;
+        final transport = AiHttpTransport(
+          client: _ResponseClient((_) async {
+            calls++;
+            return http.StreamedResponse(
+              Stream.value(utf8.encode(jsonEncode(_payload()))),
+              200,
+              headers: const {'content-type': 'application/json'},
+            );
+          }),
+        );
+        addTearDown(transport.close);
+        final adapter = _embeddingAdapter(
+          transport,
+          loadConsent: (provider) async {
+            consentLoads++;
+            expect(provider.providerId, 'user-provider');
+            return _embeddingAdapterConsent(allowKnowledge: false);
+          },
+        );
+
+        await expectLater(
+          adapter.invoke(
+            model: _resolved(),
+            request: AiCloudEmbeddingRequest(
+              inputs: const ['knowledge excerpt'],
+              tokenCounts: const [8],
+              dataScope: AiCloudEmbeddingDataScope.knowledge,
+            ),
+            credential: 'secret',
+          ),
+          throwsA(
+            adapterError(
+              'AI_CLOUD_EMBEDDING_KNOWLEDGE_SCOPE_NOT_AUTHORIZED',
+            ),
+          ),
+        );
+        expect(consentLoads, 1);
+        expect(calls, 0);
+      },
+    );
+
+    test(
+      'unknown current consent status prevents HTTP dispatch',
+      () async {
+        var calls = 0;
+        final transport = AiHttpTransport(
+          client: _ResponseClient((_) async {
+            calls++;
+            return http.StreamedResponse(
+              Stream.value(utf8.encode(jsonEncode(_payload()))),
+              200,
+              headers: const {'content-type': 'application/json'},
+            );
+          }),
+        );
+        addTearDown(transport.close);
+        final adapter = _embeddingAdapter(
+          transport,
+          loadConsent: (_) async =>
+              throw StateError('private consent repository detail'),
+        );
+
+        await expectLater(
+          adapter.invoke(
+            model: _resolved(),
+            request: _request(),
+            credential: 'secret',
+          ),
+          throwsA(
+            adapterError('AI_CLOUD_EMBEDDING_CONSENT_STATUS_UNKNOWN'),
+          ),
+        );
+        expect(calls, 0);
+      },
+    );
+  }
 
   group('AiCloudEmbeddingInvocationService', () {
     test('rejects a changed pinned model space before loading consent', () async {
@@ -916,9 +1022,46 @@ void main() {
       ]);
       expect(dispatchedProviderId, 'user-provider');
       expect(dispatchedModelConfigId, 'embedding-model');
-      expect(dispatchedRequest, same(request));
+      expect(dispatchedRequest, isNot(same(request)));
+      expect(dispatchedRequest?.inputs, request.inputs);
+      expect(
+        dispatchedRequest?.dataScope,
+        AiCloudEmbeddingDataScope.userText,
+      );
+      expect(request.dataScope, AiCloudEmbeddingDataScope.userText);
       expect(dispatchedConsent?.confirmedProviderId, 'user-provider');
     });
+
+    test(
+      'pins knowledge scope into the Gateway request independently',
+      () async {
+        AiCloudEmbeddingRequest? dispatchedRequest;
+        final service = AiCloudEmbeddingInvocationService(
+          resolveEmbeddingModel: () async => _resolved(),
+          loadConsent: (_) async =>
+              consent(allowUserText: false, allowKnowledge: true),
+          dispatch: ({
+            required String selectedProviderId,
+            required String selectedModelConfigId,
+            required AiCloudReasoningConsent consent,
+            required AiCloudEmbeddingRequest request,
+          }) async {
+            dispatchedRequest = request;
+            return response();
+          },
+        );
+
+        await service.embed(
+          request: _request(),
+          dataScope: AiCloudEmbeddingDataScope.knowledge,
+        );
+
+        expect(
+          dispatchedRequest?.dataScope,
+          AiCloudEmbeddingDataScope.knowledge,
+        );
+      },
+    );
 
     test('requires user-text consent for query embedding', () async {
       var dispatchCalls = 0;
@@ -1231,9 +1374,7 @@ void main() {
       );
       final transport = AiHttpTransport();
       addTearDown(transport.close);
-      final response = await AiOpenAiEmbeddingAdapter(
-        transport: transport,
-      ).invoke(
+      final response = await _embeddingAdapter(transport).invoke(
         model: resolved,
         request: request,
         credential: apiKey,
