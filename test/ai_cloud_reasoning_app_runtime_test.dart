@@ -326,7 +326,7 @@ void main() {
         ),
       );
       expect(paths, ['/v1/responses/input_tokens']);
-      runtime!.dispose();
+      runtime.dispose();
       client.close();
     },
   );

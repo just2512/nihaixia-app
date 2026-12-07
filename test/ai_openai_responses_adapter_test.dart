@@ -113,6 +113,57 @@ void main() {
       expect(result.content,'{"ok":true}');
       expect(result.usage?.totalTokens,45);
     });
+    test('rejects credentials containing actual CR or LF before network', () async {
+      final client = _Client(
+        (_) async => _reply({
+          'object': 'response.input_tokens',
+          'input_tokens': 37,
+        }),
+      );
+      final adapter = _adapter(client);
+      const invalidCredentials = <String?>[
+        null,
+        '',
+        '   ',
+        'secret\rforged',
+        'secret\nforged',
+      ];
+
+      for (final credential in invalidCredentials) {
+        await expectLater(
+          adapter.preflight(
+            model: _model(),
+            request: _request(),
+            credential: credential,
+          ),
+          throwsA(
+            isA<AiOpenAiResponsesException>().having(
+              (error) => error.code,
+              'code',
+              'AI_CREDENTIAL_INVALID',
+            ),
+          ),
+        );
+        await expectLater(
+          adapter.invoke(
+            model: _model(),
+            request: _request(),
+            credential: credential,
+          ),
+          throwsA(
+            isA<AiOpenAiResponsesException>().having(
+              (error) => error.code,
+              'code',
+              'AI_CREDENTIAL_INVALID',
+            ),
+          ),
+        );
+      }
+
+      expect(client.requests, isEmpty);
+      client.close();
+    });
+
     test('rejects Chat Completions selection without HTTP request',() async {
       final client=_Client((_) async=>_reply({'object':'response.input_tokens','input_tokens':37}));
       final adapter=_adapter(client);

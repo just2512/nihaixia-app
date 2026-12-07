@@ -177,7 +177,10 @@ class AiOpenAiResponsesAdapter implements AiModelTaskAdapter, AiTokenBudgetEvide
   }
 
   String _credential(String? value) {
-    if(value==null||value.trim().isEmpty||value.contains('\\r')||value.contains('\\n')) {
+    if (value == null ||
+        value.trim().isEmpty ||
+        value.contains('\r') ||
+        value.contains('\n')) {
       throw const AiOpenAiResponsesException('AI_CREDENTIAL_INVALID');
     }
     return value;
