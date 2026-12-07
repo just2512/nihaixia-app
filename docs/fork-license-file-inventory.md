@@ -1257,3 +1257,12 @@ The request DTO copies bytes immutably, validates RIFF/WAVE container boundaries
 | test/ai_cloud_audio_dispatch_request_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 The in-memory Gateway envelope pins Provider and Model database-row snapshots and rejects changed selections or a non-Audio resolved task before Adapter dispatch. It does not select a Provider protocol or endpoint.
+
+
+## Stage 4 Cloud Audio consent scope — 2026-12-07
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-CLOUD-AUDIO-CONSENT-SCOPE-20261207.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The existing fork-owned consent model, repository, Settings UI and tests are extended with an independent default-off audio scope. Schema v3 preserves v2 image permission but cannot infer audio permission; v1 remains text-only. Missing v3 audio scope fails closed.
