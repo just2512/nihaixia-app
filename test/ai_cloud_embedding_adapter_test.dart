@@ -871,6 +871,43 @@ void main() {
     );
 
     test(
+      'rechecks revoked user-text consent immediately before HTTP dispatch',
+      () async {
+        var calls = 0;
+        final transport = AiHttpTransport(
+          client: _ResponseClient((_) async {
+            calls++;
+            return http.StreamedResponse(
+              Stream.value(utf8.encode(jsonEncode(_payload()))),
+              200,
+              headers: const {'content-type': 'application/json'},
+            );
+          }),
+        );
+        addTearDown(transport.close);
+        final adapter = _embeddingAdapter(
+          transport,
+          loadConsent: (_) async =>
+              _embeddingAdapterConsent(allowUserText: false),
+        );
+
+        await expectLater(
+          adapter.invoke(
+            model: _resolved(),
+            request: _request(),
+            credential: 'secret',
+          ),
+          throwsA(
+            adapterError(
+              'AI_CLOUD_EMBEDDING_USER_TEXT_SCOPE_NOT_AUTHORIZED',
+            ),
+          ),
+        );
+        expect(calls, 0);
+      },
+    );
+
+    test(
       'unknown current consent status prevents HTTP dispatch',
       () async {
         var calls = 0;
