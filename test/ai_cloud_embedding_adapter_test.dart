@@ -140,7 +140,8 @@ AiOpenAiEmbeddingAdapter _embeddingAdapter(
 }) =>
     AiOpenAiEmbeddingAdapter(
       transport: transport,
-      loadConsent: loadConsent ?? (_) async => _embeddingAdapterConsent(),
+      loadConsent: loadConsent ?? (provider) async =>
+          _embeddingAdapterConsent(providerId: provider.providerId),
     );
 
 void main() {
