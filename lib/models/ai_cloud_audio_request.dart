@@ -39,6 +39,11 @@ class AiCloudAudioRequest {
   /// The eventual protocol adapter must still account for its framing overhead.
   static const int maxAttachmentBytes = 5 * 1024 * 1024;
 
+  static const int sampleRateHz = 16000;
+  static const int channelCount = 1;
+  static const int bitsPerSample = 16;
+  static const int _blockAlign = channelCount * bitsPerSample ~/ 8;
+
   final List<int> bytes;
   final String mimeType;
 
@@ -63,10 +68,16 @@ class AiCloudAudioRequest {
       if (chunkEnd > riffEnd) return false;
 
       if (_matchesAscii(bytes, cursor, 'fmt ')) {
-        if (chunkLength < 16) return false;
+        if (hasFormat || !_matchesRecorderFormat(bytes, chunkDataStart, chunkLength)) {
+          return false;
+        }
         hasFormat = true;
       } else if (_matchesAscii(bytes, cursor, 'data')) {
-        if (chunkLength == 0) return false;
+        if (hasAudioData ||
+            chunkLength == 0 ||
+            chunkLength % _blockAlign != 0) {
+          return false;
+        }
         hasAudioData = true;
       }
 
@@ -76,6 +87,30 @@ class AiCloudAudioRequest {
     return cursor == riffEnd && hasFormat && hasAudioData;
   }
 
+  static bool _matchesRecorderFormat(
+    List<int> bytes,
+    int offset,
+    int chunkLength,
+  ) {
+    if (chunkLength < 16 || offset < 0 || offset + 16 > bytes.length) {
+      return false;
+    }
+
+    final formatTag = _readUint16(bytes, offset);
+    final channels = _readUint16(bytes, offset + 2);
+    final sampleRate = _readUint32(bytes, offset + 4);
+    final byteRate = _readUint32(bytes, offset + 8);
+    final blockAlign = _readUint16(bytes, offset + 12);
+    final sampleBits = _readUint16(bytes, offset + 14);
+
+    return formatTag == 1 &&
+        channels == channelCount &&
+        sampleRate == sampleRateHz &&
+        byteRate == sampleRateHz * _blockAlign &&
+        blockAlign == _blockAlign &&
+        sampleBits == bitsPerSample;
+  }
+
   static bool _matchesAscii(List<int> bytes, int offset, String value) {
     if (offset < 0 || offset + value.length > bytes.length) return false;
     for (var index = 0; index < value.length; index++) {
@@ -83,6 +118,9 @@ class AiCloudAudioRequest {
     }
     return true;
   }
+
+  static int _readUint16(List<int> bytes, int offset) =>
+      bytes[offset] | (bytes[offset + 1] << 8);
 
   static int _readUint32(List<int> bytes, int offset) =>
       bytes[offset] |
