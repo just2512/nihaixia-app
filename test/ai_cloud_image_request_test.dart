@@ -106,7 +106,7 @@ void main() {
             0x49,
             0x46,
             0x46,
-            0x00,
+            0x04,
             0x00,
             0x00,
             0x00,
@@ -131,6 +131,30 @@ void main() {
             0x0a,
             0x1a,
             0x0a,
+          ],
+          mimeType: 'image/webp',
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects WebP RIFF lengths that do not match the actual bytes', () {
+      expect(
+        () => AiCloudImageRequest(
+          prompt: 'Describe',
+          imageBytes: const [
+            0x52,
+            0x49,
+            0x46,
+            0x46,
+            0x05,
+            0x00,
+            0x00,
+            0x00,
+            0x57,
+            0x45,
+            0x42,
+            0x50,
           ],
           mimeType: 'image/webp',
         ),
