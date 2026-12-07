@@ -1265,3 +1265,15 @@ The first Cloud Audio runtime slice validates a completed WAV recording, pins th
 | tool/run_cloud_audio_provider_live_e2e.ps1 | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 The existing manual-only Cloud model workflow now supports `task=audio`. The live harness generates a synthetic 16 kHz mono WAV tone, makes one exact Provider `/responses/input_tokens` preflight and one `/responses` generation request, and records only sanitized endpoint/method metadata. It requires only the Audio HTTPS Base URL, API Key and Model ID Secrets; context-window metadata is unset and no user audio is sent. The workflow remains unexecuted until an explicit dispatch against an exact target SHA.
+
+
+## Stage 4 Cloud Image live Provider E2E — 2026-12-07
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| .github/workflows/cloud-text-provider-live-e2e.yml | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| docs/tasks/AI-CLOUD-IMAGE-LIVE-PROVIDER-E2E-20261207.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| tool/provider_e2e/cloud_image_provider_live_e2e_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| tool/run_cloud_image_provider_live_e2e.ps1 | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The manual image workflow now runs one real Provider token preflight and one generation request through the existing Cloud Image AppRuntime, using a synthetic 1x1 PNG. It requires only Base URL, API Key and Model ID; context-window configuration is unset. Live Provider execution remains MISSING until explicit dispatch against an exact target SHA.
