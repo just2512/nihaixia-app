@@ -1237,3 +1237,13 @@ The follow-up stacked test branch adds one Fork-authored automated test file. Ow
 | Path | Classification | Status |
 |---|---|---|
 | test/ai_cloud_image_app_runtime_test.dart | FORK_COMMERCIAL | added |
+
+
+## Stage 4 Cloud Audio request boundary — 2026-12-07
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| lib/models/ai_cloud_audio_request.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_cloud_audio_request_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The request DTO copies bytes immutably, validates RIFF/WAVE container boundaries, requires both a valid fmt chunk and non-empty data chunk, and enforces the existing bounded transport raw-byte ceiling. Provider endpoint, multipart framing and model protocol remain unselected pending the Stage 4 Audio adapter contract.
