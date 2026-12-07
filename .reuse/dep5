@@ -1226,3 +1226,8 @@ Files:
  test/ai_cloud_audio_dispatch_request_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 4 Cloud audio Provider/Model dispatch binding and configuration-race regression tests; no protocol endpoint is selected.
+
+Files:
+ docs/tasks/AI-CLOUD-AUDIO-CONSENT-SCOPE-20261207.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 4 Provider-bound Cloud audio consent scope and v2-to-v3 migration task card.
