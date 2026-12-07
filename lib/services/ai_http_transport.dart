@@ -53,16 +53,19 @@ class AiHttpStreamingTransportResponse {
 /// Bounded HTTPS-only POST transport for explicitly registered task adapters.
 ///
 /// It enforces the same origin, redirect, header, byte and total-deadline
-/// boundaries for buffered and streaming requests. It does not retry, probe,
-/// or fall back between providers.
+/// boundaries for buffered and streaming requests. Streaming responses also
+/// have an independent first-chunk/inter-chunk idle deadline. It does not retry,
+/// probe, or fall back between providers.
 class AiHttpTransport {
   AiHttpTransport({
     http.Client? client,
     this.requestTimeout = const Duration(seconds: 30),
+    this.streamIdleTimeout = const Duration(seconds: 15),
     this.maxRequestBodyBytes = 8 * 1024 * 1024,
     this.maxResponseBodyBytes = 8 * 1024 * 1024,
   }) : _client = client ?? http.Client() {
     if (requestTimeout <= Duration.zero ||
+        streamIdleTimeout <= Duration.zero ||
         maxRequestBodyBytes <= 0 ||
         maxResponseBodyBytes <= 0) {
       throw ArgumentError('AI_HTTP_TRANSPORT_LIMITS_INVALID');
@@ -71,6 +74,7 @@ class AiHttpTransport {
 
   final http.Client _client;
   final Duration requestTimeout;
+  final Duration streamIdleTimeout;
   final int maxRequestBodyBytes;
   final int maxResponseBodyBytes;
 
@@ -175,6 +179,7 @@ class AiHttpTransport {
     final controller = StreamController<List<int>>();
     StreamSubscription<List<int>>? subscription;
     Timer? deadline;
+    Timer? idleDeadline;
     var receivedBytes = 0;
     var terminated = false;
 
@@ -182,11 +187,22 @@ class AiHttpTransport {
       if (terminated) return;
       terminated = true;
       deadline?.cancel();
+      idleDeadline?.cancel();
       final current = subscription;
       if (current != null) unawaited(current.cancel());
       if (!controller.isClosed) {
         controller.addError(AiHttpTransportException(code));
         unawaited(controller.close());
+      }
+    }
+
+    void resetIdleDeadline() {
+      idleDeadline?.cancel();
+      if (!terminated) {
+        idleDeadline = Timer(
+          streamIdleTimeout,
+          () => closeWithError('AI_HTTP_STREAM_IDLE_TIMEOUT'),
+        );
       }
     }
 
@@ -198,6 +214,7 @@ class AiHttpTransport {
           closeWithError('AI_HTTP_RESPONSE_BODY_TOO_LARGE');
           return;
         }
+        resetIdleDeadline();
         controller.add(List<int>.unmodifiable(chunk));
       },
       onError: (Object error, StackTrace stackTrace) {
@@ -207,6 +224,7 @@ class AiHttpTransport {
         if (terminated) return;
         terminated = true;
         deadline?.cancel();
+        idleDeadline?.cancel();
         unawaited(controller.close());
       },
       cancelOnError: true,
@@ -219,12 +237,14 @@ class AiHttpTransport {
         remaining,
         () => closeWithError('AI_HTTP_TIMEOUT'),
       );
+      resetIdleDeadline();
     }
 
     Future<void> cancel() async {
       if (terminated) return;
       terminated = true;
       deadline?.cancel();
+      idleDeadline?.cancel();
       await subscription?.cancel();
       // The caller may cancel before ever listening to bodyStream (for
       // example, when the status code or Content-Type is rejected). Waiting
