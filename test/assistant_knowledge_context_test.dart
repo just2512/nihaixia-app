@@ -888,4 +888,33 @@ void main() {
     expect(result.rankedEvidence, isEmpty);
   });
 
+  test('explicit Cloud Reranker fails closed when the current-turn query is missing', () async {
+    var rerankerCalls = 0;
+    final reranker = AiCloudRerankerAppIntegration.forTesting(
+      rerank: ({required query, required candidates}) async {
+        rerankerCalls++;
+        return candidates;
+      },
+    );
+
+    for (final missingQuery in <String?>[null, '   ']) {
+      final result = await AssistantKnowledgeContextBuilder.buildWithSourcesAsync(
+        '柴胡',
+        embeddingBatch: _vectorEmbeddingBatch('柴胡'),
+        cloudReranker: reranker,
+        rerankerQuery: missingQuery,
+      );
+
+      expect(result.status, AssistantKnowledgeRetrievalStatus.failed);
+      expect(
+        result.failureMessage,
+        'AI_CLOUD_RERANKER_FAILED:AI_CLOUD_RERANKER_CURRENT_QUERY_MISSING',
+      );
+      expect(result.text, isEmpty);
+      expect(result.rankedEvidence, isEmpty);
+    }
+
+    expect(rerankerCalls, 0);
+  });
+
 }

@@ -911,9 +911,13 @@ class AssistantKnowledgeContextBuilder {
     };
     final normalizedRerankerQuery = rerankerQuery?.trim();
     if (cloudReranker != null &&
-        normalizedRerankerQuery != null &&
-        normalizedRerankerQuery.isNotEmpty &&
         rankedEvidenceSet.orderedEvidenceIds.isNotEmpty) {
+      if (normalizedRerankerQuery == null ||
+          normalizedRerankerQuery.isEmpty) {
+        throw const AiCloudRerankerAppIntegrationException(
+          'AI_CLOUD_RERANKER_CURRENT_QUERY_MISSING',
+        );
+      }
       final candidatesForReranking = [
         for (final evidenceId in rankedEvidenceSet.orderedEvidenceIds)
           candidatesById[evidenceId]!,
