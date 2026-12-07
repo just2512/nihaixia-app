@@ -18,6 +18,8 @@ The Gateway and Resolver are the primary selection/authorization path, but the a
 
 - `lib/services/ai_openai_chat_completions_adapter.dart`
 - `test/ai_openai_chat_completions_adapter_test.dart`
+- `.github/workflows/flutter-tests.yml`
+- `.github/workflows/fork-license-compliance.yml`
 - `docs/tasks/AI-CLOUD-CHAT-ADAPTER-PROVIDER-BINDING-20261207.md`
 - Exact DEP5 and Fork License inventory registration for this task card only
 
@@ -51,3 +53,8 @@ Each case asserts the stable contract error and zero transport calls. Existing e
 ## Acceptance
 
 The final PR HEAD must pass Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License. SKIPPED/MISSING/UNKNOWN are not PASS. Because this PR is stacked on #753 (which is stacked on #742), retarget to master and rerun all five gates after its parent branches are integrated. Text Provider E2E remains separate and must use the real hosted-secret workflow.
+
+
+## Stacked PR acceptance
+
+The Flutter and Fork License workflows previously filtered `pull_request` base branches to `master/integration` and `master`, respectively. That prevented a PR targeting an independent feature branch from receiving exact-HEAD branch validation, full Flutter regression, Android arm64/JVM, PR required gate and Fork License results. The PR trigger filters are removed; push branch filters, workflow permissions, job conditions and every test/gate remain unchanged. This makes future stacked PRs eligible for the same automated acceptance without changing acceptance criteria.
