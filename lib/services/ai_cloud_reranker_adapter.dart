@@ -86,12 +86,18 @@ class AiCloudRerankerException implements Exception {
 /// Explicit ordered-candidate-ids JSON protocol. Provider identity and HTTPS
 /// host remain user-defined; this adapter identifies only the wire contract.
 class AiOrderedCandidateIdsRerankerAdapter implements AiModelTaskAdapter {
-  AiOrderedCandidateIdsRerankerAdapter({required this.transport});
+  AiOrderedCandidateIdsRerankerAdapter({
+    required this.transport,
+    required Future<AiCloudReasoningConsent?> Function(AiProviderConfig provider)
+        loadConsent,
+  }) : _loadConsent = loadConsent;
 
   static const String adapterIdentity = 'ordered-candidate-ids';
   static const String protocolIdentity = 'ordered-candidate-ids-v1';
 
   final AiHttpTransport transport;
+  final Future<AiCloudReasoningConsent?> Function(AiProviderConfig provider)
+      _loadConsent;
 
   @override
   String get adapterId => adapterIdentity;
@@ -182,6 +188,11 @@ class AiOrderedCandidateIdsRerankerAdapter implements AiModelTaskAdapter {
       }
       totalInputTokens += candidate.tokenCount;
     }
+
+    // Gateway credential reads and selection revalidation are asynchronous.
+    // Re-read the Provider-bound data grants at the final adapter boundary so
+    // revoking either scope while Gateway work is in flight blocks HTTP.
+    await _requireCurrentConsent(provider);
 
     final uri = _endpoint(provider.baseUrl);
     final body = <String, Object?>{
@@ -279,6 +290,38 @@ class AiOrderedCandidateIdsRerankerAdapter implements AiModelTaskAdapter {
     }
 
     return AiCloudRerankerResponse(orderedCandidateIds: ids);
+  }
+
+  Future<void> _requireCurrentConsent(AiProviderConfig provider) async {
+    final AiCloudReasoningConsent? consent;
+    try {
+      consent = await _loadConsent(provider);
+    } on Object {
+      throw const AiCloudRerankerException(
+        'AI_CLOUD_RERANKER_CONSENT_STATUS_UNKNOWN',
+      );
+    }
+    if (consent == null) {
+      throw const AiCloudRerankerException(
+        'AI_CLOUD_RERANKER_CONSENT_REQUIRED',
+      );
+    }
+    if (consent.providerId != provider.providerId ||
+        consent.confirmedProviderId != provider.providerId) {
+      throw const AiCloudRerankerException(
+        'AI_CLOUD_RERANKER_PROVIDER_CONSENT_MISMATCH',
+      );
+    }
+    if (!consent.allowUserText) {
+      throw const AiCloudRerankerException(
+        'AI_CLOUD_RERANKER_USER_TEXT_SCOPE_NOT_AUTHORIZED',
+      );
+    }
+    if (!consent.allowKnowledge) {
+      throw const AiCloudRerankerException(
+        'AI_CLOUD_RERANKER_KNOWLEDGE_SCOPE_NOT_AUTHORIZED',
+      );
+    }
   }
 
   Uri _endpoint(String baseUrl) {
