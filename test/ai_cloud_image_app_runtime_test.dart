@@ -116,6 +116,7 @@ void main() {
   Future<AiProviderConfig> configureImageTask({
     required bool allowImage,
     required bool inheritTextModel,
+    int? contextWindow = 32768,
   }) async {
     final credentialRef =
         await vault.createCredential('cloud-image-runtime-secret');
@@ -140,7 +141,7 @@ void main() {
       modelIdentifier: 'provider-image-model-id',
       providerId: provider.providerId,
       apiProtocolId: AiOpenAiResponsesImageAdapter.protocolIdentifier,
-      contextWindowTokens: 32768,
+      contextWindowTokens: contextWindow,
       maxOutputTokens: 1024,
     );
     await repository.saveModelConfig(selectedModel);
@@ -373,6 +374,51 @@ void main() {
     runtime.dispose();
     client.close();
   });
+
+  test(
+    'dispatches Cloud image after exact preflight when context window is unset',
+    () async {
+      await configureImageTask(
+        allowImage: true,
+        inheritTextModel: false,
+        contextWindow: null,
+      );
+      final paths = <String>[];
+      final client = MockClient((request) async {
+        paths.add(request.url.path);
+        if (request.url.path == '/v1/responses/input_tokens') {
+          return http.Response(
+            jsonEncode({
+              'object': 'response.input_tokens',
+              'input_tokens': 37,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response(
+          jsonEncode(completedImageResponse()),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      });
+      final transport = AiHttpTransport(client: client);
+      final runtime = await AiCloudImageAppRuntime.create(
+        accessCoordinator: accessCoordinator,
+        repository: repository,
+        consentRepository: consentRepository,
+        credentialVault: vault,
+        transport: transport,
+      );
+
+      final response = await runtime.dispatchImage(imageRequest());
+
+      expect(response.content, 'visible image description');
+      expect(paths, ['/v1/responses/input_tokens', '/v1/responses']);
+      runtime.dispose();
+      client.close();
+    },
+  );
 
   test(
     'revoking image consent after preflight blocks generation request',
