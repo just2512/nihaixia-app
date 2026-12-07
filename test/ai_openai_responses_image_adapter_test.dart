@@ -45,7 +45,7 @@ AiResolvedTaskModel _model({
   String adapter = 'openai-responses',
   String baseUrl = 'https://image.example.test/v1',
   String modelId = 'vision-model-id',
-  int contextWindow = 32768,
+  int? contextWindow = 32768,
   int maxOutput = 2048,
 }) {
   final provider = AiProviderConfig(
@@ -198,6 +198,40 @@ void main() {
           startsWith('data:image/jpeg;base64,'));
       expect(imagePart['type'], 'input_image');
       expect(imagePart['detail'], 'auto');
+      client.close();
+    });
+
+    test('preflights and invokes Cloud image when context window is not configured', () async {
+      final paths = <String>[];
+      final client = _Client((request) async {
+        paths.add(request.url.path);
+        if (request.url.path.endsWith('/input_tokens')) {
+          return _reply({
+            'object': 'response.input_tokens',
+            'input_tokens': 37,
+          });
+        }
+        return _reply(_successfulResponse());
+      });
+      final adapter = _adapter(client);
+      final model = _model(contextWindow: null);
+      final pinnedRequest = _pinned(model, _image());
+
+      final preflight = await adapter.preflight(
+        model: model,
+        request: pinnedRequest,
+        credential: 'short-lived-secret',
+      );
+      final response = await adapter.invoke(
+        model: model,
+        request: pinnedRequest,
+        credential: 'short-lived-secret',
+      ) as AiCloudImageResponse;
+
+      expect(preflight.evidence?.source, AiTokenCountSource.providerPreflight);
+      expect(preflight.evidence?.promptTokens, 37);
+      expect(response.content, 'image-result');
+      expect(paths, ['/v1/responses/input_tokens', '/v1/responses']);
       client.close();
     });
 
@@ -589,18 +623,13 @@ void main() {
       final baseUrl = requiredEnv('YANJI_CLOUD_IMAGE_E2E_BASE_URL');
       final apiKey = requiredEnv('YANJI_CLOUD_IMAGE_E2E_API_KEY');
       final modelId = requiredEnv('YANJI_CLOUD_IMAGE_E2E_MODEL_ID');
-      final contextWindow =
-          positiveEnvInt('YANJI_CLOUD_IMAGE_E2E_CONTEXT_WINDOW_TOKENS');
       final maxOutput =
           positiveEnvInt('YANJI_CLOUD_IMAGE_E2E_MAX_OUTPUT_TOKENS');
-      if (contextWindow <= 1024 || maxOutput >= contextWindow) {
-        throw StateError('AI_CLOUD_IMAGE_E2E_CONTEXT_WINDOW_INVALID');
-      }
 
       final model = _model(
         baseUrl: baseUrl,
         modelId: modelId,
-        contextWindow: contextWindow,
+        contextWindow: null,
         maxOutput: maxOutput,
       );
       // Small generated geometric fixture; no user or private image data.
