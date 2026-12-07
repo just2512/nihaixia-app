@@ -91,10 +91,19 @@ class AiModelConfig {
       case AiTaskKind.textReasoning:
       case AiTaskKind.imageUnderstanding:
       case AiTaskKind.audioUnderstanding:
-        requirePositive(contextWindowTokens, 'AI_MODEL_CONTEXT_WINDOW_INVALID');
         requirePositive(maxOutputTokens, 'AI_MODEL_MAX_OUTPUT_INVALID');
-        if (maxOutputTokens! >= contextWindowTokens!) {
-          throw ArgumentError('AI_MODEL_OUTPUT_MUST_BE_BELOW_CONTEXT_WINDOW');
+        if (contextWindowTokens == null) {
+          if (runtimeKind != AiRuntimeKind.cloud) {
+            throw ArgumentError('AI_MODEL_CONTEXT_WINDOW_INVALID');
+          }
+        } else {
+          requirePositive(
+            contextWindowTokens,
+            'AI_MODEL_CONTEXT_WINDOW_INVALID',
+          );
+          if (maxOutputTokens! >= contextWindowTokens!) {
+            throw ArgumentError('AI_MODEL_OUTPUT_MUST_BE_BELOW_CONTEXT_WINDOW');
+          }
         }
         if (embeddingDimension != null ||
             embeddingNormalization != null ||
