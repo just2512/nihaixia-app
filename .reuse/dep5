@@ -1229,10 +1229,5 @@ Comment: Fork-authored Stage 4 Cloud audio Provider/Model dispatch binding and c
 
 Files:
  docs/tasks/AI-CLOUD-AUDIO-CONSENT-SCOPE-20261207.md
- lib/models/ai_cloud_reasoning_consent.dart
- lib/data/ai_cloud_reasoning_consent_repository.dart
- lib/screens/ai_model_settings_screen.dart
- test/ai_cloud_reasoning_consent_repository_test.dart
- test/ai_model_settings_screen_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Provider-bound Cloud audio consent scope, schema v3 persistence migration, settings UI and default-off/migration/privacy regression tests.
+Comment: Fork-authored Stage 4 Provider-bound Cloud audio consent scope and v2-to-v3 migration task card.
