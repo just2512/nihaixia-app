@@ -232,8 +232,7 @@ jobs:
           YANJI_CLOUD_IMAGE_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_BASE_URL }}
           YANJI_CLOUD_IMAGE_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_API_KEY }}
           YANJI_CLOUD_IMAGE_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_MODEL_ID }}
-          YANJI_CLOUD_IMAGE_E2E_MAX_OUTPUT_TOKENS: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_MAX_OUTPUT_TOKENS }}
-        run: flutter test test/ai_openai_responses_image_adapter_test.dart --reporter expanded
+        run: ./tool/run_cloud_image_provider_live_e2e.ps1
 
       - name: Record sanitized result
         if: always()
