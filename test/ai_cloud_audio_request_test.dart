@@ -56,6 +56,30 @@ void main() {
       expect(request.bytes, isNot(same(source)));
     });
 
+    test('accepts a complete WAV exactly at the 8 MiB transport limit', () {
+      final paddingLength =
+          AiCloudAudioRequest.maxAttachmentBytes - validWave.length - 8;
+      expect(paddingLength.isEven, isTrue);
+      final boundaryWave = _wave(
+        format: const [
+          0x01, 0x00, // PCM
+          0x01, 0x00, // mono
+          0x80, 0x3e, 0x00, 0x00, // 16000 Hz
+          0x00, 0x7d, 0x00, 0x00, // byte rate
+          0x02, 0x00, // block align
+          0x10, 0x00, // 16-bit samples
+        ],
+        extraChunks: [
+          _chunk('JUNK', List<int>.filled(paddingLength, 0)),
+        ],
+        data: const [0x01, 0x00],
+      );
+
+      expect(boundaryWave.length, AiCloudAudioRequest.maxAttachmentBytes);
+      final request = AiCloudAudioRequest(audioBytes: boundaryWave);
+      expect(request.bytes.length, AiCloudAudioRequest.maxAttachmentBytes);
+    });
+
     test('rejects empty and oversized audio payloads', () {
       expect(
         () => AiCloudAudioRequest(audioBytes: const []),
