@@ -1220,3 +1220,13 @@ The workflow is manual-only, runs on a hosted Windows Runner with the pinned CI 
 | test/ai_cloud_audio_request_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 The request DTO copies audio bytes immutably, validates the current App WAV signature/MIME boundary and caps raw bytes at the shared 8 MiB HTTP transport limit. Provider endpoint, multipart framing, and model protocol remain unselected pending the Stage 4 Audio adapter contract.
+
+
+## Stage 4 Cloud Audio dispatch binding — 2026-12-07
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| lib/services/ai_cloud_audio_dispatch_request.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_cloud_audio_dispatch_request_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The in-memory Gateway envelope pins Provider and Model database-row snapshots and rejects a changed selection or a non-Audio task before Adapter dispatch. It does not select a Provider protocol or endpoint.
