@@ -23,7 +23,8 @@ class AiCloudReasoningConsentRepository {
 
   static const String _keyPrefix = 'ai_cloud_reasoning_consent_v1:';
   static const int _legacySchemaVersion = 1;
-  static const int _schemaVersion = 2;
+  static const int _imageSchemaVersion = 2;
+  static const int _schemaVersion = 3;
 
   final DatabaseHelper _databaseHelper;
 
@@ -62,6 +63,8 @@ class AiCloudReasoningConsentRepository {
     final grantedAt = stored['grantedAt'];
     final schemaVersion = stored['schemaVersion'];
     final isLegacyTextOnly = schemaVersion == _legacySchemaVersion;
+    final isImageSchema =
+        schemaVersion == _imageSchemaVersion || schemaVersion == _schemaVersion;
     final isCurrent = schemaVersion == _schemaVersion;
     if ((!isLegacyTextOnly && !isCurrent) ||
         stored['providerId'] != provider.providerId ||
@@ -71,7 +74,8 @@ class AiCloudReasoningConsentRepository {
         stored['allowUserText'] != true ||
         stored['allowSessionState'] is! bool ||
         stored['allowKnowledge'] is! bool ||
-        (isCurrent && stored['allowUserImage'] is! bool) ||
+        (isImageSchema && stored['allowUserImage'] is! bool) ||
+        (isCurrent && stored['allowUserAudio'] is! bool) ||
         grantedAt is! String ||
         DateTime.tryParse(grantedAt) == null) {
       return null;
@@ -83,7 +87,9 @@ class AiCloudReasoningConsentRepository {
       allowUserText: true,
       allowSessionState: stored['allowSessionState'] as bool,
       allowKnowledge: stored['allowKnowledge'] as bool,
-      allowUserImage: isCurrent ? stored['allowUserImage'] as bool : false,
+      allowUserImage:
+          isImageSchema ? stored['allowUserImage'] as bool : false,
+      allowUserAudio: isCurrent ? stored['allowUserAudio'] as bool : false,
     );
   }
 
@@ -93,6 +99,7 @@ class AiCloudReasoningConsentRepository {
     required bool allowSessionState,
     required bool allowKnowledge,
     bool allowUserImage = false,
+    bool allowUserAudio = false,
   }) async {
     if (!provider.enabled) {
       throw const AiCloudReasoningConsentException(
@@ -137,6 +144,7 @@ class AiCloudReasoningConsentRepository {
         'allowSessionState': allowSessionState,
         'allowKnowledge': allowKnowledge,
         'allowUserImage': allowUserImage,
+        'allowUserAudio': allowUserAudio,
         'grantedAt': DateTime.now().toUtc().toIso8601String(),
       });
       await txn.insert(
