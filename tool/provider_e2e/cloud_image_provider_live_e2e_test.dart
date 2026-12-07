@@ -20,6 +20,7 @@ import 'package:nihaisha_app/services/ai_runtime_access_coordinator.dart';
 import 'package:nihaisha_app/services/entitlement_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+// ignore: invalid_use_of_visible_for_testing_member
 class _InMemoryCredentialStorage implements AiCredentialVaultStorage {
   final Map<String, String> _values = {};
 
