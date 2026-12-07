@@ -120,6 +120,40 @@ void main() {
       );
     });
 
+    test('stream idle deadline cancels a stalled first-token response', () async {
+      var cancelled = false;
+      final source = StreamController<List<int>>(
+        onCancel: () => cancelled = true,
+      );
+      final client = _StreamResponseClient((request) async =>
+          http.StreamedResponse(
+            source.stream,
+            200,
+            headers: const {'content-type': 'text/event-stream'},
+          ));
+      final transport = AiHttpTransport(
+        client: client,
+        requestTimeout: const Duration(seconds: 2),
+        streamIdleTimeout: const Duration(milliseconds: 25),
+      );
+      addTearDown(() async {
+        transport.close();
+        if (!source.isClosed) await source.close();
+      });
+
+      final response = await transport.postStream(
+        uri: Uri.https('api.example.test', '/v1/chat'),
+        headers: const {},
+        bodyBytes: [1],
+      );
+      await expectLater(
+        response.bodyStream.toList(),
+        throwsA(transportError('AI_HTTP_STREAM_IDLE_TIMEOUT')),
+      );
+
+      expect(cancelled, isTrue);
+    });
+
     test('one total deadline expires a stalled response stream', () async {
       final source = StreamController<List<int>>();
       final client = _StreamResponseClient((request) async =>
