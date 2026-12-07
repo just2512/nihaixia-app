@@ -540,6 +540,38 @@ void main() {
       client.close();
     });
 
+    test('maps authentication, authorization and server failures to stable codes', () async {
+      final cases = <int, String>{
+        401: 'AI_OPENAI_RESPONSES_AUTH_REJECTED',
+        403: 'AI_OPENAI_RESPONSES_ACCESS_FORBIDDEN',
+        500: 'AI_OPENAI_RESPONSES_SERVER_ERROR',
+      };
+      final model = _model();
+      for (final entry in cases.entries) {
+        final client = _Client((_) async => http.StreamedResponse(
+              Stream.value(utf8.encode('private provider diagnostic')),
+              entry.key,
+              headers: const {'content-type': 'text/plain'},
+            ));
+        final adapter = _adapter(client);
+        await expectLater(
+          adapter.invoke(
+            model: model,
+            request: _pinned(model, _image()),
+            credential: 'short-lived-secret',
+          ),
+          throwsA(isA<AiOpenAiResponsesImageException>()
+              .having((error) => error.code, 'code', entry.value)
+              .having((error) => error.toString(), 'redacted',
+                  isNot(contains('private provider diagnostic')))
+              .having((error) => error.toString(), 'credential redacted',
+                  isNot(contains('short-lived-secret')))),
+        );
+        expect(client.requests, hasLength(1));
+        client.close();
+      }
+    });
+
     test('provider failures expose stable codes without response body',
         () async {
       final client = _Client((_) async => http.StreamedResponse(
