@@ -134,6 +134,7 @@ class AiCloudEmbeddingAppRetrieval {
 
     // No Vault, HTTP client or tokenizer is created before the explicit
     // Cloud selection and current ai_access/AI-switch gate have been checked.
+    final consentRepository = AiCloudReasoningConsentRepository();
     final AiCredentialVault vault;
     try {
       vault = AiCredentialVault();
@@ -196,14 +197,17 @@ class AiCloudEmbeddingAppRetrieval {
         taskModelResolver: resolver,
         credentialVault: vault,
         adapterRegistry: AiModelTaskAdapterRegistry([
-          AiOpenAiEmbeddingAdapter(transport: transport),
+          AiOpenAiEmbeddingAdapter(
+            transport: transport,
+            loadConsent: consentRepository.loadForProvider,
+          ),
         ]),
         tokenBudgetPolicy: const AiTokenBudgetPolicy(),
       );
       final retrieval =
           AiCloudEmbeddingVectorRetrievalService.fromGateway(
         taskModelResolver: resolver,
-        consentRepository: AiCloudReasoningConsentRepository(),
+        consentRepository: consentRepository,
         gateway: gateway,
         vectorIndexStore: AiVectorIndexStore(),
         tokenCounter: counter,

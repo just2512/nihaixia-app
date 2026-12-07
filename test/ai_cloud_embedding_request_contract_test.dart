@@ -27,6 +27,38 @@ void main() {
       );
     });
 
+    test('pins data scope onto a separate immutable Gateway request', () {
+      final modelIdentity = AiCloudEmbeddingModelIdentity(
+        providerId: 'provider',
+        providerBaseUrl: 'https://provider.example.test/v1',
+        providerProtocolAdapterId: 'openai-embeddings',
+        modelConfigId: 'embedding-model',
+        apiProtocolId: 'openai-embeddings-v1',
+        modelIdentifier: 'embedding-v1',
+        modelFingerprint: 'fingerprint-v1',
+        dimension: 3,
+        normalization: 'l2',
+        tokenizerId: 'tokenizer-v1',
+        tokenizerRevision: 'revision-1',
+        maxInputTokens: 128,
+        maxBatchItems: 4,
+      );
+      final original = AiCloudEmbeddingRequest(
+        inputs: const ['knowledge excerpt'],
+        tokenCounts: const [4],
+        expectedModelIdentity: modelIdentity,
+      );
+      final scoped =
+          original.withDataScope(AiCloudEmbeddingDataScope.knowledge);
+
+      expect(original.dataScope, AiCloudEmbeddingDataScope.userText);
+      expect(scoped.dataScope, AiCloudEmbeddingDataScope.knowledge);
+      expect(scoped.inputs, original.inputs);
+      expect(scoped.tokenCounts, original.tokenCounts);
+      expect(scoped.expectedModelIdentity, same(modelIdentity));
+      expect(scoped, isNot(same(original)));
+    });
+
     test('rejects empty, mismatched, blank and non-positive inputs', () {
       expect(
         () => AiCloudEmbeddingRequest(inputs: const [], tokenCounts: const []),
