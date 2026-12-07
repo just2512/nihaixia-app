@@ -92,12 +92,13 @@ void main() {
     String id = 'provider-1',
     String? credentialRef,
     bool enabled = true,
+    String protocolAdapterId = 'provider-chat-v1',
   }) async {
     await repository.saveProvider(
       AiProviderConfig(
         providerId: id,
         displayName: 'Provider',
-        protocolAdapterId: 'provider-chat-v1',
+        protocolAdapterId: protocolAdapterId,
         baseUrl: 'https://api.example.test/v1',
         credentialRef: credentialRef,
         enabled: enabled,
@@ -316,7 +317,10 @@ void main() {
 
   test('explicit Audio selection resolves its own Cloud model and credential', () async {
     final credentialRef = await saveCredential();
-    await saveProvider(credentialRef: credentialRef);
+    await saveProvider(
+      credentialRef: credentialRef,
+      protocolAdapterId: 'openai-responses',
+    );
     await repository.saveModelConfig(
       AiModelConfig(
         modelConfigId: 'cloud-audio-1',
@@ -347,7 +351,7 @@ void main() {
     expect(resolved.modelConfig?.modelIdentifier, 'audio-model-id');
     expect(resolved.provider?.providerId, 'provider-1');
     expect(resolved.credentialRef, credentialRef);
-    expect(resolved.adapterId, 'provider-chat-v1');
+    expect(resolved.adapterId, 'openai-responses');
     expect(resolved.protocolId, 'openai-responses-v1');
   });
 
