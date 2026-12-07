@@ -1210,3 +1210,13 @@ Provider estimates remain UNKNOWN and block dispatch even when their numeric val
 | docs/tasks/AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 The workflow is manual-only, runs on a hosted Windows Runner with the pinned CI Flutter version, and injects the four Provider configuration values from Actions Secrets only into the live test process. It is not triggered by pull requests and does not claim Provider E2E PASS until the exact #720 ref completes the real preflight and generation calls with strict response validation.
+
+
+## Stage 4 Cloud Audio request boundary — 2026-12-07
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| lib/models/ai_cloud_audio_request.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_cloud_audio_request_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The request DTO copies audio bytes immutably, validates the current App WAV signature/MIME boundary and caps raw bytes at the shared 8 MiB HTTP transport limit. Provider endpoint, multipart framing, and model protocol remain unselected pending the Stage 4 Audio adapter contract.
