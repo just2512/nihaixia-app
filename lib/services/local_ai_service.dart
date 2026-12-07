@@ -41,9 +41,61 @@ String? aiAccessFailureMessage(PlatformException error) {
   }
 }
 
+/// Sole owner of the Android Local AI MethodChannel for E4B and task-specific
+/// runtimes such as Local Embedding. Typed wrappers keep platform calls out
+/// of feature adapters and importer/repository services.
 class LocalAiService {
-  static const MethodChannel _channel =
-      MethodChannel('com.nihaisha.app/local_ai');
+  LocalAiService({MethodChannel? channel})
+      : _channel = channel ?? const MethodChannel('com.nihaisha.app/local_ai');
+
+  final MethodChannel _channel;
+
+  /// Imports an EmbeddingGemma bundle through the existing Native picker and
+  /// the shared Local AI access gate. A null result means the user cancelled.
+  Future<Map<String, dynamic>?> importEmbeddingModel({
+    required int maxInputTokens,
+  }) async {
+    if (maxInputTokens <= 0) {
+      throw ArgumentError.value(
+        maxInputTokens,
+        'maxInputTokens',
+        'AI_LOCAL_EMBEDDING_INPUT_LIMIT_INVALID',
+      );
+    }
+    return _channel.invokeMapMethod<String, dynamic>(
+      'importEmbeddingModel',
+      {'max_input_tokens': maxInputTokens},
+    );
+  }
+
+  /// Loads the explicitly selected Local Embedding asset through MainActivity.
+  Future<Map<Object?, Object?>?> loadEmbeddingModel(
+    Map<String, Object?> identity,
+  ) =>
+      _channel.invokeMapMethod<Object?, Object?>(
+        'loadEmbeddingModel',
+        identity,
+      );
+
+  /// Computes one bounded, purpose-tagged Embedding batch on the Native queue.
+  Future<Map<Object?, Object?>?> embedLocalBatch(
+    Map<String, Object?> request,
+  ) =>
+      _channel.invokeMapMethod<Object?, Object?>(
+        'embedLocalBatch',
+        request,
+      );
+
+  /// Releases the temporary Local Embedding runtime lease.
+  Future<void> releaseEmbeddingModel() =>
+      _channel.invokeMethod<void>('releaseEmbeddingModel');
+
+  Future<Map<String, dynamic>?> getEmbeddingModelStatus() =>
+      _channel.invokeMapMethod<String, dynamic>('getEmbeddingModelStatus');
+
+  /// Reads the pinned SentencePiece range through the Native ai_access gate.
+  Future<Uint8List?> readEmbeddingTokenizerModel() =>
+      _channel.invokeMethod<Uint8List>('readEmbeddingTokenizerModel');
 
   Future<LocalAiModelStatus> getStatus() async {
     final data = await _channel.invokeMapMethod<String, dynamic>(

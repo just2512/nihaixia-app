@@ -1,11 +1,14 @@
 package com.nihaisha.nihaisha_app
 
 import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.BackendType
 import com.google.ai.edge.litertlm.EmbeddingEngine
 import com.google.ai.edge.litertlm.EmbeddingEngineConfig
 import com.google.ai.edge.litertlm.EmbeddingOptions
 import com.google.ai.edge.litertlm.EmbeddingResponse
 import com.google.ai.edge.litertlm.InputData
+import com.google.ai.edge.litertlm.ModelInfo
+import com.google.ai.edge.litertlm.Modality
 import kotlin.math.abs
 import kotlin.math.sqrt
 import org.junit.Assert.assertArrayEquals
@@ -25,11 +28,15 @@ import org.junit.Test
  */
 @Suppress("unused")
 private object LiteRtEmbeddingApiCompileContract {
-    fun constructConfig(): EmbeddingEngineConfig = EmbeddingEngineConfig(
-        modelPath = "/test-only/embedding-model.litertlm",
+    fun constructConfig(
+        modelPath: String,
+        cachePath: String,
+        maxInputLength: Int?
+    ): EmbeddingEngineConfig = EmbeddingEngineConfig(
+        modelPath = modelPath,
         backend = Backend.CPU(),
-        cacheDir = "/test-only/cache",
-        maxInputLength = 512
+        cacheDir = cachePath,
+        maxInputLength = maxInputLength
     )
 
     fun options(): EmbeddingOptions = EmbeddingOptions(
@@ -46,6 +53,20 @@ private object LiteRtEmbeddingApiCompileContract {
         listOf(InputData.Text(text)),
         options
     )
+
+    fun inspectModelInfo(modelPath: String): LocalEmbeddingModelMetadata =
+        ModelInfo.from(modelPath).use { modelInfo ->
+            val embedding = modelInfo as? ModelInfo.Embedding
+                ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_MODEL_TYPE_MISMATCH")
+            LocalEmbeddingModelMetadata(
+                dimension = embedding.dimension()
+                    ?: throw IllegalStateException("AI_LOCAL_EMBEDDING_MODEL_DIMENSION_UNKNOWN"),
+                inputLengthOptions = embedding.signatureSelection()
+                    ?: throw IllegalStateException("AI_LOCAL_EMBEDDING_MODEL_SIGNATURES_UNKNOWN"),
+                supportsCpu = embedding.supportedBackends(Modality.TEXT)
+                    .contains(BackendType.CPU)
+            )
+        }
 }
 
 /**

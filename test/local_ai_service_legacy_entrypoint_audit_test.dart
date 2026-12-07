@@ -64,14 +64,24 @@ void main() {
         'android/app/src/main/kotlin/com/nihaisha/nihaisha_app/MainActivity.kt',
       ).readAsString();
 
-      // MainActivity is the sole Kotlin owner of LiteRT Engine/Conversation
-      // operations. A future helper in another file must be explicitly
-      // reviewed and added to the architecture map before it can call the API.
+      // MainActivity remains the sole owner of the E4B Engine/Conversation
+      // API. Stage 5 adds two deliberately narrow Embedding helpers:
+      // LocalAiEmbeddingRuntime owns EmbeddingEngine only, while
+      // LocalEmbeddingRuntimePolicy inspects ModelInfo metadata before load.
+      // Neither helper may create an E4B Engine/Conversation or send messages.
+      const auditedEmbeddingHelpers = {
+        'android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiEmbeddingRuntime.kt',
+        'android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingRuntimePolicy.kt',
+      };
       final nativeModelApi = RegExp(
         r'\.(?:sendMessage|createConversation|generateResponse)\s*\(',
       );
       final nativeModelImports = RegExp(
         r'^import com\.google\.ai\.edge\.litertlm',
+        multiLine: true,
+      );
+      final forbiddenReasoningImports = RegExp(
+        r'^import com\.google\.ai\.edge\.litertlm\.(?:Engine|EngineConfig|Conversation|ConversationConfig|Message|Contents|Content)\b',
         multiLine: true,
       );
       final unexpectedNativeModelCallSites = <String>[];
@@ -85,7 +95,11 @@ void main() {
           continue;
         }
         final source = await entity.readAsString();
-        if (nativeModelApi.hasMatch(source) || nativeModelImports.hasMatch(source)) {
+        if (nativeModelApi.hasMatch(source) ||
+            (nativeModelImports.hasMatch(source) &&
+                !auditedEmbeddingHelpers.contains(relativePath)) ||
+            (auditedEmbeddingHelpers.contains(relativePath) &&
+                forbiddenReasoningImports.hasMatch(source))) {
           unexpectedNativeModelCallSites.add(relativePath);
         }
       }

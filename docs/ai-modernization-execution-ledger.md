@@ -5841,6 +5841,17 @@ If the APK and test APK are built separately, the main APK must likewise be buil
 - **Boundary:** explicit Cloud remains Provider/Model pinned; attachments and tool/action proposals remain rejected; no Local fallback, alternate Provider, retry or replay. Production `LocalAiInterviewScreen` callsite remains a separate Stage 3 follow-up and is not claimed complete here.
 - **Execution:** no local Flutter/Dart result is claimed. The focused suite and all five required CI gates must pass on the exact final PR HEAD. After merge, verify Flutter and Fork License Push CI on the actual merge SHA. Find N2 acceptance remains separate.
 
+## 186. 2026-12-05 Stage 3 Cloud Text production Assistant callsite
+
+- Task: `AI-CLOUD-TEXT-ASSISTANT-CALLSITE-20261205`; owner Remote for code/CI, Local for later Find N2 device TRACE.
+- Base synchronized to `master@f18cfa0653a0aa9497b16c1e83a50145a633be95` after Cloud Audio WAV runtime merge #778.
+- Production: persisted explicit `textReasoning` selection routes to existing Cloud reasoning runtime/Gateway; Local or no Cloud selection retains the Local path. Uses the existing `AiRuntimeAccessCoordinator`, `ai_access`, Provider-bound consent, Credential Vault, token preflight and strict response decoder.
+- Boundary: Cloud text does not depend on Native E4B status, does not send image/audio attachments, does not execute tool/action proposals, and has no automatic Local fallback, alternate Provider, retry or replay. Ambiguous outcomes remain UNKNOWN. Existing Assistant reasoning-turn ledger stores terminal state.
+- Tests: existing Local Assistant, history, tool handoff and contextual-entry regressions pin Local explicitly; one focused Widget test verifies Cloud callsite with zero Native status/inference calls.
+- Previous exact HEAD `3de89c9a182b3e553ab74414131fdfa16ce29f72` passed all five §15 gates. Those results are historical and do not transfer after synchronization; all five gates must rerun on the new exact HEAD.
+- Live Provider E2E: manual-only Text workflow exists; no live request has been executed in this session. Status remains MISSING until the exact new target SHA completes real preflight + generation. No context-window Secret is required.
+- Find N2 device acceptance remains LOCAL/MISSING and does not block Cloud CI.
+
 
 ## 187. 2026-12-07 Stage 4 Cloud Image live Provider E2E
 
@@ -5851,3 +5862,23 @@ If the APK and test APK are built separately, the main APK must likewise be buil
 - **Context window:** model config uses `contextWindowTokens: null`; only HTTPS Base URL, API Key and Model ID are required. No context-window Secret or max-output Secret is read.
 - **Tests / CI:** no local test is claimed. Exact-HEAD five-gate CI is pending. Live Provider execution remains MISSING until explicit workflow dispatch with `task=image`, confirmation `yes`, and exact target SHA.
 - **Boundary:** no new Provider, Gateway, Vault, consent, authorization or fallback system; no user image; no default regression network request. Find N2 remains separate Local acceptance.
+
+## 188. 2026-12-07 Stage 5 Local Embedding branch synchronization
+
+- PR #722 restacks its Local Native importer/runtime, resource lifecycle, exact SentencePiece tokenizer and Gateway adapter onto current `master@21cd5753ba55c099ef8e592d1d84cebbeab12deb` after PR #782 merged.
+- The 26-path Stage 5 diff is preserved. Four shared metadata files are merged with the concurrent Stage 3/4 records; no production Dart/Native implementation path was overwritten.
+- Historical predecessor SHA CI PASS is not inherited. All five §15 gates rerun on the synchronized HEAD.
+- Find N2 final App-path TRACE, default retrieval/index activation and Local Reranker remain MISSING/UNKNOWN.
+
+### Stage 5 implementation and tokenizer evidence
+
+- Original implementation baseline: master@22068975d3ca6302a2096644d670229d0e794108; original implementation evidence is retained below, and the code is replayed onto the current master baseline above.
+- PR: #722, branch feat/ai-stage5-local-embedding-production-20261205; previous PR HEAD fd6428d065158bf49ce81228284a789c0d9f8548 had all four code CI jobs and Fork License gate SUCCESS. Those results do not transfer to the new commit.
+- Local implementation commit: e818fa2e589331175730e25e3f3c7f3196f07264. It pins the embedded tokenizer offset/length/SHA, adds the Native authorized tokenizer-byte read, integrates the exact SentencePiece counter into the default Local Embedding Gateway adapter, and adds reference ID/count, Unicode, special-token, mismatch and actual Gateway-call tests.
+- Model/tokenizer identity: model SHA-256 2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb; tokenizer SHA-256 e594c8a90eb08d8bda498ff4747977dc827ae0c3c56b5c0d41a605a22d02ef03, offset 32768, length 4689013. The test fixture is third-party excluded material and is not classified as Fork-owned code.
+- License inventory reconciliation after master synchronization passed locally: 1177 changed paths, 15 deletions, exact DEP5 path/SPDX coverage. This does not substitute for the required cloud Fork License CI job.
+- Local Windows environment lacks Flutter, Dart, JDK and Gradle commands. No local Flutter/JVM tests are recorded as PASS. Exact final PR HEAD code jobs and PR required gate are pending. Keep TOKEN_BUDGET_UNKNOWN fail-closed for missing/corrupt bytes and version mismatch until exact-HEAD tests are green.
+- Find N2 TRACE, vector-quality A/B, retrieval activation and Local Reranker remain MISSING/UNKNOWN; emulator/desktop/CI cannot upgrade device status.
+- Remote Stage 3: #720 remains Draft. The latest observed code CI jobs are SUCCESS, but the live Provider E2E has not run because the connected machine has none of the four required YANJI_CLOUD_TEXT_E2E_* variables. Do not mark E2E PASS or merge #720 without a real compatible Provider call.
+- Remote Stage 4: #723 remains Draft. Its latest observed four code CI jobs are SUCCESS, but Assistant image callsite work remains behind the shared Assistant Screen owner boundary until #720 is integrated. No image Provider E2E or Find N2 claim is implied.
+- Next: finish exact-current-HEAD CI after the latest synchronization; fix only evidence-backed failures. In parallel, preserve #720 live E2E as MISSING and keep #723 isolated until the Assistant Screen is released.
