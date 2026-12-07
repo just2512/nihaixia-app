@@ -1269,3 +1269,9 @@ License: NOASSERTION
 Comment: Third-party tokenizer test asset; excluded from Fork ownership claims pending source-license review.
 
 
+
+Files:
+ tool/provider_e2e/cloud_text_provider_live_e2e_test.dart
+ tool/run_cloud_text_provider_live_e2e.ps1
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored manual-only real Cloud Text Provider E2E harness and PowerShell runner; sends one synthetic request, uses the exact configured context window, and records only endpoint/method metadata.

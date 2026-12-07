@@ -1305,11 +1305,14 @@ Stage 5 adds the private-model importer, Native serialized runtime, existing Gat
 
 The compressed tokenizer fixture is byte-identical to the 4,689,013-byte SentencePiece range embedded in the pinned EmbeddingGemma 2 Text 270M model. It remains classified as third-party excluded material, not Fork-authored content. Runtime model/tokenizer identities are recorded in the Stage 5 task card.
 
-## Latest inventory totals — master + Cloud Image + Local Embedding
+| tool/provider_e2e/cloud_text_provider_live_e2e_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| tool/run_cloud_text_provider_live_e2e.ps1 | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
-- Changed paths: 1206 (1041 added, 165 modified, 15 deleted).
-- Classification: 681 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
-## Latest inventory totals — master + Cloud Image + Local Embedding
+## Latest inventory totals — master + Cloud Image + Local Embedding + Cloud Text E2E
 
-- Changed paths: 1206 (1041 added, 165 modified, 15 deleted).
-- Classification: 681 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+- Changed paths: 1208 (1043 added, 165 modified, 15 deleted).
+- Classification: 683 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+## Latest inventory totals — master + Cloud Image + Local Embedding + Cloud Text E2E
+
+- Changed paths: 1208 (1043 added, 165 modified, 15 deleted).
+- Classification: 683 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.

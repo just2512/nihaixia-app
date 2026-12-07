@@ -5882,3 +5882,14 @@ If the APK and test APK are built separately, the main APK must likewise be buil
 - Remote Stage 3: #720 remains Draft. The latest observed code CI jobs are SUCCESS, but the live Provider E2E has not run because the connected machine has none of the four required YANJI_CLOUD_TEXT_E2E_* variables. Do not mark E2E PASS or merge #720 without a real compatible Provider call.
 - Remote Stage 4: #723 remains Draft. Its latest observed four code CI jobs are SUCCESS, but Assistant image callsite work remains behind the shared Assistant Screen owner boundary until #720 is integrated. No image Provider E2E or Find N2 claim is implied.
 - Next: finish exact-current-HEAD CI after the latest synchronization; fix only evidence-backed failures. In parallel, preserve #720 live E2E as MISSING and keep #723 isolated until the Assistant Screen is released.
+
+
+## 189. 2026-12-07 Stage 3 Cloud Text live Provider workflow repair
+
+- **Task:** `AI-CLOUD-TEXT-PROVIDER-LIVE-E2E-WORKFLOW-20261206`; Remote owns the manual workflow, harness, task card, Fork License inventory, PR and CI. Local owns later Find N2 device TRACE only.
+- **Base:** `master@2fa1625158f332171d613fcd561d2ed16d8c7e9b`; branch `fix/cloud-text-provider-live-e2e-harness-20261207`.
+- **Defect:** the existing Text job referenced a missing PowerShell runner and missing Dart harness, and omitted the required `YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS` Secret. It therefore could not create a valid Text ModelConfig or execute the documented preflight/generation contract.
+- **Correction:** add a manual-only synthetic text harness that composes the existing `AiCloudReasoningAppRuntime`, existing Coordinator/Gateway/Vault/Provider consent and strict Response v1 decoder. It sends one synthetic request, expects exactly one `/responses/input_tokens` and one `/responses` POST, and retains endpoint/method metadata only. The workflow passes the exact context-window Secret.
+- **Secret boundary:** the live task jobs run only when manually dispatched from `master` by the repository owner; the exact target SHA must be an existing commit already merged to master before checkout. PR regression never receives Provider Secrets. No real Provider E2E result is implied by this code PR.
+- **Scope boundary:** no Provider/Gateway/Vault/consent architecture is duplicated; no UI, Image or Audio functionality is added. Cloud Text live E2E remains MISSING until the explicit manual run is successful.
+- **Acceptance:** exact final HEAD five §15 gates must pass; merge then verify Push CI. Record the manual run URL and exact tested SHA separately; absent/failed manual execution remains MISSING/UNKNOWN.

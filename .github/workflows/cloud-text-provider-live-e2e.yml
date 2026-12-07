@@ -36,20 +36,24 @@ concurrency:
 
 jobs:
   live-provider-e2e:
-    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'text'
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'text' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - name: Validate exact target SHA
+      - name: Check out trusted master history
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate exact target SHA is already merged to master
         shell: pwsh
         env:
           TARGET_SHA: ${{ inputs.target_sha }}
         run: |
-          if ($env:TARGET_SHA -notmatch '^[0-9a-f]{40}$') {
-            throw "target_sha must be an exact 40-character commit SHA."
-          }
-
-      - name: Checkout exact target commit
+          $target = $env:TARGET_SHA.ToLowerInvariant()
+          if ($target -notmatch '^[0-9a-f]{40}      - name: Checkout exact target commit
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.target_sha }}
@@ -71,6 +75,7 @@ jobs:
           YANJI_CLOUD_TEXT_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_TEXT_E2E_BASE_URL }}
           YANJI_CLOUD_TEXT_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_TEXT_E2E_API_KEY }}
           YANJI_CLOUD_TEXT_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_TEXT_E2E_MODEL_ID }}
+          YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS: ${{ secrets.YANJI_CLOUD_TEXT_E2E_CONTEXT_WINDOW_TOKENS }}
         run: ./tool/run_cloud_text_provider_live_e2e.ps1
 
       - name: Record sanitized result
@@ -86,7 +91,7 @@ jobs:
           "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
 
   live-embedding-provider-e2e:
-    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'embedding'
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'embedding' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -141,7 +146,7 @@ jobs:
           "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
 
   live-reranker-provider-e2e:
-    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'reranking'
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'reranking' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -196,7 +201,7 @@ jobs:
           "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
 
   live-image-provider-e2e:
-    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'image'
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'image' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -247,7 +252,7 @@ jobs:
           "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
 
   live-audio-provider-e2e:
-    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'audio'
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'audio' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -258,6 +263,786 @@ jobs:
         run: |
           if ($env:TARGET_SHA -notmatch '^[0-9a-f]{40}$') {
             throw "target_sha must be an exact 40-character commit SHA."
+          }
+
+      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud Audio Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_AUDIO_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_AUDIO_E2E_BASE_URL }}
+          YANJI_CLOUD_AUDIO_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_AUDIO_E2E_API_KEY }}
+          YANJI_CLOUD_AUDIO_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_AUDIO_E2E_MODEL_ID }}
+        run: ./tool/run_cloud_audio_provider_live_e2e.ps1
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Task: audio" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+) {
+            throw "target_sha must be an exact 40-character commit SHA."
+          }
+          $resolved = git rev-parse --verify "${target}^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($resolved)) {
+            throw "LIVE_PROVIDER_TARGET_COMMIT_NOT_FOUND"
+          }
+          git merge-base --is-ancestor $resolved HEAD
+          if ($LASTEXITCODE -ne 0) {
+            throw "LIVE_PROVIDER_TARGET_SHA_NOT_MERGED_TO_MASTER"
+          }
+
+      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud text Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_TEXT_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_TEXT_E2E_BASE_URL }}
+          YANJI_CLOUD_TEXT_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_TEXT_E2E_API_KEY }}
+          YANJI_CLOUD_TEXT_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_TEXT_E2E_MODEL_ID }}
+        run: ./tool/run_cloud_text_provider_live_e2e.ps1
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Task: ${{ inputs.task }}" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+
+  live-embedding-provider-e2e:
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'embedding' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out trusted master history
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate exact target SHA is already merged to master
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          $target = $env:TARGET_SHA.ToLowerInvariant()
+          if ($target -notmatch '^[0-9a-f]{40}      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud Embedding Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_EMBEDDING_E2E_CONFIRM: ${{ inputs.confirm_live_provider_call }}
+          YANJI_CLOUD_EMBEDDING_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_BASE_URL }}
+          YANJI_CLOUD_EMBEDDING_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_API_KEY }}
+          YANJI_CLOUD_EMBEDDING_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_MODEL_ID }}
+          YANJI_CLOUD_EMBEDDING_E2E_MODEL_FINGERPRINT: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_MODEL_FINGERPRINT }}
+          YANJI_CLOUD_EMBEDDING_E2E_DIMENSION: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_DIMENSION }}
+          YANJI_CLOUD_EMBEDDING_E2E_MAX_INPUT_TOKENS: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_MAX_INPUT_TOKENS }}
+          YANJI_CLOUD_EMBEDDING_E2E_MAX_BATCH_ITEMS: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_MAX_BATCH_ITEMS }}
+        run: flutter test test/ai_cloud_embedding_adapter_test.dart --reporter expanded
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Task: embedding" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+
+  live-reranker-provider-e2e:
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'reranking' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate exact target SHA
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          if ($env:TARGET_SHA -notmatch '^[0-9a-f]{40}$') {
+            throw "target_sha must be an exact 40-character commit SHA."
+          }
+
+      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud Reranker Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_RERANKER_E2E_CONFIRM: ${{ inputs.confirm_live_provider_call }}
+          YANJI_CLOUD_RERANKER_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_BASE_URL }}
+          YANJI_CLOUD_RERANKER_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_API_KEY }}
+          YANJI_CLOUD_RERANKER_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_MODEL_ID }}
+          YANJI_CLOUD_RERANKER_E2E_MODEL_FINGERPRINT: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_MODEL_FINGERPRINT }}
+          YANJI_CLOUD_RERANKER_E2E_MAX_INPUT_TOKENS: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_MAX_INPUT_TOKENS }}
+          YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATES: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATES }}
+          YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATE_TOKENS: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATE_TOKENS }}
+        run: flutter test test/ai_cloud_reranker_adapter_test.dart --reporter expanded
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Task: reranking" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+
+  live-image-provider-e2e:
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'image' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate exact target SHA
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          if ($env:TARGET_SHA -notmatch '^[0-9a-f]{40}$') {
+            throw "target_sha must be an exact 40-character commit SHA."
+          }
+
+      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud Image Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_IMAGE_E2E_CONFIRM: ${{ inputs.confirm_live_provider_call }}
+          YANJI_CLOUD_IMAGE_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_BASE_URL }}
+          YANJI_CLOUD_IMAGE_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_API_KEY }}
+          YANJI_CLOUD_IMAGE_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_MODEL_ID }}
+        run: ./tool/run_cloud_image_provider_live_e2e.ps1
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Task: image" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+
+  live-audio-provider-e2e:
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'audio' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate exact target SHA
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          if ($env:TARGET_SHA -notmatch '^[0-9a-f]{40}$') {
+            throw "target_sha must be an exact 40-character commit SHA."
+          }
+
+      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud Audio Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_AUDIO_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_AUDIO_E2E_BASE_URL }}
+          YANJI_CLOUD_AUDIO_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_AUDIO_E2E_API_KEY }}
+          YANJI_CLOUD_AUDIO_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_AUDIO_E2E_MODEL_ID }}
+        run: ./tool/run_cloud_audio_provider_live_e2e.ps1
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Task: audio" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+) {
+            throw "target_sha must be an exact 40-character commit SHA."
+          }
+          $resolved = git rev-parse --verify "${target}^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($resolved)) {
+            throw "LIVE_PROVIDER_TARGET_COMMIT_NOT_FOUND"
+          }
+          git merge-base --is-ancestor $resolved HEAD
+          if ($LASTEXITCODE -ne 0) {
+            throw "LIVE_PROVIDER_TARGET_SHA_NOT_MERGED_TO_MASTER"
+          }
+
+      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud Embedding Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_EMBEDDING_E2E_CONFIRM: ${{ inputs.confirm_live_provider_call }}
+          YANJI_CLOUD_EMBEDDING_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_BASE_URL }}
+          YANJI_CLOUD_EMBEDDING_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_API_KEY }}
+          YANJI_CLOUD_EMBEDDING_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_MODEL_ID }}
+          YANJI_CLOUD_EMBEDDING_E2E_MODEL_FINGERPRINT: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_MODEL_FINGERPRINT }}
+          YANJI_CLOUD_EMBEDDING_E2E_DIMENSION: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_DIMENSION }}
+          YANJI_CLOUD_EMBEDDING_E2E_MAX_INPUT_TOKENS: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_MAX_INPUT_TOKENS }}
+          YANJI_CLOUD_EMBEDDING_E2E_MAX_BATCH_ITEMS: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_MAX_BATCH_ITEMS }}
+        run: flutter test test/ai_cloud_embedding_adapter_test.dart --reporter expanded
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Task: embedding" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+
+  live-reranker-provider-e2e:
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'reranking' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out trusted master history
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate exact target SHA is already merged to master
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          $target = $env:TARGET_SHA.ToLowerInvariant()
+          if ($target -notmatch '^[0-9a-f]{40}      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud Reranker Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_RERANKER_E2E_CONFIRM: ${{ inputs.confirm_live_provider_call }}
+          YANJI_CLOUD_RERANKER_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_BASE_URL }}
+          YANJI_CLOUD_RERANKER_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_API_KEY }}
+          YANJI_CLOUD_RERANKER_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_MODEL_ID }}
+          YANJI_CLOUD_RERANKER_E2E_MODEL_FINGERPRINT: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_MODEL_FINGERPRINT }}
+          YANJI_CLOUD_RERANKER_E2E_MAX_INPUT_TOKENS: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_MAX_INPUT_TOKENS }}
+          YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATES: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATES }}
+          YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATE_TOKENS: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATE_TOKENS }}
+        run: flutter test test/ai_cloud_reranker_adapter_test.dart --reporter expanded
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Task: reranking" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+
+  live-image-provider-e2e:
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'image' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate exact target SHA
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          if ($env:TARGET_SHA -notmatch '^[0-9a-f]{40}$') {
+            throw "target_sha must be an exact 40-character commit SHA."
+          }
+
+      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud Image Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_IMAGE_E2E_CONFIRM: ${{ inputs.confirm_live_provider_call }}
+          YANJI_CLOUD_IMAGE_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_BASE_URL }}
+          YANJI_CLOUD_IMAGE_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_API_KEY }}
+          YANJI_CLOUD_IMAGE_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_MODEL_ID }}
+        run: ./tool/run_cloud_image_provider_live_e2e.ps1
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Task: image" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+
+  live-audio-provider-e2e:
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'audio' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate exact target SHA
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          if ($env:TARGET_SHA -notmatch '^[0-9a-f]{40}$') {
+            throw "target_sha must be an exact 40-character commit SHA."
+          }
+
+      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud Audio Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_AUDIO_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_AUDIO_E2E_BASE_URL }}
+          YANJI_CLOUD_AUDIO_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_AUDIO_E2E_API_KEY }}
+          YANJI_CLOUD_AUDIO_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_AUDIO_E2E_MODEL_ID }}
+        run: ./tool/run_cloud_audio_provider_live_e2e.ps1
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Task: audio" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+) {
+            throw "target_sha must be an exact 40-character commit SHA."
+          }
+          $resolved = git rev-parse --verify "${target}^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($resolved)) {
+            throw "LIVE_PROVIDER_TARGET_COMMIT_NOT_FOUND"
+          }
+          git merge-base --is-ancestor $resolved HEAD
+          if ($LASTEXITCODE -ne 0) {
+            throw "LIVE_PROVIDER_TARGET_SHA_NOT_MERGED_TO_MASTER"
+          }
+
+      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud Reranker Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_RERANKER_E2E_CONFIRM: ${{ inputs.confirm_live_provider_call }}
+          YANJI_CLOUD_RERANKER_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_BASE_URL }}
+          YANJI_CLOUD_RERANKER_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_API_KEY }}
+          YANJI_CLOUD_RERANKER_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_MODEL_ID }}
+          YANJI_CLOUD_RERANKER_E2E_MODEL_FINGERPRINT: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_MODEL_FINGERPRINT }}
+          YANJI_CLOUD_RERANKER_E2E_MAX_INPUT_TOKENS: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_MAX_INPUT_TOKENS }}
+          YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATES: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATES }}
+          YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATE_TOKENS: ${{ secrets.YANJI_CLOUD_RERANKER_E2E_MAX_CANDIDATE_TOKENS }}
+        run: flutter test test/ai_cloud_reranker_adapter_test.dart --reporter expanded
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Task: reranking" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+
+  live-image-provider-e2e:
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'image' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out trusted master history
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate exact target SHA is already merged to master
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          $target = $env:TARGET_SHA.ToLowerInvariant()
+          if ($target -notmatch '^[0-9a-f]{40}      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud Image Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_IMAGE_E2E_CONFIRM: ${{ inputs.confirm_live_provider_call }}
+          YANJI_CLOUD_IMAGE_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_BASE_URL }}
+          YANJI_CLOUD_IMAGE_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_API_KEY }}
+          YANJI_CLOUD_IMAGE_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_MODEL_ID }}
+        run: ./tool/run_cloud_image_provider_live_e2e.ps1
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Task: image" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+
+  live-audio-provider-e2e:
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'audio' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Validate exact target SHA
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          if ($env:TARGET_SHA -notmatch '^[0-9a-f]{40}$') {
+            throw "target_sha must be an exact 40-character commit SHA."
+          }
+
+      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud Audio Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_AUDIO_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_AUDIO_E2E_BASE_URL }}
+          YANJI_CLOUD_AUDIO_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_AUDIO_E2E_API_KEY }}
+          YANJI_CLOUD_AUDIO_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_AUDIO_E2E_MODEL_ID }}
+        run: ./tool/run_cloud_audio_provider_live_e2e.ps1
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Task: audio" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+) {
+            throw "target_sha must be an exact 40-character commit SHA."
+          }
+          $resolved = git rev-parse --verify "${target}^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($resolved)) {
+            throw "LIVE_PROVIDER_TARGET_COMMIT_NOT_FOUND"
+          }
+          git merge-base --is-ancestor $resolved HEAD
+          if ($LASTEXITCODE -ne 0) {
+            throw "LIVE_PROVIDER_TARGET_SHA_NOT_MERGED_TO_MASTER"
+          }
+
+      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud Image Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_IMAGE_E2E_CONFIRM: ${{ inputs.confirm_live_provider_call }}
+          YANJI_CLOUD_IMAGE_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_BASE_URL }}
+          YANJI_CLOUD_IMAGE_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_API_KEY }}
+          YANJI_CLOUD_IMAGE_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_IMAGE_E2E_MODEL_ID }}
+        run: ./tool/run_cloud_image_provider_live_e2e.ps1
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Task: image" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+
+  live-audio-provider-e2e:
+    if: inputs.confirm_live_provider_call == 'yes' && inputs.task == 'audio' && github.ref == 'refs/heads/master' && github.actor == github.repository_owner
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out trusted master history
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/master
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate exact target SHA is already merged to master
+        shell: pwsh
+        env:
+          TARGET_SHA: ${{ inputs.target_sha }}
+        run: |
+          $target = $env:TARGET_SHA.ToLowerInvariant()
+          if ($target -notmatch '^[0-9a-f]{40}      - name: Checkout exact target commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run real Cloud Audio Provider E2E
+        shell: pwsh
+        env:
+          YANJI_CLOUD_AUDIO_E2E_BASE_URL: ${{ secrets.YANJI_CLOUD_AUDIO_E2E_BASE_URL }}
+          YANJI_CLOUD_AUDIO_E2E_API_KEY: ${{ secrets.YANJI_CLOUD_AUDIO_E2E_API_KEY }}
+          YANJI_CLOUD_AUDIO_E2E_MODEL_ID: ${{ secrets.YANJI_CLOUD_AUDIO_E2E_MODEL_ID }}
+        run: ./tool/run_cloud_audio_provider_live_e2e.ps1
+
+      - name: Record sanitized result
+        if: always()
+        shell: pwsh
+        run: |
+          "Workflow: Cloud model live Provider E2E" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow dispatch ref: $env:GITHUB_REF" >> $env:GITHUB_STEP_SUMMARY
+          "Target SHA: ${{ inputs.target_sha }}" >> $env:GITHUB_STEP_SUMMARY
+          "Workflow SHA: $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "Task: audio" >> $env:GITHUB_STEP_SUMMARY
+          "Job result: ${{ job.status }}" >> $env:GITHUB_STEP_SUMMARY
+          "Secrets values and request payloads are not included in this summary." >> $env:GITHUB_STEP_SUMMARY
+) {
+            throw "target_sha must be an exact 40-character commit SHA."
+          }
+          $resolved = git rev-parse --verify "${target}^{commit}" 2>$null
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($resolved)) {
+            throw "LIVE_PROVIDER_TARGET_COMMIT_NOT_FOUND"
+          }
+          git merge-base --is-ancestor $resolved HEAD
+          if ($LASTEXITCODE -ne 0) {
+            throw "LIVE_PROVIDER_TARGET_SHA_NOT_MERGED_TO_MASTER"
           }
 
       - name: Checkout exact target commit
