@@ -196,3 +196,12 @@ The exact-HEAD run on `ae5881f61cac4bb1118042cb5f48eafd853ea7e5` showed the Prov
 - Regression now verifies Local/Cloud labels, selection persistence, per-scope candidate filtering, and preservation/disabled rendering of an out-of-scope persisted selection.
 - This slice does not add provider probing, automatic routing, model import, tokenizer inference, or device acceptance.
 - Exact-HEAD CI is required after the synchronized branch is pushed; no local Flutter result is claimed unless the SDK is actually available.
+
+## 2026-12-08 Local Embedding 资产导入 UI slice
+
+- Stage 5 的固定 EmbeddingGemma Native 导入器、Manifest/Tokenizer 读取和现有资产仓储已经落地；Settings 页不再将 Embedding 导入整体显示为“尚未开放”。
+- 本批只开放 Android 上固定版本 EmbeddingGemma 2 Text 270M 的导入入口，复用 LocalAiEmbeddingAssetImportService、LocalAiService.importEmbeddingModel、现有 ai_access Native 门禁和 AiModelConfigRepository.saveLocalAsset。
+- 用户需要明确填写模型编译支持的 maxInputTokens；界面不猜测、不从字符数推算。Native 导入器解析实际 LiteRT-LM 元数据并拒绝不在签名列表中的值。
+- 导入只负责文件 SHA-256/长度/模型元数据校验与资产登记；成功提示明确不等于推理、Assistant App 路径或 Find N2 验收通过。
+- Local Reranker 导入继续 MISSING；没有添加 Reranker runtime、Provider、Gateway、数据库结构、模型发现或自动路由。
+- Widget 回归覆盖输入空值拒绝、参数透传及资产登记。Find N2 真机导入与最终 App-path TRACE 仍交 Local 验收，不由云端 CI 升级状态。
