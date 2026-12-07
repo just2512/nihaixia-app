@@ -1257,3 +1257,17 @@ The request DTO copies bytes immutably, validates RIFF/WAVE container boundaries
 | test/ai_cloud_audio_dispatch_request_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 The in-memory Gateway envelope pins Provider and Model database-row snapshots and rejects changed selections or a non-Audio resolved task before Adapter dispatch. It does not select a Provider protocol or endpoint.
+
+
+## Stage 4 Cloud Audio consent scope — 2026-12-07
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-CLOUD-AUDIO-CONSENT-SCOPE-20261207.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| lib/models/ai_cloud_reasoning_consent.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| lib/data/ai_cloud_reasoning_consent_repository.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| lib/screens/ai_model_settings_screen.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_cloud_reasoning_consent_repository_test.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_model_settings_screen_test.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+Consent schema v3 adds an independent default-off audio scope. Existing v2 image consent preserves image permission but cannot authorize audio; v1 remains text-only. Missing v3 audio scope fails closed.
