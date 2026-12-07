@@ -311,9 +311,9 @@ void main() {
       'rejects a negative remaining input capacity even for an empty prompt',
       () {
         final decision = policy.evaluate(
-          model: cloudText(contextWindowTokens: 32, maxOutputTokens: 32),
+          model: cloudText(contextWindowTokens: 32, maxOutputTokens: 31),
           tokenEvidence: tokenizerEvidence(tokens: 0),
-          protocolOverheadTokens: 1,
+          protocolOverheadTokens: 2,
         );
 
         expect(decision.status, AiTokenBudgetStatus.exceeded);
