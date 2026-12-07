@@ -1178,4 +1178,57 @@ void main() {
       expect(adapter.lastCredential, isNull);
     },
   );
+
+  test(
+    'rejects an Audio ModelConfig edit during token preflight before dispatch',
+    () async {
+      await saveCloudAudioConfiguration();
+      final adapter = _RecordingAudioAdapter();
+      final preflightStarted = Completer<void>();
+      final releasePreflight = Completer<void>();
+      final evidenceProvider = _TestAiTokenBudgetEvidenceProvider(
+        beforeReturn: () async {
+          if (!preflightStarted.isCompleted) preflightStarted.complete();
+          await releasePreflight.future;
+        },
+      );
+      final pending = gateway(
+        adapters: [adapter],
+        tokenBudgetEvidenceProvider: evidenceProvider,
+      ).invoke(
+        taskKind: AiTaskKind.audioUnderstanding,
+        request: 'audio request must not use a stale model selection',
+      );
+
+      await preflightStarted.future;
+      await repository.saveModelConfig(
+        AiModelConfig(
+          modelConfigId: 'cloud-audio-1',
+          displayName: 'Cloud audio',
+          taskKind: AiTaskKind.audioUnderstanding,
+          runtimeKind: AiRuntimeKind.cloud,
+          modelIdentifier: 'changed-audio-model-id',
+          providerId: 'provider-1',
+          apiProtocolId: 'chat-completions-v1',
+          contextWindowTokens: 32768,
+          maxOutputTokens: 4096,
+        ),
+      );
+      releasePreflight.complete();
+
+      await expectLater(
+        pending,
+        throwsA(
+          isA<AiModelGatewayException>().having(
+            (error) => error.code,
+            'code',
+            'AI_MODEL_SELECTION_CHANGED',
+          ),
+        ),
+      );
+      expect(adapter.calls, 0);
+      expect(adapter.lastCredential, isNull);
+    },
+  );
+
 }
