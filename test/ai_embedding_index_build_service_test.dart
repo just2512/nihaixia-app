@@ -617,5 +617,8 @@ Future<void> _seedActiveGeneration(
     expectedVectorCount: 1,
     expectedManifestChecksum: checksum,
   );
-  await store.activateGeneration(generationId);
+  await store.activateGeneration(
+    generationId,
+    expectedActiveGenerationId: await store.getActiveGenerationId(),
+  );
 }
