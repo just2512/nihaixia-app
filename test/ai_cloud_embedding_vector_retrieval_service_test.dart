@@ -1,15 +1,32 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/models/ai_embedding_index_generation.dart';
+import 'package:nihaisha_app/models/ai_local_model_asset.dart';
 import 'package:nihaisha_app/models/ai_evidence.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
+import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_vector_retrieval_service.dart';
 import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
 import 'package:nihaisha_app/services/ai_embedding_index_build_service.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
 import 'package:nihaisha_app/services/ai_vector_index_store.dart';
+
+
+class _FixedLocalTokenCounter implements AiLocalEmbeddingTokenCounter {
+  const _FixedLocalTokenCounter();
+
+  @override
+  String get tokenizerId => 'embeddinggemma_sentencepiece';
+
+  @override
+  String get tokenizerRevision =>
+      '8c9f652b5233a80313d5c848f3656e492cf0397f';
+
+  @override
+  Future<int> countTokens(String modelInput) async => 5;
+}
 
 class _FixedTokenCounter implements AiEmbeddingTokenCounter {
   const _FixedTokenCounter({
@@ -331,24 +348,107 @@ void main() {
       expect(invoked, isFalse);
     });
 
-    test('rejects a Local model selection rather than falling back to Cloud', () async {
-      var invoked = false;
-      final service = _service(
-        resolved: _resolved(runtimeKind: AiRuntimeKind.local),
-        onInvoke: (_, __) => invoked = true,
+    test('uses the explicitly selected Local model and exact query input without Cloud fallback', () async {
+      const localFingerprint =
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+      const tokenizerRevision = '8c9f652b5233a80313d5c848f3656e492cf0397f';
+      const localModelId = 'local-embedding-config';
+      const localAssetId = 'local-embedding-asset';
+      final asset = AiLocalModelAsset(
+        localAssetId: localAssetId,
+        modelIdentifier: 'local-embedding-model',
+        taskKind: AiTaskKind.embedding,
+        runtimeAdapterId: AiLocalEmbeddingGatewayAdapter.adapterIdentity,
+        modelFormat: AiLocalEmbeddingGatewayAdapter.protocolIdentity,
+        privateRelativePath: 'ai_models/embedding/model.litertlm',
+        byteLength: 1024,
+        sha256: localFingerprint,
+        manifestJson: '{}',
+        installStatus: 'installed',
+        modelRevision: tokenizerRevision,
+        tokenizerId: 'embeddinggemma_sentencepiece',
+        tokenizerRevision: tokenizerRevision,
+        maxInputTokens: 16,
+        embeddingDimension: 2,
+        embeddingNormalization: 'l2',
+        maxBatchItems: 4,
+      );
+      final localModel = AiModelConfig(
+        modelConfigId: localModelId,
+        displayName: 'Local Embedding',
+        taskKind: AiTaskKind.embedding,
+        runtimeKind: AiRuntimeKind.local,
+        modelIdentifier: asset.modelIdentifier,
+        localAssetId: localAssetId,
+        modelRevision: tokenizerRevision,
+        modelFingerprint: localFingerprint,
+        tokenizerId: 'embeddinggemma_sentencepiece',
+        tokenizerRevision: tokenizerRevision,
+        maxInputTokens: 16,
+        embeddingDimension: 2,
+        embeddingNormalization: 'l2',
+        maxBatchItems: 4,
+      );
+      final resolved = AiResolvedTaskModel(
+        requestedTaskKind: AiTaskKind.embedding,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfig: localModel,
+        localAsset: asset,
+      );
+      final source = _source();
+      final snapshot = _snapshot(
+        source,
+        modelConfigId: localModelId,
+        modelFingerprint: localFingerprint,
+        tokenizerId: 'embeddinggemma_sentencepiece',
+        tokenizerRevision: tokenizerRevision,
+      );
+      final localTokenCounter = AiLocalEmbeddingQueryTokenCounter(
+        _FixedLocalTokenCounter(),
+      );
+      AiLocalEmbeddingRequest? capturedRequest;
+      var cloudInvoked = false;
+      final service = AiCloudEmbeddingVectorRetrievalService(
+        resolveEmbeddingModel: () async => resolved,
+        loadActiveSnapshot: () async => snapshot,
+        loadCurrentSources: () async => [source],
+        tokenCounter: localTokenCounter,
+        invokeLocalEmbedding: ({required request}) async {
+          capturedRequest = request;
+          return AiLocalEmbeddingResponse(
+            modelConfigId: localModelId,
+            localAssetId: localAssetId,
+            modelFingerprint: localFingerprint,
+            dimension: 2,
+            normalization: 'l2',
+            purpose: request.purpose,
+            vectors: [const [0.6, 0.8]],
+          );
+        },
+        invokeCloudEmbedding: ({required request, required dataScope}) async {
+          cloudInvoked = true;
+          throw StateError('Cloud must not be invoked for Local selection');
+        },
       );
 
-      await expectLater(
-        service.retrieve(
-          requestId: 'request-1',
-          originalQuery: 'query',
-          embeddingQuery: 'query',
-          queryId: 'query-1',
-          topK: 3,
-        ),
-        throwsA(isA<AiCloudEmbeddingException>()),
+      final batch = await service.retrieve(
+        requestId: 'local-request',
+        originalQuery: 'history plus current turn',
+        embeddingQuery: '柴胡与黄芩的配伍',
+        queryId: 'local-query',
+        topK: 3,
       );
-      expect(invoked, isFalse);
+
+      expect(cloudInvoked, isFalse);
+      expect(capturedRequest?.purpose, AiLocalEmbeddingPurpose.query);
+      expect(
+        capturedRequest?.inputs.single.modelInput(AiLocalEmbeddingPurpose.query),
+        'task: search result | query: 柴胡与黄芩的配伍',
+      );
+      expect(batch.status, CandidateEvidenceBatchStatus.retrieved);
+      expect(batch.candidates, isNotEmpty);
+      expect(batch.candidates.first.verificationStatus, 'UNKNOWN');
+      expect(batch.candidates.first.localBacklink, source.localBacklink);
     });
 
     test('rejects provider response without a reported model identity', () async {

@@ -3,6 +3,7 @@ import '../models/ai_embedding_index_generation.dart';
 import '../models/ai_model_config.dart';
 import '../models/ai_evidence.dart';
 import 'ai_cloud_embedding_adapter.dart';
+import 'ai_local_embedding_gateway_adapter.dart';
 import 'ai_embedding_candidate_evidence_mapper.dart';
 import 'ai_embedding_chunker.dart';
 import 'ai_embedding_classic_source_catalog.dart';
@@ -21,6 +22,30 @@ typedef AiCloudEmbeddingQueryInvoker = Future<AiCloudEmbeddingResponse> Function
   required AiCloudEmbeddingRequest request,
   required AiCloudEmbeddingDataScope dataScope,
 });
+typedef AiLocalEmbeddingQueryInvoker =
+    Future<AiLocalEmbeddingResponse> Function({
+  required AiLocalEmbeddingRequest request,
+});
+
+/// Counts exactly the Local adapter's user-query prefix with its pinned
+/// SentencePiece tokenizer. No character/byte approximation is allowed.
+class AiLocalEmbeddingQueryTokenCounter implements AiEmbeddingTokenCounter {
+  AiLocalEmbeddingQueryTokenCounter(this.delegate);
+
+  final AiLocalEmbeddingTokenCounter delegate;
+
+  @override
+  String get tokenizerId => delegate.tokenizerId;
+
+  @override
+  String get tokenizerRevision => delegate.tokenizerRevision;
+
+  @override
+  Future<int> countTokens(String text) => delegate.countTokens(
+        AiLocalEmbeddingInput(text: text)
+            .modelInput(AiLocalEmbeddingPurpose.query),
+      );
+}
 
 /// Explicit Cloud-only query path over one proven ACTIVE vector generation.
 ///
@@ -34,7 +59,8 @@ class AiCloudEmbeddingVectorRetrievalService {
     required AiEmbeddingQuerySnapshotLoader loadActiveSnapshot,
     required AiEmbeddingQuerySourceLoader loadCurrentSources,
     required AiEmbeddingTokenCounter tokenCounter,
-    required AiCloudEmbeddingQueryInvoker invokeCloudEmbedding,
+    AiCloudEmbeddingQueryInvoker? invokeCloudEmbedding,
+    AiLocalEmbeddingQueryInvoker? invokeLocalEmbedding,
     AiEmbeddingChunker chunker = const AiEmbeddingChunker(),
     AiVectorSimilaritySearch similaritySearch =
         const AiVectorSimilaritySearch(),
@@ -45,6 +71,7 @@ class AiCloudEmbeddingVectorRetrievalService {
         _loadCurrentSources = loadCurrentSources,
         _tokenCounter = tokenCounter,
         _invokeCloudEmbedding = invokeCloudEmbedding,
+        _invokeLocalEmbedding = invokeLocalEmbedding,
         _chunker = chunker,
         _similaritySearch = similaritySearch,
         _candidateMapper = candidateMapper;
@@ -72,6 +99,46 @@ class AiCloudEmbeddingVectorRetrievalService {
       loadCurrentSources: sourceCatalog.load,
       tokenCounter: tokenCounter,
       invokeCloudEmbedding: invocationService.embed,
+      chunker: chunker,
+      similaritySearch: similaritySearch,
+      candidateMapper: candidateMapper,
+    );
+  }
+
+  /// Production Local composition over the same vector store, source catalog,
+  /// similarity search and provenance mapper. All inference still crosses the
+  /// existing AiModelGateway; this factory does not access Native directly.
+  factory AiCloudEmbeddingVectorRetrievalService.fromLocalGateway({
+    required AiTaskModelResolver taskModelResolver,
+    required AiModelGateway gateway,
+    required AiVectorIndexStore vectorIndexStore,
+    required AiLocalEmbeddingTokenCounter tokenCounter,
+    AiEmbeddingClassicSourceCatalog sourceCatalog =
+        const AiEmbeddingClassicSourceCatalog(),
+    AiEmbeddingChunker chunker = const AiEmbeddingChunker(),
+    AiVectorSimilaritySearch similaritySearch =
+        const AiVectorSimilaritySearch(),
+    AiEmbeddingCandidateEvidenceMapper candidateMapper =
+        const AiEmbeddingCandidateEvidenceMapper(),
+  }) {
+    return AiCloudEmbeddingVectorRetrievalService(
+      resolveEmbeddingModel: () =>
+          taskModelResolver.resolve(AiTaskKind.embedding),
+      loadActiveSnapshot: vectorIndexStore.loadActiveSnapshot,
+      loadCurrentSources: sourceCatalog.load,
+      tokenCounter: AiLocalEmbeddingQueryTokenCounter(tokenCounter),
+      invokeLocalEmbedding: ({required request}) async {
+        final response = await gateway.invoke(
+          taskKind: AiTaskKind.embedding,
+          request: request,
+        );
+        if (response is! AiLocalEmbeddingResponse) {
+          throw const AiModelGatewayException(
+            'AI_LOCAL_EMBEDDING_QUERY_RESPONSE_TYPE_INVALID',
+          );
+        }
+        return response;
+      },
       chunker: chunker,
       similaritySearch: similaritySearch,
       candidateMapper: candidateMapper,
@@ -109,7 +176,8 @@ class AiCloudEmbeddingVectorRetrievalService {
   final AiEmbeddingQuerySnapshotLoader _loadActiveSnapshot;
   final AiEmbeddingQuerySourceLoader _loadCurrentSources;
   final AiEmbeddingTokenCounter _tokenCounter;
-  final AiCloudEmbeddingQueryInvoker _invokeCloudEmbedding;
+  final AiCloudEmbeddingQueryInvoker? _invokeCloudEmbedding;
+  final AiLocalEmbeddingQueryInvoker? _invokeLocalEmbedding;
   final AiEmbeddingChunker _chunker;
   final AiVectorSimilaritySearch _similaritySearch;
   final AiEmbeddingCandidateEvidenceMapper _candidateMapper;
@@ -129,13 +197,60 @@ class AiCloudEmbeddingVectorRetrievalService {
       throw ArgumentError.value(topK, 'topK', 'Must be positive');
     }
 
-    // This entry point is explicitly Cloud-only. A Local selection or an
-    // unconfigured task is an error; no runtime/provider fallback is attempted.
+    // A persisted explicit task selection chooses exactly one runtime.
+    // Missing adapters fail closed; there is no Cloud/Local fallback.
     final resolved = await _resolveEmbeddingModel();
-    final identity = AiCloudEmbeddingModelIdentity.fromResolved(resolved);
-    if (_tokenCounter.tokenizerId != identity.tokenizerId ||
-        _tokenCounter.tokenizerRevision != identity.tokenizerRevision) {
-      throw StateError('AI_EMBEDDING_QUERY_TOKENIZER_IDENTITY_MISMATCH');
+    final isLocal = resolved.modelConfig?.runtimeKind == AiRuntimeKind.local;
+    final AiCloudEmbeddingModelIdentity? cloudIdentity;
+    final AiLocalEmbeddingIndexModelIdentity? localIdentity;
+    if (isLocal) {
+      if (_invokeLocalEmbedding == null) {
+        throw const AiModelGatewayException(
+          'AI_LOCAL_EMBEDDING_QUERY_INVOKER_NOT_REGISTERED',
+        );
+      }
+      localIdentity = AiLocalEmbeddingIndexModelIdentity.fromResolved(resolved);
+      cloudIdentity = null;
+      if (_tokenCounter.tokenizerId != localIdentity.tokenizerId ||
+          _tokenCounter.tokenizerRevision != localIdentity.tokenizerRevision) {
+        throw StateError('AI_EMBEDDING_QUERY_TOKENIZER_IDENTITY_MISMATCH');
+      }
+    } else {
+      if (_invokeCloudEmbedding == null) {
+        throw const AiCloudEmbeddingException(
+          'AI_CLOUD_EMBEDDING_QUERY_INVOKER_NOT_REGISTERED',
+        );
+      }
+      cloudIdentity = AiCloudEmbeddingModelIdentity.fromResolved(resolved);
+      localIdentity = null;
+      if (_tokenCounter.tokenizerId != cloudIdentity.tokenizerId ||
+          _tokenCounter.tokenizerRevision != cloudIdentity.tokenizerRevision) {
+        throw StateError('AI_EMBEDDING_QUERY_TOKENIZER_IDENTITY_MISMATCH');
+      }
+    }
+    final modelConfigId =
+        localIdentity?.modelConfigId ?? cloudIdentity!.modelConfigId;
+    final modelFingerprint =
+        localIdentity?.modelFingerprint ?? cloudIdentity!.modelFingerprint;
+    final modelDimension =
+        localIdentity?.dimension ?? cloudIdentity!.dimension;
+    final modelNormalization =
+        localIdentity?.normalization ?? cloudIdentity!.normalization;
+    final maxInputTokens =
+        localIdentity?.maxInputTokens ?? cloudIdentity!.maxInputTokens;
+    bool generationMatches(AiEmbeddingIndexGeneration generation) {
+      final expectedNormalization = modelNormalization == 'l2'
+          ? AiEmbeddingNormalization.l2
+          : AiEmbeddingNormalization.none;
+      return generation.modelConfigId == modelConfigId &&
+          generation.modelFingerprint == modelFingerprint &&
+          generation.dimension == modelDimension &&
+          generation.normalization == expectedNormalization &&
+          generation.tokenizerId ==
+              (localIdentity?.tokenizerId ?? cloudIdentity!.tokenizerId) &&
+          generation.tokenizerRevision ==
+              (localIdentity?.tokenizerRevision ??
+                  cloudIdentity!.tokenizerRevision);
     }
 
     final snapshot = await _loadActiveSnapshot();
@@ -153,7 +268,9 @@ class AiCloudEmbeddingVectorRetrievalService {
     if (generation.status != AiEmbeddingIndexGenerationStatus.active) {
       throw StateError('AI_EMBEDDING_QUERY_GENERATION_NOT_ACTIVE');
     }
-    _validateGenerationModelSpace(generation, identity);
+    if (!generationMatches(generation)) {
+      throw StateError('AI_EMBEDDING_QUERY_MODEL_SPACE_MISMATCH');
+    }
     if (generation.chunkingVersion != _chunker.chunkingVersion) {
       throw StateError('AI_EMBEDDING_QUERY_CHUNKING_VERSION_MISMATCH');
     }
@@ -179,22 +296,35 @@ class AiCloudEmbeddingVectorRetrievalService {
     if (tokenCount <= 0) {
       throw StateError('AI_EMBEDDING_QUERY_TOKEN_COUNT_INVALID');
     }
-    if (tokenCount > identity.maxInputTokens) {
+    if (tokenCount > maxInputTokens) {
       throw StateError('AI_EMBEDDING_QUERY_INPUT_LIMIT_EXCEEDED');
     }
 
-    final request = AiCloudEmbeddingRequest(
-      inputs: [embeddingQuery],
-      tokenCounts: [tokenCount],
-      expectedModelIdentity: identity,
-    );
-    // Only the user query crosses the network. Indexed source text and
-    // candidate excerpts remain local throughout this query path.
-    final response = await _invokeCloudEmbedding(
-      request: request,
-      dataScope: AiCloudEmbeddingDataScope.userText,
-    );
-    final vector = _validateQueryResponse(response, identity);
+    final AiEmbeddingQueryVector vector;
+    if (isLocal) {
+      final response = await _invokeLocalEmbedding!(
+        request: AiLocalEmbeddingRequest(
+          purpose: AiLocalEmbeddingPurpose.query,
+          inputs: [AiLocalEmbeddingInput(text: embeddingQuery)],
+        ),
+      );
+      vector = _validateLocalQueryResponse(
+        response,
+        localIdentity!,
+      );
+    } else {
+      // Only the user query crosses the network. Indexed source text and
+      // candidate excerpts remain local throughout this query path.
+      final response = await _invokeCloudEmbedding!(
+        request: AiCloudEmbeddingRequest(
+          inputs: [embeddingQuery],
+          tokenCounts: [tokenCount],
+          expectedModelIdentity: cloudIdentity,
+        ),
+        dataScope: AiCloudEmbeddingDataScope.userText,
+      );
+      vector = _validateQueryResponse(response, cloudIdentity!);
+    }
     final matches = _similaritySearch.rank(
       snapshot: snapshot,
       query: vector,
@@ -211,21 +341,42 @@ class AiCloudEmbeddingVectorRetrievalService {
     );
   }
 
-  static void _validateGenerationModelSpace(
-    AiEmbeddingIndexGeneration generation,
-    AiCloudEmbeddingModelIdentity identity,
+  static AiEmbeddingQueryVector _validateLocalQueryResponse(
+    AiLocalEmbeddingResponse response,
+    AiLocalEmbeddingIndexModelIdentity identity,
   ) {
-    final expectedNormalization = identity.normalization == 'l2'
-        ? AiEmbeddingNormalization.l2
-        : AiEmbeddingNormalization.none;
-    if (generation.modelConfigId != identity.modelConfigId ||
-        generation.modelFingerprint != identity.modelFingerprint ||
-        generation.dimension != identity.dimension ||
-        generation.normalization != expectedNormalization ||
-        generation.tokenizerId != identity.tokenizerId ||
-        generation.tokenizerRevision != identity.tokenizerRevision) {
-      throw StateError('AI_EMBEDDING_QUERY_MODEL_SPACE_MISMATCH');
+    if (response.modelConfigId != identity.modelConfigId ||
+        response.localAssetId != identity.localAssetId ||
+        response.modelFingerprint != identity.modelFingerprint ||
+        response.dimension != identity.dimension ||
+        response.normalization != identity.normalization ||
+        response.purpose != AiLocalEmbeddingPurpose.query ||
+        response.vectors.length != 1) {
+      throw StateError('AI_LOCAL_EMBEDDING_QUERY_RESPONSE_IDENTITY_MISMATCH');
     }
+    final values = response.vectors.single;
+    if (values.length != identity.dimension ||
+        values.isEmpty ||
+        values.any((value) => !value.isFinite)) {
+      throw StateError('AI_LOCAL_EMBEDDING_QUERY_VECTOR_INVALID');
+    }
+    if (identity.normalization == 'l2') {
+      var squaredNorm = 0.0;
+      for (final value in values) {
+        squaredNorm += value * value;
+      }
+      if (!squaredNorm.isFinite || (squaredNorm - 1).abs() > 0.002) {
+        throw StateError('AI_LOCAL_EMBEDDING_QUERY_VECTOR_NORMALIZATION_INVALID');
+      }
+    }
+    return AiEmbeddingQueryVector(
+      modelFingerprint: identity.modelFingerprint,
+      dimension: identity.dimension,
+      normalization: identity.normalization == 'l2'
+          ? AiEmbeddingNormalization.l2
+          : AiEmbeddingNormalization.none,
+      values: values,
+    );
   }
 
   static AiEmbeddingQueryVector _validateQueryResponse(

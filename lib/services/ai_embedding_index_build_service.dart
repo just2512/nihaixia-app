@@ -4,6 +4,8 @@ import '../models/ai_embedding_index_generation.dart';
 import '../models/ai_model_config.dart';
 import 'ai_task_model_resolver.dart';
 import 'ai_cloud_embedding_adapter.dart';
+import 'ai_local_embedding_gateway_adapter.dart';
+import 'ai_model_gateway.dart';
 import 'ai_embedding_chunker.dart';
 import 'ai_vector_index_store.dart';
 
@@ -23,6 +25,136 @@ typedef AiEmbeddingIndexBatchExecutor = Future<AiCloudEmbeddingResponse>
   required AiCloudEmbeddingRequest request,
   required AiCloudEmbeddingDataScope dataScope,
 });
+
+typedef AiLocalEmbeddingIndexBatchExecutor =
+    Future<AiLocalEmbeddingResponse> Function({
+  required AiLocalEmbeddingRequest request,
+});
+
+/// Adapts the exact Local SentencePiece counter to the existing index builder.
+/// The document prefix is counted exactly as the Native adapter will submit it.
+class AiLocalEmbeddingDocumentTokenCounter implements AiEmbeddingTokenCounter {
+  AiLocalEmbeddingDocumentTokenCounter(this.delegate);
+
+  final AiLocalEmbeddingTokenCounter delegate;
+
+  @override
+  String get tokenizerId => delegate.tokenizerId;
+
+  @override
+  String get tokenizerRevision => delegate.tokenizerRevision;
+
+  @override
+  Future<int> countTokens(String text) => delegate.countTokens(
+        AiLocalEmbeddingInput(text: text)
+            .modelInput(AiLocalEmbeddingPurpose.document),
+      );
+}
+
+/// The Local Embedding asset and task selection are pinned independently from
+/// Cloud Provider metadata. Every batch and activation boundary re-resolves
+/// this identity so a model/asset switch cannot mix vector spaces.
+class AiLocalEmbeddingIndexModelIdentity {
+  const AiLocalEmbeddingIndexModelIdentity({
+    required this.modelConfigId,
+    required this.modelIdentifier,
+    required this.localAssetId,
+    required this.modelFingerprint,
+    required this.dimension,
+    required this.normalization,
+    required this.tokenizerId,
+    required this.tokenizerRevision,
+    required this.maxInputTokens,
+    required this.maxBatchItems,
+  });
+
+  final String modelConfigId;
+  final String modelIdentifier;
+  final String localAssetId;
+  final String modelFingerprint;
+  final int dimension;
+  final String normalization;
+  final String tokenizerId;
+  final String tokenizerRevision;
+  final int maxInputTokens;
+  final int maxBatchItems;
+
+  factory AiLocalEmbeddingIndexModelIdentity.fromResolved(
+    AiResolvedTaskModel resolved,
+  ) {
+    final model = resolved.modelConfig;
+    final asset = resolved.localAsset;
+    if (resolved.requestedTaskKind != AiTaskKind.embedding ||
+        model == null ||
+        model.taskKind != AiTaskKind.embedding ||
+        model.runtimeKind != AiRuntimeKind.local ||
+        !model.enabled ||
+        asset == null ||
+        asset.installStatus != 'installed' ||
+        asset.taskKind != AiTaskKind.embedding ||
+        asset.runtimeAdapterId != AiLocalEmbeddingGatewayAdapter.adapterIdentity ||
+        asset.modelFormat != AiLocalEmbeddingGatewayAdapter.protocolIdentity ||
+        model.localAssetId != asset.localAssetId ||
+        model.modelIdentifier != asset.modelIdentifier ||
+        model.modelRevision != asset.modelRevision ||
+        model.modelFingerprint == null ||
+        model.modelFingerprint != asset.sha256 ||
+        model.tokenizerId == null ||
+        model.tokenizerId != asset.tokenizerId ||
+        model.tokenizerRevision == null ||
+        model.tokenizerRevision != asset.tokenizerRevision ||
+        model.embeddingDimension == null ||
+        model.embeddingDimension != asset.embeddingDimension ||
+        model.embeddingNormalization == null ||
+        model.embeddingNormalization != asset.embeddingNormalization ||
+        model.maxInputTokens == null ||
+        model.maxInputTokens != asset.maxInputTokens ||
+        model.maxBatchItems == null ||
+        model.maxBatchItems != asset.maxBatchItems ||
+        model.embeddingDimension! <= 0 ||
+        model.maxInputTokens! <= 0 ||
+        model.maxBatchItems! <= 0 ||
+        model.maxBatchItems! > 20 ||
+        (model.embeddingNormalization != 'l2' &&
+            model.embeddingNormalization != 'none') ||
+        model.modelFingerprint!.trim().isEmpty ||
+        model.tokenizerId!.trim().isEmpty ||
+        model.tokenizerRevision!.trim().isEmpty) {
+      throw StateError('AI_LOCAL_EMBEDDING_MODEL_SPACE_IDENTITY_UNKNOWN');
+    }
+
+    return AiLocalEmbeddingIndexModelIdentity(
+      modelConfigId: model.modelConfigId,
+      modelIdentifier: model.modelIdentifier,
+      localAssetId: asset.localAssetId,
+      modelFingerprint: asset.sha256.toLowerCase(),
+      dimension: model.embeddingDimension!,
+      normalization: model.embeddingNormalization!,
+      tokenizerId: model.tokenizerId!,
+      tokenizerRevision: model.tokenizerRevision!,
+      maxInputTokens: model.maxInputTokens!,
+      maxBatchItems: model.maxBatchItems!,
+    );
+  }
+
+  bool matches(AiResolvedTaskModel resolved) {
+    try {
+      final other = AiLocalEmbeddingIndexModelIdentity.fromResolved(resolved);
+      return other.modelConfigId == modelConfigId &&
+          other.modelIdentifier == modelIdentifier &&
+          other.localAssetId == localAssetId &&
+          other.modelFingerprint == modelFingerprint &&
+          other.dimension == dimension &&
+          other.normalization == normalization &&
+          other.tokenizerId == tokenizerId &&
+          other.tokenizerRevision == tokenizerRevision &&
+          other.maxInputTokens == maxInputTokens &&
+          other.maxBatchItems == maxBatchItems;
+    } on Object {
+      return false;
+    }
+  }
+}
 
 class AiEmbeddingIndexBuildResult {
   const AiEmbeddingIndexBuildResult({
@@ -52,13 +184,15 @@ class AiEmbeddingIndexBuildService {
   AiEmbeddingIndexBuildService({
     required AiVectorIndexStore store,
     required AiEmbeddingIndexModelResolver resolveEmbeddingModel,
-    required AiEmbeddingIndexBatchExecutor embedBatch,
+    AiEmbeddingIndexBatchExecutor? embedBatch,
+    AiLocalEmbeddingIndexBatchExecutor? embedLocalBatch,
     required AiEmbeddingTokenCounter tokenCounter,
     AiEmbeddingChunker chunker = const AiEmbeddingChunker(),
     DateTime Function()? clock,
   })  : _store = store,
         _resolveEmbeddingModel = resolveEmbeddingModel,
         _embedBatch = embedBatch,
+        _embedLocalBatch = embedLocalBatch,
         _tokenCounter = tokenCounter,
         _chunker = chunker,
         _clock = clock ?? DateTime.now;
@@ -89,11 +223,45 @@ class AiEmbeddingIndexBuildService {
     );
   }
 
+  /// Production Local composition. The supplied Gateway must register the
+  /// existing [AiLocalEmbeddingGatewayAdapter]; this factory does not create a
+  /// second Gateway, access the Native channel directly, or read credentials.
+  factory AiEmbeddingIndexBuildService.fromLocalGateway({
+    required AiVectorIndexStore store,
+    required AiTaskModelResolver taskModelResolver,
+    required AiModelGateway gateway,
+    required AiLocalEmbeddingTokenCounter tokenCounter,
+    AiEmbeddingChunker chunker = const AiEmbeddingChunker(),
+    DateTime Function()? clock,
+  }) {
+    return AiEmbeddingIndexBuildService(
+      store: store,
+      resolveEmbeddingModel: () =>
+          taskModelResolver.resolve(AiTaskKind.embedding),
+      embedLocalBatch: ({required request}) async {
+        final response = await gateway.invoke(
+          taskKind: AiTaskKind.embedding,
+          request: request,
+        );
+        if (response is! AiLocalEmbeddingResponse) {
+          throw const AiModelGatewayException(
+            'AI_LOCAL_EMBEDDING_RESPONSE_TYPE_INVALID',
+          );
+        }
+        return response;
+      },
+      tokenCounter: AiLocalEmbeddingDocumentTokenCounter(tokenCounter),
+      chunker: chunker,
+      clock: clock,
+    );
+  }
+
   static const int indexSchemaVersion = 1;
 
   final AiVectorIndexStore _store;
   final AiEmbeddingIndexModelResolver _resolveEmbeddingModel;
-  final AiEmbeddingIndexBatchExecutor _embedBatch;
+  final AiEmbeddingIndexBatchExecutor? _embedBatch;
+  final AiLocalEmbeddingIndexBatchExecutor? _embedLocalBatch;
   final AiEmbeddingTokenCounter _tokenCounter;
   final AiEmbeddingChunker _chunker;
   final DateTime Function() _clock;
@@ -128,12 +296,50 @@ class AiEmbeddingIndexBuildService {
     }
 
     final resolved = await _resolveEmbeddingModel();
-    final modelIdentity =
-        AiCloudEmbeddingModelIdentity.fromResolved(resolved);
-    if (_tokenCounter.tokenizerId != modelIdentity.tokenizerId ||
-        _tokenCounter.tokenizerRevision != modelIdentity.tokenizerRevision) {
-      throw StateError('AI_EMBEDDING_BUILD_TOKENIZER_IDENTITY_MISMATCH');
+    final isLocal = resolved.modelConfig?.runtimeKind == AiRuntimeKind.local;
+    final AiCloudEmbeddingModelIdentity? cloudIdentity;
+    final AiLocalEmbeddingIndexModelIdentity? localIdentity;
+    if (isLocal) {
+      if (_embedLocalBatch == null) {
+        throw StateError('AI_LOCAL_EMBEDDING_INDEX_EXECUTOR_NOT_REGISTERED');
+      }
+      localIdentity = AiLocalEmbeddingIndexModelIdentity.fromResolved(resolved);
+      cloudIdentity = null;
+      if (_tokenCounter.tokenizerId != localIdentity.tokenizerId ||
+          _tokenCounter.tokenizerRevision != localIdentity.tokenizerRevision) {
+        throw StateError('AI_EMBEDDING_BUILD_TOKENIZER_IDENTITY_MISMATCH');
+      }
+    } else {
+      if (_embedBatch == null) {
+        throw StateError('AI_CLOUD_EMBEDDING_INDEX_EXECUTOR_NOT_REGISTERED');
+      }
+      cloudIdentity = AiCloudEmbeddingModelIdentity.fromResolved(resolved);
+      localIdentity = null;
+      if (_tokenCounter.tokenizerId != cloudIdentity.tokenizerId ||
+          _tokenCounter.tokenizerRevision != cloudIdentity.tokenizerRevision) {
+        throw StateError('AI_EMBEDDING_BUILD_TOKENIZER_IDENTITY_MISMATCH');
+      }
     }
+    final modelConfigId =
+        localIdentity?.modelConfigId ?? cloudIdentity!.modelConfigId;
+    final modelFingerprint =
+        localIdentity?.modelFingerprint ?? cloudIdentity!.modelFingerprint;
+    final modelDimension =
+        localIdentity?.dimension ?? cloudIdentity!.dimension;
+    final modelNormalization =
+        localIdentity?.normalization ?? cloudIdentity!.normalization;
+    final maxInputTokens =
+        localIdentity?.maxInputTokens ?? cloudIdentity!.maxInputTokens;
+    final maxBatchItems =
+        localIdentity?.maxBatchItems ?? cloudIdentity!.maxBatchItems;
+    final tokenizerId =
+        localIdentity?.tokenizerId ?? cloudIdentity!.tokenizerId;
+    final tokenizerRevision =
+        localIdentity?.tokenizerRevision ?? cloudIdentity!.tokenizerRevision;
+
+    bool selectionMatches(AiResolvedTaskModel latest) => isLocal
+        ? localIdentity!.matches(latest)
+        : cloudIdentity!.matches(latest);
 
     final chunks = <AiEmbeddingTextChunk>[];
     for (final source in orderedSources) {
@@ -151,14 +357,14 @@ class AiEmbeddingIndexBuildService {
       if (count <= 0) {
         throw StateError('AI_EMBEDDING_BUILD_TOKEN_COUNT_UNKNOWN');
       }
-      if (count > modelIdentity.maxInputTokens) {
+      if (count > maxInputTokens) {
         throw StateError('AI_EMBEDDING_BUILD_INPUT_LIMIT_EXCEEDED');
       }
       tokenCounts.add(count);
     }
 
     final latestBeforeCreate = await _resolveEmbeddingModel();
-    if (!modelIdentity.matches(latestBeforeCreate)) {
+    if (!selectionMatches(latestBeforeCreate)) {
       throw StateError('AI_EMBEDDING_BUILD_MODEL_SELECTION_CHANGED');
     }
 
@@ -166,12 +372,12 @@ class AiEmbeddingIndexBuildService {
         computeAiEmbeddingSourceSnapshotHash(orderedSources);
     final generation = AiEmbeddingIndexGeneration(
       generationId: generationId,
-      modelConfigId: modelIdentity.modelConfigId,
-      modelFingerprint: modelIdentity.modelFingerprint,
-      dimension: modelIdentity.dimension,
-      normalization: _normalization(modelIdentity.normalization),
-      tokenizerId: modelIdentity.tokenizerId,
-      tokenizerRevision: modelIdentity.tokenizerRevision,
+      modelConfigId: modelConfigId,
+      modelFingerprint: modelFingerprint,
+      dimension: modelDimension,
+      normalization: _normalization(modelNormalization),
+      tokenizerId: tokenizerId,
+      tokenizerRevision: tokenizerRevision,
       chunkingVersion: _chunker.chunkingVersion,
       sourceSnapshotHash: sourceSnapshotHash,
       indexSchemaVersion: indexSchemaVersion,
@@ -184,24 +390,42 @@ class AiEmbeddingIndexBuildService {
     var batchCount = 0;
     try {
       for (var offset = 0; offset < chunks.length;) {
-        final proposedEnd = offset + modelIdentity.maxBatchItems;
+        final proposedEnd = offset + maxBatchItems;
         final end = proposedEnd > chunks.length ? chunks.length : proposedEnd;
         final batchChunks = chunks.sublist(offset, end);
         final batchTokenCounts = tokenCounts.sublist(offset, end);
-        final request = AiCloudEmbeddingRequest(
-          inputs: batchChunks.map((chunk) => chunk.content).toList(),
-          tokenCounts: batchTokenCounts,
-          expectedModelIdentity: modelIdentity,
-        );
-        final response = await _embedBatch(
-          request: request,
-          dataScope: AiCloudEmbeddingDataScope.knowledge,
-        );
-        _validateResponse(response, modelIdentity, batchChunks.length);
+        final List<List<double>> batchVectors;
+        if (isLocal) {
+          final response = await _embedLocalBatch!(
+            request: AiLocalEmbeddingRequest(
+              purpose: AiLocalEmbeddingPurpose.document,
+              inputs: batchChunks
+                  .map((chunk) => AiLocalEmbeddingInput(text: chunk.content))
+                  .toList(growable: false),
+            ),
+          );
+          _validateLocalResponse(
+            response,
+            localIdentity!,
+            batchChunks.length,
+          );
+          batchVectors = response.vectors;
+        } else {
+          final response = await _embedBatch!(
+            request: AiCloudEmbeddingRequest(
+              inputs: batchChunks.map((chunk) => chunk.content).toList(),
+              tokenCounts: batchTokenCounts,
+              expectedModelIdentity: cloudIdentity,
+            ),
+            dataScope: AiCloudEmbeddingDataScope.knowledge,
+          );
+          _validateResponse(response, cloudIdentity!, batchChunks.length);
+          batchVectors = response.embeddings;
+        }
 
         final batchRecords = <AiEmbeddingVectorRecord>[
           for (var index = 0; index < batchChunks.length; index++)
-            batchChunks[index].toVectorRecord(response.embeddings[index]),
+            batchChunks[index].toVectorRecord(batchVectors[index]),
         ];
         await _store.addVectors(
           generationId: generationId,
@@ -213,7 +437,7 @@ class AiEmbeddingIndexBuildService {
       }
 
       final latestBeforeSeal = await _resolveEmbeddingModel();
-      if (!modelIdentity.matches(latestBeforeSeal)) {
+      if (!selectionMatches(latestBeforeSeal)) {
         throw StateError('AI_EMBEDDING_BUILD_MODEL_SELECTION_CHANGED');
       }
 
@@ -228,7 +452,7 @@ class AiEmbeddingIndexBuildService {
       );
 
       final latestBeforeActivation = await _resolveEmbeddingModel();
-      if (!modelIdentity.matches(latestBeforeActivation)) {
+      if (!selectionMatches(latestBeforeActivation)) {
         throw StateError('AI_EMBEDDING_BUILD_MODEL_SELECTION_CHANGED');
       }
 
@@ -251,6 +475,40 @@ class AiEmbeddingIndexBuildService {
         // The generation remains non-ACTIVE; recovery can inspect it later.
       }
       rethrow;
+    }
+  }
+
+  static void _validateLocalResponse(
+    AiLocalEmbeddingResponse response,
+    AiLocalEmbeddingIndexModelIdentity model,
+    int expectedCount,
+  ) {
+    if (response.modelConfigId != model.modelConfigId ||
+        response.localAssetId != model.localAssetId ||
+        response.modelFingerprint != model.modelFingerprint ||
+        response.dimension != model.dimension ||
+        response.normalization != model.normalization ||
+        response.purpose != AiLocalEmbeddingPurpose.document ||
+        response.vectors.length != expectedCount) {
+      throw StateError('AI_LOCAL_EMBEDDING_BUILD_RESPONSE_IDENTITY_MISMATCH');
+    }
+    for (final vector in response.vectors) {
+      if (vector.length != model.dimension ||
+          vector.isEmpty ||
+          vector.any((value) => !value.isFinite)) {
+        throw StateError('AI_LOCAL_EMBEDDING_BUILD_RESPONSE_VECTOR_INVALID');
+      }
+      if (model.normalization == 'l2') {
+        var squaredNorm = 0.0;
+        for (final value in vector) {
+          squaredNorm += value * value;
+        }
+        if (!squaredNorm.isFinite || (squaredNorm - 1).abs() > 0.002) {
+          throw StateError(
+            'AI_LOCAL_EMBEDDING_BUILD_RESPONSE_NORMALIZATION_INVALID',
+          );
+        }
+      }
     }
   }
 

@@ -308,7 +308,7 @@ class LocalAiInterviewScreen extends StatefulWidget {
   @visibleForTesting
   final AiTraceRecorder? traceRecorder;
 
-  /// Isolates the Cloud Embedding retrieval callsite in privacy and routing tests.
+  /// Isolates the Embedding retrieval callsite in privacy and routing tests.
   @visibleForTesting
   final AiCloudEmbeddingAppRetrieval? testCloudEmbeddingRetrieval;
 
@@ -1332,7 +1332,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               originalQuery: query.trim(),
               // This is deliberately the current user-authored turn only.
               // Never pass the history-enriched query, attachments, App tool
-              // output, or session state to Cloud Embedding.
+              // output, or session state to the selected Embedding runtime.
               embeddingQuery: userText,
               queryId: 'embedding-query',
             );
@@ -1341,7 +1341,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           stopwatch.stop();
           final errorCode = error is AiCloudEmbeddingAppRetrievalException
               ? error.code
-              : 'CLOUD_EMBEDDING_RETRIEVAL_FAILED';
+              : 'AI_EMBEDDING_RETRIEVAL_FAILED';
           await _traceRecorder.record(
             traceContext,
             stage: AiTraceStage.retrieval,
@@ -1352,7 +1352,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           return AssistantKnowledgeContextResult(
             text: '',
             status: AssistantKnowledgeRetrievalStatus.failed,
-            failureMessage: 'AI_CLOUD_EMBEDDING_FAILED:$errorCode',
+            failureMessage: 'AI_EMBEDDING_FAILED:$errorCode',
           );
         }
         try {
@@ -1408,7 +1408,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               sources: builtResult.sources,
               status: builtResult.status,
               failureMessage:
-                  'AI_CLOUD_EMBEDDING_FAILED:${builtResult.failureMessage ?? 'CONTEXT_BUILD_FAILED'}',
+                  'AI_EMBEDDING_FAILED:${builtResult.failureMessage ?? 'CONTEXT_BUILD_FAILED'}',
               knownEvidenceIds: builtResult.knownEvidenceIds,
               rankedEvidence: builtResult.rankedEvidence,
               rankedEvidenceSet: builtResult.rankedEvidenceSet,
@@ -2525,7 +2525,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
     }
 
-    _AssistantTurnResponse? configuredCloudRetrievalFailureResponse(
+    _AssistantTurnResponse? configuredEmbeddingRetrievalFailureResponse(
       AssistantKnowledgeContextResult knowledge,
     ) {
       final failure = knowledge.failureMessage;
@@ -2542,13 +2542,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           protocolFailureCode: failure,
         );
       }
-      if (!failure.startsWith('AI_CLOUD_EMBEDDING_FAILED:')) {
+      if (!failure.startsWith('AI_EMBEDDING_FAILED:')) {
         return null;
       }
       return _AssistantTurnResponse(
-        text: '云端 Embedding 知识检索未能完成。本轮未自动切换到其他检索方式或模型，'
-            '也不会基于未完成的检索生成回答。请检查专业版授权、云端 Embedding 配置和索引状态后重试。',
-        knowledgeStatus: 'CLOUD_EMBEDDING_RETRIEVAL_FAILED',
+        text: 'Embedding 知识检索未能完成。本轮未自动切换到其他检索方式或模型，'
+            '也不会基于未完成的检索生成回答。请检查专业版授权、所选模型的安装与配置，以及索引状态后重试。',
+        knowledgeStatus: 'EMBEDDING_RETRIEVAL_FAILED',
         protocolValidated: false,
         protocolFailureCode: failure,
       );
@@ -2565,7 +2565,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               AssistantKnowledgeContextBuilder.shouldIncludeMedicalCases(query),
         );
         final cloudEmbeddingFailure =
-            configuredCloudRetrievalFailureResponse(knowledge);
+            configuredEmbeddingRetrievalFailureResponse(knowledge);
         if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
         final knowledgeIntent = AssistantConversationOrchestrator.resolve(
           query: query,
@@ -2626,7 +2626,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                     AssistantKnowledgeContextBuilder.shouldIncludeMedicalCases(query),
               );
         final cloudEmbeddingFailure =
-            configuredCloudRetrievalFailureResponse(knowledge);
+            configuredEmbeddingRetrievalFailureResponse(knowledge);
         if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
         final modelKnowledgeContext = knowledge.modelContextText;
         final knowledgeContext = modelKnowledgeContext.isEmpty
@@ -2669,7 +2669,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               AssistantKnowledgeContextBuilder.shouldIncludeMedicalCases(query),
         );
         final cloudEmbeddingFailure =
-            configuredCloudRetrievalFailureResponse(knowledge);
+            configuredEmbeddingRetrievalFailureResponse(knowledge);
         if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
         return sendStructuredLearning(knowledge);
 
@@ -2691,7 +2691,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               )
             : const AssistantKnowledgeContextResult(text: '');
         final cloudEmbeddingFailure =
-            configuredCloudRetrievalFailureResponse(knowledge);
+            configuredEmbeddingRetrievalFailureResponse(knowledge);
         if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
         return sendStructuredTools(knowledge);
       case AssistantMode.metaphysics:
