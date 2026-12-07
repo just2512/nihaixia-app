@@ -113,6 +113,11 @@ class AiEmbeddingIndexBuildService {
       throw StateError('AI_EMBEDDING_BUILD_SOURCES_EMPTY');
     }
 
+    // Pin the active pointer before tokenizer/provider work. A second build
+    // may activate while this one is awaiting I/O; this build must not later
+    // replace that newer generation with its older source snapshot.
+    final expectedActiveGenerationId = await _store.getActiveGenerationId();
+
     final orderedSources = List<AiEmbeddingSourceDocument>.of(sources)
       ..sort((left, right) => left.sourceId.compareTo(right.sourceId));
     final seenSourceIds = <String>{};
@@ -227,7 +232,10 @@ class AiEmbeddingIndexBuildService {
         throw StateError('AI_EMBEDDING_BUILD_MODEL_SELECTION_CHANGED');
       }
 
-      final active = await _store.activateGeneration(generationId);
+      final active = await _store.activateGeneration(
+        generationId,
+        expectedActiveGenerationId: expectedActiveGenerationId,
+      );
       return AiEmbeddingIndexBuildResult(
         generation: active,
         sourceCount: orderedSources.length,
