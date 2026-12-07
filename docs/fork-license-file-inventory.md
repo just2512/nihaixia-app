@@ -1255,3 +1255,11 @@ The request DTO copies bytes immutably, validates RIFF/WAVE container boundaries
 | docs/tasks/AI-CLOUD-CHAT-ADAPTER-PROVIDER-BINDING-20261207.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 The task card records final Adapter checks for enabled Model/Provider configuration and exact Provider-ID binding. It changes no Gateway or application callsite, and does not claim a live Provider E2E result.
+
+## Stage 3 HTTP streaming idle timeout — 2026-12-07
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-HTTP-STREAM-IDLE-TIMEOUT-20261207.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The task card records a separate first-token/inter-chunk idle deadline, stable timeout mapping and upstream cancellation test. The total request deadline remains independent.
