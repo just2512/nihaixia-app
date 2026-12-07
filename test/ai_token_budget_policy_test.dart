@@ -307,6 +307,22 @@ void main() {
       );
     });
 
+    test(
+      'rejects a negative remaining input capacity even for an empty prompt',
+      () {
+        final decision = policy.evaluate(
+          model: cloudText(contextWindowTokens: 32, maxOutputTokens: 32),
+          tokenEvidence: tokenizerEvidence(tokens: 0),
+          protocolOverheadTokens: 1,
+        );
+
+        expect(decision.status, AiTokenBudgetStatus.exceeded);
+        expect(decision.canDispatch, isFalse);
+        expect(decision.availableInputTokens, -1);
+        expect(decision.errorCode, 'TOKEN_BUDGET_EXCEEDED');
+      },
+    );
+
     test('rejects non-generative task models', () {
       expect(
         () => policy.evaluate(
