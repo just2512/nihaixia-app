@@ -45,7 +45,7 @@ AiResolvedTaskModel _resolved({
   );
   final model = AiModelConfig(
     modelConfigId: 'model-$providerId',
-    displayName: displayName + ' model',
+    displayName: '${displayName} model',
     taskKind: AiTaskKind.textReasoning,
     runtimeKind: AiRuntimeKind.cloud,
     modelIdentifier: modelIdentifier,
