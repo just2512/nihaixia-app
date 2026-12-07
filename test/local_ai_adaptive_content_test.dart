@@ -127,6 +127,14 @@ class _NoopAssistantConversationStore implements AssistantConversationStore {
 }
 
 void main() {
+  setUp(() {
+    LocalAiInterviewScreen.testDefaultCloudTextSelection = false;
+  });
+
+  tearDown(() {
+    LocalAiInterviewScreen.testDefaultCloudTextSelection = null;
+  });
+
   testWidgets('AI interview content is full-width on compact windows', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(402, 790);
