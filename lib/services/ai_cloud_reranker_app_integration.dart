@@ -51,6 +51,8 @@ class AiCloudRerankerAppIntegration {
   static Future<AiCloudRerankerAppIntegration?> createIfConfigured({
     required AiRuntimeAccessCoordinator? accessCoordinator,
     AiModelConfigRepository? repository,
+    AiCredentialVault? credentialVault,
+    AiHttpTransport? httpTransport,
   }) async {
     AiHttpTransport? transport;
     try {
@@ -125,7 +127,7 @@ class AiCloudRerankerAppIntegration {
       // user AI switch before any Vault, tokenizer or HTTP resource is opened.
       final AiCredentialVault vault;
       try {
-        vault = AiCredentialVault();
+        vault = credentialVault ?? AiCredentialVault();
       } on AiCredentialVaultException catch (error) {
         throw AiCloudRerankerAppIntegrationException(error.code);
       }
@@ -174,7 +176,9 @@ class AiCloudRerankerAppIntegration {
         throw AiCloudRerankerAppIntegrationException(error.code);
       }
 
-      transport = AiHttpTransport();
+      // Tests and the opt-in live App E2E can inject the existing
+      // bounded transport while exercising this exact production composition.
+      transport = httpTransport ?? AiHttpTransport();
       final consentRepository = AiCloudReasoningConsentRepository();
       final gateway = AiModelGateway(
         accessCoordinator: coordinator,

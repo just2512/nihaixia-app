@@ -1342,3 +1342,19 @@ The production correction distinguishes absent/deterministic-unconfigured TaskSe
 
 - Changed paths: 1210 (1045 added, 165 modified, 15 deleted).
 - Classification: 685 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+
+## 2026-12-08 — Stage 9 Cloud Reranker App-path live Provider E2E
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-CLOUD-RERANKER-APP-LIVE-PROVIDER-E2E-20261208.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_cloud_reranker_app_integration_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| tool/provider_e2e/cloud_reranker_app_live_provider_e2e_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| tool/run_cloud_reranker_app_live_provider_e2e.ps1 | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The focused regression and manual-only live harness compose the existing App integration, Access Coordinator, Provider-bound consent, Credential Vault, shared Gateway and ordered-candidate-ID adapter. The live Provider request remains MISSING until the explicitly dispatched workflow succeeds.
+
+## Latest inventory totals — master + Stage 9 Cloud Reranker App-path E2E
+
+- Changed paths: 1214 (1049 added, 165 modified, 15 deleted).
+- Classification: 689 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
