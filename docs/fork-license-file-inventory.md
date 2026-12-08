@@ -1421,14 +1421,11 @@ The task record documents the Stage 7 Cloud index build connection through the e
 
 | Path | Status | Classification | SPDX | Rights |
 |---|---|---|---|---|
-| lib/services/ai_model_gateway.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-| lib/services/ai_openai_responses_adapter.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-| test/ai_model_gateway_test.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | docs/tasks/AI-CLOUD-TEXT-TOKEN-PREFLIGHT-ERROR-CLASSIFICATION-20261208.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 
 The Gateway preserves typed sanitized preflight codes; untyped errors remain fail-closed UNKNOWN.
 
 ## Latest inventory totals — master + Cloud Text token-preflight error classification
 
-- Changed paths: 1223 (1055 added, 168 modified, 15 deleted).
+- Changed paths: 1220 (1055 added, 165 modified, 15 deleted).
 - Classification: 695 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
