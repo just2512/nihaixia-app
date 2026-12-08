@@ -1401,3 +1401,20 @@ The manual live harness now validates one synthetic Cloud index batch plus one A
 
 - Changed paths: 1218 (1053 added, 165 modified, 15 deleted).
 - Classification: 693 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+
+
+## 2026-12-08 — Cloud Text token-preflight error classification
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| lib/services/ai_model_gateway.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| lib/services/ai_openai_responses_adapter.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/ai_model_gateway_test.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| docs/tasks/AI-CLOUD-TEXT-TOKEN-PREFLIGHT-ERROR-CLASSIFICATION-20261208.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The Gateway now preserves only typed, sanitized token-preflight error codes; untyped failures remain fail-closed UNKNOWN.
+
+## Latest inventory totals — master + Cloud Text token-preflight error classification
+
+- Changed paths: 1222 (1054 added, 168 modified, 15 deleted).
+- Classification: 694 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
