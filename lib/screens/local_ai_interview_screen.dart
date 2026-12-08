@@ -24,6 +24,14 @@ import '../services/ai_runtime_access_coordinator.dart';
 import '../services/ai_cloud_reasoning_app_runtime.dart';
 import '../services/ai_cloud_reasoning_dispatcher.dart';
 import '../services/ai_cloud_reasoning_invocation_service.dart';
+import '../services/ai_cloud_image_app_runtime.dart';
+import '../services/ai_cloud_audio_app_runtime.dart';
+import '../models/ai_cloud_image_request.dart';
+import '../models/ai_cloud_audio_request.dart';
+import '../services/ai_openai_responses_image_adapter.dart' show AiCloudImageResponse;
+import '../services/ai_openai_responses_audio_adapter.dart' show AiCloudAudioResponse;
+import '../services/ai_openai_responses_image_adapter.dart' show AiOpenAiResponsesImageException;
+import '../services/ai_openai_responses_audio_adapter.dart' show AiOpenAiResponsesAudioException;
 import '../models/ai_evidence.dart';
 import '../services/ai_context_resolver.dart';
 import '../services/reasoning_knowledge_answer_adapter.dart';
@@ -232,6 +240,9 @@ class LocalAiInterviewScreen extends StatefulWidget {
     this.testCloudTextSelection,
     this.testResolveCloudTextSelection,
     this.testCloudTextReasoningDispatcher,
+    this.testCloudMediaTaskSelection,
+    this.testCloudImageAttachmentDispatcher,
+    this.testCloudAudioAttachmentDispatcher,
     this.initialUserMessage,
     this.autoSendInitialMessage = false,
     this.resolveContextualKnowledgeEntry = false,
@@ -326,12 +337,30 @@ class LocalAiInterviewScreen extends StatefulWidget {
   @visibleForTesting
   final AiCloudTextReasoningScreenTestDispatcher? testCloudTextReasoningDispatcher;
 
+  @visibleForTesting
+  final AiCloudMediaTaskSelectionTestResolver? testCloudMediaTaskSelection;
+
+  @visibleForTesting
+  final AiCloudImageAttachmentTestDispatcher? testCloudImageAttachmentDispatcher;
+
+  @visibleForTesting
+  final AiCloudAudioAttachmentTestDispatcher? testCloudAudioAttachmentDispatcher;
+
   /// Physical-panel anchor inherited from the control that opened this route.
   final Offset? preferredAnchorPoint;
 
   @override
   State<LocalAiInterviewScreen> createState() => _LocalAiInterviewScreenState();
 }
+
+typedef AiCloudMediaTaskSelectionTestResolver =
+    Future<bool> Function(AiTaskKind taskKind);
+
+typedef AiCloudImageAttachmentTestDispatcher =
+    Future<AiCloudImageResponse> Function(AiCloudImageRequest request);
+
+typedef AiCloudAudioAttachmentTestDispatcher =
+    Future<AiCloudAudioResponse> Function(AiCloudAudioRequest request);
 
 const _assistantWelcomeMessage =
     '你可以直接描述身体情况、询问中医知识，或提出工具任务。助手会先识别任务类型；意图不清时会先向你确认。';
@@ -503,6 +532,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     if (error is AiCloudReasoningAppRuntimeException) return error.code;
     if (error is AiCloudReasoningInvocationException) return error.code;
     if (error is AiCloudReasoningDispatchException) return error.code;
+    if (error is AiCloudImageAppRuntimeException ||
+        error is AiCloudImageInvocationException ||
+        error is AiOpenAiResponsesImageException ||
+        error is AiCloudAudioAppRuntimeException ||
+        error is AiCloudAudioInvocationException ||
+        error is AiOpenAiResponsesAudioException) {
+      return (error as dynamic).code as String;
+    }
     return null;
   }
 
@@ -511,6 +548,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     // rejections happen before dispatch or are explicit provider responses.
     if (error is AiCloudReasoningAppRuntimeException ||
         error is AiCloudReasoningInvocationException ||
+        error is AiCloudImageAppRuntimeException ||
+        error is AiCloudImageInvocationException ||
+        error is AiCloudAudioAppRuntimeException ||
+        error is AiCloudAudioInvocationException ||
         error is StateError ||
         error is ArgumentError) {
       return false;
@@ -523,6 +564,15 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         'AI_OPENAI_CHAT_STREAM_READ_FAILED',
         'AI_OPENAI_CHAT_STREAM_INCOMPLETE',
       }.contains(error.code);
+    }
+    if (error is AiOpenAiResponsesImageException ||
+        error is AiOpenAiResponsesAudioException) {
+      final code = (error as dynamic).code as String;
+      return const {
+        'AI_HTTP_TIMEOUT',
+        'AI_HTTP_NETWORK_FAILED',
+        'AI_HTTP_REQUEST_FAILED',
+      }.contains(code);
     }
     // An unclassified failure at the transport boundary is conservatively
     // UNKNOWN. It must not be replayed or rerouted to another runtime.
@@ -1547,6 +1597,212 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     return result.decoded;
   }
 
+  Future<bool> _hasCloudMediaTaskSelection(AiTaskKind taskKind) async {
+    final testResolver = widget.testCloudMediaTaskSelection;
+    if (testResolver != null) return testResolver(taskKind);
+    if (taskKind != AiTaskKind.imageUnderstanding &&
+        taskKind != AiTaskKind.audioUnderstanding) {
+      throw ArgumentError('AI_CLOUD_MEDIA_TASK_KIND_UNSUPPORTED');
+    }
+
+    final repository = AiModelConfigRepository();
+    final selection = await repository.getTaskSelection(taskKind);
+    if (selection == null) return false;
+
+    final AiModelConfig? model;
+    if (selection.selectionMode == AiTaskModelSelectionMode.explicit) {
+      final id = selection.modelConfigId;
+      if (id == null || id.trim().isEmpty) return true;
+      model = await repository.getModelConfig(id);
+    } else if (selection.selectionMode ==
+        AiTaskModelSelectionMode.inheritTextReasoning) {
+      final textSelection =
+          await repository.getTaskSelection(AiTaskKind.textReasoning);
+      if (textSelection == null ||
+          textSelection.selectionMode != AiTaskModelSelectionMode.explicit) {
+        return true;
+      }
+      final id = textSelection.modelConfigId;
+      if (id == null || id.trim().isEmpty) return true;
+      model = await repository.getModelConfig(id);
+    } else {
+      return true;
+    }
+
+    // Missing/disabled referenced models fail closed through the selected
+    // Cloud AppRuntime resolver; they must not be mistaken for no selection.
+    if (model == null || !model.enabled) return true;
+    return model.runtimeKind == AiRuntimeKind.cloud;
+  }
+
+  String? _cloudImageMimeType(List<int> bytes) {
+    if (bytes.length >= 3 &&
+        bytes[0] == 0xff && bytes[1] == 0xd8 && bytes[2] == 0xff) {
+      return 'image/jpeg';
+    }
+    if (bytes.length >= 8 &&
+        bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4e &&
+        bytes[3] == 0x47 &&
+        bytes[4] == 0x0d &&
+        bytes[5] == 0x0a &&
+        bytes[6] == 0x1a &&
+        bytes[7] == 0x0a) {
+      return 'image/png';
+    }
+    if (bytes.length >= 12 &&
+        String.fromCharCodes(bytes.sublist(0, 4)) == 'RIFF' &&
+        String.fromCharCodes(bytes.sublist(8, 12)) == 'WEBP') {
+      return 'image/webp';
+    }
+    return null;
+  }
+
+  Future<_AssistantTurnResponse> _dispatchCloudMediaAttachment({
+    required String text,
+    required String attachmentPath,
+    required ReasoningAttachmentType attachmentType,
+    required String requestUserText,
+    required int conversationId,
+    required AssistantMode mode,
+    required AiTraceContext traceContext,
+  }) async {
+    final requestId = _newReasoningRequestId(traceContext.traceId);
+    final bytes = await File(attachmentPath).readAsBytes();
+    final AiCloudImageRequest? imageRequest;
+    final AiCloudAudioRequest? audioRequest;
+    if (attachmentType == ReasoningAttachmentType.image) {
+      final mimeType = _cloudImageMimeType(bytes);
+      if (mimeType == null) throw ArgumentError('AI_CLOUD_IMAGE_FORMAT_UNSUPPORTED');
+      imageRequest = AiCloudImageRequest(
+        prompt: requestUserText,
+        imageBytes: bytes,
+        mimeType: mimeType,
+      );
+      audioRequest = null;
+    } else {
+      if (text.trim().isNotEmpty) {
+        throw ArgumentError('AI_CLOUD_AUDIO_TEXT_WITH_ATTACHMENT_UNSUPPORTED');
+      }
+      imageRequest = null;
+      audioRequest = AiCloudAudioRequest(audioBytes: bytes);
+    }
+
+    final reasoningLedger = AssistantReasoningTurnLedger(_conversationStore);
+    final startStatus = await reasoningLedger.begin(
+      conversationId: conversationId,
+      requestId: requestId,
+      mode: mode.name,
+      userText: requestUserText,
+    );
+    if (startStatus != AssistantReasoningTurnStartStatus.started) {
+      throw StateError('REASONING_TURN_NOT_STARTED');
+    }
+
+    var cloudRequestMayBePending = false;
+    try {
+      String content;
+      final imageTestDispatcher = widget.testCloudImageAttachmentDispatcher;
+      final audioTestDispatcher = widget.testCloudAudioAttachmentDispatcher;
+      if (imageRequest != null) {
+        final dispatcher = imageTestDispatcher;
+        if (dispatcher != null) {
+          cloudRequestMayBePending = true;
+          content = (await dispatcher(imageRequest)).content;
+        } else {
+          final coordinator = _aiRuntimeAccessCoordinator;
+          if (coordinator == null) {
+            throw const AiCloudImageAppRuntimeException(
+              'AI_CLOUD_ACCESS_COORDINATOR_UNAVAILABLE',
+            );
+          }
+          final runtime = await AiCloudImageAppRuntime.create(
+            accessCoordinator: coordinator,
+          );
+          try {
+            cloudRequestMayBePending = true;
+            content = (await runtime.dispatchImage(imageRequest)).content;
+          } finally {
+            runtime.dispose();
+          }
+        }
+      } else {
+        final request = audioRequest!;
+        final dispatcher = audioTestDispatcher;
+        if (dispatcher != null) {
+          cloudRequestMayBePending = true;
+          content = (await dispatcher(request)).content;
+        } else {
+          final coordinator = _aiRuntimeAccessCoordinator;
+          if (coordinator == null) {
+            throw const AiCloudAudioAppRuntimeException(
+              'AI_CLOUD_ACCESS_COORDINATOR_UNAVAILABLE',
+            );
+          }
+          final runtime = await AiCloudAudioAppRuntime.create(
+            accessCoordinator: coordinator,
+          );
+          try {
+            cloudRequestMayBePending = true;
+            content = (await runtime.dispatchAudio(request)).content;
+          } finally {
+            runtime.dispose();
+          }
+        }
+      }
+      if (content.trim().isEmpty) throw StateError('AI_CLOUD_MEDIA_EMPTY_OUTPUT');
+      await reasoningLedger.recordTerminal(
+        conversationId: conversationId,
+        requestId: requestId,
+        status: AssistantReasoningTurnStatus.finalized,
+        answerText: content,
+      );
+      await _traceRecorder.record(
+        traceContext,
+        stage: AiTraceStage.dispatch,
+        status: AiTraceStatus.succeeded,
+        route: attachmentType == ReasoningAttachmentType.image
+            ? 'cloud_image_understanding'
+            : 'cloud_audio_understanding',
+        mode: mode.name,
+      );
+      return _AssistantTurnResponse(
+        text: content,
+        nativeInferenceStatus: AiTraceStatus.notStarted,
+        protocolValidated: true,
+        reasoningRequestId: requestId,
+        knowledgeStatus: attachmentType == ReasoningAttachmentType.image
+            ? 'CLOUD_IMAGE_UNDERSTANDING'
+            : 'CLOUD_AUDIO_TRANSCRIPTION',
+      );
+    } catch (error) {
+      final ambiguous = cloudRequestMayBePending &&
+          _cloudReasoningFailureIsAmbiguous(error);
+      try {
+        await reasoningLedger.recordTerminal(
+          conversationId: conversationId,
+          requestId: requestId,
+          status: ambiguous
+              ? AssistantReasoningTurnStatus.unknown
+              : AssistantReasoningTurnStatus.rejected,
+          failureCode: _cloudReasoningFailureCode(error) ??
+              (ambiguous ? 'AI_CLOUD_MEDIA_COMPLETION_UNKNOWN' : 'AI_CLOUD_MEDIA_REJECTED'),
+        );
+      } catch (_) {}
+      await _traceRecorder.record(
+        traceContext,
+        stage: AiTraceStage.dispatch,
+        status: ambiguous ? AiTraceStatus.unknown : AiTraceStatus.failed,
+        route: attachmentType == ReasoningAttachmentType.image
+            ? 'cloud_image_understanding'
+            : 'cloud_audio_understanding',
+        mode: mode.name,
+        errorCode: _cloudReasoningFailureCode(error) ?? 'AI_CLOUD_MEDIA_DISPATCH_FAILED',
+      );
+      rethrow;
+    }
+  }
   Future<_AssistantTurnResponse> _sendTextWithKnowledgeContext(
     String text, {
     required int conversationId,
@@ -1555,8 +1811,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     String? retrievalQuery,
     String? attachmentPath,
     ReasoningAttachmentType? attachmentType,
+    bool cloudMediaTaskSelected = false,
   }) async {
-    if (_cloudTextSelected && attachmentType != null) {
+    if (_cloudTextSelected && attachmentType != null && !cloudMediaTaskSelected) {
       throw const AiCloudReasoningAppRuntimeException(
         'AI_CLOUD_TEXT_ATTACHMENT_UNSUPPORTED',
       );
@@ -1570,6 +1827,17 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             ? '【App附件任务（用户未提供文字）】请描述照片中可直接观察到的信息。'
             : '【App附件任务（用户未提供文字）】请逐句转写录音内容。'
         : text.trim();
+    if (cloudMediaTaskSelected && attachmentPath != null && attachmentType != null) {
+      return _dispatchCloudMediaAttachment(
+        text: text,
+        attachmentPath: attachmentPath,
+        attachmentType: attachmentType,
+        requestUserText: requestUserText,
+        conversationId: conversationId,
+        mode: mode,
+        traceContext: traceContext,
+      );
+    }
     final traceId = traceContext.traceId;
     final sessionStateSnapshot =
         await _buildSessionStateSnapshot(conversationId);
