@@ -6008,3 +6008,13 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Exact HEAD:** `fa210594ee3366b5ed930b3609e394c61d6954fa` before this ledger synchronization; the ledger synchronization creates a new HEAD and invalidates prior exact-HEAD CI evidence. Re-run all five §15 gates on the final PR #797 HEAD. No predecessor SHA result transfers.
 - **CI snapshot before ledger synchronization:** Fork License boundary SUCCESS; Branch validation and Flutter regression IN_PROGRESS. Merge only after Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License are all SUCCESS on the same final HEAD.
 - **Cloud live-provider boundary:** PR #794 has merged the manual App-path Cloud Reranker harness and workflow. Real Provider E2E remains MISSING until the repository owner explicitly dispatches the manual workflow from master against an already-merged exact SHA and the single synthetic `POST /rerank` succeeds. Find N2 Local Reranker remains LOCAL ONLY / MISSING / UNKNOWN.
+
+
+## 198. 2026-12-08 Cloud Text live Provider harness WidgetsBinding initialization
+
+- **Task / Owner:** `AI-CLOUD-TEXT-LIVE-E2E-WIDGETS-BINDING-20261208`; Remote owns the existing live harness correction, focused CI, ledger and PR. No production runtime or device behavior is changed.
+- **Base:** `master@8f0767f7943d6ad9960bd961b2f4c12a0b9563cd`; branch `fix/cloud-text-live-e2e-widgets-binding-20261208`.
+- **Defect:** PR #798 correctly removed `TestWidgetsFlutterBinding` to avoid its test-only `HttpClient` override, but the live test constructs the existing `AiRuntimeAccessCoordinator`, whose constructor registers a `WidgetsBindingObserver`. With no binding initialized, the harness failed before any Provider HTTP request.
+- **Correction:** initialize the normal `WidgetsFlutterBinding` in the plain async test's `main()`. This supplies the binding observer lifecycle without installing the `TestWidgetsFlutterBinding` fake-HTTP override. The existing real `http.Client`, HTTPS endpoints, token preflight, structured response assertions and exactly-two-request contract remain unchanged.
+- **Non-goals:** no production Gateway/Coordinator/Provider behavior, Token Budget fail-closed policy, secret handling, retry/fallback/replay, or test acceptance criteria are changed.
+- **Acceptance:** all five §15 PR gates must be SUCCESS on the exact final PR HEAD. The real Text Provider E2E remains MISSING until the manual workflow succeeds against the merged target SHA. Find N2 device acceptance remains separately BLOCKED by the Release signing/trust-chain prerequisites; this task does not touch the device.
