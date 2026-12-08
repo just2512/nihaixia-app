@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:nihaisha_app/data/ai_cloud_reasoning_consent_repository.dart';
@@ -61,7 +62,12 @@ class _RecordingLiveHttpClient extends http.BaseClient {
 }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  // This plain asynchronous integration test needs WidgetsBindingObserver
+  // support from AiRuntimeAccessCoordinator, but must retain the real
+  // dart:io HttpClient for the opt-in HTTPS Provider call. Use the production
+  // WidgetsFlutterBinding rather than TestWidgetsFlutterBinding, which installs
+  // a test HttpClient override that returns 400 for network requests.
+  WidgetsFlutterBinding.ensureInitialized();
 
   test(
     'executes one real Provider-bound image preflight and generation call without context-window configuration',
