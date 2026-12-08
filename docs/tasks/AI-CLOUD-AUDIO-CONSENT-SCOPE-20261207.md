@@ -55,3 +55,10 @@ The Audio job requires only these GitHub Actions Secrets:
 - `YANJI_CLOUD_AUDIO_E2E_MODEL_ID`
 
 No context-window Secret is read or required. The harness sends a generated synthetic WAV tone, not a user's recording, and verifies exactly two POSTs: matching `/responses/input_tokens` preflight followed by one `/responses` generation. It records only endpoint/method metadata and sanitized status. Live Audio Provider E2E remains MISSING until the workflow is manually dispatched and succeeds on the exact target SHA.
+
+## 2026-12-08 Assistant App callsite
+
+- `LocalAiInterviewScreen` now checks the explicit `audioUnderstanding` TaskSelection before routing a completed recording. Only a configured Cloud Audio selection dispatches through the existing `AiCloudAudioAppRuntime`; absent or Local selection preserves the existing Local recording path.
+- The Cloud request contains only the selected WAV bytes. The current `AiCloudAudioRequest` contract has no prompt field, so a non-empty accompanying text prompt is explicitly rejected before dispatch rather than silently discarded; the user can remove the text and send the recording alone.
+- Existing AppRuntime AI access/preference, Credential Vault, audio consent, selected Provider/Model, Gateway, transport and token-budget gates remain unchanged. No provider probing, retry, replay or Local fallback is added.
+- The existing interview/structured TCM attachment boundary remains unchanged. Live Provider Audio E2E and Find N2 device acceptance remain independent MISSING/LOCAL evidence.
