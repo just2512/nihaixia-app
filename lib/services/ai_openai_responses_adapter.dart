@@ -10,7 +10,7 @@ import 'ai_model_gateway.dart';
 import 'ai_task_model_resolver.dart';
 import 'ai_token_budget_policy.dart';
 
-class AiOpenAiResponsesException implements Exception {
+class AiOpenAiResponsesException implements AiTokenBudgetPreflightFailure {
   const AiOpenAiResponsesException(this.code);
   final String code;
   @override
