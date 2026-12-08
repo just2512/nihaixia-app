@@ -8381,7 +8381,9 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
           isNotNull,
         );
         await tester.tap(find.byTooltip('发送'));
-        await tester.pumpAndSettle();
+        // pumpAndSettle waits for frames, not the attachment file read and
+        // dispatch futures. Wait for the user-visible completion of this turn.
+        await _pumpUntilFound(tester, find.text('云端照片描述结果'));
 
         expect(selectedTasks, contains(AiTaskKind.imageUnderstanding));
         expect(selectedTasks, contains(AiTaskKind.audioUnderstanding),
@@ -8499,7 +8501,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
           isNotNull,
         );
         await tester.tap(find.byTooltip('发送'));
-        await tester.pumpAndSettle();
+        await _pumpUntilFound(tester, find.textContaining('云端附件任务失败'));
         expect(selectedTasks.length, greaterThanOrEqualTo(3),
             reason: 'the send path re-reads the explicit Audio task selection');
         expect(dispatchCount, 0);
@@ -8509,7 +8511,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
         await tester.enterText(find.byType(TextField).first, '');
         await tester.pump();
         await tester.tap(find.byTooltip('发送'));
-        await tester.pumpAndSettle();
+        await _pumpUntilFound(tester, find.text('云端录音转写结果'));
         expect(dispatchCount, 1);
         expect(receivedRequest, isNotNull);
         expect(receivedRequest!.mimeType, AiCloudAudioRequest.wavMimeType);
