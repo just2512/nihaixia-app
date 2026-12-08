@@ -220,6 +220,11 @@ class LocalAiInterviewScreen extends StatefulWidget {
   @visibleForTesting
   static bool? testDefaultCloudMediaTaskSelection;
 
+  /// Ordinary Assistant widget suites do not exercise persisted Embedding
+  /// task selection. Explicit retrieval tests inject [testCloudEmbeddingRetrieval].
+  @visibleForTesting
+  static bool? testDefaultEmbeddingTaskUnconfigured;
+
   const LocalAiInterviewScreen({
     super.key,
     this.service,
@@ -1346,6 +1351,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   Future<AiCloudEmbeddingAppRetrieval?> _cloudEmbeddingRetrievalForTurn() async {
     final injected = widget.testCloudEmbeddingRetrieval;
     if (injected != null) return injected;
+    if (LocalAiInterviewScreen.testDefaultEmbeddingTaskUnconfigured == true) {
+      return null;
+    }
     final existing = _cloudEmbeddingAppRetrieval;
     if (existing != null) return existing;
 
