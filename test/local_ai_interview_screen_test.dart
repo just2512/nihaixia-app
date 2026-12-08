@@ -8140,6 +8140,10 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
         });
       }
 
+      try {
+        LocalAiInterviewScreen.testDefaultRerankerTaskUnconfigured = false;
+        await configureExplicitCloudSelection();
+
         // No AiRuntimeAccessCoordinatorScope is installed by this test.
         await tester.pumpWidget(
           MaterialApp(
