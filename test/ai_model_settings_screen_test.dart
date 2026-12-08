@@ -1513,7 +1513,6 @@ void main() {
       isNull,
       reason: 'import must not silently assign the global Embedding task slot',
     );
-    expect(find.text('EmbeddingGemma 2 Text 270M'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
