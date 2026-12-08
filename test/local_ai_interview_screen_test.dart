@@ -355,8 +355,8 @@ Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
 }
 
 Future<void> _pumpUntilFoundWithIo(WidgetTester tester, Finder finder) async {
-  // Attachment dispatch reads real temporary files. WidgetTester.pump advances
-  // fake time only, so let the real file-I/O event loop run between frames.
+  // SQLite/plugin and temporary-file work runs on the real event loop;
+  // WidgetTester.pump advances fake time only, so yield between frames.
   for (var attempt = 0; attempt < 100 && finder.evaluate().isEmpty; attempt++) {
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 20)),
@@ -8162,7 +8162,10 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
         );
         await tester.pump();
         await tester.tap(find.byTooltip('发送'));
-        await tester.pumpAndSettle();
+        await _pumpUntilFoundWithIo(
+          tester,
+          find.textContaining('Reranker 排序未能完成'),
+        );
 
         expect(
           service.sentTexts,
