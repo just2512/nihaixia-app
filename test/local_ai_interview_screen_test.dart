@@ -8370,7 +8370,14 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
           isTrue,
         );
         expect(
-          tester.widget<IconButton>(find.byTooltip('发送')).onPressed,
+          tester
+              .widget<IconButton>(
+                find.ancestor(
+                  of: find.byTooltip('发送'),
+                  matching: find.byType(IconButton),
+                ),
+              )
+              .onPressed,
           isNotNull,
         );
         await tester.tap(find.byTooltip('发送'));
@@ -8481,7 +8488,14 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
         expect(audioComposer.enabled, isTrue);
         expect(audioComposer.controller?.text, '请转写这段录音');
         expect(
-          tester.widget<IconButton>(find.byTooltip('发送')).onPressed,
+          tester
+              .widget<IconButton>(
+                find.ancestor(
+                  of: find.byTooltip('发送'),
+                  matching: find.byType(IconButton),
+                ),
+              )
+              .onPressed,
           isNotNull,
         );
         await tester.tap(find.byTooltip('发送'));
