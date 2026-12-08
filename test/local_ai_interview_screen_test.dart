@@ -8335,7 +8335,11 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
         await tester.tap(find.byTooltip('发送'));
         await tester.pumpAndSettle();
 
-        expect(selectedTasks, [AiTaskKind.imageUnderstanding]);
+        expect(selectedTasks, contains(AiTaskKind.imageUnderstanding));
+        expect(selectedTasks, contains(AiTaskKind.audioUnderstanding),
+            reason: 'refresh resolves both independent media task slots');
+        expect(service.statusCalls, 0,
+            reason: 'Cloud Image must not require the Local E4B runtime');
         expect(receivedRequest, isNotNull);
         expect(receivedRequest!.prompt, '请描述照片中可见的内容');
         expect(receivedRequest!.mimeType, 'image/png');
