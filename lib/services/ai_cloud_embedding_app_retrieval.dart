@@ -80,12 +80,6 @@ class AiCloudEmbeddingAppRetrieval {
     required AiRuntimeAccessCoordinator? accessCoordinator,
     AiModelConfigRepository? repository,
   }) async {
-    final coordinator = accessCoordinator;
-    // Without the existing app-level authorization coordinator there is no
-    // permitted Cloud runtime scope. Keep legacy deterministic retrieval
-    // untouched and do not open the model-config database or platform Vault.
-    if (coordinator == null) return null;
-
     final configRepository = repository ?? AiModelConfigRepository();
     final AiTaskModelSelection? selection;
     try {
@@ -105,6 +99,16 @@ class AiCloudEmbeddingAppRetrieval {
         selection.modelConfigId == null) {
       throw const AiCloudEmbeddingAppRetrievalException(
         'AI_EMBEDDING_TASK_SELECTION_INVALID',
+      );
+    }
+
+    // The persisted task choice is non-secret configuration. Read it before
+    // deciding whether the shared coordinator is absent so an explicit Local
+    // or Cloud selection cannot be mistaken for the legacy unconfigured path.
+    final coordinator = accessCoordinator;
+    if (coordinator == null) {
+      throw const AiCloudEmbeddingAppRetrievalException(
+        'AI_RUNTIME_ACCESS_COORDINATOR_UNAVAILABLE',
       );
     }
 

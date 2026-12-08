@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nihaisha_app/data/ai_model_config_repository.dart';
 import 'package:nihaisha_app/models/ai_evidence.dart';
 import 'package:nihaisha_app/models/ai_local_model_asset.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
@@ -91,6 +92,26 @@ AiResolvedTaskModel _localEmbedding() {
   );
 }
 
+class _TaskSelectionRepository extends AiModelConfigRepository {
+  _TaskSelectionRepository(this.selection);
+
+  final AiTaskModelSelection? selection;
+  int taskSelectionReads = 0;
+  int modelConfigReads = 0;
+
+  @override
+  Future<AiTaskModelSelection?> getTaskSelection(AiTaskKind taskKind) async {
+    taskSelectionReads++;
+    return taskKind == AiTaskKind.embedding ? selection : null;
+  }
+
+  @override
+  Future<AiModelConfig?> getModelConfig(String modelConfigId) async {
+    modelConfigReads++;
+    return null;
+  }
+}
+
 CandidateEvidenceBatch _emptyBatch({
   required String requestId,
   required String originalQuery,
@@ -115,6 +136,61 @@ CandidateEvidenceBatch _emptyBatch({
     );
 
 void main() {
+  test(
+    'missing coordinator preserves absent and deterministic-unconfigured Embedding selections',
+    () async {
+      final selections = <AiTaskModelSelection?>[
+        null,
+        AiTaskModelSelection(
+          taskKind: AiTaskKind.embedding,
+          selectionMode: AiTaskModelSelectionMode.deterministicUnconfigured,
+        ),
+      ];
+
+      for (final selection in selections) {
+        final repository = _TaskSelectionRepository(selection);
+        final result = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
+          accessCoordinator: null,
+          repository: repository,
+        );
+
+        expect(result, isNull);
+        expect(repository.taskSelectionReads, 1);
+        expect(repository.modelConfigReads, 0);
+      }
+    },
+  );
+
+  test(
+    'missing coordinator fails closed for explicit Embedding selection before ModelConfig access',
+    () async {
+      for (final modelConfigId in ['cloud-embedding-model', 'local-embedding-model']) {
+        final repository = _TaskSelectionRepository(
+          AiTaskModelSelection(
+            taskKind: AiTaskKind.embedding,
+            selectionMode: AiTaskModelSelectionMode.explicit,
+            modelConfigId: modelConfigId,
+          ),
+        );
+
+        await expectLater(
+          AiCloudEmbeddingAppRetrieval.createIfConfigured(
+            accessCoordinator: null,
+            repository: repository,
+          ),
+          throwsA(
+            isA<AiCloudEmbeddingAppRetrievalException>().having(
+              (error) => error.code,
+              'code',
+              'AI_RUNTIME_ACCESS_COORDINATOR_UNAVAILABLE',
+            ),
+          ),
+        );
+        expect(repository.taskSelectionReads, 1);
+        expect(repository.modelConfigReads, 0);
+      }
+    },
+  );
   test('unconfigured Embedding task selection returns null and never dispatches', () async {
     var dispatchCount = 0;
     final app = AiCloudEmbeddingAppRetrieval.forTesting(
