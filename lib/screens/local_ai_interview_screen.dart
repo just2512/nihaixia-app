@@ -1627,7 +1627,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   Future<bool> _hasCloudMediaTaskSelection(AiTaskKind taskKind) async {
     final testResolver = widget.testCloudMediaTaskSelection;
     if (testResolver != null) return testResolver(taskKind);
-    final testDefault = testDefaultCloudMediaTaskSelection;
+    final testDefault = LocalAiInterviewScreen.testDefaultCloudMediaTaskSelection;
     if (testDefault != null) return testDefault;
     if (taskKind != AiTaskKind.imageUnderstanding &&
         taskKind != AiTaskKind.audioUnderstanding) {
