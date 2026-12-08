@@ -32,3 +32,13 @@
 - **PR acceptance:** Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License all SUCCESS on the exact final PR HEAD.
 - **Post-merge acceptance:** master Push Fork License SUCCESS; master Push Flutter regression is still IN_PROGRESS at the time of this record. Push validation must be checked against the exact merge SHA.
 - **Next required evidence:** owner-only real Cloud Text Provider E2E must be dispatched with `target_sha=233515ea4c484af81a90bf3bae5804fbfd65c0d5`. A passing adapter test or CI run does not substitute for the real Provider call.
+
+
+## Live Provider result after #807 merge (2026-12-09)
+
+- **Run:** [48180460431](https://github.com/just2512/nihaixia-app/actions/runs/48180460431), dispatch at `2026-12-08T22:49:32Z`, target merge SHA `233515ea4c484af81a90bf3bae5804fbfd65c0d5`.
+- **Verdict:** REJECT. The real request executed and failed at Token Count preflight with `AI_OPENAI_RESPONSES_TOKEN_COUNT_HTTP_REJECTED_404`; generation was not reached. The four other task jobs were SKIPPED and not dispatched.
+- **Code contract:** the existing adapter appends `/responses/input_tokens` to the configured Base URL path. The live workflow obtains Base URL/API key/model/context from existing `YANJI_CLOUD_TEXT_E2E_*` GitHub Secrets.
+- **Required owner check:** verify the secret's Base URL against the Provider's documented OpenAI Responses protocol and exact input-token-count endpoint. GitHub does not expose Secret values for Remote inspection; do not print or paste the API key or other secret values into logs/chat.
+- **Decision rule:** if the Provider supports the existing Responses token-count operation, correct only the Base URL Secret if objectively wrong. If the Provider does not support it, record Provider incompatibility and stop. No endpoint guessing/probing, alternate protocol, fallback, retry, preflight bypass or token-budget relaxation.
+- **Next acceptance:** after verified correction, run one Text E2E on the current merged master SHA; require both preflight and structured generation success before any other live task is dispatched.
