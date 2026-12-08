@@ -216,9 +216,11 @@ class AiCloudRerankerAppIntegration {
           if (current == null ||
               current.selectionMode ==
                   AiTaskModelSelectionMode.deterministicUnconfigured) {
-            throw const AiCloudRerankerAppIntegrationException(
-              'AI_CLOUD_RERANKER_SELECTION_CHANGED_DURING_REQUEST',
-            );
+            // The user explicitly cancelled this task selection while the
+            // cached App integration was alive. The existing Builder keeps
+            // its deterministic ranking for this turn; request failures
+            // after an explicit Cloud selection still fail closed.
+            return null;
           }
 
           final prepared = await requestBuilder.build(

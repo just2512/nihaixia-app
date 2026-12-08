@@ -49,3 +49,12 @@ Modified existing files:
 - No live Provider interoperability claim without a real endpoint run.
 - No settings UI, authorization, Provider/Model schema, migration or `nihaisha.db` change.
 - No weakening/deletion/skipping of existing tests or privacy/consent checks.
+
+
+## Follow-up correction — explicit selection cancellation (2026-12-08)
+
+- The Assistant may retain an already-created Cloud Reranker App integration across turns. Each rerank call re-reads the persisted task selection.
+- When the user explicitly changes the slot to `deterministic_unconfigured` (or removes the row), the integration returns `null`; the existing `AssistantKnowledgeContextBuilder` preserves its deterministic evidence order for that turn.
+- An explicit Local selection, invalid/unavailable selection, access failure, consent failure, token-budget failure or Provider failure still remains an error. A single Cloud failure is never translated into user cancellation or deterministic success.
+- No new runtime, selection state, Provider, Gateway, authorization mechanism, database schema or user-facing feature is introduced.
+- Implementation branch: `fix/cloud-reranker-selection-cancel-restack-20261208`, based on `master@e120f546a1362858846fd50c2580142a6853b163`. Focused regression reuses the existing App integration fixture and verifies no second HTTP request is sent after cancellation.
