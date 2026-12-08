@@ -9,6 +9,7 @@ import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_app_retrieval.dart';
+import 'package:nihaisha_app/services/ai_embedding_classic_source_catalog.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
 import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
 import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
