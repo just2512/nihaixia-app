@@ -179,4 +179,4 @@ This is adapter-level live Provider evidence only. It does not prove production 
 
 - Assistant readiness now resolves Text, Image and Audio TaskSelection independently. An explicit Cloud Image/Audio model bypasses only the Local E4B status prerequisite for its matching attachment route; ordinary text remains disabled unless Cloud Text or Local text runtime is ready.
 - Camera/Image actions require the Image selection; recording requires the Audio selection. `ai_access` and AI-enabled state remain required by the shared access coordinator and AppRuntime. No media TaskSelection means the existing Local path is unchanged.
-- Widget regression asserts the Cloud Image route sends the selected bytes without calling Native `getStatus`; this is not a real-provider or Find N2 device acceptance result.
+- Widget regression asserts the Cloud Image route sends the selected bytes even when Local `getStatus` reports E4B not ready; this is not a real-provider or Find N2 device acceptance result.
