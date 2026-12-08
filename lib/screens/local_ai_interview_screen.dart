@@ -10798,7 +10798,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       _pendingToolSelection = false;
       effectiveMode = AssistantMode.consultation;
     }
-    if (!_textRuntimeReady) {
+    if (!_textRuntimeReady && !cloudMediaAttachmentReady) {
       setState(() => _error = _cloudTextSelected
           ? '\u4e91\u7aef AI \u6388\u6743\u6216\u603b\u5f00\u5173\u672a\u5f00\u653e'
           : '\u8bf7\u5148\u5b89\u88c5\u5e76\u52a0\u8f7d\u672c\u5730\u6a21\u578b\u3002');

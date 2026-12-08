@@ -8292,15 +8292,15 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
           final recorder = ui.PictureRecorder();
           final canvas = ui.Canvas(
             recorder,
-            const ui.Rect.fromLTWH(0, 0, 64, 64),
+            const ui.Rect.fromLTWH(0, 0, 480, 480),
           );
           canvas.drawRect(
-            const ui.Rect.fromLTWH(0, 0, 64, 64),
+            const ui.Rect.fromLTWH(0, 0, 480, 480),
             ui.Paint()..color = const ui.Color(0xFF808080),
           );
           final picture = recorder.endRecording();
           try {
-            final image = await picture.toImage(64, 64);
+            final image = await picture.toImage(480, 480);
             try {
               final data = await image.toByteData(format: ui.ImageByteFormat.png);
               if (data == null) throw StateError('TEST_PNG_ENCODE_FAILED');
