@@ -1517,6 +1517,7 @@ void main() {
   setUp(() {
     _store = _MemoryConversationStore();
     LocalAiInterviewScreen.testDefaultCloudTextSelection = false;
+    LocalAiInterviewScreen.testDefaultCloudMediaTaskSelection = false;
   });
   const imagePickerChannel = MethodChannel('plugins.flutter.io/image_picker');
   final messenger =
@@ -1528,6 +1529,7 @@ void main() {
 
   tearDown(() {
     LocalAiInterviewScreen.testDefaultCloudTextSelection = null;
+    LocalAiInterviewScreen.testDefaultCloudMediaTaskSelection = null;
     messenger.setMockMethodCallHandler(imagePickerChannel, null);
     messenger.setMockMethodCallHandler(
       const MethodChannel('plugins.flutter.io/path_provider'),

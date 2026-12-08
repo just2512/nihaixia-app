@@ -215,6 +215,11 @@ class LocalAiInterviewScreen extends StatefulWidget {
   @visibleForTesting
   static bool? testDefaultCloudTextSelection;
 
+  /// Suite-wide default for tests that exercise no explicit Cloud media task.
+  /// Per-widget resolver overrides take precedence when testing media routes.
+  @visibleForTesting
+  static bool? testDefaultCloudMediaTaskSelection;
+
   const LocalAiInterviewScreen({
     super.key,
     this.service,
@@ -1622,6 +1627,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   Future<bool> _hasCloudMediaTaskSelection(AiTaskKind taskKind) async {
     final testResolver = widget.testCloudMediaTaskSelection;
     if (testResolver != null) return testResolver(taskKind);
+    final testDefault = testDefaultCloudMediaTaskSelection;
+    if (testDefault != null) return testDefault;
     if (taskKind != AiTaskKind.imageUnderstanding &&
         taskKind != AiTaskKind.audioUnderstanding) {
       throw ArgumentError('AI_CLOUD_MEDIA_TASK_KIND_UNSUPPORTED');
