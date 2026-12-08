@@ -8381,7 +8381,12 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     (tester) async {
       final store = _MemoryConversationStore();
       final service = _TextSendService();
-      final directory = await Directory.systemTemp.createTemp('cloud-audio-widget-');
+      final directory = await tester.runAsync(
+        () => Directory.systemTemp.createTemp('cloud-audio-widget-'),
+      );
+      if (directory == null) {
+        throw StateError('TEST_AUDIO_DIRECTORY_CREATE_FAILED');
+      }
       final audioPath = directory.path + '/recording.wav';
       final wavBytes = Uint8List(46);
       final wave = ByteData.view(wavBytes.buffer);
@@ -8399,7 +8404,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       wavBytes.setRange(36, 40, ascii.encode('data'));
       wave.setUint32(40, 2, Endian.little);
       wave.setUint16(44, 0, Endian.little);
-      await File(audioPath).writeAsBytes(wavBytes);
+      await tester.runAsync(() => File(audioPath).writeAsBytes(wavBytes));
       final recorder = _FailOnceStopRecorder(failFirstStop: false);
       final attachmentStore = _FakeRecordingAttachmentStore(audioPath);
       AiCloudAudioRequest? receivedRequest;
@@ -8450,9 +8455,11 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
         expect(tester.takeException(), isNull);
       } finally {
         await tester.pumpWidget(const SizedBox.shrink());
-        if (await directory.exists()) {
-          await directory.delete(recursive: true);
-        }
+        await tester.runAsync(() async {
+          if (await directory.exists()) {
+            await directory.delete(recursive: true);
+          }
+        });
       }
     },
   );
