@@ -335,6 +335,11 @@ class LocalAiInterviewScreen extends StatefulWidget {
   @visibleForTesting
   final AiCloudEmbeddingAppRetrieval? testCloudEmbeddingRetrieval;
 
+  /// Ordinary Assistant widget tests keep absent Reranker selection off
+  /// the persisted SQLite path unless a focused test explicitly opts in.
+  @visibleForTesting
+  static bool? testDefaultRerankerTaskUnconfigured;
+
   /// Isolates the Cloud Reranker callsite in ordering and failure-boundary tests.
   @visibleForTesting
   final AiCloudRerankerAppIntegration? testCloudRerankerAppIntegration;
@@ -1371,13 +1376,15 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   Future<AiCloudRerankerAppIntegration?> _cloudRerankerForTurn() async {
     final injected = widget.testCloudRerankerAppIntegration;
     if (injected != null) return injected;
+    if (LocalAiInterviewScreen.testDefaultRerankerTaskUnconfigured == true) {
+      return null;
+    }
     final existing = _cloudRerankerAppIntegration;
     if (existing != null) return existing;
 
-    // No runtime coordinator (test harness without a gate, or coordinator
-    // not yet wired) means Cloud Reranker is unavailable this turn: skip it
-    // gracefully instead of failing the whole knowledge retrieval.
-    if (_aiRuntimeAccessCoordinator == null) return null;
+    // Resolve persisted selection even when the scope is absent. An explicit
+    // Cloud selection must fail closed at the shared access boundary; only an
+    // absent or deterministic-unconfigured selection may keep legacy ranking.
     final created = await AiCloudRerankerAppIntegration.createIfConfigured(
       accessCoordinator: _aiRuntimeAccessCoordinator,
     );

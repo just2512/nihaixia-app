@@ -5959,3 +5959,41 @@ If the APK and test APK are built separately, the main APK must likewise be buil
 - **Scope:** retain the existing Cloud Reranker App runtime and add only injectable Vault/HTTP seams, one no-network App integration regression, the manual-only real Provider harness and its runner. Four Fork-authored paths are registered in DEP5 and both inventories. No new Provider, Gateway, authorization, consent store, credential store, schema, fallback, retry or replay is added.
 - **Live boundary:** the harness sends exactly one HTTPS `POST /rerank` using two synthetic CandidateEvidence inputs and records endpoint/method metadata only. Real Provider status remains MISSING until explicit manual dispatch from master succeeds on the exact already-merged target SHA.
 - **Acceptance:** all five §15 gates must be SUCCESS on the new exact PR HEAD. After merge, verify Push CI on the actual merge SHA. Find N2 device acceptance remains separate and is not implied by this cloud harness.
+
+
+## 196. 2026-12-08 Stage 6 Cloud Reranker missing-coordinator fail-closed correction (clean restack)
+
+# AI-CLOUD-RERANKER-ACCESS-COORDINATOR-FAIL-CLOSED-20261208
+
+> Status: production correction and focused regression committed; exact-head CI pending.
+> Base: `master@a3587cb3b0fb37eb01d2731aacc34139e6b8b3f6`.
+> Owner: Remote owns the Assistant callsite correction, focused Widget regression, task card, license/ledger records, PR and CI. Local owns Find N2 device evidence only.
+> Plan: `docs/ai-local-cloud-model-development-plan.md` §8, §10, §14 Stage 6/9 and §15.
+
+## Defect
+
+`LocalAiInterviewScreen._cloudRerankerForTurn()` returned `null` immediately when `AiRuntimeAccessCoordinatorScope` was absent. That made an explicitly persisted Cloud Reranker selection indistinguishable from an absent or `deterministic_unconfigured` selection. The Knowledge Context Builder then retained deterministic order instead of failing the selected Cloud task closed.
+
+## Correction
+
+- Always call the existing `AiCloudRerankerAppIntegration.createIfConfigured()`, passing the nullable shared coordinator through.
+- The existing factory reads the persisted task selection first; no selection or explicit deterministic mode remains unchanged.
+- An explicit Cloud selection with no coordinator returns the existing `AI_RUNTIME_ACCESS_COORDINATOR_UNAVAILABLE` failure before opening Credential Vault, tokenizer, transport or Provider.
+- No new authorization, Gateway, Provider, settings, database schema, fallback, retry or replay.
+
+## Regression
+
+One focused Assistant Widget test opts into persisted Reranker selection, writes a valid explicit Cloud selection, mounts the screen without an Access Coordinator scope, and asserts no answer generation occurs and the existing Reranker failure surface is shown. The fixture is removed in `finally`; no persistent user data or schema changes. Ordinary Assistant Widget suites use the existing global test setup to mark absent Reranker selection unconfigured and avoid new SQLite reads in fake-async tests.
+
+## Acceptance
+
+All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, verify Push CI on the actual merge SHA. Live Provider E2E and Find N2 device evidence remain separate statuses and are not implied by this correction.
+
+- **Task / Owner:** `AI-CLOUD-RERANKER-ACCESS-COORDINATOR-FAIL-CLOSED-20261208`; Remote owns the existing Assistant callsite, focused Widget regression, task card, license records, ledger, PR and cloud CI. Local owns Find N2 device evidence only.
+- **Base / PR:** `master@31d98fcc8942cb3d990527d274053f272f63b323`; PR [#795](https://github.com/just2512/nihaixia-app/pull/795), branch `fix/cloud-reranker-missing-access-coordinator-restack-20261208`.
+- **Production correction:** an explicitly selected Cloud Reranker no longer disappears when the shared Access Coordinator scope is absent. The existing `AiCloudRerankerAppIntegration.createIfConfigured()` resolves the persisted selection and returns the existing fail-closed error before credential, tokenizer, transport or Provider access. No new Provider, Gateway, authorization, Runtime, schema, Settings UI, fallback or retry.
+- **CI diagnosis / test correction:** exact HEAD `0ad1af95d52fddc785d03ebd9fbc40a7f0cce746` failed because the new Widget regression timed out after ten minutes. The test created and deleted its SQLite fixture directly inside Flutter fake-async; those fixture operations now run with `tester.runAsync`. This changes test scheduling only, not the production call path or assertion.
+- **Exact-head CI diagnosis:** `b049159e78fb7fed1b1bf6dcb8ea086d208fb1c8` completed with Fork License and Android arm64/JVM SUCCESS; Flutter regression, Branch validation and PR required gate FAILED. The Widget regression first checked the failure UI before the SQLite-backed selection read completed; after adding the existing real-I/O polling helper, CI exposed the test fixture's default `record.AudioRecorder` construction (`MissingPluginException` on `com.llfbandit.record/messages`). The test now injects the existing `_NoopLocalAiAudioRecorder`; production code and assertions are unchanged.
+- **Latest code HEAD:** the fake-recorder test-fixture correction is committed after `90c341c3efc52529511f27021c81c6c85f2505c1`; all five §15 gates must be evaluated on the exact final branch HEAD. No earlier SHA result transfers. Do not merge until all five are SUCCESS.
+- **Parallel boundary:** Stage 8 model settings and Local Embedding import UI are already present on master; Stage 6 Cloud Embedding access correction is merged in #792; Stage 9 Cloud Reranker live-provider harness is merged in #794. Stage 4 Image/Audio live Provider jobs and runners are already present in the existing master workflow. Local Reranker runtime remains Local-owned; §14 does not authorize Remote to implement its Native runtime. No second Remote code branch was opened because no other independent, unblocked Remote production-code task is currently outstanding; a duplicate workflow or unrelated branch would expand scope.
+- **Device / live-provider status:** Find N2 Local Reranker remains LOCAL ONLY / MISSING / UNKNOWN. Cloud Reranker real Provider execution remains MISSING until the explicit manual harness dispatch succeeds on the merged target SHA; CI and mock tests do not upgrade it.

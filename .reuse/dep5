@@ -1305,3 +1305,8 @@ Files:
  tool/run_cloud_reranker_app_live_provider_e2e.ps1
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored opt-in PowerShell runner for the manual Cloud Reranker App-path live Provider E2E; validates required configuration before dispatch. Ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-CLOUD-RERANKER-ACCESS-COORDINATOR-FAIL-CLOSED-20261208.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 9 Cloud Reranker fail-closed correction task and acceptance record; no new runtime or authorization system.
