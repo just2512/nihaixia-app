@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:nihaisha_app/licensing/ai_model_access_platform.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
@@ -206,6 +207,7 @@ class _ConfiguredCloudEmbeddingRepository extends AiModelConfigRepository {
 }
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   test(
     'missing coordinator preserves absent and deterministic-unconfigured Embedding selections',
     () async {
