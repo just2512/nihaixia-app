@@ -41,6 +41,12 @@ class AiTokenBudgetPreflight {
   final int? protocolOverheadTokens;
 }
 
+/// Sanitized, stable failure emitted by an exact token-preflight provider.
+/// Implementations must expose only a non-sensitive machine-readable code.
+abstract interface class AiTokenBudgetPreflightFailure implements Exception {
+  String get code;
+}
+
 abstract interface class AiTokenBudgetEvidenceProvider {
   Future<AiTokenBudgetPreflight> preflight({
     required AiResolvedTaskModel model,
@@ -194,10 +200,12 @@ class AiModelGateway {
           credential: credential,
         );
       } on AiModelGatewayException {
-        // Adapters may surface an already-sanitized, stable Provider rejection
-        // (for example, the selected inherited text model rejects image input).
-        // Preserve that code without exposing the raw Provider body/message.
+        // Preserve an already-sanitized Gateway rejection.
         rethrow;
+      } on AiTokenBudgetPreflightFailure catch (error) {
+        // Preserve only the adapter's stable code. Never expose provider body,
+        // headers, credentials or exception text through the Gateway boundary.
+        throw AiModelGatewayException(error.code);
       } on Object {
         throw const AiModelGatewayException('TOKEN_BUDGET_UNKNOWN');
       }
