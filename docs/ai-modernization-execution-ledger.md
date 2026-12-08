@@ -6063,3 +6063,12 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Correction:** preserve only a typed stable error code through `AiTokenBudgetPreflightFailure`; untyped failures remain UNKNOWN and fail closed.
 - **No relaxation:** no retry, fallback, estimate, budget override, secret/body logging, or dispatch if preflight fails.
 - **Acceptance:** all five §15 gates on the exact PR HEAD; after merge rerun owner-only Text live E2E against the actual merge SHA. The failed run remains FAILED.
+
+
+## 202. 2026-12-08 Narrow Cloud Text preflight error boundary
+
+- **CI evidence:** full Flutter regression on PR #805 failed the existing Chat Completions no-matching-preflight test. Actual error was `AI_OPENAI_RESPONSES_MODEL_CONTRACT_MISMATCH`, expected `TOKEN_BUDGET_UNKNOWN`; network call count remained zero.
+- **Root cause:** the first correction typed every `AiOpenAiResponsesException`, including local adapter contract/configuration failures, as a remote Provider preflight failure.
+- **Correction:** only exceptions arising inside the Responses remote token-count exchange are wrapped as `AiOpenAiResponsesPreflightException`. Model contract, request shape, consent and credential failures remain untyped and Gateway-normalized to UNKNOWN.
+- **Preserved behavior:** Chat Completions without a matching exact preflight remains fail-closed and emits no HTTP request.
+- **Acceptance:** rerun all §15 gates on the updated PR HEAD; require the existing full regression test and Gateway typed-error test to pass.
