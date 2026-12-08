@@ -1315,3 +1315,9 @@ Files:
  docs/tasks/AI-CLOUD-LIVE-PROVIDER-HARNESS-BINDING-FIX-20261208.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored task record for correcting manual live Provider harness binding initialization; no production runtime behavior is changed.
+
+Files:
+ docs/tasks/AI-CLOUD-EMBEDDING-APP-LIVE-PROVIDER-E2E-20261208.md
+ tool/provider_e2e/cloud_embedding_app_live_provider_e2e_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored manual-only Cloud Embedding App-path live Provider E2E task and synthetic harness. It reuses the existing App retrieval, Gateway, Credential Vault, consent and vector-index services; only synthetic source/query text is sent; no user knowledge base or credentials are logged. Ownership evidence remains required.
