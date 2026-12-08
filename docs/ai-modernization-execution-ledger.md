@@ -5906,3 +5906,34 @@ If the APK and test APK are built separately, the main APK must likewise be buil
 - **CI:** all five §15 gates must report SUCCESS on this restacked exact HEAD. No predecessor SHA result transfers. After merge, verify Push CI against the actual merge SHA.
 - **Device boundary:** Find N2 final App-path Local Embedding TRACE, model/asset hash, repeated-call resource behavior, first-use index-build latency and query latency remain LOCAL ONLY / MISSING / UNKNOWN. The existing adapter releases the Native Embedding runtime lease after each Gateway invocation; the index builder batches according to the selected model's configured limit. No Find N2 performance or usability claim is made from CI.
 - **Non-goal:** Local Reranker remains MISSING / UNKNOWN. No image/audio implementation, UI, automatic Cloud fallback, or alternative ranking path is added.
+
+## 191. 2026-12-08 Stage 8 Local Embedding import UI
+
+- **Task / Owner:** AI-MODEL-SETTINGS-UI-20261129 的 Local Embedding 导入入口 slice；Remote owns existing Settings UI, one focused Widget regression, task-card/ledger updates, PR and CI. Local owns Find N2 file-picker/import and final App-path TRACE only.
+- **Base:** master@148f626b96bc4b89a52e820335a35341d4e40b50 (post-#788 merge); branch feat/settings-local-embedding-import-ui-20261208.
+- **Production code:** Settings reuses the existing LocalAiEmbeddingAssetImportService, LocalAiService.importEmbeddingModel, Native ai_access gate, and AiModelConfigRepository.saveLocalAsset. Android UI opens the existing system document picker for the one pinned EmbeddingGemma 2 Text 270M asset. No new Provider, Gateway, runtime, database, model discovery, or storage path.
+- **Input contract:** the user must explicitly enter maxInputTokens. UI does not use a test fixture as a hidden default or estimate tokens from characters. The existing Native importer inspects LiteRT-LM metadata and rejects any length outside the selected model's compiled input signatures before committing the verified file.
+- **Result semantics:** a returned/registered asset proves only importer metadata and hash checks completed. The UI does not show the model as runtime-ready; actual inference, integrated Assistant workflow, and Find N2 app-path evidence remain separate.
+- **Scope boundary:** Local Reranker import remains MISSING; no new image/audio task, cloud fallback, model discovery, or settings architecture is introduced. Existing E4B controls remain unchanged.
+- **Focused regression:** the existing Settings Widget test verifies blank input is rejected before Native invocation, the explicit input limit is passed to the existing channel, and the returned asset is saved through the existing repository. No new DB migration or production file path is introduced.
+- **Acceptance:** exact PR HEAD §15 code gates and Fork License must report SUCCESS. Post-merge Push CI must be polled against the merge SHA. Find N2 file-picker/import and final Local Embedding App-path TRACE remain LOCAL ONLY / MISSING until Local captures device output.
+
+## 192. 2026-12-08 Local Embedding import-to-ModelConfig correction
+
+- The first #789 HEAD exposed the file import and persisted `AiLocalModelAsset`, but audit against `AiTaskModelResolver` showed the user-facing TaskSelection consumes `AiModelConfig`; asset-only persistence was not a selectable model closure.
+- The import success path now creates a Local Embedding `AiModelConfig` from that exact verified asset through the existing repository. Fingerprint, revision, tokenizer identity, max input, dimension, normalization and batch bound are copied from the persisted asset, then repository validation checks the relationship.
+- No automatic Embedding TaskSelection is written. The user must explicitly choose the new Local model in the Embedding task slot; deterministic-unconfigured state is preserved otherwise.
+- The exact-head Widget regression now verifies asset + ModelConfig persistence and verifies the task-selection row remains absent. This is a focused extension of the existing import flow, not a new model registry or UI.
+- PR #789 first exact HEAD Branch validation failed only on missing Flutter foundation imports for `defaultTargetPlatform` and `debugDefaultTargetPlatformOverride`; both imports are corrected in the next exact HEAD. Re-run all required gates on the new SHA; no prior result transfers.
+
+
+## 193. 2026-12-08 Stage 4 Cloud Image/Audio Assistant attachment dispatch
+
+- **Task / Owner:** complete the existing Stage 4 Image/Audio Assistant attachment callsite; Remote owns the existing Assistant screen integration, focused Widget regressions, task-card/ledger records, PR and CI. Local owns Find N2 device execution and raw TRACE only.
+- **Base:** synchronized with the latest master after PR #789 at `master@75cc57c68c5b7466b3f1cc412b4ab352fa2e0927`; branch `feat/assistant-cloud-media-attachments-20261208`.
+- **Production path:** ordinary Assistant attachments resolve Image and Audio task selections independently and dispatch only an explicitly selected Cloud task through the existing `AiCloudImageAppRuntime` / `AiCloudAudioAppRuntime`. Matching Cloud media routes do not depend on Local E4B readiness; ordinary text retains its own readiness rules. Camera/image and recorder actions remain task-specific.
+- **Payload boundary:** Image sends only current-turn prompt, selected image bytes and detected JPEG/PNG/WebP MIME. Audio sends only the completed WAV bytes; a non-empty typed prompt is rejected because the existing Audio request DTO has no prompt field. Structured TCM attachment restrictions remain unchanged.
+- **Reuse / failure:** shared `ai_access`, AI preference, Credential Vault, Provider/model resolution, consent, Gateway, transport and token-budget enforcement remain the only execution path. No new Provider, Runtime, consent store, schema, fallback, retry or replay is added.
+- **Production correction:** an explicit Cloud Reranker selection with an unavailable shared access coordinator must not silently skip Reranker and return deterministic ranking as success; the Assistant resolution now delegates to the existing integration, which fails closed for this configured-but-unavailable state.
+- **Focused regressions:** Assistant Widget coverage checks Cloud Image byte/prompt dispatch while Local E4B is not ready, and Cloud Audio prompt rejection followed by WAV-only dispatch. The Audio Widget test uses the existing `tester.runAsync` pattern for temporary-file I/O to avoid blocking Flutter's fake-async test zone.
+- **Acceptance:** previous PR #790 HEAD failed Branch Validation and Flutter regression; those results are historical. All five §15 gates must report SUCCESS on the synchronized exact HEAD before merge. Live Image/Audio Provider E2E remains MISSING until the manual workflow succeeds on the exact merged target SHA. Find N2 device TRACE remains LOCAL ONLY / MISSING / UNKNOWN and is not inferred from cloud CI.
