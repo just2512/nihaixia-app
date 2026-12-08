@@ -21,9 +21,7 @@
       "APACHE_2_0_AND_FORK_COMMERCIAL": 159,
       "KNOWLEDGE_BASE_EXCLUDED": 363,
       "THIRD_PARTY_EXCLUDED": 3
-    },
-    "changed_paths": null,
-    "fork_commercial": null
+    }
   },
   "files": [
     {
