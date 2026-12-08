@@ -1729,6 +1729,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
     var cloudRequestMayBePending = false;
     try {
+      // Reject the unsupported Audio text+attachment combination before any
+      // filesystem read or provider-bound work. The Audio DTO is WAV-only.
+      if (attachmentType == ReasoningAttachmentType.audio &&
+          text.trim().isNotEmpty) {
+        throw ArgumentError('AI_CLOUD_AUDIO_TEXT_WITH_ATTACHMENT_UNSUPPORTED');
+      }
       final bytes = await File(attachmentPath).readAsBytes();
       final AiCloudImageRequest? imageRequest;
       final AiCloudAudioRequest? audioRequest;
@@ -1742,9 +1748,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         );
         audioRequest = null;
       } else {
-        if (text.trim().isNotEmpty) {
-          throw ArgumentError('AI_CLOUD_AUDIO_TEXT_WITH_ATTACHMENT_UNSUPPORTED');
-        }
         imageRequest = null;
         audioRequest = AiCloudAudioRequest(audioBytes: bytes);
       }
