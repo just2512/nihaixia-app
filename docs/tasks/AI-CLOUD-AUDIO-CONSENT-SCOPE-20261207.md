@@ -62,3 +62,8 @@ No context-window Secret is read or required. The harness sends a generated synt
 - The Cloud request contains only the selected WAV bytes. The current `AiCloudAudioRequest` contract has no prompt field, so a non-empty accompanying text prompt is explicitly rejected before dispatch rather than silently discarded; the user can remove the text and send the recording alone.
 - Existing AppRuntime AI access/preference, Credential Vault, audio consent, selected Provider/Model, Gateway, transport and token-budget gates remain unchanged. No provider probing, retry, replay or Local fallback is added.
 - The existing interview/structured TCM attachment boundary remains unchanged. Live Provider Audio E2E and Find N2 device acceptance remain independent MISSING/LOCAL evidence.
+
+### 2026-12-08 Cloud-media-only readiness
+
+- Cloud Audio selection independently enables recording/sending without requiring Local E4B to be loaded. The app still checks the shared Cloud access state; Audio AppRuntime rechecks credentials, audio consent, selected model, Gateway and token budget at invocation.
+- Normal text input remains disabled unless the Text task is configured or Local text runtime is ready. Audio is not a text fallback, and non-empty prompt text on a Cloud Audio attachment remains explicitly rejected by the current WAV-only request contract.
