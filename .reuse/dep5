@@ -1329,9 +1329,6 @@ Comment: Fork-authored Stage 7 Cloud Embedding App index auto-build task and acc
 
 
 Files:
- lib/services/ai_model_gateway.dart
- lib/services/ai_openai_responses_adapter.dart
- test/ai_model_gateway_test.dart
  docs/tasks/AI-CLOUD-TEXT-TOKEN-PREFLIGHT-ERROR-CLASSIFICATION-20261208.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Cloud Text token-preflight failure classification contract and focused fail-closed regression; only stable sanitized codes cross the Gateway boundary.
