@@ -843,7 +843,10 @@ class _NotReadyTextSendService extends _TextSendService {
       installed: false,
       fileExists: false,
       ready: false,
-      modelPath: null,
+      modelPath: '',
+      sizeBytes: 0,
+      expectedSizeBytes: 3659530240,
+      backend: 'not_loaded',
     );
   }
 }
