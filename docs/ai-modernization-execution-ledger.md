@@ -6041,3 +6041,14 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Workflow:** the owner-only manual Embedding job uses the existing eight `YANJI_CLOUD_EMBEDDING_E2E_*` Secrets and now runs the App-level harness instead of the Adapter-only live test. Adapter unit/security coverage continues in normal CI. No secret value or new permission is required.
 - **Scope:** no new Gateway, Provider/Model/Task policy, consent type, DB schema, source catalog, ranking policy, fallback/retry/replay or user-facing feature. The Local runtime, Find N2 and Local Reranker remain outside this Cloud test.
 - **Acceptance:** exact PR HEAD must pass all five §15 gates. After merge, verify Push CI on the actual merge SHA. The live Provider result remains MISSING until owner dispatch on the exact merged SHA succeeds. Find N2 remains separately BLOCKED / MISSING by its Release signer and issuer trust-chain prerequisites.
+
+
+## 201. 2026-12-08 Cloud Text token-preflight error classification
+
+- **Task / Owner:** `AI-CLOUD-TEXT-TOKEN-PREFLIGHT-ERROR-CLASSIFICATION-20261208`; Remote owns the existing Gateway error-boundary correction, adapter exception contract, focused regression, task card, license record, PR and CI. Local owns only the manual owner-triggered live Provider rerun and device evidence remains unrelated.
+- **Base:** `master@253582ccdb6a4a6828eb49966c50ee2ba7943820`.
+- **Observed evidence:** manual Text live Provider workflow failed before structured generation with `AiCloudReasoningDispatchException(TOKEN_BUDGET_UNKNOWN)`. The dispatcher intentionally sanitizes Gateway exceptions; that stack does not identify the underlying HTTP/auth/protocol failure.
+- **Root cause:** Gateway retained typed `AiModelGatewayException` from token preflight but normalized the Responses adapter's already-sanitized `AiOpenAiResponsesException` to generic UNKNOWN. Thus the real cause was hidden even though the adapter already exposes stable codes.
+- **Correction:** add the narrow `AiTokenBudgetPreflightFailure` stable-code contract, implement it on the existing Responses adapter exception, and preserve only that code at the Gateway boundary. Untyped exceptions still become UNKNOWN and fail closed.
+- **No behavior relaxation:** no retry, fallback, dispatch without preflight, guessed token estimate, context-window override, or secret/body logging. Provider calls remain exactly preflight then generation after preflight succeeds.
+- **Acceptance:** exact PR HEAD must pass all five §15 gates. The failed live run remains FAILED; rerun the owner-only manual Text E2E against the actual merged SHA. A stable error code on its own is diagnostic progress, not live Provider PASS.
