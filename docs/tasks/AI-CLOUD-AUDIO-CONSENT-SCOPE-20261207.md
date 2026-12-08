@@ -65,5 +65,5 @@ No context-window Secret is read or required. The harness sends a generated synt
 
 ### 2026-12-08 Cloud-media-only readiness
 
-- Cloud Audio selection independently enables recording/sending without requiring Local E4B to be loaded. The app still checks the shared Cloud access state; Audio AppRuntime rechecks credentials, audio consent, selected model, Gateway and token budget at invocation.
+- Cloud Audio selection independently enables recording/sending even when Local E4B is not ready. The app still reads Local status so ordinary text remains governed by its original Local/Cloud Text selection; Audio AppRuntime rechecks credentials, audio consent, selected model, Gateway and token budget at invocation.
 - Normal text input remains disabled unless the Text task is configured or Local text runtime is ready. Audio is not a text fallback, and non-empty prompt text on a Cloud Audio attachment remains explicitly rejected by the current WAV-only request contract.
