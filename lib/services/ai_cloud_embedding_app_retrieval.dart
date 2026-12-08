@@ -79,6 +79,9 @@ class AiCloudEmbeddingAppRetrieval {
   static Future<AiCloudEmbeddingAppRetrieval?> createIfConfigured({
     required AiRuntimeAccessCoordinator? accessCoordinator,
     AiModelConfigRepository? repository,
+    AiCredentialVault? credentialVault,
+    AiHttpTransport? httpTransport,
+    AiEmbeddingClassicSourceCatalog? sourceCatalog,
   }) async {
     final configRepository = repository ?? AiModelConfigRepository();
     final AiTaskModelSelection? selection;
@@ -129,6 +132,8 @@ class AiCloudEmbeddingAppRetrieval {
       );
     }
     final isLocal = selectedConfig.runtimeKind == AiRuntimeKind.local;
+    final sourceReader =
+        sourceCatalog ?? const AiEmbeddingClassicSourceCatalog();
 
     await coordinator.synchronize();
     if (isLocal ? !coordinator.canUseAi : !coordinator.canUseCloudAi) {
@@ -141,7 +146,7 @@ class AiCloudEmbeddingAppRetrieval {
     // and asset identity. Local resolution never reads a Provider credential.
     final AiCredentialVault vault;
     try {
-      vault = AiCredentialVault();
+      vault = credentialVault ?? AiCredentialVault();
     } on AiCredentialVaultException catch (error) {
       throw AiCloudEmbeddingAppRetrievalException(error.code);
     }
@@ -189,7 +194,6 @@ class AiCloudEmbeddingAppRetrieval {
       // exact Local adapter. The active index store/schema/source mapper are
       // the existing Stage 7 components; no second retrieval path is created.
       final vectorIndexStore = AiVectorIndexStore();
-      final sourceCatalog = const AiEmbeddingClassicSourceCatalog();
       const chunker = AiEmbeddingChunker();
       final gateway = AiModelGateway(
         accessCoordinator: coordinator,
@@ -208,7 +212,7 @@ class AiCloudEmbeddingAppRetrieval {
         gateway: gateway,
         vectorIndexStore: vectorIndexStore,
         tokenCounter: localCounter,
-        sourceCatalog: sourceCatalog,
+        sourceCatalog: sourceReader,
         chunker: chunker,
       );
       final indexBuilder = AiEmbeddingIndexBuildService.fromLocalGateway(
@@ -227,7 +231,7 @@ class AiCloudEmbeddingAppRetrieval {
         final latestResolved = await resolver.resolve(AiTaskKind.embedding);
         final latestIdentity =
             AiLocalEmbeddingIndexModelIdentity.fromResolved(latestResolved);
-        final sources = await sourceCatalog.load();
+        final sources = await sourceReader.load();
         if (sources.isEmpty) {
           throw StateError('AI_EMBEDDING_INDEX_SOURCE_CATALOG_EMPTY');
         }
@@ -303,7 +307,7 @@ class AiCloudEmbeddingAppRetrieval {
       throw AiCloudEmbeddingAppRetrievalException(error.code);
     }
     final counter = AiCl100kEmbeddingTokenCounter(tokenizer);
-    final transport = AiHttpTransport();
+    final transport = httpTransport ?? AiHttpTransport();
     try {
       final gateway = AiModelGateway(
         accessCoordinator: coordinator,
@@ -324,6 +328,7 @@ class AiCloudEmbeddingAppRetrieval {
         gateway: gateway,
         vectorIndexStore: AiVectorIndexStore(),
         tokenCounter: counter,
+        sourceCatalog: sourceReader,
       );
       return AiCloudEmbeddingAppRetrieval._(
         resolveIfConfigured: () =>
