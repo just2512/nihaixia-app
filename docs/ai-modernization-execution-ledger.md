@@ -6052,3 +6052,14 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Security/privacy:** index batches require the existing Provider `knowledge` consent and Gateway checks; query embedding separately requires `userText` consent. No request is dispatched without current Cloud access and explicit Cloud task selection. No auto fallback/retry/replay or new consent system.
 - **Regression:** FFI-backed test verifies initial build (one two-document batch + one query), unchanged-snapshot reuse (query only), and source-version refresh (one rebuild batch + one query). Manual live Provider harness is changed to call the real App factory and `retrieveIfConfigured()`, not a test-only manual Builder/Gateway composition. Only synthetic fixtures are transmitted.
 - **Acceptance:** exact PR #802 HEAD must pass all five §15 gates. After merge, verify Push CI on the real merge SHA. Real Cloud Embedding Provider success remains MISSING until explicit owner dispatch against that SHA. Find N2 remains separate and blocked by the existing Release signer/issuer trust-chain prerequisites.
+
+
+## 201. 2026-12-08 Cloud Text token-preflight error classification
+
+- **Task / Owner:** `AI-CLOUD-TEXT-TOKEN-PREFLIGHT-ERROR-CLASSIFICATION-20261208`; Remote owns the Gateway contract correction, Responses adapter exception mapping, focused regression, task/ledger/license records, PR and CI.
+- **Base:** `master@c090152db90aadabc20bb6e8011f8b8edb5dbf61` (restacked after master advanced from the first attempt).
+- **Evidence:** owner-triggered live Text E2E failed before structured generation with `AiCloudReasoningDispatchException(TOKEN_BUDGET_UNKNOWN)`. This stack is the Gateway's sanitized boundary and does not identify the underlying Provider error.
+- **Root cause:** Gateway preserved typed Gateway errors but converted the Responses adapter's typed sanitized exception to generic UNKNOWN.
+- **Correction:** preserve only a typed stable error code through `AiTokenBudgetPreflightFailure`; untyped failures remain UNKNOWN and fail closed.
+- **No relaxation:** no retry, fallback, estimate, budget override, secret/body logging, or dispatch if preflight fails.
+- **Acceptance:** all five §15 gates on the exact PR HEAD; after merge rerun owner-only Text live E2E against the actual merge SHA. The failed run remains FAILED.
