@@ -266,7 +266,7 @@ class _EmbeddingAppHttpClient extends http.BaseClient {
     final vectors = requestCount == 1 || requestCount == 4
         ? <List<double>>[
             <double>[1, 0, 0],
-            <double>[0, 1, 0],
+            <double>[0.8, 0.6, 0],
           ]
         : <List<double>>[
             <double>[1, 0, 0],
