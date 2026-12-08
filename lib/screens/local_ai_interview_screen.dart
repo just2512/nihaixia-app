@@ -2031,9 +2031,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             traceContext,
             stage: AiTraceStage.dispatch,
             status: AiTraceStatus.succeeded,
-            route: cloudMediaTurn
-              ? (audioPath != null ? 'cloud_audio_understanding' : 'cloud_image_understanding')
-              : 'cloud_text_reasoning',
+            route: 'cloud_text_reasoning',
             mode: answerMode.name,
           );
         } else {
