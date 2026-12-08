@@ -23,3 +23,12 @@
 - **Privacy:** response bodies, response headers, request payloads, credentials and Provider error text remain excluded from exception codes/logging.
 - **Regression:** adapter tests cover both preflight and generation HTTP 400 paths, assert the distinct phase/status codes and verify that provider response text is not surfaced.
 - **Behavior unchanged:** no retry, fallback, replay, provider switch, token-budget relaxation, or extra request is introduced. Re-run the real owner-only workflow only after this correction merges; target the resulting exact merge SHA.
+
+
+## Merge and master CI update (2026-12-08)
+
+- **Merged PR:** [#807](https://github.com/just2512/nihaixia-app/pull/807), merge SHA `233515ea4c484af81a90bf3bae5804fbfd65c0d5`.
+- **Final PR HEAD:** `3fe625c30af9af84aa27c1613de5ef8fd2dd7091`.
+- **PR acceptance:** Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License all SUCCESS on the exact final PR HEAD.
+- **Post-merge acceptance:** master Push Fork License SUCCESS; master Push Flutter regression is still IN_PROGRESS at the time of this record. Push validation must be checked against the exact merge SHA.
+- **Next required evidence:** owner-only real Cloud Text Provider E2E must be dispatched with `target_sha=233515ea4c484af81a90bf3bae5804fbfd65c0d5`. A passing adapter test or CI run does not substitute for the real Provider call.
