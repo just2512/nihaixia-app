@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
@@ -1490,9 +1491,27 @@ void main() {
     expect(assets.single.maxInputTokens, 512);
     expect(assets.single.embeddingDimension, 768);
     expect(assets.single.installStatus, 'installed');
-    expect(find.text(
-      'litert-community/embeddinggemma-2-text-270m-litert-lm',
-    ), findsOneWidget);
+
+    final models = await _runRepositoryRead(tester, repository.listModelConfigs);
+    expect(models, hasLength(1));
+    expect(models.single.displayName, 'EmbeddingGemma 2 Text 270M');
+    expect(models.single.taskKind, AiTaskKind.embedding);
+    expect(models.single.runtimeKind, AiRuntimeKind.local);
+    expect(models.single.localAssetId, assets.single.localAssetId);
+    expect(models.single.modelFingerprint, assets.single.sha256);
+    expect(models.single.maxInputTokens, 512);
+    expect(models.single.embeddingDimension, 768);
+    expect(models.single.embeddingNormalization, 'l2');
+    expect(models.single.maxBatchItems, 1);
+    expect(
+      await _runRepositoryRead(
+        tester,
+        () => repository.getTaskSelection(AiTaskKind.embedding),
+      ),
+      isNull,
+      reason: 'import must not silently assign the global Embedding task slot',
+    );
+    expect(find.text('EmbeddingGemma 2 Text 270M'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
