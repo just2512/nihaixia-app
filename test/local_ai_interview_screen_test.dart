@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/assistant_conversation_store.dart';
 import 'package:nihaisha_app/data/database_helper.dart';
+import 'package:nihaisha_app/data/ai_model_config_repository.dart';
 import 'package:nihaisha_app/data/formula_repository.dart';
 import 'package:nihaisha_app/engine/diagnostic_engine.dart';
 import 'package:nihaisha_app/models/assistant_message_metadata.dart';
@@ -37,6 +38,7 @@ import 'package:nihaisha_app/services/tcm_interview_conversation_controller.dart
 import 'package:nihaisha_app/services/ai_trace.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_app_retrieval.dart';
 import 'package:nihaisha_app/services/ai_cloud_reranker_app_integration.dart';
+import 'package:nihaisha_app/services/ai_cloud_reranker_adapter.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
 import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
@@ -8048,6 +8050,122 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       expect(rerankerQueries.last, isNot(contains(firstTurn)));
       expect(rerankerQueries.last, followUpTurn);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'explicit Cloud Reranker with missing access coordinator fails closed',
+    (tester) async {
+      const providerId = 'screen-reranker-no-coordinator-provider';
+      const modelConfigId = 'screen-reranker-no-coordinator-model';
+      final database = await DatabaseHelper.instance.database;
+      final repository = AiModelConfigRepository();
+      final service = _TextSendService();
+
+      // Isolate the single Reranker task slot and use a unique model identity.
+      await database.delete(
+        'ai_task_model_selections',
+        where: 'task_key = ?',
+        whereArgs: [AiTaskKind.reranking.key],
+      );
+      await database.delete(
+        'ai_model_configs',
+        where: 'model_config_id = ?',
+        whereArgs: [modelConfigId],
+      );
+      await database.delete(
+        'ai_provider_configs',
+        where: 'provider_id = ?',
+        whereArgs: [providerId],
+      );
+      try {
+        final provider = AiProviderConfig(
+          providerId: providerId,
+          displayName: 'Screen Reranker Missing Coordinator',
+          protocolAdapterId:
+              AiOrderedCandidateIdsRerankerAdapter.adapterIdentity,
+          baseUrl: 'https://reranker.example.test/v1',
+          enabled: true,
+        );
+        await repository.saveProvider(provider);
+        await repository.saveModelConfig(
+          AiModelConfig(
+            modelConfigId: modelConfigId,
+            displayName: 'Screen Reranker Missing Coordinator',
+            taskKind: AiTaskKind.reranking,
+            runtimeKind: AiRuntimeKind.cloud,
+            modelIdentifier: 'reranker-model',
+            providerId: providerId,
+            apiProtocolId:
+                AiOrderedCandidateIdsRerankerAdapter.protocolIdentity,
+            modelFingerprint: 'screen-reranker-fingerprint',
+            tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
+            tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
+            maxInputTokens: 8192,
+            maxCandidates: 8,
+            maxCandidateTokens: 1024,
+            outputProtocolId:
+                AiOrderedCandidateIdsRerankerAdapter.protocolIdentity,
+          ),
+        );
+        await repository.saveTaskSelection(
+          AiTaskModelSelection(
+            taskKind: AiTaskKind.reranking,
+            selectionMode: AiTaskModelSelectionMode.explicit,
+            modelConfigId: modelConfigId,
+          ),
+        );
+
+        // No AiRuntimeAccessCoordinatorScope is installed by this test.
+        await tester.pumpWidget(
+          MaterialApp(
+            home: LocalAiInterviewScreen(
+              conversationStore: _MemoryConversationStore(),
+              service: service,
+              imagePicker: _EmptyLocalAiImagePicker(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.byType(TextField).first,
+          '桂枝汤的组成有哪些？',
+        );
+        await tester.pump();
+        await tester.tap(find.byTooltip('发送'));
+        await tester.pumpAndSettle();
+
+        expect(
+          service.sentTexts,
+          isEmpty,
+          reason: '显式 Cloud Reranker 缺少 Access Coordinator 时不得静默回退。',
+        );
+        expect(find.textContaining('Reranker 排序未能完成'), findsOneWidget);
+        expect(
+          find.textContaining('未自动切换到其他排序方式或模型'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        await database.delete(
+          'ai_task_model_selections',
+          where: 'task_key = ?',
+          whereArgs: [AiTaskKind.reranking.key],
+        );
+        await database.delete(
+          'ai_model_configs',
+          where: 'model_config_id = ?',
+          whereArgs: [modelConfigId],
+        );
+        await database.delete(
+          'ai_provider_configs',
+          where: 'provider_id = ?',
+          whereArgs: [providerId],
+        );
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      }
     },
   );
 
