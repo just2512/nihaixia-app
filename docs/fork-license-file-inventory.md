@@ -1387,3 +1387,17 @@ The task card records the normal Widgets binding initialization used by the Clou
 
 - Changed paths: 1216 (1051 added, 165 modified, 15 deleted).
 - Classification: 691 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+
+## 2026-12-08 — Cloud Embedding App-path live Provider E2E
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-CLOUD-EMBEDDING-APP-LIVE-PROVIDER-E2E-20261208.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| tool/provider_e2e/cloud_embedding_app_live_provider_e2e_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The manual live harness now validates one synthetic Cloud index batch plus one App-path user-text query through the existing App/Gateway/Vault/consent/vector pipeline. It never loads or uploads bundled or user knowledge content; Provider success remains MISSING until a repository-owner dispatch succeeds.
+
+## Latest inventory totals — master + Cloud Embedding App-path live E2E
+
+- Changed paths: 1218 (1053 added, 165 modified, 15 deleted).
+- Classification: 693 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.

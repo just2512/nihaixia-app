@@ -159,7 +159,7 @@ jobs:
           YANJI_CLOUD_EMBEDDING_E2E_DIMENSION: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_DIMENSION }}
           YANJI_CLOUD_EMBEDDING_E2E_MAX_INPUT_TOKENS: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_MAX_INPUT_TOKENS }}
           YANJI_CLOUD_EMBEDDING_E2E_MAX_BATCH_ITEMS: ${{ secrets.YANJI_CLOUD_EMBEDDING_E2E_MAX_BATCH_ITEMS }}
-        run: flutter test test/ai_cloud_embedding_adapter_test.dart --reporter expanded
+        run: flutter test tool/provider_e2e/cloud_embedding_app_live_provider_e2e_test.dart --reporter expanded
 
       - name: Record sanitized result
         if: always()
