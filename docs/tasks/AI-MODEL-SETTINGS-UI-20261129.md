@@ -205,3 +205,9 @@ The exact-HEAD run on `ae5881f61cac4bb1118042cb5f48eafd853ea7e5` showed the Prov
 - 导入只负责文件 SHA-256/长度/模型元数据校验与资产登记；成功提示明确不等于推理、Assistant App 路径或 Find N2 验收通过。
 - Local Reranker 导入继续 MISSING；没有添加 Reranker runtime、Provider、Gateway、数据库结构、模型发现或自动路由。
 - Widget 回归覆盖输入空值拒绝、参数透传及资产登记。Find N2 真机导入与最终 App-path TRACE 仍交 Local 验收，不由云端 CI 升级状态。
+
+## 2026-12-08 导入后本地 ModelConfig 注册闭环
+
+- 文件导入成功后，使用返回的已校验资产元数据创建对应的本地 Embedding ModelConfig，并保存到现有 AiModelConfigRepository；模型指纹、版本、Tokenizer、输入上限、维度、Normalization 和 Batch 上限必须逐字段绑定同一资产。
+- 不自动创建或修改 Embedding TaskSelection。用户仍需在全局 Embedding 任务槽显式选择该模型；取消/未配置状态保持原样。
+- 仅补齐当前固定 EmbeddingGemma 导入路径，不开放通用 Local 模型编辑器，不新增 Local Reranker。
