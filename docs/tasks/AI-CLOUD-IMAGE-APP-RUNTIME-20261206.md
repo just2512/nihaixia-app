@@ -166,3 +166,11 @@ This is adapter-level live Provider evidence only. It does not prove production 
 - Exact #723 head `0af6d8e0ad5c59a3399d776354ace8b15b8db7ad` completed all five required PR gates: Branch validation run `47662564486`, Flutter regression `47662564486`, Android arm64/JVM `47662564486`, PR required gate `47662564486`, and Fork License run `47662564437` — all SUCCESS.
 - This task-card update is a new commit and invalidates the previous exact-head CI as final acceptance evidence. The branch must be synchronized with latest master and all five gates must pass on the resulting final HEAD before merge.
 - Cloud Image live Provider E2E remains MISSING because the required `YANJI_CLOUD_IMAGE_E2E_*` repository secrets are not configured. Audio and #720-owned Assistant attachment callsite remain separate Stage 4 gaps. No Find N2 device PASS is claimed.
+
+## 2026-12-08 Assistant App callsite
+
+- `LocalAiInterviewScreen` now checks the explicit `imageUnderstanding` TaskSelection before routing a selected photo. Only a configured Cloud Image selection dispatches through the existing `AiCloudImageAppRuntime`; absent or Local selection preserves the existing Local attachment path.
+- The Cloud request is built from the App-owned selected image bytes, detected supported MIME type and the current user prompt. File paths, conversation history, RAG/knowledge snapshots and tool state are not fields in the request DTO and are not sent.
+- Existing AppRuntime authorization, AI preference, Credential Vault, consent, selected Provider/Model, Gateway, transport and token-budget gates remain the only Cloud execution path. No provider probing, retry, replay or Local fallback is added.
+- The existing interview/structured TCM attachment boundary remains unchanged; this callsite is for ordinary Assistant attachments only.
+- Widget regression verifies that the current selected image bytes and prompt enter the Cloud Image dispatcher and that the Local service does not receive the attachment. Live Provider Image E2E and Find N2 device acceptance remain independent MISSING/LOCAL evidence.
