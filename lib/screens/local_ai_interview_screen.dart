@@ -1674,26 +1674,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     required AiTraceContext traceContext,
   }) async {
     final requestId = _newReasoningRequestId(traceContext.traceId);
-    final bytes = await File(attachmentPath).readAsBytes();
-    final AiCloudImageRequest? imageRequest;
-    final AiCloudAudioRequest? audioRequest;
-    if (attachmentType == ReasoningAttachmentType.image) {
-      final mimeType = _cloudImageMimeType(bytes);
-      if (mimeType == null) throw ArgumentError('AI_CLOUD_IMAGE_FORMAT_UNSUPPORTED');
-      imageRequest = AiCloudImageRequest(
-        prompt: requestUserText,
-        imageBytes: bytes,
-        mimeType: mimeType,
-      );
-      audioRequest = null;
-    } else {
-      if (text.trim().isNotEmpty) {
-        throw ArgumentError('AI_CLOUD_AUDIO_TEXT_WITH_ATTACHMENT_UNSUPPORTED');
-      }
-      imageRequest = null;
-      audioRequest = AiCloudAudioRequest(audioBytes: bytes);
-    }
-
     final reasoningLedger = AssistantReasoningTurnLedger(_conversationStore);
     final startStatus = await reasoningLedger.begin(
       conversationId: conversationId,
@@ -1707,6 +1687,25 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
     var cloudRequestMayBePending = false;
     try {
+      final bytes = await File(attachmentPath).readAsBytes();
+      final AiCloudImageRequest? imageRequest;
+      final AiCloudAudioRequest? audioRequest;
+      if (attachmentType == ReasoningAttachmentType.image) {
+        final mimeType = _cloudImageMimeType(bytes);
+        if (mimeType == null) throw ArgumentError('AI_CLOUD_IMAGE_FORMAT_UNSUPPORTED');
+        imageRequest = AiCloudImageRequest(
+          prompt: requestUserText,
+          imageBytes: bytes,
+          mimeType: mimeType,
+        );
+        audioRequest = null;
+      } else {
+        if (text.trim().isNotEmpty) {
+          throw ArgumentError('AI_CLOUD_AUDIO_TEXT_WITH_ATTACHMENT_UNSUPPORTED');
+        }
+        imageRequest = null;
+        audioRequest = AiCloudAudioRequest(audioBytes: bytes);
+      }
       String content;
       final imageTestDispatcher = widget.testCloudImageAttachmentDispatcher;
       final audioTestDispatcher = widget.testCloudAudioAttachmentDispatcher;
@@ -11045,7 +11044,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         errorCode: error.code,
       );
     } catch (error) {
-      if (cloudRemoteTurn && !cloudInferenceReturned) {
+      if (cloudTextTurn && !cloudInferenceReturned) {
         await _traceRecorder.record(
           traceContext,
           stage: AiTraceStage.dispatch,
