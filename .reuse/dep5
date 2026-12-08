@@ -1331,4 +1331,4 @@ Comment: Fork-authored Stage 7 Cloud Embedding App index auto-build task and acc
 Files:
  docs/tasks/AI-CLOUD-TEXT-TOKEN-PREFLIGHT-ERROR-CLASSIFICATION-20261208.md
 License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-authored Cloud Text token-preflight failure classification contract and focused fail-closed regression; only stable sanitized codes cross the Gateway boundary.
+Comment: Fork-authored Cloud Text token-preflight failure classification task and focused fail-closed regression; only stable sanitized error codes cross the Gateway boundary.
