@@ -8151,6 +8151,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
               conversationStore: _MemoryConversationStore(),
               service: service,
               imagePicker: _EmptyLocalAiImagePicker(),
+              audioRecorder: _NoopLocalAiAudioRecorder(),
             ),
           ),
         );
