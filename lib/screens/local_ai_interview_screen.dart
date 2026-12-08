@@ -11137,7 +11137,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         mode: effectiveMode.name,
         errorCode: persistenceStarted && !persistenceRecorded
             ? 'PERSISTENCE_STATE_UNKNOWN'
-            : cloudTextTurn
+            : cloudRemoteTurn
                 ? 'AI_CLOUD_DISPATCH_FAILED'
                 : nativeInferenceCompleted
                     ? 'RESULT_STATE_UNKNOWN'
