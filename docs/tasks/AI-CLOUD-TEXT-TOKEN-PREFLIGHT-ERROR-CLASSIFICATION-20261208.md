@@ -14,3 +14,12 @@
 - Full Flutter CI exposed a compatibility regression: a Responses adapter model-contract mismatch was being surfaced as a typed Provider preflight failure when the configured protocol was Chat Completions.
 - Narrowed the typed failure contract to the remote token-count exchange only. Adapter/model contract, request, consent and credential failures remain untyped and therefore normalize to `TOKEN_BUDGET_UNKNOWN` at Gateway.
 - The existing Chat Completions no-matching-preflight test remains authoritative and must pass unchanged.
+
+
+## Follow-up: sanitized HTTP rejection diagnostics (2026-12-08)
+
+- **Evidence:** owner-dispatched Cloud Text live Provider run `48074058731`, target SHA `0e100348a3851f80c195fc053592e87f2b47847a`, returned `AI_OPENAI_RESPONSES_HTTP_REJECTED`. The transport received a non-2xx response, but the prior generic code did not identify whether token preflight or generation failed and did not retain the HTTP status.
+- **Narrow correction:** the generic non-2xx fallback now reports only the operation phase (`TOKEN_COUNT` or `GENERATION`) and numeric HTTP status. Existing specialized 401/403/429/5xx mappings remain unchanged.
+- **Privacy:** response bodies, response headers, request payloads, credentials and Provider error text remain excluded from exception codes/logging.
+- **Regression:** adapter tests cover both preflight and generation HTTP 400 paths, assert the distinct phase/status codes and verify that provider response text is not surfaced.
+- **Behavior unchanged:** no retry, fallback, replay, provider switch, token-budget relaxation, or extra request is introduced. Re-run the real owner-only workflow only after this correction merges; target the resulting exact merge SHA.

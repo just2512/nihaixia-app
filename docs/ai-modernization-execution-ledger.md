@@ -6072,3 +6072,13 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Correction:** only exceptions arising inside the Responses remote token-count exchange are wrapped as `AiOpenAiResponsesPreflightException`. Model contract, request shape, consent and credential failures remain untyped and Gateway-normalized to UNKNOWN.
 - **Preserved behavior:** Chat Completions without a matching exact preflight remains fail-closed and emits no HTTP request.
 - **Acceptance:** rerun all §15 gates on the updated PR HEAD; require the existing full regression test and Gateway typed-error test to pass.
+
+
+## 203. 2026-12-08 Cloud Text live HTTP rejection diagnosis
+
+- **Evidence:** owner-dispatched live Provider run `48074058731` executed against `master@0e100348a3851f80c195fc053592e87f2b47847a`. The Text harness reached the Responses Adapter's non-2xx HTTP rejection path and returned `AI_OPENAI_RESPONSES_HTTP_REJECTED`; the run log did not expose the response status or distinguish token-count preflight from generation.
+- **Remote correction:** branch `fix/cloud-text-http-reject-phase-status-20261208` adds only operation phase and numeric HTTP status to the generic non-2xx rejection code. Existing specialized 401/403/429/5xx classifications remain unchanged; no response body/header/prompt/credential is exposed.
+- **CODE / TEST:** `lib/services/ai_openai_responses_adapter.dart` adds phase-aware status classification; `test/ai_openai_responses_adapter_test.dart` adds preflight and generation rejection tests plus response-body non-disclosure assertions. Existing Provider, Gateway, Vault, consent, request schema and transport are reused.
+- **Task record:** `docs/tasks/AI-CLOUD-TEXT-TOKEN-PREFLIGHT-ERROR-CLASSIFICATION-20261208.md` records the live evidence and narrow diagnostic follow-up.
+- **CI:** PENDING on the new exact branch HEAD; all five §15 PR gates must be SUCCESS before merge. After merge, rerun owner-only Cloud Text E2E against the actual merge SHA.
+- **Scope boundary:** no model/vendor assumption is made from the legacy TokenRouter Chat Completions test fixture; no retry, fallback, replay, provider switch, token-budget relaxation or new feature.
