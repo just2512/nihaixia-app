@@ -1316,3 +1316,16 @@ The compressed tokenizer fixture is byte-identical to the 4,689,013-byte Sentenc
 
 - Changed paths: 1208 (1043 added, 165 modified, 15 deleted).
 - Classification: 683 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+
+## 2026-12-08 — Assistant Widget Embedding test isolation
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| test/flutter_test_config.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The test harness keeps ordinary Assistant Widget suites on the unconfigured Embedding/Cloud Media path; feature-specific tests opt in through explicit test injection. This does not change production defaults or model selection behavior.
+
+## Latest inventory totals — master + Assistant Widget test configuration
+
+- Changed paths: 1209 (1044 added, 165 modified, 15 deleted).
+- Classification: 684 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
