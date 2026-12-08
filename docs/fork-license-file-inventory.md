@@ -1329,3 +1329,16 @@ The test harness keeps ordinary Assistant Widget suites on the unconfigured Embe
 
 - Changed paths: 1209 (1044 added, 165 modified, 15 deleted).
 - Classification: 684 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+
+## 2026-12-08 — Stage 7 Embedding missing-coordinator fail-closed correction
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-EMBEDDING-ACCESS-COORDINATOR-FAIL-CLOSED-20261208.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The production correction distinguishes absent/deterministic-unconfigured TaskSelection from an explicit Embedding selection whose shared Access Coordinator is missing. Explicit selection fails closed before ModelConfig, Vault, tokenizer, transport or Provider access. Existing Gateway, coordinator, Vault and schema are reused.
+
+## Latest inventory totals — master + Stage 7 Embedding fail-closed correction
+
+- Changed paths: 1210 (1045 added, 165 modified, 15 deleted).
+- Classification: 685 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.

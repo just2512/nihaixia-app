@@ -1280,3 +1280,8 @@ Files:
  test/flutter_test_config.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Assistant Widget test harness configuration; keeps ordinary Local/widget suites on the unconfigured Embedding and Cloud Media paths while feature-specific tests opt in through explicit test seams.
+
+Files:
+ docs/tasks/AI-EMBEDDING-ACCESS-COORDINATOR-FAIL-CLOSED-20261208.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 7 App retrieval fail-closed correction for explicitly configured Embedding when the shared access coordinator is unavailable; focused regression and task record. Ownership evidence remains required.
