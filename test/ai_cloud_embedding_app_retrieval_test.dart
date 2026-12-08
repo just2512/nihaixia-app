@@ -1,10 +1,16 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart';
 import 'package:http/http.dart' as http;
 import 'package:nihaisha_app/licensing/ai_model_access_platform.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
+import 'package:nihaisha_app/data/ai_cloud_reasoning_consent_repository.dart';
+import 'package:nihaisha_app/data/database_helper.dart';
 import 'package:nihaisha_app/models/ai_evidence.dart';
+import 'package:nihaisha_app/models/ai_embedding_index_generation.dart';
 import 'package:nihaisha_app/models/ai_local_model_asset.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
@@ -18,7 +24,9 @@ import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
 import 'package:nihaisha_app/services/ai_credential_vault.dart';
 import 'package:nihaisha_app/services/ai_http_transport.dart';
 import 'package:nihaisha_app/services/ai_runtime_access_coordinator.dart';
+import 'package:nihaisha_app/services/ai_vector_index_store.dart';
 import 'package:nihaisha_app/services/entitlement_service.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 AiResolvedTaskModel _cloudEmbedding({
   String tokenizerId = AiCl100kBaseTokenizer.tokenizerId,
@@ -204,6 +212,83 @@ class _ConfiguredCloudEmbeddingRepository extends AiModelConfigRepository {
   @override
   Future<AiProviderConfig?> getProvider(String providerId) async =>
       providerId == provider.providerId ? provider : null;
+}
+
+class _MutableSyntheticCloudSourceCatalog extends AiEmbeddingClassicSourceCatalog {
+  String sourceVersion = 'synthetic-source-v1';
+
+  @override
+  Future<List<AiEmbeddingSourceDocument>> load() async => [
+        AiEmbeddingSourceDocument.create(
+          sourceId:
+              'synthetic-alpha:knowledge://synthetic-app-index/asset-alpha',
+          sourceVersion: sourceVersion,
+          materialKind: 'synthetic_live_e2e',
+          title: 'Synthetic passage alpha',
+          sourceKey: 'synthetic-alpha',
+          sourceLabel: 'Synthetic App index fixture',
+          localBacklink: 'knowledge://synthetic-app-index/asset-alpha',
+          hasLocalBacklink: true,
+          contentCompleteness: 'complete',
+          content:
+              'Synthetic alpha passage: a blue ceramic vessel is beside a river stone.',
+          assetId: 'knowledge://synthetic-app-index/asset-alpha',
+        ),
+        AiEmbeddingSourceDocument.create(
+          sourceId:
+              'synthetic-beta:knowledge://synthetic-app-index/asset-beta',
+          sourceVersion: sourceVersion,
+          materialKind: 'synthetic_live_e2e',
+          title: 'Synthetic passage beta',
+          sourceKey: 'synthetic-beta',
+          sourceLabel: 'Synthetic App index fixture',
+          localBacklink: 'knowledge://synthetic-app-index/asset-beta',
+          hasLocalBacklink: true,
+          contentCompleteness: 'complete',
+          content:
+              'Synthetic beta passage: a copper bell hangs beside a garden gate.',
+          assetId: 'knowledge://synthetic-app-index/asset-beta',
+        ),
+      ];
+}
+
+class _EmbeddingAppHttpClient extends http.BaseClient {
+  int requestCount = 0;
+  bool closed = false;
+  final List<Uri> requestedUris = <Uri>[];
+  final List<String> requestedMethods = <String>[];
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requestCount++;
+    requestedUris.add(request.url);
+    requestedMethods.add(request.method);
+    final vectors = requestCount == 1 || requestCount == 4
+        ? <List<double>>[
+            <double>[1, 0, 0],
+            <double>[0, 1, 0],
+          ]
+        : <List<double>>[
+            <double>[1, 0, 0],
+          ];
+    final body = jsonEncode({
+      'model': 'embedding-model-id',
+      'data': [
+        for (var index = 0; index < vectors.length; index++)
+          {'index': index, 'embedding': vectors[index]},
+      ],
+    });
+    return http.StreamedResponse(
+      Stream<List<int>>.value(utf8.encode(body)),
+      200,
+      headers: const {'content-type': 'application/json'},
+    );
+  }
+
+  @override
+  void close() {
+    closed = true;
+  }
 }
 
 void main() {
@@ -535,6 +620,165 @@ void main() {
       );
     }
   });
+  test(
+    'Cloud App retrieval builds, reuses and refreshes its active index',
+    () async {
+      sqfliteFfiInit();
+      final databaseDirectory = await Directory.systemTemp.createTemp(
+        'yanji-cloud-embedding-app-index-test-',
+      );
+      // ignore: invalid_use_of_visible_for_testing_member
+      DatabaseHelper.configureTestDatabase(
+        'yanji-cloud-embedding-app-index-test.db',
+        factory: databaseFactoryFfi,
+        directoryPath: databaseDirectory.path,
+      );
+
+      // ignore: invalid_use_of_visible_for_testing_member
+      final vault = AiCredentialVault.forTesting(
+        storage: _MemoryCredentialStorage(),
+        platform: TargetPlatform.windows,
+      );
+      final credentialReference =
+          await vault.createCredential('synthetic-test-credential');
+      final provider = AiProviderConfig(
+        providerId: 'cloud-app-index-provider',
+        displayName: 'Cloud App index Provider',
+        protocolAdapterId: AiOpenAiEmbeddingAdapter.adapterIdentity,
+        baseUrl: 'https://api.example.test/v1',
+        credentialRef: credentialReference,
+      );
+      final model = AiModelConfig(
+        modelConfigId: 'cloud-app-index-model',
+        displayName: 'Cloud App index model',
+        taskKind: AiTaskKind.embedding,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'embedding-model-id',
+        providerId: provider.providerId,
+        apiProtocolId: AiOpenAiEmbeddingAdapter.protocolIdentity,
+        modelFingerprint: 'cloud-app-index-fingerprint',
+        tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
+        tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
+        maxInputTokens: 8192,
+        embeddingDimension: 3,
+        embeddingNormalization: 'l2',
+        maxBatchItems: 16,
+      );
+      final repository = AiModelConfigRepository();
+      final entitlement = ValueNotifier<EntitlementSnapshot>(
+        EntitlementSnapshot(
+          status: EntitlementServiceStatus.active,
+          aiAccess: true,
+        ),
+      );
+      final aiEnabled = ValueNotifier<bool>(true);
+      final coordinator = AiRuntimeAccessCoordinator(
+        entitlementListenable: entitlement,
+        readEntitlement: () => entitlement.value,
+        settingsListenable: aiEnabled,
+        readAiEnabled: () => aiEnabled.value,
+        nativeAccessPlatform: _CloudEnabledAccessPlatform(),
+        refreshEntitlement: () async {},
+      );
+      final consentRepository = AiCloudReasoningConsentRepository();
+      final httpClient = _EmbeddingAppHttpClient();
+      final transport = AiHttpTransport(client: httpClient);
+      final sourceCatalog = _MutableSyntheticCloudSourceCatalog();
+      AiCloudEmbeddingAppRetrieval? app;
+
+      try {
+        await repository.saveProvider(provider);
+        await repository.saveModelConfig(model);
+        await repository.saveTaskSelection(
+          AiTaskModelSelection(
+            taskKind: AiTaskKind.embedding,
+            selectionMode: AiTaskModelSelectionMode.explicit,
+            modelConfigId: model.modelConfigId,
+          ),
+        );
+        await consentRepository.saveForProvider(
+          provider,
+          allowUserText: true,
+          allowSessionState: false,
+          allowKnowledge: true,
+        );
+        await coordinator.initialize();
+        app = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
+          accessCoordinator: coordinator,
+          repository: repository,
+          credentialVault: vault,
+          httpTransport: transport,
+          sourceCatalog: sourceCatalog,
+        );
+        expect(app, isNotNull);
+
+        Future<CandidateEvidenceBatch?> retrieve(String suffix) =>
+            app!.retrieveIfConfigured(
+              requestId: 'cloud-app-index-request-$suffix',
+              originalQuery: 'Which synthetic passage describes a blue vessel?',
+              embeddingQuery: 'blue vessel beside a river stone',
+              queryId: 'cloud-app-index-query-$suffix',
+              topK: 2,
+            );
+
+        final first = await retrieve('first');
+        expect(first?.status, CandidateEvidenceBatchStatus.retrieved);
+        expect(first?.candidates, hasLength(2));
+        final firstSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
+        expect(firstSnapshot, isNotNull);
+        expect(
+          firstSnapshot!.generation.status,
+          AiEmbeddingIndexGenerationStatus.active,
+        );
+        expect(httpClient.requestCount, 2);
+
+        final second = await retrieve('second');
+        expect(second?.status, CandidateEvidenceBatchStatus.retrieved);
+        expect(second?.candidates, hasLength(2));
+        final secondSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
+        expect(secondSnapshot, isNotNull);
+        expect(
+          secondSnapshot!.generation.sourceSnapshotHash,
+          firstSnapshot.generation.sourceSnapshotHash,
+        );
+        expect(httpClient.requestCount, 3);
+
+        sourceCatalog.sourceVersion = 'synthetic-source-v2';
+        final third = await retrieve('third');
+        expect(third?.status, CandidateEvidenceBatchStatus.retrieved);
+        expect(third?.candidates, hasLength(2));
+        final thirdSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
+        expect(thirdSnapshot, isNotNull);
+        expect(
+          thirdSnapshot!.generation.status,
+          AiEmbeddingIndexGenerationStatus.active,
+        );
+        expect(
+          thirdSnapshot.generation.sourceSnapshotHash,
+          isNot(firstSnapshot.generation.sourceSnapshotHash),
+        );
+        expect(httpClient.requestCount, 5);
+        expect(httpClient.requestedMethods, everyElement('POST'));
+        expect(
+          httpClient.requestedUris.every((uri) => uri.path == '/v1/embeddings'),
+          isTrue,
+        );
+      } finally {
+        app?.dispose();
+        if (app == null) transport.close();
+        coordinator.dispose();
+        entitlement.dispose();
+        aiEnabled.dispose();
+        // ignore: invalid_use_of_visible_for_testing_member
+        await DatabaseHelper.closeTestDatabase();
+        if (await databaseDirectory.exists()) {
+          await databaseDirectory.delete(recursive: true);
+        }
+      }
+      expect(httpClient.closed, isTrue);
+    },
+  );
+
   test(
     'Cloud factory uses injected Vault and owns the supplied transport',
     () async {

@@ -321,20 +321,75 @@ class AiCloudEmbeddingAppRetrieval {
         ]),
         tokenBudgetPolicy: const AiTokenBudgetPolicy(),
       );
-      final retrieval =
-          AiCloudEmbeddingVectorRetrievalService.fromGateway(
+      final vectorIndexStore = AiVectorIndexStore();
+      const chunker = AiEmbeddingChunker();
+      final invocationService =
+          AiCloudEmbeddingInvocationService.fromDependencies(
         taskModelResolver: resolver,
         consentRepository: consentRepository,
         gateway: gateway,
-        vectorIndexStore: AiVectorIndexStore(),
+      );
+      final retrieval =
+          AiCloudEmbeddingVectorRetrievalService.fromDependencies(
+        taskModelResolver: resolver,
+        invocationService: invocationService,
+        vectorIndexStore: vectorIndexStore,
         tokenCounter: counter,
         sourceCatalog: sourceReader,
+        chunker: chunker,
       );
+      final indexBuilder = AiEmbeddingIndexBuildService.fromCloudInvocation(
+        store: vectorIndexStore,
+        taskModelResolver: resolver,
+        invocationService: invocationService,
+        tokenCounter: counter,
+        chunker: chunker,
+      );
+
+      Future<void> ensureCloudIndex() async {
+        await coordinator.synchronize();
+        if (!coordinator.canUseCloudAi) {
+          throw const AiModelGatewayException('AI_CLOUD_ACCESS_UNAVAILABLE');
+        }
+        final latestResolved = await resolver.resolve(AiTaskKind.embedding);
+        final latestIdentity =
+            AiCloudEmbeddingModelIdentity.fromResolved(latestResolved);
+        final sources = await sourceReader.load();
+        if (sources.isEmpty) {
+          throw StateError('AI_EMBEDDING_INDEX_SOURCE_CATALOG_EMPTY');
+        }
+        final sourceSnapshotHash =
+            computeAiEmbeddingSourceSnapshotHash(sources);
+        final active = await vectorIndexStore.loadActiveSnapshot();
+        final generation = active?.generation;
+        final expectedNormalization = latestIdentity.normalization == 'l2'
+            ? AiEmbeddingNormalization.l2
+            : AiEmbeddingNormalization.none;
+        final existingMatches = generation != null &&
+            generation.status == AiEmbeddingIndexGenerationStatus.active &&
+            generation.modelConfigId == latestIdentity.modelConfigId &&
+            generation.modelFingerprint == latestIdentity.modelFingerprint &&
+            generation.dimension == latestIdentity.dimension &&
+            generation.normalization == expectedNormalization &&
+            generation.tokenizerId == latestIdentity.tokenizerId &&
+            generation.tokenizerRevision == latestIdentity.tokenizerRevision &&
+            generation.chunkingVersion == chunker.chunkingVersion &&
+            generation.sourceSnapshotHash == sourceSnapshotHash;
+        if (existingMatches) return;
+
+        await indexBuilder.build(
+          generationId:
+              'cloud-embedding-${DateTime.now().toUtc().microsecondsSinceEpoch}',
+          sources: sources,
+        );
+      }
+
       return AiCloudEmbeddingAppRetrieval._(
         resolveIfConfigured: () =>
             resolver.resolveIfConfigured(AiTaskKind.embedding),
         retrieve: retrieval.retrieve,
         ownedTransport: transport,
+        ensureIndex: ensureCloudIndex,
       );
     } on Object {
       transport.close();
