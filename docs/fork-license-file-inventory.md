@@ -1373,3 +1373,17 @@ The focused regression and manual-only live harness compose the existing App int
 
 - Changed paths: 1215 (1050 added, 165 modified, 15 deleted).
 - Classification: 690 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+
+
+## 2026-12-08 — Cloud live Provider harness binding correction
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-CLOUD-LIVE-PROVIDER-HARNESS-BINDING-FIX-20261208.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The task card records the normal Widgets binding initialization used by the Cloud Reranker, Image and Audio live Provider harnesses. The three existing test paths were already present in the inventory; no production runtime files changed.
+
+## Latest inventory totals — master + Cloud live Provider harness binding correction
+
+- Changed paths: 1216 (1051 added, 165 modified, 15 deleted).
+- Classification: 691 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
