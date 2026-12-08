@@ -145,6 +145,7 @@ CandidateEvidenceBatch _emptyBatch({
 
 
 class _MemoryCredentialStorage implements AiCredentialVaultStorage {
+// ignore: invalid_use_of_visible_for_testing_member
   final Map<String, String> values = <String, String>{};
 
   @override
