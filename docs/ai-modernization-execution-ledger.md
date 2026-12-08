@@ -5917,3 +5917,11 @@ If the APK and test APK are built separately, the main APK must likewise be buil
 - **Scope boundary:** Local Reranker import remains MISSING; no new image/audio task, cloud fallback, model discovery, or settings architecture is introduced. Existing E4B controls remain unchanged.
 - **Focused regression:** the existing Settings Widget test verifies blank input is rejected before Native invocation, the explicit input limit is passed to the existing channel, and the returned asset is saved through the existing repository. No new DB migration or production file path is introduced.
 - **Acceptance:** exact PR HEAD §15 code gates and Fork License must report SUCCESS. Post-merge Push CI must be polled against the merge SHA. Find N2 file-picker/import and final Local Embedding App-path TRACE remain LOCAL ONLY / MISSING until Local captures device output.
+
+## 192. 2026-12-08 Local Embedding import-to-ModelConfig correction
+
+- The first #789 HEAD exposed the file import and persisted `AiLocalModelAsset`, but audit against `AiTaskModelResolver` showed the user-facing TaskSelection consumes `AiModelConfig`; asset-only persistence was not a selectable model closure.
+- The import success path now creates a Local Embedding `AiModelConfig` from that exact verified asset through the existing repository. Fingerprint, revision, tokenizer identity, max input, dimension, normalization and batch bound are copied from the persisted asset, then repository validation checks the relationship.
+- No automatic Embedding TaskSelection is written. The user must explicitly choose the new Local model in the Embedding task slot; deterministic-unconfigured state is preserved otherwise.
+- The exact-head Widget regression now verifies asset + ModelConfig persistence and verifies the task-selection row remains absent. This is a focused extension of the existing import flow, not a new model registry or UI.
+- PR #789 first exact HEAD Branch validation failed only on missing Flutter foundation imports for `defaultTargetPlatform` and `debugDefaultTargetPlatformOverride`; both imports are corrected in the next exact HEAD. Re-run all required gates on the new SHA; no prior result transfers.
