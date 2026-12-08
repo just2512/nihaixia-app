@@ -30,8 +30,8 @@ import 'package:nihaisha_app/services/ai_vector_index_store.dart';
 import 'package:nihaisha_app/services/entitlement_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-class _LiveCredentialStorage implements AiCredentialVaultStorage {
 // ignore: invalid_use_of_visible_for_testing_member
+class _LiveCredentialStorage implements AiCredentialVaultStorage {
   final Map<String, String> _values = <String, String>{};
 
   @override
