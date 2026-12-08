@@ -1,7 +1,7 @@
 # AI-CLOUD-RERANKER-ACCESS-COORDINATOR-FAIL-CLOSED-20261208
 
-> Status: production correction and focused regression committed; exact-head CI pending.
-> Base: `master@a3587cb3b0fb37eb01d2731aacc34139e6b8b3f6`.
+ > Status: production correction and fake-async fixture correction committed; exact-head CI rerunning.
+> Base: `master@31d98fcc8942cb3d990527d274053f272f63b323`.
 > Owner: Remote owns the Assistant callsite correction, focused Widget regression, task card, license/ledger records, PR and CI. Local owns Find N2 device evidence only.
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §8, §10, §14 Stage 6/9 and §15.
 
@@ -18,7 +18,7 @@
 
 ## Regression
 
-One focused Assistant Widget test opts into persisted Reranker selection, writes a valid explicit Cloud selection, mounts the screen without an Access Coordinator scope, and asserts no answer generation occurs and the existing Reranker failure surface is shown. The fixture is removed in `finally`; no persistent user data or schema changes. Ordinary Assistant Widget suites use the existing global test setup to mark absent Reranker selection unconfigured and avoid new SQLite reads in fake-async tests.
+One focused Assistant Widget test opts into persisted Reranker selection, writes a valid explicit Cloud selection, mounts the screen without an Access Coordinator scope, and asserts no answer generation occurs and the existing Reranker failure surface is shown. The first exact-head CI exposed a ten-minute timeout because the test performed direct SQLite fixture setup/cleanup inside Flutter's fake-async zone. The fixture's SQLite/repository operations now run through `tester.runAsync`; the UI assertion and production call path remain unchanged. The fixture is removed in `finally`; no persistent user data or schema changes. Ordinary Assistant Widget suites keep the absent Reranker selection unconfigured.
 
 ## Acceptance
 

@@ -5961,7 +5961,7 @@ If the APK and test APK are built separately, the main APK must likewise be buil
 - **Acceptance:** all five §15 gates must be SUCCESS on the new exact PR HEAD. After merge, verify Push CI on the actual merge SHA. Find N2 device acceptance remains separate and is not implied by this cloud harness.
 
 
-## 196. 2026-12-08 Stage 9 Cloud Reranker missing-coordinator fail-closed correction (clean restack)
+## 196. 2026-12-08 Stage 6 Cloud Reranker missing-coordinator fail-closed correction (clean restack)
 
 # AI-CLOUD-RERANKER-ACCESS-COORDINATOR-FAIL-CLOSED-20261208
 
@@ -5988,3 +5988,11 @@ One focused Assistant Widget test opts into persisted Reranker selection, writes
 ## Acceptance
 
 All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, verify Push CI on the actual merge SHA. Live Provider E2E and Find N2 device evidence remain separate statuses and are not implied by this correction.
+
+- **Task / Owner:** `AI-CLOUD-RERANKER-ACCESS-COORDINATOR-FAIL-CLOSED-20261208`; Remote owns the existing Assistant callsite, focused Widget regression, task card, license records, ledger, PR and cloud CI. Local owns Find N2 device evidence only.
+- **Base / PR:** `master@31d98fcc8942cb3d990527d274053f272f63b323`; PR [#795](https://github.com/just2512/nihaixia-app/pull/795), branch `fix/cloud-reranker-missing-access-coordinator-restack-20261208`.
+- **Production correction:** an explicitly selected Cloud Reranker no longer disappears when the shared Access Coordinator scope is absent. The existing `AiCloudRerankerAppIntegration.createIfConfigured()` resolves the persisted selection and returns the existing fail-closed error before credential, tokenizer, transport or Provider access. No new Provider, Gateway, authorization, Runtime, schema, Settings UI, fallback or retry.
+- **CI diagnosis / test correction:** exact HEAD `0ad1af95d52fddc785d03ebd9fbc40a7f0cce746` failed because the new Widget regression timed out after ten minutes. The test created and deleted its SQLite fixture directly inside Flutter fake-async; those fixture operations now run with `tester.runAsync`. This changes test scheduling only, not the production call path or assertion.
+- **Latest code HEAD:** `dadc51cb5d79795829db28cbe9e0d00e7cf9cb81`; new exact-head Branch validation / Flutter regression and Fork License runs are pending/in progress. Earlier SHA results do not transfer. Do not merge until all five §15 gates are SUCCESS on the final HEAD.
+- **Parallel boundary:** Stage 8 model settings and Local Embedding import UI are already present on master; Stage 6 Cloud Embedding access correction is merged in #792; Stage 9 Cloud Reranker live-provider harness is merged in #794. The remaining Local Reranker runtime is Local-owned and still MISSING/UNKNOWN pending Local audit/device evidence. No second Remote code branch was opened because no additional independent, unblocked Remote task is currently authorized by §14; opening a duplicate or unrelated branch would be scope expansion.
+- **Device / live-provider status:** Find N2 Local Reranker remains LOCAL ONLY / MISSING / UNKNOWN. Cloud Reranker real Provider execution remains MISSING until the explicit manual harness dispatch succeeds on the merged target SHA; CI and mock tests do not upgrade it.
