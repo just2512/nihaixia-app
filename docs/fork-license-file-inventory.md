@@ -1367,3 +1367,9 @@ The focused regression and manual-only live harness compose the existing App int
 | lib/screens/local_ai_interview_screen.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | test/local_ai_interview_screen_test.dart | modified | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | docs/tasks/AI-CLOUD-RERANKER-ACCESS-COORDINATOR-FAIL-CLOSED-20261208.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+
+## Latest inventory totals — master + Stage 9 Reranker fail-closed correction
+
+- Changed paths: 1217 (1050 added, 167 modified, 15 deleted).
+- Classification: 692 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
