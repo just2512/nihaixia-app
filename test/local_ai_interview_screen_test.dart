@@ -352,6 +352,18 @@ Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
   expect(finder, findsOneWidget);
 }
 
+Future<void> _pumpUntilFoundWithIo(WidgetTester tester, Finder finder) async {
+  // Attachment dispatch reads real temporary files. WidgetTester.pump advances
+  // fake time only, so let the real file-I/O event loop run between frames.
+  for (var attempt = 0; attempt < 100 && finder.evaluate().isEmpty; attempt++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 20)),
+    );
+    await tester.pump();
+  }
+  expect(finder, findsOneWidget);
+}
+
 class _EmptyLocalAiImagePicker implements LocalAiImagePicker {
   @override
   Future<String?> retrieveLostImagePath() async => null;
@@ -8383,7 +8395,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
         await tester.tap(find.byTooltip('发送'));
         // pumpAndSettle waits for frames, not the attachment file read and
         // dispatch futures. Wait for the user-visible completion of this turn.
-        await _pumpUntilFound(tester, find.text('云端照片描述结果'));
+        await _pumpUntilFoundWithIo(tester, find.text('云端照片描述结果'));
 
         expect(selectedTasks, contains(AiTaskKind.imageUnderstanding));
         expect(selectedTasks, contains(AiTaskKind.audioUnderstanding),
