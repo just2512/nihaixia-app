@@ -1285,3 +1285,23 @@ Files:
  docs/tasks/AI-EMBEDDING-ACCESS-COORDINATOR-FAIL-CLOSED-20261208.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 7 App retrieval fail-closed correction for explicitly configured Embedding when the shared access coordinator is unavailable; focused regression and task record. Ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-CLOUD-RERANKER-APP-LIVE-PROVIDER-E2E-20261208.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 9 Cloud Reranker App-path live Provider E2E task and acceptance contract; it reuses the existing Gateway, Provider consent and Credential Vault. Ownership evidence remains required.
+
+Files:
+ test/ai_cloud_reranker_app_integration_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored focused App integration regression proving Cloud Reranker composition through existing configuration, consent, Credential Vault, Gateway and candidate-ID adapter. Ownership evidence remains required.
+
+Files:
+ tool/provider_e2e/cloud_reranker_app_live_provider_e2e_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored manual-only live Cloud Reranker App-path E2E harness using synthetic candidates and existing runtime services; it does not log credentials or request/response bodies. Ownership evidence remains required.
+
+Files:
+ tool/run_cloud_reranker_app_live_provider_e2e.ps1
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored opt-in PowerShell runner for the manual Cloud Reranker App-path live Provider E2E; validates required configuration before dispatch. Ownership evidence remains required.
