@@ -1,6 +1,6 @@
 # AI-EMBEDDING-ACCESS-COORDINATOR-FAIL-CLOSED-20261208
 
-> Status: IMPLEMENTATION IN PROGRESS
+> Status: CODE AND FOCUSED REGRESSION IMPLEMENTED; EXACT-HEAD CI PENDING
 > Owner: Remote
 > Baseline: `master@75cc57c68c5b7466b3f1cc412b4ab352fa2e0927`
 > Plan: `docs/ai-local-cloud-model-development-plan.md` §14 Stage 7; §15
@@ -41,3 +41,11 @@ No database migration or new service is introduced.
 ## Acceptance
 
 The exact final PR HEAD must pass Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License. After merge, verify master Push CI against the actual merge SHA. Find N2 acceptance remains separate and is not affected by this cloud-side correction.
+
+## Implementation
+
+- Code commit: `9c81f374376ef7eccf4cac30dc0727279ed04554`.
+- The service now reads the non-secret persisted Embedding TaskSelection before checking whether the shared coordinator is available.
+- Missing selection and explicit `deterministic_unconfigured` still return null with the same legacy behavior.
+- Any explicit Embedding selection with a missing coordinator now returns `AI_RUNTIME_ACCESS_COORDINATOR_UNAVAILABLE`; no ModelConfig, Vault, tokenizer, transport or Provider call is reached.
+- Focused tests cover absent selection, deterministic-unconfigured selection, and explicit selection using both Cloud/Local model identifiers. The fake repository verifies ModelConfig is not read on the missing-coordinator path.
