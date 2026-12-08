@@ -1321,3 +1321,12 @@ Files:
  tool/provider_e2e/cloud_embedding_app_live_provider_e2e_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored manual-only Cloud Embedding App-path live Provider E2E task and synthetic harness. It reuses the existing App retrieval, Gateway, Credential Vault, consent and vector-index services; only synthetic source/query text is sent; no user knowledge base or credentials are logged. Ownership evidence remains required.
+
+
+Files:
+ lib/services/ai_model_gateway.dart
+ lib/services/ai_openai_responses_adapter.dart
+ test/ai_model_gateway_test.dart
+ docs/tasks/AI-CLOUD-TEXT-TOKEN-PREFLIGHT-ERROR-CLASSIFICATION-20261208.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Cloud Text token-preflight sanitized error classification correction and focused fail-closed regression; no provider payload or credential is exposed.
