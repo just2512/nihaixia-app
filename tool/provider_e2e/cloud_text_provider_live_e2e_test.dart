@@ -67,7 +67,10 @@ class _RecordingLiveHttpClient extends http.BaseClient {
 }
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  // This is a plain asynchronous integration test, not a widget test. Do not
+  // initialize TestWidgetsFlutterBinding: it replaces dart:io HttpClient with
+  // a 400-only mock and prevents this opt-in harness from reaching the real
+  // Provider over HTTPS.
 
   test(
     'executes one real Responses token preflight and one structured text generation',
