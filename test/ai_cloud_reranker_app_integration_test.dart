@@ -205,6 +205,7 @@ void main() {
           httpTransport: transport,
         );
         expect(integration, isNotNull);
+        final configuredIntegration = integration!;
 
         final first = _candidate(
           evidenceId: 'local-evidence-a',
@@ -220,7 +221,7 @@ void main() {
           excerpt: 'Synthetic passage beta contains the second local marker.',
           localBacklink: 'knowledge://synthetic/second',
         );
-        final reranked = await integration!.rerankIfConfigured(
+        final reranked = await configuredIntegration.rerankIfConfigured(
           query: 'Which synthetic passage best matches the current question?',
           candidates: <CandidateEvidence>[first, second],
         );
@@ -269,7 +270,7 @@ void main() {
             selectionMode: AiTaskModelSelectionMode.deterministicUnconfigured,
           ),
         );
-        final cancelled = await integration!.rerankIfConfigured(
+        final cancelled = await configuredIntegration.rerankIfConfigured(
           query: 'Which synthetic passage best matches the current question?',
           candidates: <CandidateEvidence>[first, second],
         );
