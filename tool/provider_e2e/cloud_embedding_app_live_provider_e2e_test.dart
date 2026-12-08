@@ -18,6 +18,7 @@ import 'package:nihaisha_app/services/ai_cloud_embedding_app_retrieval.dart';
 import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
 import 'package:nihaisha_app/services/ai_credential_vault.dart';
 import 'package:nihaisha_app/services/ai_embedding_classic_source_catalog.dart';
+import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
 import 'package:nihaisha_app/services/ai_http_transport.dart';
 import 'package:nihaisha_app/services/ai_runtime_access_coordinator.dart';
 import 'package:nihaisha_app/services/ai_vector_index_store.dart';
