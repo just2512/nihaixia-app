@@ -132,6 +132,12 @@ class AiCloudReasoningAppRuntime {
         transport: httpTransport,
       );
 
+      // Only bind the Responses preflight when it matches the persisted
+      // selection. Other protocols have no exact token-count contract yet and
+      // must remain TOKEN_BUDGET_UNKNOWN without invoking the wrong adapter.
+      final hasMatchingResponsesPreflight =
+          selected.adapterId == responsesAdapter.adapterId &&
+          selected.protocolId == responsesAdapter.protocolId;
       final gateway = AiModelGateway(
         accessCoordinator: accessCoordinator,
         taskModelResolver: resolver,
@@ -140,11 +146,8 @@ class AiCloudReasoningAppRuntime {
           chatCompletionsAdapter,
           responsesAdapter,
         ]),
-        // The Responses Adapter is both the exact Responses wire adapter and
-        // the matching provider preflight. It rejects every other protocol
-        // before dispatch. Therefore Chat Completions remains TOKEN_BUDGET_UNKNOWN
-        // until it has a genuinely matching exact preflight implementation.
-        tokenBudgetEvidenceProvider: responsesAdapter,
+        tokenBudgetEvidenceProvider:
+            hasMatchingResponsesPreflight ? responsesAdapter : null,
         tokenBudgetPolicy: const AiTokenBudgetPolicy(),
       );
       final dispatcher = AiCloudReasoningDispatcher.fromGateway(gateway);

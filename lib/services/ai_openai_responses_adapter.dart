@@ -10,9 +10,9 @@ import 'ai_model_gateway.dart';
 import 'ai_task_model_resolver.dart';
 import 'ai_token_budget_policy.dart';
 
-class AiOpenAiResponsesException implements Exception {
-  const AiOpenAiResponsesException(this.code);
-  final String code;
+class AiOpenAiResponsesException extends AiModelGatewayException {
+  const AiOpenAiResponsesException(super.code);
+
   @override
   String toString() => 'AiOpenAiResponsesException($code)';
 }

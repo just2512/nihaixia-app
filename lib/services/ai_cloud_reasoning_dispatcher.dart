@@ -8,7 +8,6 @@ import 'ai_cloud_reasoning_request_builder.dart';
 import 'ai_cloud_reasoning_response_adapter.dart';
 import 'ai_model_gateway.dart';
 import 'ai_openai_chat_completions_adapter.dart';
-import 'ai_openai_responses_adapter.dart';
 import 'assistant_knowledge_context.dart';
 
 typedef AiCloudReasoningGatewayInvoker = Future<Object?> Function({
@@ -111,8 +110,6 @@ class AiCloudReasoningDispatcher {
     } on AiModelGatewayException catch (error) {
       throw AiCloudReasoningDispatchException(error.code);
     } on AiOpenAiChatCompletionsException catch (error) {
-      throw AiCloudReasoningDispatchException(error.code);
-    } on AiOpenAiResponsesException catch (error) {
       throw AiCloudReasoningDispatchException(error.code);
     }
 

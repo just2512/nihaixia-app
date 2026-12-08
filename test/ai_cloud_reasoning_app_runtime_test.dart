@@ -269,6 +269,60 @@ void main() {
   );
 
   test(
+    'preserves sanitized Responses token-preflight rejection through Gateway',
+    () async {
+      await configureCloudText(
+        protocolAdapterId: AiOpenAiResponsesAdapter.adapterIdentifier,
+        apiProtocolId: AiOpenAiResponsesAdapter.protocolIdentifier,
+      );
+      final paths = <String>[];
+      const privateProviderBody = 'private provider error response body';
+      final client = MockClient((request) async {
+        paths.add(request.url.path);
+        return http.Response(
+          privateProviderBody,
+          401,
+          headers: {'content-type': 'text/plain'},
+        );
+      });
+      final transport = AiHttpTransport(client: client);
+      final runtime = await AiCloudReasoningAppRuntime.createIfCloudConfigured(
+        accessCoordinator: accessCoordinator,
+        repository: repository,
+        consentRepository: consentRepository,
+        credentialVault: vault,
+        transport: transport,
+      );
+
+      expect(runtime, isNotNull);
+      await expectLater(
+        runtime!.dispatchText(
+          reasoningRequest: request(),
+          knowledge: knowledge(),
+          roleContext: '当前角色：学习助手。',
+          sessionState: null,
+        ),
+        throwsA(
+          isA<AiCloudReasoningDispatchException>()
+              .having(
+                (error) => error.code,
+                'code',
+                'AI_OPENAI_RESPONSES_AUTH_REJECTED',
+              )
+              .having(
+                (error) => error.toString(),
+                'redacted error',
+                isNot(contains(privateProviderBody)),
+              ),
+        ),
+      );
+      expect(paths, ['/v1/responses/input_tokens']);
+      runtime.dispose();
+      client.close();
+    },
+  );
+
+  test(
     'revoking the granted Knowledge scope after token preflight blocks generation',
     () async {
       await configureCloudText(
