@@ -1371,5 +1371,5 @@ The focused regression and manual-only live harness compose the existing App int
 
 ## Latest inventory totals — master + Stage 9 Reranker fail-closed correction
 
-- Changed paths: 1217 (1050 added, 167 modified, 15 deleted).
-- Classification: 692 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+- Changed paths: 1215 (1050 added, 165 modified, 15 deleted).
+- Classification: 690 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
