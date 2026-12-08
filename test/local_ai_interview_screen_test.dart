@@ -8402,8 +8402,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     },
   );
   testWidgets(
-  testWidgets(
-        'explicit Cloud Audio task rejects prompt text and dispatches only the WAV recording',
+    'explicit Cloud Audio task rejects prompt text and dispatches only the WAV recording',
     (tester) async {
       final store = _MemoryConversationStore();
       final service = _NotReadyTextSendService();
