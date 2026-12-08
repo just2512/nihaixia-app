@@ -456,6 +456,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   bool _cloudTextSelected = false;
   bool _cloudImageTaskSelected = false;
   bool _cloudAudioTaskSelected = false;
+  int _cloudMediaSelectionRevision = 0;
   AiCloudEmbeddingAppRetrieval? _cloudEmbeddingAppRetrieval;
   AiCloudRerankerAppIntegration? _cloudRerankerAppIntegration;
   Future<void> _taskStateWrite = Future<void>.value();
@@ -649,6 +650,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   }
 
   Future<void> _refreshStatus({bool showProgress = false}) async {
+    unawaited(_refreshCloudMediaTaskSelections());
     if (showProgress && mounted) {
       setState(() {
         _checking = true;
@@ -657,22 +659,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
     try {
       final cloudTextSelected = await _hasExplicitCloudTextSelection();
-      final cloudImageSelected = await _hasCloudMediaTaskSelection(
-        AiTaskKind.imageUnderstanding,
-      );
-      final cloudAudioSelected = await _hasCloudMediaTaskSelection(
-        AiTaskKind.audioUnderstanding,
-      );
       if (!mounted) return;
-      if (cloudTextSelected || cloudImageSelected || cloudAudioSelected) {
+      if (cloudTextSelected) {
         // Keep Local Text readiness independent from Cloud media readiness.
         await _aiRuntimeAccessCoordinator?.synchronize();
         if (!mounted) return;
         if (cloudTextSelected) {
           setState(() {
             _cloudTextSelected = true;
-            _cloudImageTaskSelected = cloudImageSelected;
-            _cloudAudioTaskSelected = cloudAudioSelected;
             _resolvingTaskSelection = false;
             _status = null;
             _statusUnknown = false;
@@ -689,8 +683,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _resolvingTaskSelection = false;
         _checking = true;
         _cloudTextSelected = false;
-        _cloudImageTaskSelected = cloudImageSelected;
-        _cloudAudioTaskSelected = cloudAudioSelected;
       });
       final status = await _service.getStatus();
       final shouldClearStaleConversation = _statusUnknown && !status.ready;
@@ -723,8 +715,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _status = status;
         _resolvingTaskSelection = false;
         _cloudTextSelected = false;
-        _cloudImageTaskSelected = false;
-        _cloudAudioTaskSelected = false;
         _statusUnknown = false;
         _checking = false;
         if (shouldClearStaleConversation) {
@@ -1665,6 +1655,29 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     // Cloud AppRuntime resolver; they must not be mistaken for no selection.
     if (model == null || !model.enabled) return true;
     return model.runtimeKind == AiRuntimeKind.cloud;
+  }
+
+  Future<void> _refreshCloudMediaTaskSelections() async {
+    final revision = ++_cloudMediaSelectionRevision;
+    try {
+      final selections = await Future.wait<bool>([
+        _hasCloudMediaTaskSelection(AiTaskKind.imageUnderstanding),
+        _hasCloudMediaTaskSelection(AiTaskKind.audioUnderstanding),
+      ]);
+      if (!mounted || revision != _cloudMediaSelectionRevision) return;
+      setState(() {
+        _cloudImageTaskSelected = selections[0];
+        _cloudAudioTaskSelected = selections[1];
+      });
+    } catch (_) {
+      // A media configuration read failure must not block ordinary Text/Local
+      // readiness. The send path re-reads the selected task and fails closed.
+      if (!mounted || revision != _cloudMediaSelectionRevision) return;
+      setState(() {
+        _cloudImageTaskSelected = false;
+        _cloudAudioTaskSelected = false;
+      });
+    }
   }
 
   String? _cloudImageMimeType(List<int> bytes) {
