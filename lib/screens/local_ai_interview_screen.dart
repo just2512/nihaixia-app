@@ -502,19 +502,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   AssistantConversationStore get _conversationStore =>
       widget.conversationStore ?? DatabaseHelper.instance;
 
-  bool get _cloudMediaAccessReady =>
-      _aiRuntimeAccessCoordinator?.canUseCloudAi == true ||
-      widget.testCloudImageAttachmentDispatcher != null ||
-      widget.testCloudAudioAttachmentDispatcher != null;
-
   bool get _cloudImageRuntimeReady =>
       _cloudImageTaskSelected &&
-      (_cloudMediaAccessReady ||
+      (_aiRuntimeAccessCoordinator?.canUseCloudAi == true ||
           widget.testCloudImageAttachmentDispatcher != null);
 
   bool get _cloudAudioRuntimeReady =>
       _cloudAudioTaskSelected &&
-      (_cloudMediaAccessReady ||
+      (_aiRuntimeAccessCoordinator?.canUseCloudAi == true ||
           widget.testCloudAudioAttachmentDispatcher != null);
 
   bool get _textRuntimeReady => _cloudTextSelected
@@ -11985,7 +11980,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                             minLines: 1,
                             maxLines: 4,
                             enabled: (textReady ||
-                                    (_imagePath != null && _cloudImageRuntimeReady)) &&
+                                    (_imagePath != null && _cloudImageRuntimeReady) ||
+                                    (_audioPath != null && _cloudAudioRuntimeReady)) &&
                                 !cloudTextCannotSendTools &&
                                 !cloudTextHasAttachment &&
                                 !_attachmentBusy &&
