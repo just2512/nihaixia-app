@@ -1,4 +1,7 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:nihaisha_app/licensing/ai_model_access_platform.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
 import 'package:nihaisha_app/models/ai_evidence.dart';
 import 'package:nihaisha_app/models/ai_local_model_asset.dart';
@@ -10,6 +13,10 @@ import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
 import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
 import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
+import 'package:nihaisha_app/services/ai_credential_vault.dart';
+import 'package:nihaisha_app/services/ai_http_transport.dart';
+import 'package:nihaisha_app/services/ai_runtime_access_coordinator.dart';
+import 'package:nihaisha_app/services/entitlement_service.dart';
 
 AiResolvedTaskModel _cloudEmbedding({
   String tokenizerId = AiCl100kBaseTokenizer.tokenizerId,
@@ -134,6 +141,67 @@ CandidateEvidenceBatch _emptyBatch({
       candidates: const [],
       diagnostics: diagnostics,
     );
+
+
+class _MemoryCredentialStorage implements AiCredentialVaultStorage {
+  final Map<String, String> values = <String, String>{};
+
+  @override
+  Future<String?> read({required String key}) async => values[key];
+
+  @override
+  Future<void> write({required String key, required String value}) async {
+    values[key] = value;
+  }
+
+  @override
+  Future<void> delete({required String key}) async {
+    values.remove(key);
+  }
+}
+
+class _CloudEnabledAccessPlatform implements AiModelAccessPlatform {
+  @override
+  Future<void> setEnabled(bool enabled) async {}
+}
+
+class _ClosableHttpClient extends http.BaseClient {
+  bool closed = false;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    throw StateError('NETWORK_NOT_EXPECTED_IN_COMPOSITION_TEST');
+  }
+
+  @override
+  void close() {
+    closed = true;
+  }
+}
+
+class _ConfiguredCloudEmbeddingRepository extends AiModelConfigRepository {
+  _ConfiguredCloudEmbeddingRepository({
+    required this.selection,
+    required this.model,
+    required this.provider,
+  });
+
+  final AiTaskModelSelection selection;
+  final AiModelConfig model;
+  final AiProviderConfig provider;
+
+  @override
+  Future<AiTaskModelSelection?> getTaskSelection(AiTaskKind taskKind) async =>
+      taskKind == AiTaskKind.embedding ? selection : null;
+
+  @override
+  Future<AiModelConfig?> getModelConfig(String modelConfigId) async =>
+      modelConfigId == model.modelConfigId ? model : null;
+
+  @override
+  Future<AiProviderConfig?> getProvider(String providerId) async =>
+      providerId == provider.providerId ? provider : null;
+}
 
 void main() {
   test(
@@ -463,4 +531,88 @@ void main() {
       );
     }
   });
+  test(
+    'Cloud factory uses injected Vault and owns the supplied transport',
+    () async {
+      // ignore: invalid_use_of_visible_for_testing_member
+      final vault = AiCredentialVault.forTesting(
+        storage: _MemoryCredentialStorage(),
+        platform: TargetPlatform.windows,
+      );
+      final credentialReference =
+          await vault.createCredential('synthetic-test-credential');
+      final provider = AiProviderConfig(
+        providerId: 'cloud-app-composition-provider',
+        displayName: 'Cloud App composition Provider',
+        protocolAdapterId: AiOpenAiEmbeddingAdapter.adapterIdentity,
+        baseUrl: 'https://api.example.test/v1',
+        credentialRef: credentialReference,
+      );
+      final model = AiModelConfig(
+        modelConfigId: 'cloud-app-composition-model',
+        displayName: 'Cloud App composition model',
+        taskKind: AiTaskKind.embedding,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'embedding-model-id',
+        providerId: provider.providerId,
+        apiProtocolId: AiOpenAiEmbeddingAdapter.protocolIdentity,
+        modelFingerprint: 'composition-model-fingerprint',
+        tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
+        tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
+        maxInputTokens: 8192,
+        embeddingDimension: 3,
+        embeddingNormalization: 'l2',
+        maxBatchItems: 16,
+      );
+      final repository = _ConfiguredCloudEmbeddingRepository(
+        selection: AiTaskModelSelection(
+          taskKind: AiTaskKind.embedding,
+          selectionMode: AiTaskModelSelectionMode.explicit,
+          modelConfigId: model.modelConfigId,
+        ),
+        model: model,
+        provider: provider,
+      );
+      final entitlement = ValueNotifier<EntitlementSnapshot>(
+        EntitlementSnapshot(
+          status: EntitlementServiceStatus.active,
+          aiAccess: true,
+        ),
+      );
+      final aiEnabled = ValueNotifier<bool>(true);
+      final coordinator = AiRuntimeAccessCoordinator(
+        entitlementListenable: entitlement,
+        readEntitlement: () => entitlement.value,
+        settingsListenable: aiEnabled,
+        readAiEnabled: () => aiEnabled.value,
+        nativeAccessPlatform: _CloudEnabledAccessPlatform(),
+        refreshEntitlement: () async {},
+      );
+      final client = _ClosableHttpClient();
+      final transport = AiHttpTransport(client: client);
+      AiCloudEmbeddingAppRetrieval? app;
+
+      try {
+        await coordinator.initialize();
+        app = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
+          accessCoordinator: coordinator,
+          repository: repository,
+          credentialVault: vault,
+          httpTransport: transport,
+          sourceCatalog: const AiEmbeddingClassicSourceCatalog(),
+        );
+        expect(app, isNotNull);
+        expect(client.closed, isFalse);
+      } finally {
+        app?.dispose();
+        if (app == null) transport.close();
+        coordinator.dispose();
+        entitlement.dispose();
+        aiEnabled.dispose();
+      }
+
+      expect(client.closed, isTrue);
+    },
+  );
+
 }
