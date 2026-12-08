@@ -112,7 +112,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'routes one explicit Cloud Reranker turn through App, consent and Gateway',
+    'routes Cloud Reranker through Gateway and honors explicit cancellation',
     () async {
       sqfliteFfiInit();
       final directory =
@@ -259,6 +259,23 @@ void main() {
         ]) {
           expect(serialized, isNot(contains(privateField)));
         }
+
+        // The screen may retain this App integration between turns. An
+        // explicit user cancellation must return to the existing deterministic
+        // ranking path instead of treating cancellation as a Provider failure.
+        await repository.saveTaskSelection(
+          AiTaskModelSelection(
+            taskKind: AiTaskKind.reranking,
+            selectionMode: AiTaskModelSelectionMode.deterministicUnconfigured,
+          ),
+        );
+        final cancelled = await integration!.rerankIfConfigured(
+          query: 'Which synthetic passage best matches the current question?',
+          candidates: <CandidateEvidence>[first, second],
+        );
+        expect(cancelled, isNull);
+        expect(client.requestedUris, hasLength(1));
+        expect(client.requestedMethods, <String>['POST']);
       } finally {
         integration?.dispose();
         if (integration == null) transport?.close();
