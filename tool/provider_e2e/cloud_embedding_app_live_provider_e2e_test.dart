@@ -16,16 +16,11 @@ import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_app_retrieval.dart';
 import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
-import 'package:nihaisha_app/services/ai_cl100k_embedding_token_counter.dart';
 import 'package:nihaisha_app/services/ai_credential_vault.dart';
-import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
 import 'package:nihaisha_app/services/ai_embedding_classic_source_catalog.dart';
-import 'package:nihaisha_app/services/ai_embedding_index_build_service.dart';
+import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
 import 'package:nihaisha_app/services/ai_http_transport.dart';
-import 'package:nihaisha_app/services/ai_model_gateway.dart';
 import 'package:nihaisha_app/services/ai_runtime_access_coordinator.dart';
-import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
-import 'package:nihaisha_app/services/ai_token_budget_policy.dart';
 import 'package:nihaisha_app/services/ai_vector_index_store.dart';
 import 'package:nihaisha_app/services/entitlement_service.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -249,52 +244,7 @@ void main() {
 
         final liveClient = _RecordingLiveHttpClient();
         transport = AiHttpTransport(client: liveClient);
-        final resolver = AiTaskModelResolver(
-          repository: repository,
-          credentialVault: vault,
-        );
-        final tokenizer = await AiCl100kBaseTokenizer.load();
-        final tokenCounter = AiCl100kEmbeddingTokenCounter(tokenizer);
-        final vectorStore = AiVectorIndexStore();
         final sourceCatalog = _SyntheticEmbeddingSourceCatalog();
-
-        final gateway = AiModelGateway(
-          accessCoordinator: accessCoordinator,
-          taskModelResolver: resolver,
-          credentialVault: vault,
-          adapterRegistry: AiModelTaskAdapterRegistry([
-            AiOpenAiEmbeddingAdapter(
-              transport: transport,
-              loadConsent: consentRepository.loadForProvider,
-            ),
-          ]),
-          tokenBudgetPolicy: const AiTokenBudgetPolicy(),
-        );
-        final invocationService = AiCloudEmbeddingInvocationService.fromDependencies(
-          taskModelResolver: resolver,
-          consentRepository: consentRepository,
-          gateway: gateway,
-        );
-        final indexBuilder = AiEmbeddingIndexBuildService.fromCloudInvocation(
-          store: vectorStore,
-          taskModelResolver: resolver,
-          invocationService: invocationService,
-          tokenCounter: tokenCounter,
-          chunker: const AiEmbeddingChunker(),
-        );
-        final sources = await sourceCatalog.load();
-        final buildResult = await indexBuilder.build(
-          generationId: 'cloud-embedding-live-e2e',
-          sources: sources,
-        );
-        expect(
-          buildResult.generation.status,
-          AiEmbeddingIndexGenerationStatus.active,
-        );
-        expect(buildResult.sourceCount, 2);
-        expect(buildResult.chunkCount, 2);
-        expect(buildResult.batchCount, 1);
-
         appRetrieval = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
           accessCoordinator: accessCoordinator,
           repository: repository,
@@ -316,6 +266,11 @@ void main() {
         if (result == null) {
           throw StateError('CLOUD_EMBEDDING_APP_E2E_RESULT_NOT_CONFIGURED');
         }
+        final activeSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
+        expect(
+          activeSnapshot?.generation.status,
+          AiEmbeddingIndexGenerationStatus.active,
+        );
         expect(result.status, CandidateEvidenceBatchStatus.retrieved);
         expect(result.requestId, 'cloud-embedding-live-e2e-request');
         expect(result.originalQuery, 'Which synthetic passage describes the blue vessel?');

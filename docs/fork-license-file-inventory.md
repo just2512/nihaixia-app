@@ -1401,3 +1401,17 @@ The manual live harness now validates one synthetic Cloud index batch plus one A
 
 - Changed paths: 1218 (1053 added, 165 modified, 15 deleted).
 - Classification: 693 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+
+
+## 2026-12-08 — Cloud Embedding App index auto-build
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-CLOUD-EMBEDDING-APP-INDEX-AUTOBUILD-20261208.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The task record documents the Stage 7 Cloud index build connection through the existing App factory. Existing production and test paths were already inventoried; no new Gateway, schema, source family or runtime is added.
+
+## Latest inventory totals — master + Cloud Embedding App index auto-build
+
+- Changed paths: 1219 (1054 added, 165 modified, 15 deleted).
+- Classification: 694 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
