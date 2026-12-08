@@ -335,6 +335,11 @@ class LocalAiInterviewScreen extends StatefulWidget {
   @visibleForTesting
   final AiCloudEmbeddingAppRetrieval? testCloudEmbeddingRetrieval;
 
+  /// Ordinary Assistant widget tests keep absent Reranker selection off
+  /// the persisted SQLite path unless a focused test explicitly opts in.
+  @visibleForTesting
+  static bool? testDefaultRerankerTaskUnconfigured;
+
   /// Isolates the Cloud Reranker callsite in ordering and failure-boundary tests.
   @visibleForTesting
   final AiCloudRerankerAppIntegration? testCloudRerankerAppIntegration;
@@ -1371,6 +1376,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   Future<AiCloudRerankerAppIntegration?> _cloudRerankerForTurn() async {
     final injected = widget.testCloudRerankerAppIntegration;
     if (injected != null) return injected;
+    if (LocalAiInterviewScreen.testDefaultRerankerTaskUnconfigured == true) {
+      return null;
+    }
     final existing = _cloudRerankerAppIntegration;
     if (existing != null) return existing;
 

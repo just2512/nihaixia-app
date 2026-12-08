@@ -8058,6 +8058,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     (tester) async {
       const providerId = 'screen-reranker-no-coordinator-provider';
       const modelConfigId = 'screen-reranker-no-coordinator-model';
+      LocalAiInterviewScreen.testDefaultRerankerTaskUnconfigured = false;
       final database = await DatabaseHelper.instance.database;
       final repository = AiModelConfigRepository();
       final service = _TextSendService();
@@ -8148,6 +8149,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
         );
         expect(tester.takeException(), isNull);
       } finally {
+        LocalAiInterviewScreen.testDefaultRerankerTaskUnconfigured = true;
         await database.delete(
           'ai_task_model_selections',
           where: 'task_key = ?',

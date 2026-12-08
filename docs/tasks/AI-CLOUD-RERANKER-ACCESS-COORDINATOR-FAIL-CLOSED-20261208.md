@@ -18,7 +18,7 @@
 
 ## Regression
 
-One focused Assistant Widget test persists a valid explicit Cloud Reranker selection, mounts the screen without an Access Coordinator scope, and asserts no answer generation occurs and the existing Reranker failure surface is shown. The fixture is removed in `finally`; no persistent user data or schema changes.
+One focused Assistant Widget test opts into persisted Reranker selection, writes a valid explicit Cloud selection, mounts the screen without an Access Coordinator scope, and asserts no answer generation occurs and the existing Reranker failure surface is shown. The fixture is removed in `finally`; no persistent user data or schema changes. Ordinary Assistant Widget suites use the existing global test setup to mark absent Reranker selection unconfigured and avoid new SQLite reads in fake-async tests.
 
 ## Acceptance
 
