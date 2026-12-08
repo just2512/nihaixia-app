@@ -1506,7 +1506,7 @@ void main() {
     expect(models.single.embeddingNormalization, 'l2');
     expect(models.single.maxBatchItems, 1);
     expect(
-      await _runRepositoryRead(
+      await _runOutsideFakeAsync(
         tester,
         () => repository.getTaskSelection(AiTaskKind.embedding),
       ),
