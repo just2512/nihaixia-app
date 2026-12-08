@@ -544,7 +544,8 @@ void main() {
     expect(find.text('本地模型配置'), findsOneWidget);
     expect(find.text('云端供应商连接'), findsNothing);
     expect(find.byKey(const ValueKey('add-provider')), findsNothing);
-    expect(find.text('本地模型导入尚未开放'), findsOneWidget);
+    expect(find.text('EmbeddingGemma 文件导入'), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-local-embedding-model')), findsOneWidget);
     await tester.scrollUntilVisible(
       find.byKey(key),
       300,
@@ -594,7 +595,8 @@ void main() {
     expect(find.text('云端供应商连接'), findsOneWidget);
     expect(find.byKey(const ValueKey('add-provider')), findsOneWidget);
     expect(find.text('本地模型配置'), findsNothing);
-    expect(find.text('本地模型导入尚未开放'), findsNothing);
+    expect(find.text('EmbeddingGemma 文件导入'), findsNothing);
+    expect(find.byKey(const ValueKey('import-local-embedding-model')), findsNothing);
     await tester.scrollUntilVisible(
       find.byKey(key),
       300,
