@@ -25,7 +25,7 @@ One focused Assistant Widget test opts into persisted Reranker selection, writes
 - The previous tested HEAD `b049159e78fb7fed1b1bf6dcb8ea086d208fb1c8` had Fork License and Android arm64/JVM SUCCESS, but Flutter regression, Branch validation and PR required gate FAILED.
 - The only reported code-test failure was this focused Widget regression: the SQLite-backed persisted task-selection read completed after `pumpAndSettle()`; CI then observed the failure widget only after the test had completed.
 - The regression now waits for the expected failure UI through the existing real-I/O polling helper. The assertion remains strict: no answer generation, and the existing Reranker failure surface must appear.
-- Fix commit: `90c341c3efc52529511f27021c81c6c85f2505c1`. All §15 gates must rerun on this exact HEAD; no prior SHA result transfers.
+- Fix commits: `90c341c3efc52529511f27021c81c6c85f2505c1` (real-I/O polling) and the current fake-recorder fixture correction. All §15 gates must rerun on the exact final HEAD; no prior SHA result transfers.
 
 ## Acceptance
 
