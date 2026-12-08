@@ -58,32 +58,34 @@ class _SyntheticEmbeddingSourceCatalog extends AiEmbeddingClassicSourceCatalog {
   @override
   Future<List<AiEmbeddingSourceDocument>> load() async => [
         AiEmbeddingSourceDocument.create(
-          sourceId: 'synthetic-cloud-embedding-source-a',
+          sourceId:
+              'synthetic-alpha:knowledge://synthetic-live-e2e/asset-alpha',
           sourceVersion: 'synthetic-source-v1',
           materialKind: 'synthetic_live_e2e',
           title: 'Synthetic passage alpha',
           sourceKey: 'synthetic-alpha',
           sourceLabel: 'Synthetic live Provider fixture',
-          localBacklink:
-              'knowledge://synthetic-live-e2e/embedding/source-alpha',
+          localBacklink: 'knowledge://synthetic-live-e2e/asset-alpha',
           hasLocalBacklink: true,
           contentCompleteness: 'complete',
           content:
               'Synthetic alpha passage: a blue ceramic vessel is placed beside a small river stone.',
+          assetId: 'knowledge://synthetic-live-e2e/asset-alpha',
         ),
         AiEmbeddingSourceDocument.create(
-          sourceId: 'synthetic-cloud-embedding-source-b',
+          sourceId:
+              'synthetic-beta:knowledge://synthetic-live-e2e/asset-beta',
           sourceVersion: 'synthetic-source-v1',
           materialKind: 'synthetic_live_e2e',
           title: 'Synthetic passage beta',
           sourceKey: 'synthetic-beta',
           sourceLabel: 'Synthetic live Provider fixture',
-          localBacklink:
-              'knowledge://synthetic-live-e2e/embedding/source-beta',
+          localBacklink: 'knowledge://synthetic-live-e2e/asset-beta',
           hasLocalBacklink: true,
           contentCompleteness: 'complete',
           content:
               'Synthetic beta passage: a copper bell hangs beside a wooden garden gate.',
+          assetId: 'knowledge://synthetic-live-e2e/asset-beta',
         ),
       ];
 }
@@ -320,8 +322,8 @@ void main() {
         expect(
           result.candidates.map((candidate) => candidate.sourceId).toSet(),
           {
-            'synthetic-cloud-embedding-source-a',
-            'synthetic-cloud-embedding-source-b',
+            'synthetic-alpha:knowledge://synthetic-live-e2e/asset-alpha',
+            'synthetic-beta:knowledge://synthetic-live-e2e/asset-beta',
           },
         );
         for (final candidate in result.candidates) {
