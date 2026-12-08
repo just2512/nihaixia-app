@@ -737,68 +737,62 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
     );
   }
 
-  Future<int?> _requestEmbeddingInputLimit() async {
-    final controller = TextEditingController();
+  Future<int?> _requestEmbeddingInputLimit() {
     final formKey = GlobalKey<FormState>();
-    try {
-      return await showFoldAwareDialog<int>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Embedding 输入长度'),
-          scrollable: true,
-          content: SizedBox(
-            width: 420,
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    '填写模型文件支持的输入 Token 长度。Native 导入器会按模型元数据校验；不支持的值会拒绝安装。',
+    var inputValue = '';
+    return showFoldAwareDialog<int>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Embedding 输入长度'),
+        scrollable: true,
+        content: SizedBox(
+          width: 420,
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '填写模型文件支持的输入 Token 长度。Native 导入器会按模型元数据校验；不支持的值会拒绝安装。',
+                ),
+                const SizedBox(height: 12),
+                TextFormField(
+                  key: const ValueKey('local-embedding-max-input-tokens'),
+                  initialValue: inputValue,
+                  onChanged: (value) => inputValue = value,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: '最大输入 Token',
                   ),
-                  const SizedBox(height: 12),
-                  TextFormField(
-                    key: const ValueKey('local-embedding-max-input-tokens'),
-                    controller: controller,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: '最大输入 Token',
-                    ),
-                    validator: (value) {
-                      final parsed = int.tryParse(value?.trim() ?? '');
-                      return parsed == null ||
-                              parsed <= 0 ||
-                              parsed > 2147483647
-                          ? '请输入有效的正整数'
-                          : null;
-                    },
-                  ),
-                ],
-              ),
+                  validator: (value) {
+                    final parsed = int.tryParse(value?.trim() ?? '');
+                    return parsed == null || parsed <= 0 || parsed > 2147483647
+                        ? '请输入有效的正整数'
+                        : null;
+                  },
+                ),
+              ],
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('取消'),
-            ),
-            FilledButton(
-              key: const ValueKey('confirm-local-embedding-import'),
-              onPressed: () {
-                if (formKey.currentState?.validate() != true) return;
-                Navigator.pop(dialogContext, int.parse(controller.text.trim()));
-              },
-              child: const Text('选择模型文件'),
-            ),
-          ],
         ),
-      );
-    } finally {
-      controller.dispose();
-    }
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            key: const ValueKey('confirm-local-embedding-import'),
+            onPressed: () {
+              if (formKey.currentState?.validate() != true) return;
+              Navigator.pop(dialogContext, int.parse(inputValue.trim()));
+            },
+            child: const Text('选择模型文件'),
+          ),
+        ],
+      ),
+    );
   }
-
   Future<void> _importLocalEmbeddingAsset() async {
     if (_importingLocalEmbedding) return;
     final maxInputTokens = await _requestEmbeddingInputLimit();
