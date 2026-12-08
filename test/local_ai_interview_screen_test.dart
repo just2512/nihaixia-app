@@ -832,6 +832,18 @@ class _TextSendService extends LocalAiService {
 
 }
 
+class _NotReadyTextSendService extends _TextSendService {
+  @override
+  Future<LocalAiModelStatus> getStatus() async {
+    statusCalls += 1;
+    return const LocalAiModelStatus(
+      installed: false,
+      fileExists: false,
+      ready: false,
+      modelPath: null,
+    );
+  }
+}
 class _ToolProposalRouteObserver extends NavigatorObserver {
   Route<dynamic>? toolScreenRoute;
 
@@ -8253,7 +8265,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     'explicit Cloud Image task sends the selected image bytes through the media runtime',
     (tester) async {
       final store = _MemoryConversationStore();
-      final service = _TextSendService();
+      final service = _NotReadyTextSendService();
       final attachmentDirectory = await tester.runAsync(
         () => Directory.systemTemp.createTemp('cloud-image-callsite-'),
       );
@@ -8338,8 +8350,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
         expect(selectedTasks, contains(AiTaskKind.imageUnderstanding));
         expect(selectedTasks, contains(AiTaskKind.audioUnderstanding),
             reason: 'refresh resolves both independent media task slots');
-        expect(service.statusCalls, 0,
-            reason: 'Cloud Image must not require the Local E4B runtime');
+        expect(service.statusCalls, greaterThan(0));
         expect(receivedRequest, isNotNull);
         expect(receivedRequest!.prompt, '请描述照片中可见的内容');
         expect(receivedRequest!.mimeType, 'image/png');
