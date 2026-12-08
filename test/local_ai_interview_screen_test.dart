@@ -8058,64 +8058,87 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     (tester) async {
       const providerId = 'screen-reranker-no-coordinator-provider';
       const modelConfigId = 'screen-reranker-no-coordinator-model';
-      final database = await DatabaseHelper.instance.database;
       final repository = AiModelConfigRepository();
       final service = _TextSendService();
 
-      try {
-        LocalAiInterviewScreen.testDefaultRerankerTaskUnconfigured = false;
-        // Isolate the single Reranker task slot and use a unique model identity.
-        await database.delete(
-          'ai_task_model_selections',
-          where: 'task_key = ?',
-          whereArgs: [AiTaskKind.reranking.key],
-        );
-        await database.delete(
-          'ai_model_configs',
-          where: 'model_config_id = ?',
-          whereArgs: [modelConfigId],
-        );
-        await database.delete(
-          'ai_provider_configs',
-          where: 'provider_id = ?',
-          whereArgs: [providerId],
-        );
-        final provider = AiProviderConfig(
-          providerId: providerId,
-          displayName: 'Screen Reranker Missing Coordinator',
-          protocolAdapterId:
-              AiOrderedCandidateIdsRerankerAdapter.adapterIdentity,
-          baseUrl: 'https://reranker.example.test/v1',
-          enabled: true,
-        );
-        await repository.saveProvider(provider);
-        await repository.saveModelConfig(
-          AiModelConfig(
-            modelConfigId: modelConfigId,
-            displayName: 'Screen Reranker Missing Coordinator',
-            taskKind: AiTaskKind.reranking,
-            runtimeKind: AiRuntimeKind.cloud,
-            modelIdentifier: 'reranker-model',
+      Future<void> configureExplicitCloudSelection() async {
+        await tester.runAsync(() async {
+          final database = await DatabaseHelper.instance.database;
+          // Isolate the single Reranker task slot and use a unique model identity.
+          await database.delete(
+            'ai_task_model_selections',
+            where: 'task_key = ?',
+            whereArgs: [AiTaskKind.reranking.key],
+          );
+          await database.delete(
+            'ai_model_configs',
+            where: 'model_config_id = ?',
+            whereArgs: [modelConfigId],
+          );
+          await database.delete(
+            'ai_provider_configs',
+            where: 'provider_id = ?',
+            whereArgs: [providerId],
+          );
+          final provider = AiProviderConfig(
             providerId: providerId,
-            apiProtocolId:
-                AiOrderedCandidateIdsRerankerAdapter.protocolIdentity,
-            modelFingerprint: 'screen-reranker-fingerprint',
-            tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
-            tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
-            maxInputTokens: 8192,
-            maxCandidates: 8,
-            maxCandidateTokens: 1024,
-            outputProtocolId:
-                AiOrderedCandidateIdsRerankerAdapter.protocolIdentity,
-          ),
-        );
-        await repository.saveTaskSelection(
-          AiTaskModelSelection(
-            taskKind: AiTaskKind.reranking,
-            selectionMode: AiTaskModelSelectionMode.explicit,
-            modelConfigId: modelConfigId,
-          ),
-        );
+            displayName: 'Screen Reranker Missing Coordinator',
+            protocolAdapterId:
+                AiOrderedCandidateIdsRerankerAdapter.adapterIdentity,
+            baseUrl: 'https://reranker.example.test/v1',
+            enabled: true,
+          );
+          await repository.saveProvider(provider);
+          await repository.saveModelConfig(
+            AiModelConfig(
+              modelConfigId: modelConfigId,
+              displayName: 'Screen Reranker Missing Coordinator',
+              taskKind: AiTaskKind.reranking,
+              runtimeKind: AiRuntimeKind.cloud,
+              modelIdentifier: 'reranker-model',
+              providerId: providerId,
+              apiProtocolId:
+                  AiOrderedCandidateIdsRerankerAdapter.protocolIdentity,
+              modelFingerprint: 'screen-reranker-fingerprint',
+              tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
+              tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
+              maxInputTokens: 8192,
+              maxCandidates: 8,
+              maxCandidateTokens: 1024,
+              outputProtocolId:
+                  AiOrderedCandidateIdsRerankerAdapter.protocolIdentity,
+            ),
+          );
+          await repository.saveTaskSelection(
+            AiTaskModelSelection(
+              taskKind: AiTaskKind.reranking,
+              selectionMode: AiTaskModelSelectionMode.explicit,
+              modelConfigId: modelConfigId,
+            ),
+          );
+        });
+      }
+
+      Future<void> removeExplicitCloudSelection() async {
+        await tester.runAsync(() async {
+          final database = await DatabaseHelper.instance.database;
+          await database.delete(
+            'ai_task_model_selections',
+            where: 'task_key = ?',
+            whereArgs: [AiTaskKind.reranking.key],
+          );
+          await database.delete(
+            'ai_model_configs',
+            where: 'model_config_id = ?',
+            whereArgs: [modelConfigId],
+          );
+          await database.delete(
+            'ai_provider_configs',
+            where: 'provider_id = ?',
+            whereArgs: [providerId],
+          );
+        });
+      }
 
         // No AiRuntimeAccessCoordinatorScope is installed by this test.
         await tester.pumpWidget(
@@ -8150,21 +8173,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
         expect(tester.takeException(), isNull);
       } finally {
         LocalAiInterviewScreen.testDefaultRerankerTaskUnconfigured = true;
-        await database.delete(
-          'ai_task_model_selections',
-          where: 'task_key = ?',
-          whereArgs: [AiTaskKind.reranking.key],
-        );
-        await database.delete(
-          'ai_model_configs',
-          where: 'model_config_id = ?',
-          whereArgs: [modelConfigId],
-        );
-        await database.delete(
-          'ai_provider_configs',
-          where: 'provider_id = ?',
-          whereArgs: [providerId],
-        );
+        await removeExplicitCloudSelection();
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();
       }
