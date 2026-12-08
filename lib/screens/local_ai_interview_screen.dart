@@ -2001,7 +2001,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             traceContext,
             stage: AiTraceStage.dispatch,
             status: AiTraceStatus.succeeded,
-            route: 'cloud_text_reasoning',
+            route: cloudMediaTurn
+              ? (audioPath != null ? 'cloud_audio_understanding' : 'cloud_image_understanding')
+              : 'cloud_text_reasoning',
             mode: answerMode.name,
           );
         } else {
@@ -10935,7 +10937,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     } on PlatformException catch (error) {
       final emptyReply = error.code == 'EMPTY_REPLY';
       final traceMismatch = error.code == 'TRACE_ID_MISMATCH';
-      if (!nativeInferenceCompleted) {
+      if (!cloudRemoteTurn && !nativeInferenceCompleted) {
         await _traceRecorder.record(
           traceContext,
           stage: AiTraceStage.nativeInference,
@@ -11028,7 +11030,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _error = cloudRemoteTurn
             ? (cloudInferenceReturned
                 ? '\u4e91\u7aef\u56de\u7b54\u5df2\u8fd4\u56de\uff0c\u4f46\u672c\u8f6e\u4f1a\u8bdd\u8bb0\u5f55\u672a\u80fd\u5b8c\u6574\u786e\u8ba4\uff1b\u8bf7\u5148\u68c0\u67e5\u5386\u53f2\uff0c\u4e0d\u8981\u7acb\u5373\u91cd\u53d1\u3002'
-                : '\u4e91\u7aef\u6587\u672c\u8bf7\u6c42\u5931\u8d25\uff1a' + error.code + '\u3002\u672a\u81ea\u52a8\u91cd\u8bd5\uff0c\u4e5f\u672a\u5207\u6362\u5230\u672c\u5730\u6a21\u578b\u3002')
+                : (cloudMediaTurn ? '\u4e91\u7aef\u9644\u4ef6\u4efb\u52a1\u5931\u8d25\uff1a' : '\u4e91\u7aef\u6587\u672c\u8bf7\u6c42\u5931\u8d25\uff1a') + error.code + '\u3002\u672a\u81ea\u52a8\u91cd\u8bd5\uff0c\u4e5f\u672a\u5207\u6362\u5230\u672c\u5730\u6a21\u578b\u3002')
             : nativeCommitUnknown
                 ? 'Native \u63d0\u4ea4\u786e\u8ba4\u72b6\u6001\u672a\u77e5\uff1a\u672c\u8f6e\u672a\u81ea\u52a8\u91cd\u653e\uff0c\u4e5f\u672a\u5199\u5165\u6210\u529f\u5386\u53f2\u3002\u8bf7\u5148\u786e\u8ba4\u4f1a\u8bdd\u72b6\u6001\u540e\u518d\u7ee7\u7eed\u3002'
                 : refreshedStatus == null
@@ -11089,7 +11091,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           );
         }
       }
-      final refreshedStatus = cloudTextTurn ? null : await _readNativeStatus();
+      final refreshedStatus = cloudRemoteTurn ? _status : await _readNativeStatus();
       if (!mounted) {
         await _deleteCachedAttachments([imagePath, audioPath]);
         await _traceRecorder.record(
@@ -11103,7 +11105,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
       setState(() {
         _status = refreshedStatus;
-        _statusUnknown = !cloudTextTurn && refreshedStatus == null;
+        _statusUnknown = !cloudRemoteTurn && refreshedStatus == null;
         if (_messages.isNotEmpty &&
             _messages.last.isUser &&
             _messages.last.text == userLabel) {
@@ -11124,7 +11126,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _error = cloudRemoteTurn
             ? (cloudInferenceReturned
                 ? '\u4e91\u7aef\u56de\u7b54\u5df2\u8fd4\u56de\uff0c\u4f46\u672c\u8f6e\u4f1a\u8bdd\u8bb0\u5f55\u672a\u80fd\u5b8c\u6574\u786e\u8ba4\uff1b\u8bf7\u5148\u68c0\u67e5\u5386\u53f2\uff0c\u4e0d\u8981\u7acb\u5373\u91cd\u53d1\u3002'
-                : '\u4e91\u7aef\u6587\u672c\u8bf7\u6c42\u5931\u8d25\uff1a' + error.toString() + '\u3002\u672a\u81ea\u52a8\u91cd\u8bd5\uff0c\u4e5f\u672a\u5207\u6362\u5230\u672c\u5730\u6a21\u578b\u3002')
+                : (cloudMediaTurn ? '\u4e91\u7aef\u9644\u4ef6\u4efb\u52a1\u5931\u8d25\uff1a' : '\u4e91\u7aef\u6587\u672c\u8bf7\u6c42\u5931\u8d25\uff1a') + error.toString() + '\u3002\u672a\u81ea\u52a8\u91cd\u8bd5\uff0c\u4e5f\u672a\u5207\u6362\u5230\u672c\u5730\u6a21\u578b\u3002')
             : refreshedStatus == null
                 ? '\u56de\u590d\u5931\u8d25\uff1a' + error.toString() + '\uff1b\u65e0\u6cd5\u786e\u8ba4\u672c\u5730\u6a21\u578b\u72b6\u6001\uff0c\u8bf7\u91cd\u65b0\u68c0\u67e5\u540e\u7ee7\u7eed\u3002'
                 : '\u56de\u590d\u5931\u8d25\uff1a' + error.toString();
