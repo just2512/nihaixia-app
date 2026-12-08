@@ -6082,3 +6082,13 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Task record:** `docs/tasks/AI-CLOUD-TEXT-TOKEN-PREFLIGHT-ERROR-CLASSIFICATION-20261208.md` records the live evidence and narrow diagnostic follow-up.
 - **CI:** PENDING on the new exact branch HEAD; all five §15 PR gates must be SUCCESS before merge. After merge, rerun owner-only Cloud Text E2E against the actual merge SHA.
 - **Scope boundary:** no model/vendor assumption is made from the legacy TokenRouter Chat Completions test fixture; no retry, fallback, replay, provider switch, token-budget relaxation or new feature.
+
+
+## 204. 2026-12-08 Cloud Text HTTP rejection diagnostics merged
+
+- **PR:** #807 merged as `233515ea4c484af81a90bf3bae5804fbfd65c0d5`; final PR HEAD `3fe625c30af9af84aa27c1613de5ef8fd2dd7091`.
+- **Code:** Responses generic non-2xx failures now preserve only operation phase and numeric status; existing specialized status mappings remain unchanged.
+- **Tests:** preflight and generation HTTP 400 regressions verify phase/status classification and provider-body non-disclosure. The pre-existing incomplete-output regression remains.
+- **PR gates:** Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License all SUCCESS on final PR HEAD.
+- **Post-merge Push:** Fork License SUCCESS; Flutter regression IN_PROGRESS at record time. Android arm64/JVM Push evidence must also be checked for the exact merge SHA.
+- **Remaining live acceptance:** owner-dispatched real Cloud Text Provider E2E against exact merge SHA `233515ea4c484af81a90bf3bae5804fbfd65c0d5`. Do not mark Cloud Text Provider E2E PASS until the real call succeeds.
