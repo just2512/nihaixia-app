@@ -84,7 +84,7 @@ class AiOpenAiResponsesAdapter implements AiModelTaskAdapter, AiTokenBudgetEvide
         token,
         payload,
       );
-      _success(response);
+      _success(response, phase: 'TOKEN_COUNT');
       body = _object(response, 'AI_OPENAI_RESPONSES_TOKEN_COUNT_INVALID');
       final rawCount = body['input_tokens'];
       if (body['object'] != 'response.input_tokens' ||
@@ -120,7 +120,7 @@ class AiOpenAiResponsesAdapter implements AiModelTaskAdapter, AiTokenBudgetEvide
       ..['max_output_tokens']=selected.$1.maxOutputTokens
       ..['store']=false;
     final response=await _post(_endpoint(selected.$2,_responsePath),token,payload);
-    _success(response);
+    _success(response, phase: 'GENERATION');
     final body=_object(response,'AI_OPENAI_RESPONSES_RESPONSE_INVALID');
     if(body['object']!='response') throw const AiOpenAiResponsesException('AI_OPENAI_RESPONSES_RESPONSE_INVALID');
     if(body['error']!=null) throw const AiOpenAiResponsesException('AI_OPENAI_RESPONSES_PROVIDER_ERROR');
@@ -256,14 +256,18 @@ class AiOpenAiResponsesAdapter implements AiModelTaskAdapter, AiTokenBudgetEvide
     return base.replace(path:'$basePath$path');
   }
 
-  void _success(AiHttpTransportResponse response) {
+  void _success(AiHttpTransportResponse response, {required String phase}) {
     final status=response.statusCode;
     if(status>=200&&status<300) return;
     if(status==401) throw const AiOpenAiResponsesException('AI_OPENAI_RESPONSES_AUTH_REJECTED');
     if(status==403) throw const AiOpenAiResponsesException('AI_OPENAI_RESPONSES_ACCESS_FORBIDDEN');
     if(status==429) throw const AiOpenAiResponsesException('AI_OPENAI_RESPONSES_RATE_LIMITED');
     if(status>=500) throw const AiOpenAiResponsesException('AI_OPENAI_RESPONSES_SERVER_ERROR');
-    throw const AiOpenAiResponsesException('AI_OPENAI_RESPONSES_HTTP_REJECTED');
+    // Keep only the operation phase and numeric HTTP status. Never include the
+    // provider response body, headers, request payload or credential.
+    throw AiOpenAiResponsesException(
+      'AI_OPENAI_RESPONSES_${phase}_HTTP_REJECTED_$status',
+    );
   }
 
   Map<String,Object?> _object(AiHttpTransportResponse response,String code) {

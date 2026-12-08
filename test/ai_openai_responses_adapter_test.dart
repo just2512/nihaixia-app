@@ -203,6 +203,55 @@ void main() {
       await expectLater(adapter.invoke(model:_model(),request:_request(),credential:'secret'),
         throwsA(isA<AiOpenAiResponsesException>().having((e)=>e.code,'code','AI_OPENAI_RESPONSES_NON_TEXT_OUTPUT_UNSUPPORTED')));
     });
+    test('preflight HTTP rejection exposes phase and status without provider body',() async {
+      const providerBody = 'provider-response-secret';
+      final client = _Client((_) async => http.StreamedResponse(
+        Stream.value(utf8.encode(providerBody)),
+        400,
+        headers: const {'content-type': 'text/plain'},
+      ));
+      final adapter = _adapter(client);
+      late AiOpenAiResponsesPreflightException failure;
+      try {
+        await adapter.preflight(
+          model: _model(),
+          request: _request(),
+          credential: 'secret',
+        );
+        fail('Expected preflight HTTP rejection');
+      } on AiOpenAiResponsesPreflightException catch (error) {
+        failure = error;
+      }
+      expect(failure.code, 'AI_OPENAI_RESPONSES_TOKEN_COUNT_HTTP_REJECTED_400');
+      expect(failure.toString(), isNot(contains(providerBody)));
+      expect(client.requests, hasLength(1));
+    });
+    test('generation HTTP rejection exposes phase and status without provider body',() async {
+      const providerBody = 'provider-response-secret';
+      final client = _Client((_) async => http.StreamedResponse(
+        Stream.value(utf8.encode(providerBody)),
+        400,
+        headers: const {'content-type': 'text/plain'},
+      ));
+      final adapter = _adapter(client);
+      late AiOpenAiResponsesException failure;
+      try {
+        await adapter.invoke(
+          model: _model(),
+          request: _request(),
+          credential: 'secret',
+        );
+        fail('Expected generation HTTP rejection');
+      } on AiOpenAiResponsesException catch (error) {
+        failure = error;
+      }
+      expect(
+        failure.code,
+        'AI_OPENAI_RESPONSES_GENERATION_HTTP_REJECTED_400',
+      );
+      expect(failure.toString(), isNot(contains(providerBody)));
+      expect(client.requests, hasLength(1));
+    });
     test('incomplete output fails closed',() async {
       final client=_Client((_) async=>_reply({'object':'response','status':'incomplete','output':[]}));
       final adapter=_adapter(client);
