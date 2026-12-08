@@ -26,6 +26,8 @@ import '../services/ai_cloud_reasoning_dispatcher.dart';
 import '../services/ai_cloud_reasoning_invocation_service.dart';
 import '../services/ai_cloud_image_app_runtime.dart';
 import '../services/ai_cloud_audio_app_runtime.dart';
+import '../services/ai_cloud_image_invocation_service.dart' show AiCloudImageInvocationException;
+import '../services/ai_cloud_audio_invocation_service.dart' show AiCloudAudioInvocationException;
 import '../models/ai_cloud_image_request.dart';
 import '../models/ai_cloud_audio_request.dart';
 import '../services/ai_openai_responses_image_adapter.dart' show AiCloudImageResponse;
@@ -532,14 +534,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     if (error is AiCloudReasoningAppRuntimeException) return error.code;
     if (error is AiCloudReasoningInvocationException) return error.code;
     if (error is AiCloudReasoningDispatchException) return error.code;
-    if (error is AiCloudImageAppRuntimeException ||
-        error is AiCloudImageInvocationException ||
-        error is AiOpenAiResponsesImageException ||
-        error is AiCloudAudioAppRuntimeException ||
-        error is AiCloudAudioInvocationException ||
-        error is AiOpenAiResponsesAudioException) {
-      return (error as dynamic).code as String;
-    }
+    if (error is AiCloudImageAppRuntimeException) return error.code;
+    if (error is AiCloudImageInvocationException) return error.code;
+    if (error is AiOpenAiResponsesImageException) return error.code;
+    if (error is AiCloudAudioAppRuntimeException) return error.code;
+    if (error is AiCloudAudioInvocationException) return error.code;
+    if (error is AiOpenAiResponsesAudioException) return error.code;
     return null;
   }
 
@@ -565,14 +565,19 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         'AI_OPENAI_CHAT_STREAM_INCOMPLETE',
       }.contains(error.code);
     }
-    if (error is AiOpenAiResponsesImageException ||
-        error is AiOpenAiResponsesAudioException) {
-      final code = (error as dynamic).code as String;
+    if (error is AiOpenAiResponsesImageException) {
       return const {
         'AI_HTTP_TIMEOUT',
         'AI_HTTP_NETWORK_FAILED',
         'AI_HTTP_REQUEST_FAILED',
-      }.contains(code);
+      }.contains(error.code);
+    }
+    if (error is AiOpenAiResponsesAudioException) {
+      return const {
+        'AI_HTTP_TIMEOUT',
+        'AI_HTTP_NETWORK_FAILED',
+        'AI_HTTP_REQUEST_FAILED',
+      }.contains(error.code);
     }
     // An unclassified failure at the transport boundary is conservatively
     // UNKNOWN. It must not be replayed or rerouted to another runtime.
@@ -9058,6 +9063,27 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
     }
 
+    var cloudMediaTaskSelected = false;
+    if (imagePath != null || audioPath != null) {
+      try {
+        cloudMediaTaskSelected = await _hasCloudMediaTaskSelection(
+          audioPath != null
+              ? AiTaskKind.audioUnderstanding
+              : AiTaskKind.imageUnderstanding,
+        );
+      } catch (error) {
+        if (mounted) setState(() => _error = '云端附件任务配置读取失败：$error');
+        await _traceRecorder.record(
+          traceContext,
+          stage: AiTraceStage.route,
+          status: AiTraceStatus.failed,
+          route: audioPath != null ? 'cloud_audio_understanding' : 'cloud_image_understanding',
+          errorCode: 'AI_CLOUD_MEDIA_SELECTION_READ_FAILED',
+        );
+        return;
+      }
+    }
+
     final pendingSavedCharts = _pendingSavedChartsArguments;
     if (pendingSavedCharts != null && (imagePath != null || audioPath != null)) {
       setState(() {
@@ -10756,7 +10782,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     var resultValidationCompleted = false;
     var persistenceStarted = false;
     var persistenceRecorded = false;
-    final cloudTextTurn = _cloudTextSelected;
+    final cloudTextTurn = _cloudTextSelected && !cloudMediaTaskSelected;
+    final cloudMediaTurn = cloudMediaTaskSelected &&
+        (imagePath != null || audioPath != null);
+    final cloudRemoteTurn = cloudTextTurn || cloudMediaTurn;
     var cloudInferenceReturned = false;
     try {
       final turnResponse = await _sendTextWithKnowledgeContext(
@@ -10770,9 +10799,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             : imagePath != null
                 ? ReasoningAttachmentType.image
                 : null,
+        cloudMediaTaskSelected: cloudMediaTaskSelected,
       );
       final reply = turnResponse.text;
-      cloudInferenceReturned = cloudTextTurn;
+      cloudInferenceReturned = cloudRemoteTurn;
       nativeInferenceCompleted =
           turnResponse.nativeInferenceStatus == AiTraceStatus.succeeded;
       await _traceRecorder.record(
@@ -10839,7 +10869,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
       persistenceRecorded = true;
       await _deleteCachedAttachments([imagePath, audioPath]);
-      final refreshedStatus = cloudTextTurn ? null : await _readNativeStatus();
+      final refreshedStatus = cloudRemoteTurn ? _status : await _readNativeStatus();
       if (!mounted) {
         await _traceRecorder.record(
           traceContext,
@@ -10857,7 +10887,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           refreshedStatus != null && !refreshedStatus.ready;
       setState(() {
         _status = refreshedStatus;
-        _statusUnknown = !cloudTextTurn && refreshedStatus == null;
+        _statusUnknown = !cloudRemoteTurn && refreshedStatus == null;
         if (nativeRuntimeUnavailable) {
           _messages
             ..clear()
@@ -10885,7 +10915,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _sending = false;
         _imagePath = null;
         _audioPath = null;
-        _error = !cloudTextTurn && refreshedStatus == null
+        _error = !cloudRemoteTurn && refreshedStatus == null
             ? '\u672c\u5730\u6a21\u578b\u72b6\u6001\u6682\u4e0d\u53ef\u7528\u3002'
             : turnResponse.protocolValidated
                 ? null
@@ -10954,7 +10984,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           );
         }
       }
-      final refreshedStatus = cloudTextTurn ? null : await _readNativeStatus();
+      final refreshedStatus = cloudRemoteTurn ? _status : await _readNativeStatus();
       if (!mounted) {
         await _deleteCachedAttachments([imagePath, audioPath]);
         await _traceRecorder.record(
@@ -10968,7 +10998,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
       setState(() {
         _status = refreshedStatus;
-        _statusUnknown = !cloudTextTurn && refreshedStatus == null;
+        _statusUnknown = !cloudRemoteTurn && refreshedStatus == null;
         if (_messages.isNotEmpty &&
             _messages.last.isUser &&
             _messages.last.text == userLabel) {
@@ -10995,7 +11025,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final message = accessMessage != null
             ? '$accessMessage（${error.code}）'
             : error.message ?? '本地推理失败';
-        _error = cloudTextTurn
+        _error = cloudRemoteTurn
             ? (cloudInferenceReturned
                 ? '\u4e91\u7aef\u56de\u7b54\u5df2\u8fd4\u56de\uff0c\u4f46\u672c\u8f6e\u4f1a\u8bdd\u8bb0\u5f55\u672a\u80fd\u5b8c\u6574\u786e\u8ba4\uff1b\u8bf7\u5148\u68c0\u67e5\u5386\u53f2\uff0c\u4e0d\u8981\u7acb\u5373\u91cd\u53d1\u3002'
                 : '\u4e91\u7aef\u6587\u672c\u8bf7\u6c42\u5931\u8d25\uff1a' + error.code + '\u3002\u672a\u81ea\u52a8\u91cd\u8bd5\uff0c\u4e5f\u672a\u5207\u6362\u5230\u672c\u5730\u6a21\u578b\u3002')
@@ -11013,7 +11043,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         errorCode: error.code,
       );
     } catch (error) {
-      if (cloudTextTurn && !cloudInferenceReturned) {
+      if (cloudRemoteTurn && !cloudInferenceReturned) {
         await _traceRecorder.record(
           traceContext,
           stage: AiTraceStage.dispatch,
@@ -11022,7 +11052,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           mode: effectiveMode.name,
           errorCode: 'AI_CLOUD_DISPATCH_FAILED',
         );
-      } else if (!cloudTextTurn && !nativeInferenceCompleted) {
+      } else if (!cloudRemoteTurn && !nativeInferenceCompleted) {
         await _traceRecorder.record(
           traceContext,
           stage: AiTraceStage.nativeInference,
@@ -11091,7 +11121,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           _confirmedDraft = null;
         }
         _sending = false;
-        _error = cloudTextTurn
+        _error = cloudRemoteTurn
             ? (cloudInferenceReturned
                 ? '\u4e91\u7aef\u56de\u7b54\u5df2\u8fd4\u56de\uff0c\u4f46\u672c\u8f6e\u4f1a\u8bdd\u8bb0\u5f55\u672a\u80fd\u5b8c\u6574\u786e\u8ba4\uff1b\u8bf7\u5148\u68c0\u67e5\u5386\u53f2\uff0c\u4e0d\u8981\u7acb\u5373\u91cd\u53d1\u3002'
                 : '\u4e91\u7aef\u6587\u672c\u8bf7\u6c42\u5931\u8d25\uff1a' + error.toString() + '\u3002\u672a\u81ea\u52a8\u91cd\u8bd5\uff0c\u4e5f\u672a\u5207\u6362\u5230\u672c\u5730\u6a21\u578b\u3002')
