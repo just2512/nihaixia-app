@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 
 import '../data/ai_model_config_repository.dart';
 import '../data/ai_cloud_reasoning_consent_repository.dart';
@@ -812,12 +813,28 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         ),
       );
       if (asset == null || !mounted) return;
+      await _execute(() => _repository.saveModelConfig(AiModelConfig(
+        modelConfigId: 'model_' + asset.localAssetId,
+        displayName: 'EmbeddingGemma 2 Text 270M',
+        taskKind: AiTaskKind.embedding,
+        runtimeKind: AiRuntimeKind.local,
+        modelIdentifier: asset.modelIdentifier,
+        localAssetId: asset.localAssetId,
+        enabled: true,
+        modelRevision: asset.modelRevision,
+        modelFingerprint: asset.sha256,
+        tokenizerId: asset.tokenizerId,
+        tokenizerRevision: asset.tokenizerRevision,
+        maxInputTokens: asset.maxInputTokens,
+        embeddingDimension: asset.embeddingDimension,
+        embeddingNormalization: asset.embeddingNormalization,
+        maxBatchItems: asset.maxBatchItems,
+      )));
       await _reload();
       if (!mounted) return;
       _message(
-        'Embedding 模型文件已校验并登记（' +
-            asset.maxInputTokens.toString() +
-            ' Token）；推理可用性仍须经真实调用和设备 TRACE 验收。',
+        'EmbeddingGemma 文件已校验并登记为本地模型；'
+        '请在 Embedding 任务槽显式选择。推理和 Find N2 App 路径仍待验收。',
       );
     } catch (error) {
       _message('导入本地 Embedding 模型失败：' + _safeError(error));
