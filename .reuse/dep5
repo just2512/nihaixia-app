@@ -1275,3 +1275,8 @@ Files:
  tool/run_cloud_text_provider_live_e2e.ps1
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored manual-only real Cloud Text Provider E2E harness and PowerShell runner; sends one synthetic request, uses the exact configured context window, and records only endpoint/method metadata.
+
+Files:
+ test/flutter_test_config.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Assistant Widget test harness configuration; keeps ordinary Local/widget suites on the unconfigured Embedding and Cloud Media paths while feature-specific tests opt in through explicit test seams.
