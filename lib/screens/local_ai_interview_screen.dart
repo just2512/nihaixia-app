@@ -665,36 +665,33 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       );
       if (!mounted) return;
       if (cloudTextSelected || cloudImageSelected || cloudAudioSelected) {
-        // The selected Cloud task is authoritative. Do not require or probe
-        // the Local E4B runtime for an explicitly selected media attachment.
+        // Keep Local Text readiness independent from Cloud media readiness.
         await _aiRuntimeAccessCoordinator?.synchronize();
         if (!mounted) return;
-        setState(() {
-          _cloudTextSelected = cloudTextSelected;
-          _cloudImageTaskSelected = cloudImageSelected;
-          _cloudAudioTaskSelected = cloudAudioSelected;
-          _resolvingTaskSelection = false;
-          _status = null;
-          _statusUnknown = false;
-          _checking = false;
-          _error = cloudTextSelected
-              ? (_textRuntimeReady
-                  ? null
-                  : '云端 AI 当前不可用：请检查专业版 ai_access 授权与“使用 AI”总开关。')
-              : (_cloudMediaAccessReady
-                  ? null
-                  : '云端附件任务不可用：请检查 ai_access 授权与“使用 AI”总开关。');
-        });
-        if (_textRuntimeReady) unawaited(_tryAutoSendInitialMessage());
-        return;
+        if (cloudTextSelected) {
+          setState(() {
+            _cloudTextSelected = true;
+            _cloudImageTaskSelected = cloudImageSelected;
+            _cloudAudioTaskSelected = cloudAudioSelected;
+            _resolvingTaskSelection = false;
+            _status = null;
+            _statusUnknown = false;
+            _checking = false;
+            _error = _textRuntimeReady
+                ? null
+                : '云端 AI 当前不可用：请检查专业版 ai_access 授权与“使用 AI”总开关。';
+          });
+          if (_textRuntimeReady) unawaited(_tryAutoSendInitialMessage());
+          return;
+        }
       }
       setState(() {
         _resolvingTaskSelection = false;
         _checking = true;
+        _cloudTextSelected = false;
+        _cloudImageTaskSelected = cloudImageSelected;
+        _cloudAudioTaskSelected = cloudAudioSelected;
       });
-      if (_cloudTextSelected) {
-        setState(() => _cloudTextSelected = false);
-      }
       final status = await _service.getStatus();
       final shouldClearStaleConversation = _statusUnknown && !status.ready;
       if (shouldClearStaleConversation) {
