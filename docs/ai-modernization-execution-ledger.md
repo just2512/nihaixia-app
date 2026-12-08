@@ -6018,3 +6018,14 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Correction:** initialize the normal `WidgetsFlutterBinding` in the plain async test's `main()`. This supplies the binding observer lifecycle without installing the `TestWidgetsFlutterBinding` fake-HTTP override. The existing real `http.Client`, HTTPS endpoints, token preflight, structured response assertions and exactly-two-request contract remain unchanged.
 - **Non-goals:** no production Gateway/Coordinator/Provider behavior, Token Budget fail-closed policy, secret handling, retry/fallback/replay, or test acceptance criteria are changed.
 - **Acceptance:** all five §15 PR gates must be SUCCESS on the exact final PR HEAD. The real Text Provider E2E remains MISSING until the manual workflow succeeds against the merged target SHA. Find N2 device acceptance remains separately BLOCKED by the Release signing/trust-chain prerequisites; this task does not touch the device.
+
+
+## 199. 2026-12-08 Cloud live Provider harness HTTP binding correction
+
+- **Task / Owner:** `AI-CLOUD-LIVE-PROVIDER-HARNESS-BINDING-FIX-20261208`; Remote owns the Reranker/Image/Audio test harness corrections, task card, license records, ledger, PR and CI. Local device acceptance is untouched.
+- **Base:** `master@7a7b3241fce8a3f0ca60bf0e23c7861785a53390`; branch `fix/live-provider-harness-bindings-20261208`.
+- **Evidence:** Cloud Text live workflow run `48030780348` failed before a Provider request because `TestWidgetsFlutterBinding` installed a test HTTP override. PR #799 corrected that harness using normal `WidgetsFlutterBinding` while retaining the production `AiRuntimeAccessCoordinator` observer lifecycle.
+- **Related defect:** the current Reranker, Image and Audio live Provider harnesses still initialized `TestWidgetsFlutterBinding` and sent requests through real `http.Client` instances. They therefore retained the same confirmed harness-level HTTP interception hazard.
+- **Correction:** the three harnesses now import `package:flutter/widgets.dart` and initialize `WidgetsFlutterBinding` instead. Request payloads, routes, counts, App runtimes, Access Coordinator, consent, Vault, token policy, strict response checks and synthetic fixtures are unchanged.
+- **Scope:** no production source, Provider workflow, credential, authorization, database schema, retry/fallback/replay, model setting or user behavior changed. Existing DEP5/license inventories are updated only for this task card.
+- **Acceptance:** the exact PR HEAD must pass all five §15 gates; after merge, master Push CI must be checked at the real merge SHA. Reranker/Image/Audio live Provider states remain MISSING until their separate manual owner dispatches succeed. Find N2 remains separately BLOCKED / MISSING by Release signer and issuer trust-chain prerequisites.
