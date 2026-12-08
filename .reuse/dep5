@@ -1305,3 +1305,18 @@ Files:
  tool/run_cloud_reranker_app_live_provider_e2e.ps1
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored opt-in PowerShell runner for the manual Cloud Reranker App-path live Provider E2E; validates required configuration before dispatch. Ownership evidence remains required.
+
+Files:
+ lib/screens/local_ai_interview_screen.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Assistant App-path correction: explicitly configured Cloud Reranker fails closed when the shared Access Coordinator is unavailable; reuses the existing integration and failure surface.
+
+Files:
+ test/local_ai_interview_screen_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Focused Assistant Widget regression for explicitly selected Cloud Reranker without the shared Access Coordinator; uses isolated persisted task selection and guaranteed fixture cleanup.
+
+Files:
+ docs/tasks/AI-CLOUD-RERANKER-ACCESS-COORDINATOR-FAIL-CLOSED-20261208.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Stage 9 Cloud Reranker fail-closed correction task and acceptance record; no new runtime or authorization system.
