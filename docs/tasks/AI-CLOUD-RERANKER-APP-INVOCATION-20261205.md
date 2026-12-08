@@ -32,6 +32,14 @@ Modified existing files:
 - The response must be a complete, unique permutation of the exact submitted IDs. App maps the result back to the original CandidateEvidence objects; source identity, local backlinks, sourceVersion and verificationStatus remain unchanged. Scores are not exposed as confidence and UNKNOWN is never promoted.
 - A missing Reranker selection preserves existing deterministic ranking exactly. Reranker failure remains an explicit retrieval failure and stops the assistant turn before text-generation inference.
 
+## Follow-up correction — explicit selection cancellation (2026-12-08)
+
+- The Assistant may retain an already-created Cloud Reranker App integration across turns. Each rerank call re-reads the persisted task selection.
+- When the user explicitly changes the slot to `deterministic_unconfigured` (or removes the row), the integration returns `null`; the existing `AssistantKnowledgeContextBuilder` preserves its deterministic evidence order for that turn.
+- An explicit Local selection, invalid/unavailable selection, access failure, consent failure, token-budget failure or Provider failure still remains an error. A single Cloud failure is never translated into user cancellation or deterministic success.
+- No new runtime, selection state, Provider, Gateway, authorization mechanism, database schema or user-facing feature is introduced.
+- Implementation branch: `fix/cloud-reranker-selection-cancel-20261208`, based on `master@31d98fcc8942cb3d990527d274053f272f63b323`. Focused regression reuses the existing App integration fixture and verifies no second HTTP request is sent after cancellation.
+
 ## Acceptance
 
 1. App composition resolves only the persisted explicit Cloud Reranker task and binds the exact selected Provider/Model/tokenizer tuple.
