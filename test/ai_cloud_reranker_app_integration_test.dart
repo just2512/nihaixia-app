@@ -205,6 +205,7 @@ void main() {
           httpTransport: transport,
         );
         expect(integration, isNotNull);
+        final configuredIntegration = integration!;
 
         final first = _candidate(
           evidenceId: 'local-evidence-a',
@@ -220,7 +221,7 @@ void main() {
           excerpt: 'Synthetic passage beta contains the second local marker.',
           localBacklink: 'knowledge://synthetic/second',
         );
-        final reranked = await integration!.rerankIfConfigured(
+        final reranked = await configuredIntegration.rerankIfConfigured(
           query: 'Which synthetic passage best matches the current question?',
           candidates: <CandidateEvidence>[first, second],
         );
@@ -259,6 +260,23 @@ void main() {
         ]) {
           expect(serialized, isNot(contains(privateField)));
         }
+
+        // The screen may retain this App integration between turns. An
+        // explicit user cancellation must return to the existing deterministic
+        // ranking path instead of treating cancellation as a Provider failure.
+        await repository.saveTaskSelection(
+          AiTaskModelSelection(
+            taskKind: AiTaskKind.reranking,
+            selectionMode: AiTaskModelSelectionMode.deterministicUnconfigured,
+          ),
+        );
+        final cancelled = await configuredIntegration.rerankIfConfigured(
+          query: 'Which synthetic passage best matches the current question?',
+          candidates: <CandidateEvidence>[first, second],
+        );
+        expect(cancelled, isNull);
+        expect(client.requestedUris, hasLength(1));
+        expect(client.requestedMethods, <String>['POST']);
       } finally {
         integration?.dispose();
         if (integration == null) transport?.close();
