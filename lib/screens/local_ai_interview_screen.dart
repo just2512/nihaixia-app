@@ -497,7 +497,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       widget.conversationStore ?? DatabaseHelper.instance;
 
   bool get _cloudMediaAccessReady =>
-      _aiRuntimeAccessCoordinator?.canUseCloudAi == true;
+      _aiRuntimeAccessCoordinator?.canUseCloudAi == true ||
+      widget.testCloudImageAttachmentDispatcher != null ||
+      widget.testCloudAudioAttachmentDispatcher != null;
 
   bool get _cloudImageRuntimeReady =>
       _cloudImageTaskSelected &&
@@ -12194,6 +12196,68 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             ),
             IconButton(
               tooltip: '\u91cd\u65b0\u68c0\u67e5\u4e91\u7aef AI \u72b6\u6001',
+              onPressed: _checking || _sending
+                  ? null
+                  : () => _refreshStatus(showProgress: true),
+              icon: const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+      );
+    }
+    if (_cloudImageTaskSelected || _cloudAudioTaskSelected) {
+      final cloudMediaReady =
+          _cloudImageRuntimeReady || _cloudAudioRuntimeReady;
+      final taskNames = <String>[
+        if (_cloudImageTaskSelected) 'Cloud Image',
+        if (_cloudAudioTaskSelected) 'Cloud Audio',
+      ].join(' / ');
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.lg,
+          AppSpacing.md,
+          AppSpacing.lg,
+          AppSpacing.md,
+        ),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: scheme.outlineVariant),
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.cloud_outlined,
+              size: 19,
+              color: cloudMediaReady ? scheme.primary : scheme.error,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('当前附件任务：$taskNames',
+                      style: const TextStyle(
+                        fontSize: AppType.caption,
+                        fontWeight: FontWeight.w600,
+                      )),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    cloudMediaReady
+                        ? '图片或录音附件将通过已选 Cloud Runtime 处理；授权、凭据、同意与 Token 门禁仍逐次校验。普通文本不会自动转到云端。'
+                        : '云端附件不可用：请检查专业版 ai_access 授权与“使用 AI”总开关；不会改走本地模型。',
+                    style: TextStyle(
+                      fontSize: AppType.caption,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: '重新检查云端附件任务状态',
               onPressed: _checking || _sending
                   ? null
                   : () => _refreshStatus(showProgress: true),
