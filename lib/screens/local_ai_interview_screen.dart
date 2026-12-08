@@ -454,6 +454,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   AiRuntimeAccessCoordinator? _aiRuntimeAccessCoordinator;
   AiCloudReasoningAppRuntime? _cloudReasoningAppRuntime;
   bool _cloudTextSelected = false;
+  bool _cloudImageTaskSelected = false;
+  bool _cloudAudioTaskSelected = false;
   AiCloudEmbeddingAppRetrieval? _cloudEmbeddingAppRetrieval;
   AiCloudRerankerAppIntegration? _cloudRerankerAppIntegration;
   Future<void> _taskStateWrite = Future<void>.value();
@@ -493,6 +495,19 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
   AssistantConversationStore get _conversationStore =>
       widget.conversationStore ?? DatabaseHelper.instance;
+
+  bool get _cloudMediaAccessReady =>
+      _aiRuntimeAccessCoordinator?.canUseCloudAi == true;
+
+  bool get _cloudImageRuntimeReady =>
+      _cloudImageTaskSelected &&
+      (_cloudMediaAccessReady ||
+          widget.testCloudImageAttachmentDispatcher != null);
+
+  bool get _cloudAudioRuntimeReady =>
+      _cloudAudioTaskSelected &&
+      (_cloudMediaAccessReady ||
+          widget.testCloudAudioAttachmentDispatcher != null);
 
   bool get _textRuntimeReady => _cloudTextSelected
       ? widget.testCloudTextSelection == true ||
@@ -640,21 +655,33 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
     try {
       final cloudTextSelected = await _hasExplicitCloudTextSelection();
+      final cloudImageSelected = await _hasCloudMediaTaskSelection(
+        AiTaskKind.imageUnderstanding,
+      );
+      final cloudAudioSelected = await _hasCloudMediaTaskSelection(
+        AiTaskKind.audioUnderstanding,
+      );
       if (!mounted) return;
-      if (cloudTextSelected) {
-        // An explicit Cloud selection is authoritative. Do not query Native
-        // status and never fall back to Local when Cloud is unavailable.
+      if (cloudTextSelected || cloudImageSelected || cloudAudioSelected) {
+        // The selected Cloud task is authoritative. Do not require or probe
+        // the Local E4B runtime for an explicitly selected media attachment.
         await _aiRuntimeAccessCoordinator?.synchronize();
         if (!mounted) return;
         setState(() {
-          _cloudTextSelected = true;
+          _cloudTextSelected = cloudTextSelected;
+          _cloudImageTaskSelected = cloudImageSelected;
+          _cloudAudioTaskSelected = cloudAudioSelected;
           _resolvingTaskSelection = false;
           _status = null;
           _statusUnknown = false;
           _checking = false;
-          _error = _textRuntimeReady
-              ? null
-              : '\u4e91\u7aef AI \u5f53\u524d\u4e0d\u53ef\u7528\uff1a\u8bf7\u68c0\u67e5\u4e13\u4e1a\u7248 ai_access \u6388\u6743\u4e0e\u201c\u4f7f\u7528 AI\u201d\u603b\u5f00\u5173\u3002';
+          _error = cloudTextSelected
+              ? (_textRuntimeReady
+                  ? null
+                  : '云端 AI 当前不可用：请检查专业版 ai_access 授权与“使用 AI”总开关。')
+              : (_cloudMediaAccessReady
+                  ? null
+                  : '云端附件任务不可用：请检查 ai_access 授权与“使用 AI”总开关。');
         });
         if (_textRuntimeReady) unawaited(_tryAutoSendInitialMessage());
         return;
@@ -697,6 +724,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _status = status;
         _resolvingTaskSelection = false;
         _cloudTextSelected = false;
+        _cloudImageTaskSelected = false;
+        _cloudAudioTaskSelected = false;
         _statusUnknown = false;
         _checking = false;
         if (shouldClearStaleConversation) {
@@ -8928,11 +8957,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     final text = _inputController.text.trim();
     final imagePath = _imagePath;
     final audioPath = _audioPath;
+    final cloudMediaAttachmentReady =
+        (imagePath != null && _cloudImageRuntimeReady) ||
+            (audioPath != null && _cloudAudioRuntimeReady);
     if (_sending ||
         _recording ||
         _recordingBusy ||
-        _statusUnknown ||
-        !_textRuntimeReady ||
+        (_statusUnknown && !cloudMediaAttachmentReady) ||
+        (!_textRuntimeReady && !cloudMediaAttachmentReady) ||
         (text.isEmpty && imagePath == null && audioPath == null)) {
       return;
     }
@@ -11689,8 +11721,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     final textReady = _textRuntimeReady;
     final cloudTextCannotSendTools =
         _cloudTextSelected && _assistantMode == AssistantMode.tools;
-    final cloudTextHasAttachment =
-        _cloudTextSelected && (_imagePath != null || _audioPath != null);
+    final cloudMediaAttachmentReady =
+        (_imagePath != null && _cloudImageRuntimeReady) ||
+            (_audioPath != null && _cloudAudioRuntimeReady);
+    final cloudTextHasAttachment = _cloudTextSelected &&
+        (_imagePath != null || _audioPath != null) &&
+        !cloudMediaAttachmentReady;
     final showTcmLearningDisclaimer =
         _assistantMode == AssistantMode.consultation ||
         _lastEffectiveMode == AssistantMode.consultation ||
@@ -11896,8 +11932,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                       children: [
                         IconButton(
                           tooltip: '拍摄舌象',
-                          onPressed: ready &&
-                                  !_cloudTextSelected &&
+                          onPressed: (ready || _cloudImageRuntimeReady) &&
+                                  (!_cloudTextSelected || _cloudImageRuntimeReady) &&
                                   !_attachmentBusy &&
                                   !_modelControlBusy &&
                                   !_sending &&
@@ -11912,8 +11948,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                         ),
                         IconButton(
                           tooltip: _recording ? '停止录音' : '录制语音（最长 30 秒）',
-                          onPressed: ready &&
-                                  !_cloudTextSelected &&
+                          onPressed: (ready || _cloudAudioRuntimeReady) &&
+                                  (!_cloudTextSelected || _cloudAudioRuntimeReady) &&
                                   !_attachmentBusy &&
                                   !_modelControlBusy &&
                                   !_sending &&
@@ -11932,7 +11968,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                             controller: _inputController,
                             minLines: 1,
                             maxLines: 4,
-                            enabled: textReady &&
+                            enabled: (textReady ||
+                                    (_imagePath != null && _cloudImageRuntimeReady)) &&
                                 !cloudTextCannotSendTools &&
                                 !cloudTextHasAttachment &&
                                 !_attachmentBusy &&
@@ -11968,7 +12005,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                         const SizedBox(width: AppSpacing.xs),
                         IconButton.filled(
                           tooltip: '发送',
-                          onPressed: textReady &&
+                          onPressed: (textReady || cloudMediaAttachmentReady) &&
                                   !cloudTextCannotSendTools &&
                                   !cloudTextHasAttachment &&
                                   !_attachmentBusy &&
@@ -11979,6 +12016,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                                   !_recordingBusy &&
                                   _confirmedDraft == null &&
                                   (_inputController.text.trim().isNotEmpty ||
+                                      cloudMediaAttachmentReady ||
                                       (!_cloudTextSelected &&
                                           (_imagePath != null || _audioPath != null)))
                               ? _send
