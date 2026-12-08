@@ -21,12 +21,9 @@ class AiOpenAiResponsesException implements Exception {
 /// Local contract, request, consent and credential errors are not Provider
 /// preflight outcomes and must remain fail-closed at the Gateway boundary.
 class AiOpenAiResponsesPreflightException
+    extends AiOpenAiResponsesException
     implements AiTokenBudgetPreflightFailure {
-  const AiOpenAiResponsesPreflightException(this.code);
-  @override
-  final String code;
-  @override
-  String toString() => 'AiOpenAiResponsesPreflightException($code)';
+  const AiOpenAiResponsesPreflightException(super.code);
 }
 
 /// Generation response usage is reporting only; preflight uses count endpoint.
@@ -74,6 +71,10 @@ class AiOpenAiResponsesAdapter implements AiModelTaskAdapter, AiTokenBudgetEvide
     final cloudRequest = _request(request);
     await _requireCurrentConsent(selected.$2, cloudRequest);
     final token = _credential(credential);
+    // Validate the local request contract before entering the remote
+    // preflight error boundary. Local shape errors must remain ordinary
+    // adapter errors and normalize to TOKEN_BUDGET_UNKNOWN at the Gateway.
+    final payload = _payload(selected.$1, cloudRequest);
     final AiHttpTransportResponse response;
     final Map<String, Object?> body;
     final int count;
@@ -81,7 +82,7 @@ class AiOpenAiResponsesAdapter implements AiModelTaskAdapter, AiTokenBudgetEvide
       response = await _post(
         _endpoint(selected.$2, _countPath),
         token,
-        _payload(selected.$1, cloudRequest),
+        payload,
       );
       _success(response);
       body = _object(response, 'AI_OPENAI_RESPONSES_TOKEN_COUNT_INVALID');
