@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -14,7 +15,9 @@ import 'package:nihaisha_app/models/assistant_message_metadata.dart';
 import 'package:nihaisha_app/models/ai_evidence.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_cloud_image_request.dart';
+import 'package:nihaisha_app/models/ai_cloud_audio_request.dart';
 import 'package:nihaisha_app/services/ai_openai_responses_image_adapter.dart' show AiCloudImageResponse;
+import 'package:nihaisha_app/services/ai_openai_responses_audio_adapter.dart' show AiCloudAudioResponse;
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/models/reasoning_response.dart';
@@ -8367,6 +8370,86 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
             await attachmentDirectory.delete(recursive: true);
           }
         });
+      }
+    },
+  );
+  testWidgets(
+    'explicit Cloud Audio task rejects prompt text and dispatches only the WAV recording',
+    (tester) async {
+      final store = _MemoryConversationStore();
+      final service = _TextSendService();
+      final directory = await Directory.systemTemp.createTemp('cloud-audio-widget-');
+      final audioPath = directory.path + '/recording.wav';
+      final wavBytes = Uint8List(46);
+      final wave = ByteData.view(wavBytes.buffer);
+      wavBytes.setRange(0, 4, ascii.encode('RIFF'));
+      wave.setUint32(4, 38, Endian.little);
+      wavBytes.setRange(8, 12, ascii.encode('WAVE'));
+      wavBytes.setRange(12, 16, ascii.encode('fmt '));
+      wave.setUint32(16, 16, Endian.little);
+      wave.setUint16(20, 1, Endian.little);
+      wave.setUint16(22, 1, Endian.little);
+      wave.setUint32(24, 16000, Endian.little);
+      wave.setUint32(28, 32000, Endian.little);
+      wave.setUint16(32, 2, Endian.little);
+      wave.setUint16(34, 16, Endian.little);
+      wavBytes.setRange(36, 40, ascii.encode('data'));
+      wave.setUint32(40, 2, Endian.little);
+      wave.setUint16(44, 0, Endian.little);
+      await File(audioPath).writeAsBytes(wavBytes);
+      final recorder = _FailOnceStopRecorder(failFirstStop: false);
+      final attachmentStore = _FakeRecordingAttachmentStore(audioPath);
+      AiCloudAudioRequest? receivedRequest;
+      var dispatchCount = 0;
+
+      try {
+        await tester.pumpWidget(MaterialApp(
+          home: LocalAiInterviewScreen(
+            conversationStore: store,
+            service: service,
+            audioRecorder: recorder,
+            recordingFileInspector: _ValidRecordingFileInspector(),
+            attachmentStore: attachmentStore,
+            testCloudTextSelection: false,
+            testCloudMediaTaskSelection: (taskKind) async =>
+                taskKind == AiTaskKind.audioUnderstanding,
+            testCloudAudioAttachmentDispatcher: (request) async {
+              dispatchCount++;
+              receivedRequest = request;
+              return const AiCloudAudioResponse(content: '云端录音转写结果');
+            },
+          ),
+        ));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('录制语音（最长 30 秒）'));
+        await _pumpUntilFound(tester, find.byTooltip('停止录音'));
+        await tester.tap(find.byTooltip('停止录音'));
+        await _pumpUntilFound(tester, find.text('语音已录制（最长 30 秒），发送前可移除。'));
+
+        await tester.enterText(find.byType(TextField).first, '请转写这段录音');
+        await tester.pump();
+        await tester.tap(find.byTooltip('发送'));
+        await tester.pumpAndSettle();
+        expect(dispatchCount, 0);
+        expect(service.sentAttachmentPaths, isEmpty);
+        expect(find.textContaining('云端附件任务失败'), findsOneWidget);
+
+        await tester.enterText(find.byType(TextField).first, '');
+        await tester.pump();
+        await tester.tap(find.byTooltip('发送'));
+        await tester.pumpAndSettle();
+        expect(dispatchCount, 1);
+        expect(receivedRequest, isNotNull);
+        expect(receivedRequest!.mimeType, AiCloudAudioRequest.wavMimeType);
+        expect(receivedRequest!.bytes, wavBytes);
+        expect(service.sentAttachmentPaths, isEmpty);
+        expect(find.text('云端录音转写结果'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await tester.pumpWidget(const SizedBox.shrink());
+        if (await directory.exists()) {
+          await directory.delete(recursive: true);
+        }
       }
     },
   );
