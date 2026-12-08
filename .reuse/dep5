@@ -1326,3 +1326,8 @@ Files:
  docs/tasks/AI-CLOUD-EMBEDDING-APP-INDEX-AUTOBUILD-20261208.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 7 Cloud Embedding App index auto-build task and acceptance record; it reuses the existing Gateway, consent, model identity, index builder and vector store. Ownership evidence remains required.
+
+Files:
+ docs/tasks/AI-CLOUD-TEXT-TOKEN-PREFLIGHT-ERROR-CLASSIFICATION-20261208.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Cloud Text token-preflight failure classification task and focused fail-closed regression; only stable sanitized error codes cross the Gateway boundary.

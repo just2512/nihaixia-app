@@ -99,6 +99,12 @@ class _RecordingAudioAdapter extends _RecordingAdapter {
       const {AiTaskKind.audioUnderstanding};
 }
 
+class _SanitizedPreflightFailure implements AiTokenBudgetPreflightFailure {
+  const _SanitizedPreflightFailure(this.code);
+  @override
+  final String code;
+}
+
 class _FailingAiTokenBudgetEvidenceProvider
     implements AiTokenBudgetEvidenceProvider {
   const _FailingAiTokenBudgetEvidenceProvider({this.error});
@@ -916,6 +922,33 @@ void main() {
         (error) => error.code,
         'code',
         'AI_OPENAI_RESPONSES_PROVIDER_REJECTED_UNSUPPORTED_IMAGE_INPUT',
+      )),
+    );
+    expect(adapter.calls, 0);
+  });
+
+  test('preserves sanitized adapter token preflight failures', () async {
+    await saveCloudTextConfiguration();
+    final adapter = _RecordingAdapter();
+    final failingGateway = gateway(
+      adapters: [adapter],
+      tokenBudgetEvidenceProvider:
+          const _FailingAiTokenBudgetEvidenceProvider(
+        error: _SanitizedPreflightFailure(
+          'AI_OPENAI_RESPONSES_AUTH_REJECTED',
+        ),
+      ),
+    );
+
+    await expectLater(
+      failingGateway.invoke(
+        taskKind: AiTaskKind.textReasoning,
+        request: 'synthetic preflight failure',
+      ),
+      throwsA(isA<AiModelGatewayException>().having(
+        (error) => error.code,
+        'code',
+        'AI_OPENAI_RESPONSES_AUTH_REJECTED',
       )),
     );
     expect(adapter.calls, 0);

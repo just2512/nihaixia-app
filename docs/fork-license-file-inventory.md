@@ -1415,3 +1415,17 @@ The task record documents the Stage 7 Cloud index build connection through the e
 
 - Changed paths: 1219 (1054 added, 165 modified, 15 deleted).
 - Classification: 694 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+
+
+## 2026-12-08 — Cloud Text token-preflight error classification
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/AI-CLOUD-TEXT-TOKEN-PREFLIGHT-ERROR-CLASSIFICATION-20261208.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The Gateway preserves typed sanitized preflight codes; untyped errors remain fail-closed UNKNOWN.
+
+## Latest inventory totals — master + Cloud Text token-preflight error classification
+
+- Changed paths: 1220 (1055 added, 165 modified, 15 deleted).
+- Classification: 695 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.

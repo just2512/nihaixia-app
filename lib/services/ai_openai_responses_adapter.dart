@@ -17,6 +17,15 @@ class AiOpenAiResponsesException implements Exception {
   String toString() => 'AiOpenAiResponsesException($code)';
 }
 
+/// A sanitized failure from the remote Responses token-count exchange only.
+/// Local contract, request, consent and credential errors are not Provider
+/// preflight outcomes and must remain fail-closed at the Gateway boundary.
+class AiOpenAiResponsesPreflightException
+    extends AiOpenAiResponsesException
+    implements AiTokenBudgetPreflightFailure {
+  const AiOpenAiResponsesPreflightException(super.code);
+}
+
 /// Generation response usage is reporting only; preflight uses count endpoint.
 class AiOpenAiResponsesUsage implements AiCloudTextUsage {
   const AiOpenAiResponsesUsage({this.promptTokens,this.completionTokens,this.totalTokens});
@@ -62,16 +71,32 @@ class AiOpenAiResponsesAdapter implements AiModelTaskAdapter, AiTokenBudgetEvide
     final cloudRequest = _request(request);
     await _requireCurrentConsent(selected.$2, cloudRequest);
     final token = _credential(credential);
-    final response = await _post(
-      _endpoint(selected.$2, _countPath),
-      token,
-      _payload(selected.$1, cloudRequest),
-    );
-    _success(response);
-    final body=_object(response,'AI_OPENAI_RESPONSES_TOKEN_COUNT_INVALID');
-    final count=body['input_tokens'];
-    if(body['object']!='response.input_tokens'||count is! int||count<0) {
-      throw const AiOpenAiResponsesException('AI_OPENAI_RESPONSES_TOKEN_COUNT_INVALID');
+    // Validate the local request contract before entering the remote
+    // preflight error boundary. Local shape errors must remain ordinary
+    // adapter errors and normalize to TOKEN_BUDGET_UNKNOWN at the Gateway.
+    final payload = _payload(selected.$1, cloudRequest);
+    final AiHttpTransportResponse response;
+    final Map<String, Object?> body;
+    final int count;
+    try {
+      response = await _post(
+        _endpoint(selected.$2, _countPath),
+        token,
+        payload,
+      );
+      _success(response);
+      body = _object(response, 'AI_OPENAI_RESPONSES_TOKEN_COUNT_INVALID');
+      final rawCount = body['input_tokens'];
+      if (body['object'] != 'response.input_tokens' ||
+          rawCount is! int ||
+          rawCount < 0) {
+        throw const AiOpenAiResponsesException(
+          'AI_OPENAI_RESPONSES_TOKEN_COUNT_INVALID',
+        );
+      }
+      count = rawCount;
+    } on AiOpenAiResponsesException catch (error) {
+      throw AiOpenAiResponsesPreflightException(error.code);
     }
     return AiTokenBudgetPreflight(
       evidence:AiTokenCountEvidence(
