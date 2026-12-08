@@ -8058,28 +8058,28 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     (tester) async {
       const providerId = 'screen-reranker-no-coordinator-provider';
       const modelConfigId = 'screen-reranker-no-coordinator-model';
-      LocalAiInterviewScreen.testDefaultRerankerTaskUnconfigured = false;
       final database = await DatabaseHelper.instance.database;
       final repository = AiModelConfigRepository();
       final service = _TextSendService();
 
-      // Isolate the single Reranker task slot and use a unique model identity.
-      await database.delete(
-        'ai_task_model_selections',
-        where: 'task_key = ?',
-        whereArgs: [AiTaskKind.reranking.key],
-      );
-      await database.delete(
-        'ai_model_configs',
-        where: 'model_config_id = ?',
-        whereArgs: [modelConfigId],
-      );
-      await database.delete(
-        'ai_provider_configs',
-        where: 'provider_id = ?',
-        whereArgs: [providerId],
-      );
       try {
+        LocalAiInterviewScreen.testDefaultRerankerTaskUnconfigured = false;
+        // Isolate the single Reranker task slot and use a unique model identity.
+        await database.delete(
+          'ai_task_model_selections',
+          where: 'task_key = ?',
+          whereArgs: [AiTaskKind.reranking.key],
+        );
+        await database.delete(
+          'ai_model_configs',
+          where: 'model_config_id = ?',
+          whereArgs: [modelConfigId],
+        );
+        await database.delete(
+          'ai_provider_configs',
+          where: 'provider_id = ?',
+          whereArgs: [providerId],
+        );
         final provider = AiProviderConfig(
           providerId: providerId,
           displayName: 'Screen Reranker Missing Coordinator',
