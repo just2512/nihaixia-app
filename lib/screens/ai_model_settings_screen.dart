@@ -745,6 +745,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Embedding 输入长度'),
+          scrollable: true,
           content: SizedBox(
             width: 420,
             child: Form(
@@ -754,9 +755,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    '填写该模型文件内已编译支持的输入 Token 长度。'
-                    'Native 导入器会读取模型元数据再次校验；不支持的值会拒绝安装。'
-                    '这里不根据字符数估算，也不替模型猜测输入上限。',
+                    '填写模型文件支持的输入 Token 长度。Native 导入器会按模型元数据校验；不支持的值会拒绝安装。',
                   ),
                   const SizedBox(height: 12),
                   TextFormField(
