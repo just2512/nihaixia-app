@@ -8523,7 +8523,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
         await tester.enterText(find.byType(TextField).first, '');
         await tester.pump();
         await tester.tap(find.byTooltip('发送'));
-        await _pumpUntilFound(tester, find.text('云端录音转写结果'));
+        await _pumpUntilFoundWithIo(tester, find.text('云端录音转写结果'));
         expect(dispatchCount, 1);
         expect(receivedRequest, isNotNull);
         expect(receivedRequest!.mimeType, AiCloudAudioRequest.wavMimeType);
