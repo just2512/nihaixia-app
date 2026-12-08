@@ -1376,11 +1376,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     final existing = _cloudRerankerAppIntegration;
     if (existing != null) return existing;
 
-    // No runtime coordinator (test harness without a gate, or coordinator
-    // not yet wired) means Cloud Reranker is unavailable this turn: skip it
-    // gracefully instead of failing the whole knowledge retrieval.
-    if (_aiRuntimeAccessCoordinator == null) return null;
-
+    // An absent or deterministic selection returns null from the integration.
+    // An explicit selection without the shared access coordinator must fail closed.
     final created = await AiCloudRerankerAppIntegration.createIfConfigured(
       accessCoordinator: _aiRuntimeAccessCoordinator,
     );
