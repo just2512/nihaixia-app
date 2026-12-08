@@ -5825,11 +5825,27 @@
       "rights_status": "OWNERSHIP_EVIDENCE_REQUIRED"
     },
     {
+      "path": "lib/services/ai_model_gateway.dart",
+      "status": "added",
+      "classification": "FORK_COMMERCIAL",
+      "license": "LicenseRef-Nihaixia-Fork-Commercial",
+      "reason": "Stage 2 Batch 2 统一模型调用门禁和精确 Adapter 注册边界；不注册 Provider Adapter、不发送网络请求。",
+      "rights_status": "OWNERSHIP_EVIDENCE_REQUIRED"
+    },
+    {
       "path": "lib/services/ai_openai_chat_completions_adapter.dart",
       "status": "added",
       "classification": "FORK_COMMERCIAL",
       "license": "LicenseRef-Nihaixia-Fork-Commercial",
       "reason": "Fork 新增的 provider-neutral OpenAI Chat Completions adapter / protocol contract regression path；仅限权利人拥有版权或有充分再许可权的部分。",
+      "rights_status": "OWNERSHIP_EVIDENCE_REQUIRED"
+    },
+    {
+      "path": "lib/services/ai_openai_responses_adapter.dart",
+      "status": "added",
+      "classification": "FORK_COMMERCIAL",
+      "license": "LicenseRef-Nihaixia-Fork-Commercial",
+      "reason": "Fork-authored explicit Responses text Adapter and exact /responses/input_tokens preflight.",
       "rights_status": "OWNERSHIP_EVIDENCE_REQUIRED"
     },
     {
@@ -7486,6 +7502,14 @@
       "classification": "FORK_COMMERCIAL",
       "license": "LicenseRef-Nihaixia-Fork-Commercial",
       "reason": "Fork 新增 AI 模型配置表创建、v8→v9 迁移、持久化、引用保护和来源分离回归测试。 仅限权利人拥有版权或有充分再许可权的部分。",
+      "rights_status": "OWNERSHIP_EVIDENCE_REQUIRED"
+    },
+    {
+      "path": "test/ai_model_gateway_test.dart",
+      "status": "added",
+      "classification": "FORK_COMMERCIAL",
+      "license": "LicenseRef-Nihaixia-Fork-Commercial",
+      "reason": "Stage 2 Batch 2 Gateway 授权门禁、Adapter 注册、凭证调用期读取及开关竞态回归测试。",
       "rights_status": "OWNERSHIP_EVIDENCE_REQUIRED"
     },
     {
@@ -9757,7 +9781,7 @@
       "status": "added",
       "classification": "FORK_COMMERCIAL",
       "license": "LicenseRef-Nihaixia-Fork-Commercial",
-      "reason": "Fork-authored Cloud Text token-preflight failure classification contract and focused regression; only stable sanitized error codes cross the Gateway boundary.",
+      "reason": "Fork-authored Cloud Text token-preflight failure classification task and focused fail-closed regression; only stable sanitized error codes cross the Gateway boundary.",
       "rights_status": "OWNERSHIP_EVIDENCE_REQUIRED"
     }
   ],
