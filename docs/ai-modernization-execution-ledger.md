@@ -6133,3 +6133,12 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **CI correction:** the first changed-test run exposed an assertion mismatch, not a production defect: `createIfConfigured`/Local App boundary intentionally maps revoked access to `AI_LOCAL_ACCESS_UNAVAILABLE`, rather than leaking the Gateway's lower-level `AI_ACCESS_DENIED`. The assertion was corrected to the stable App contract; the first failed run remains historical and is not counted as PASS.
 - **Scope:** one existing test file and this ledger only. No production behavior, schema, entitlement definition, fallback, retry, replay, model selection or device state changes.
 - **Acceptance:** all five §15 gates must be SUCCESS on the exact final PR HEAD; post-merge Push CI must be checked on the actual merge SHA. This synthetic regression is not a Find N2 App-path PASS.
+
+
+## 2026-12-09 授权签发流程按实际业务收敛
+
+- **业务规则：** App 免费内容不依赖订单；用户主动申请 AI 权限时提交 App 生成的 `YANJIR1` 设备申请码，由发行方离线签发 `YANJI1` 令牌。
+- **代码改动：** `tool/license_issuer/issuer.py` 移除 `--payment-confirmed` 强制参数，`--order-id` 改为可选；默认用 `REQ-<request_id>` 作为兼容协议字段和发行记录 ID。数据库旧表/字段保留以兼容既有发行记录，不再要求付款状态。
+- **安全约束：** 保留申请码完整校验、设备 P-256 proof-of-possession、设备指纹绑定、Ed25519 签名、唯一 request_id 和幂等；Token 仍为 revision 2 且仅含 `ai_access`。不改客户端授权格式和门禁。
+- **文档：** 签发器 README 与授权协议同步说明无订单申请流程。
+- **验收：** 新增 CLI 参数回归测试；等待 PR CI 对最终 HEAD 自动验收。设备端仍需生成真实申请码并导入签发令牌，不能由模拟测试替代。
