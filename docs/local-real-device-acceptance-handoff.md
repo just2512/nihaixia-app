@@ -734,3 +734,37 @@ GPU 与 CPU 必须分开建会话、分别记录。每次记录用户选择 back
 - **Finite values:** all emitted vector elements passed the instrumented `allFinite` assertion; default and explicit `normalize=true` both measured ≈ unit L2 norm.
 - **Scope boundary:** engine-level device execution only (768-dim, finite/normalization, Batch3/Batch20, lifecycle). Does NOT validate production App retrieval wiring, CandidateEvidence mapping, Local Reranker, Cloud Embedding/Reranker, or E4B. Those retain separate gates; prior results consistent with §21 (no Native regression observed).
 - **Release / trust anchor:** unchanged from §21 — device remains Debug `2.0.0 / 8048`; production Release still BLOCKED (verified `YANJI_LICENSE_KEY_RING` GitHub repository secret is ABSENT; no test-key/old-APK substitution; no uninstall/clear-data performed).
+
+## 23. 2026-12-09 Local Embedding App-path Find N2 真机验收（master 123b466）
+
+- **任务与基线：** `LOCAL-FIND-N2-LOCAL-EMBEDDING-APP-PATH-20261209`。目标 master `123b466ccf0f665a3b78899125c0a7fa49fe1938`（`D:\app` 与 `D:\nihaixia-embed-refresh` 两个仓库的 `origin/master` 实测一致）。独立 worktree `D:\nihaixia-app-path-20261209`，分支 `test/local-embedding-app-path-20261209`，HEAD = `123b466ccf0f665a3b78899125c0a7fa49fe1938`；本任务未改生产代码或自动化测试。
+- **构建：** WSL `/mnt/d/nihaixia-app-path-20261209`，`flutter pub get --enforce-lockfile` → `./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PciArm64Only=true -Ptarget-platform=android-arm64`，**BUILD SUCCESSFUL in 8m58s**。`app-debug.apk` SHA-256 `441f7ae7e98e433512dd1f81370f0418b3184fc9b6cb855459121d16603dd346`（136,615,671 bytes）；`app-debug-androidTest.apk` SHA-256 `8c1f74ff3d98f8a3eb8d89701fac0466b0050a2431aeb28c24ed75f4cb2bbc0b`（368,835 bytes）。
+- **构建执行注记：** Flutter Gradle 读取的 ABI 属性是连字符 `-Ptarget-platform=...`；驼峰 `-PtargetPlatform=...` 会被忽略，使 `flutter assemble` 同时请求 arm/arm64/x64 并触发 sqlite3 hook 的 x64 网络下载悬挂。本任务改用连字符属性后一次通过；sqlite3 arm/arm64 预热点由 `tool/prewarm_sqlite_android_assets.py` 与本机既有缓存补齐（均经 SHA-256 校验）。
+- **安装：** 新 APK signer cert SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`，与设备已装 Debug APK 完全一致，故 `adb install -r` 覆盖升级 **Success**；`firstInstallTime` 保持 `2026-12-04 21:34:24`，未卸载、未清数据、未重建数据库。安装后 App 在 master 构建上正常启动。
+- **设备：** serial `b2b45b8f`，OPPO `PGU110` / Find N2，Android 16（SDK 36）；`versionName=2.0.0`，`versionCode=8048`。
+- **前置条件实测（App 正常入口 + 只读设备数据）：**
+  - **真实授权：BLOCKED。** `no_backup/yanji_license/active_license.token` 不存在；设置页“专业版授权”显示“暂时无法确认授权 · 免费功能继续可用 / 暂不可用 / 授权检查超时。请稍后重试；不会将超时当作永久未授权。”；本任务构建未注入 `YANJI_LICENSE_KEY_RING`（`LicenseKeyRingFactory.fromEnvironment()` 得到空 ring，fail-closed）。未使用测试授权、测试开关或本地绕过开放 `ai_access`。
+  - **AI 总开关：BLOCKED。** `user_settings.ai_enabled=false`；设置页“使用 AI”开关关闭，副标题“暂时无法核验专业版授权，请稍后重试。”
+  - **Local Embedding 模型资产：MISSING。** `ai_local_model_assets` 0 行；`files/ai_models/` 为空。设备 `/data/local/tmp/embeddinggemma-2-text-270m.litertlm` 仍在（164,626,432 bytes，SHA-256 `2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb`），但未通过导入器登记为 App 资产。
+  - **TaskSelection：MISSING。** `ai_model_configs` 0 行、`ai_task_model_selections` 0 行；因 `hasAiAccess=false`，设置页不渲染“AI 运行方式”和“本地模型与任务选择”入口，无法通过正常入口创建 Local Embedding 选择。
+- **App-path 真机结果（未执行；原因=上述前置条件缺失，未绕过）：**
+
+  | 环节 | 结果 | 说明 |
+  |---|---|---|
+  | 首次查询构建索引 + ACTIVE generation | BLOCKED | 无真实授权/模型资产/TaskSelection |
+  | 已有索引复用 ACTIVE | BLOCKED | 无 ACTIVE 可复用 |
+  | 真实查询 + Local Query Embedding | BLOCKED | 同上 |
+  | 向量召回 + CandidateEvidence | BLOCKED | 同上 |
+  | sourceId / local backlink 回链点击 | BLOCKED | 同上 |
+  | AssistantKnowledgeContextBuilder 接收检索结果 | BLOCKED（设备） | 静态接线见下 |
+  | 失败停止回答 + 保留旧 ACTIVE | BLOCKED（设备） | 静态与单测见下 |
+
+- **代码链路静态核验（不是设备 PASS）：**
+  - `AiCloudEmbeddingAppRetrieval.createIfConfigured` Local 分支用同一个 `AiModelGateway`（注册 `AiLocalEmbeddingGatewayAdapter`）、同一个 `AiVectorIndexStore`、同一个 `AiEmbeddingChunker` 组装 `AiCloudEmbeddingVectorRetrievalService.fromLocalGateway` 与 `AiEmbeddingIndexBuildService.fromLocalGateway`；Local 分支不构造 Cloud transport、不读 Cloud consent、无自动切换或回退。
+  - `ensureLocalIndex` 对 ACTIVE 代际比较 `modelConfigId`、`modelFingerprint`、`dimension`、`normalization`、`tokenizerId`、`tokenizerRevision`、`chunkingVersion`、`sourceSnapshotHash`；匹配则复用，不匹配才构建新代际。查询侧再次校验 `status=active`、模型空间、chunkingVersion 与 sourceSnapshotHash；来源变化即 `AI_EMBEDDING_QUERY_SOURCE_SNAPSHOT_STALE`，不静默使用旧数据。
+  - 索引构建在 tokenizer/Provider 工作前捕获当前 ACTIVE id，激活事务内做 compare-and-swap；构建失败调用 `markFailed`，旧 ACTIVE generation 不被替换。Remote PR #809 的 Cloud App 组合路径回归覆盖同一 `ensureIndex` 语义；Local 路径共用同一 builder/store。
+  - `AiEmbeddingCandidateEvidenceMapper` 保留 `sourceId`、`sourceVersion`、`chunkId`、`localBacklink`、`hasLocalBacklink`、`assetId`、`bookId`、`chapterIndex`、`chapterPath`；`verificationStatus` 固定 `UNKNOWN`，不把余弦相似度当作来源核验或置信度；`localBacklink` 必须可解析（MISSING 直接拒绝）。
+  - `local_ai_interview_screen._retrieveKnowledgeWithTrace` 在真实轮次路径把 `embeddingBatch` 传入 `AssistantKnowledgeContextBuilder.buildWithSourcesAsync(embeddingBatch: ...)`；builder 校验 `originalQuery`，拒绝 `AI_EMBEDDING_VECTOR_INDEX_NOT_CONFIGURED` 与不完整批次，接受 zero-match 空批次，并把 embedding batch 并入 `MultiSourceEvidencePipeline.combine` 与 Hybrid ranking；文本投影包含“来源标识／知识库条目定位”，`buildWithSourcesAsync` 再反解析为可点击来源引用。
+  - 检索异常返回 `AI_EMBEDDING_FAILED:<code>`，`configuredEmbeddingRetrievalFailureResponse` 在自动/问诊/学习/工具各模式生成回答前统一拦截并返回“本轮未自动切换到其他检索方式或模型，也不会基于未完成的检索生成回答”，不会伪装成功。
+- **测试边界：** 上述链路已有单元/Widget 回归，但 App 级测试使用 `AiCloudEmbeddingAppRetrieval.forTesting` 注入 fake retrieval，不能当作生产路径通过；本任务不修改 Remote 正在维护的 `test/ai_cloud_embedding_app_retrieval_test.dart`，也未重复六项 Engine TRACE、未运行 androidTest、未发起任何 Provider 网络请求。
+- **结论：** Local Embedding App 集成代码存在且静态接线完整、失败路径 fail-closed；Find N2 App-path 真机验收为 BLOCKED / MISSING，唯一结构性阻塞是真实专业版授权不可用（无 Token、debug 构建空 Key Ring），其次为模型资产未导入与 TaskSelection 不存在。未使用测试授权/测试开关/本地绕过；未卸载、未清数据、未重建数据库。下次设备验收需先由授权发行方提供真实 Token，并在包含生产 Key Ring 的构建中完成导入/任务选择后复跑本表全部环节。
