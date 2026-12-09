@@ -527,6 +527,7 @@ Files:
  release/研纪_历史版本_v1.10.1_发布说明.md
  release_notes/v2.0.0.md
  test/about_page_editorial_content_test.dart
+ test/about_page_launcher_icon_test.dart
  test/acupoint_contextual_entry_test.dart
  test/acupoint_detail_layout_test.dart
  test/acupoint_index_cross_meridian_test.dart
