@@ -276,3 +276,22 @@ internal object LocalEmbeddingRuntimePolicy {
         require(value.isNotBlank() && value == value.trim()) { code }
     }
 }
+
+/**
+ * Runs a task while owning its Native runtime lease inside one serialized task.
+ * Release is attempted after initialization or execution failure as well.
+ */
+internal object LocalEmbeddingRuntimeLeasePolicy {
+    fun <T> execute(
+        initialize: () -> Unit,
+        operation: () -> T,
+        release: () -> Unit
+    ): T {
+        try {
+            initialize()
+            return operation()
+        } finally {
+            release()
+        }
+    }
+}
