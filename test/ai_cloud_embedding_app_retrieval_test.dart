@@ -1100,6 +1100,28 @@ void main() {
         expect(embeddingDispatches, greaterThan(dispatchesAfterFirst + 1));
         expect(httpClient.requestCount, 0);
         expect(credentialStorage.values, isEmpty);
+
+        // Revoking the single ai_access entitlement after a successful Local
+        // index build must stop the next query before the Native dispatch.
+        entitlement.value = EntitlementSnapshot(
+          status: EntitlementServiceStatus.active,
+          aiAccess: false,
+        );
+        await coordinator.synchronize();
+        final dispatchesBeforeRevocation = embeddingDispatches;
+        await expectLater(
+          retrieve('revoked'),
+          throwsA(
+            isA<AiCloudEmbeddingAppRetrievalException>().having(
+              (error) => error.code,
+              'code',
+              'AI_LOCAL_ACCESS_UNAVAILABLE',
+            ),
+          ),
+        );
+        expect(embeddingDispatches, dispatchesBeforeRevocation);
+        expect(httpClient.requestCount, 0);
+        expect(credentialStorage.values, isEmpty);
       } finally {
         app?.dispose();
         transport.close();
