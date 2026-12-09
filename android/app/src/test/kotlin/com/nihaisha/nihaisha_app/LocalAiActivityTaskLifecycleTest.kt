@@ -171,4 +171,57 @@ class LocalAiActivityTaskLifecycleTest {
             executor.shutdownNow()
         }
     }
+
+    @Test
+    fun oneEmbeddingRuntimeLeaseTaskCannotBeInterleavedByAnotherModelTask() {
+    val executor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "local-ai-embedding-lease-test").apply { isDaemon = true }
+    }
+    try {
+        val events = CopyOnWriteArrayList<String>()
+        val leaseStarted = CountDownLatch(1)
+        val allowInference = CountDownLatch(1)
+        val leaseFinished = CountDownLatch(1)
+        val competingTaskFinished = CountDownLatch(1)
+        val lifecycle = LocalAiActivityTaskLifecycle(executor) {}
+
+        lifecycle.submit(
+            task = {
+                events += "embedding.initialize"
+                leaseStarted.countDown()
+                assertTrue(allowInference.await(5, TimeUnit.SECONDS))
+                events += "embedding.infer"
+                events += "embedding.release"
+                leaseFinished.countDown()
+            },
+            onRejected = { throw AssertionError("Embedding lease task was rejected") }
+        )
+        assertTrue(leaseStarted.await(5, TimeUnit.SECONDS))
+
+        lifecycle.submit(
+            task = {
+                events += "other.model.task"
+                competingTaskFinished.countDown()
+            },
+            onRejected = { throw AssertionError("competing model task was rejected") }
+        )
+
+        // The first task remains inside its lease while another model task is
+        // queued. The competitor must not run between initialize/infer/release.
+        allowInference.countDown()
+        assertTrue(leaseFinished.await(5, TimeUnit.SECONDS))
+        assertTrue(competingTaskFinished.await(5, TimeUnit.SECONDS))
+        assertEquals(
+            listOf(
+                "embedding.initialize",
+                "embedding.infer",
+                "embedding.release",
+                "other.model.task"
+            ),
+            events.toList()
+        )
+    } finally {
+        executor.shutdownNow()
+    }
+}
 }
