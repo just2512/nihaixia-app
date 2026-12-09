@@ -301,7 +301,7 @@ class _EmbeddingAppHttpClient extends http.BaseClient {
 }
 
 void main() {
-  WidgetsFlutterBinding.ensureInitialized();
+  TestWidgetsFlutterBinding.ensureInitialized();
   test(
     'missing coordinator preserves absent and deterministic-unconfigured Embedding selections',
     () async {
