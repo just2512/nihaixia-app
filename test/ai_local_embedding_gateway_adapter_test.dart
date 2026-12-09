@@ -481,13 +481,6 @@ void main() {
       switch (call.method) {
         case 'readEmbeddingTokenizerModel':
           return pinnedTokenizerBytes;
-        case 'loadEmbeddingModel':
-          return {
-            'loaded': true,
-            'model_config_id': 'local-embedding-config',
-            'local_asset_id': 'local-embedding-asset',
-            'model_fingerprint': modelFingerprint,
-          };
         case 'embedLocalBatch':
           final arguments = call.arguments as Map<Object?, Object?>;
           final rawCounts = arguments['token_counts'] as List<Object?>;
@@ -528,12 +521,8 @@ void main() {
     ]);
     expect(calls, [
       'readEmbeddingTokenizerModel',
-      'loadEmbeddingModel',
       'embedLocalBatch',
-      'releaseEmbeddingModel',
-      'loadEmbeddingModel',
       'embedLocalBatch',
-      'releaseEmbeddingModel',
     ]);
   });
 
