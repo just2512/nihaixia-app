@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nihaisha_app/main.dart' show buildAppTheme;
 import 'package:nihaisha_app/screens/app_dialogs.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
@@ -21,6 +22,7 @@ void main() {
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        theme: buildAppTheme(Brightness.light),
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
