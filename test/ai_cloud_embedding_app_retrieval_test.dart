@@ -255,6 +255,7 @@ class _MutableSyntheticCloudSourceCatalog extends AiEmbeddingClassicSourceCatalo
 
 class _EmbeddingAppHttpClient extends http.BaseClient {
   int requestCount = 0;
+  int? failOnRequestNumber;
   bool closed = false;
   final List<Uri> requestedUris = <Uri>[];
   final List<String> requestedMethods = <String>[];
@@ -264,6 +265,9 @@ class _EmbeddingAppHttpClient extends http.BaseClient {
     requestCount++;
     requestedUris.add(request.url);
     requestedMethods.add(request.method);
+    if (requestCount == failOnRequestNumber) {
+      throw StateError('SYNTHETIC_EMBEDDING_PROVIDER_FAILURE');
+    }
     final vectors = requestCount == 1 || requestCount == 4
         ? <List<double>>[
             <double>[1, 0, 0],
@@ -759,6 +763,42 @@ void main() {
           isNot(firstSnapshot.generation.sourceSnapshotHash),
         );
         expect(httpClient.requestCount, 5);
+
+        // A stale source snapshot must never replace the previous ACTIVE
+        // generation when the rebuild fails. The current query must stop
+        // before dispatching its query-embedding request.
+        sourceCatalog.sourceVersion = 'synthetic-source-v3';
+        httpClient.failOnRequestNumber = 6;
+        await expectLater(
+          retrieve('failed-refresh'),
+          throwsA(isA<AiCloudEmbeddingAppRetrievalException>()),
+        );
+        final afterFailedRefresh =
+            await AiVectorIndexStore().loadActiveSnapshot();
+        expect(afterFailedRefresh, isNotNull);
+        expect(
+          afterFailedRefresh!.generation.status,
+          AiEmbeddingIndexGenerationStatus.active,
+        );
+        expect(
+          afterFailedRefresh.generation.generationId,
+          thirdSnapshot.generation.generationId,
+        );
+        expect(
+          afterFailedRefresh.generation.sourceSnapshotHash,
+          thirdSnapshot.generation.sourceSnapshotHash,
+        );
+        expect(
+          afterFailedRefresh.generation.sourceSnapshotHash,
+          isNot(computeAiEmbeddingSourceSnapshotHash(
+            await sourceCatalog.load(),
+          )),
+        );
+        expect(
+          httpClient.requestCount,
+          6,
+          reason: 'A failed index build must stop before query embedding.',
+        );
         expect(httpClient.requestedMethods, everyElement('POST'));
         expect(
           httpClient.requestedUris.every((uri) => uri.path == '/v1/embeddings'),
