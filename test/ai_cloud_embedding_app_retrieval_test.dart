@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:nihaisha_app/licensing/ai_model_access_platform.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
@@ -179,9 +180,11 @@ class _CloudEnabledAccessPlatform implements AiModelAccessPlatform {
 
 class _ClosableHttpClient extends http.BaseClient {
   bool closed = false;
+  int requestCount = 0;
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    requestCount++;
     throw StateError('NETWORK_NOT_EXPECTED_IN_COMPOSITION_TEST');
   }
 
@@ -297,7 +300,7 @@ class _EmbeddingAppHttpClient extends http.BaseClient {
 }
 
 void main() {
-  WidgetsFlutterBinding.ensureInitialized();
+  TestWidgetsFlutterBinding.ensureInitialized();
   test(
     'missing coordinator preserves absent and deterministic-unconfigured Embedding selections',
     () async {
@@ -901,6 +904,216 @@ void main() {
       }
 
       expect(client.closed, isTrue);
+    },
+  );
+
+
+  test(
+    'production Local App composition builds and reuses its ACTIVE index without Cloud dispatch',
+    () async {
+      sqfliteFfiInit();
+      final databaseDirectory = await Directory.systemTemp.createTemp(
+        'yanji-local-embedding-app-index-test-',
+      );
+      // ignore: invalid_use_of_visible_for_testing_member
+      DatabaseHelper.configureTestDatabase(
+        'yanji-local-embedding-app-index-test.db',
+        factory: databaseFactoryFfi,
+        directoryPath: databaseDirectory.path,
+      );
+
+      final resolved = _localEmbedding();
+      final asset = resolved.localAsset!;
+      final model = resolved.modelConfig!;
+      final repository = AiModelConfigRepository();
+      final credentialStorage = _MemoryCredentialStorage();
+      // ignore: invalid_use_of_visible_for_testing_member
+      final vault = AiCredentialVault.forTesting(
+        storage: credentialStorage,
+        platform: TargetPlatform.windows,
+      );
+      final entitlement = ValueNotifier<EntitlementSnapshot>(
+        EntitlementSnapshot(
+          status: EntitlementServiceStatus.active,
+          aiAccess: true,
+        ),
+      );
+      final aiEnabled = ValueNotifier<bool>(true);
+      final coordinator = AiRuntimeAccessCoordinator(
+        entitlementListenable: entitlement,
+        readEntitlement: () => entitlement.value,
+        settingsListenable: aiEnabled,
+        readAiEnabled: () => aiEnabled.value,
+        nativeAccessPlatform: _CloudEnabledAccessPlatform(),
+        refreshEntitlement: () async {},
+      );
+      final sourceCatalog = _MutableSyntheticCloudSourceCatalog();
+      final httpClient = _ClosableHttpClient();
+      final transport = AiHttpTransport(client: httpClient);
+      const channel = MethodChannel('com.nihaisha.app/local_ai');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final methodCalls = <String>[];
+      var embeddingDispatches = 0;
+      AiCloudEmbeddingAppRetrieval? app;
+
+      final tokenizerBytes = Uint8List.fromList(
+        gzip.decode(
+          File('test/fixtures/embeddinggemma2-tokenizer.model.gz')
+              .readAsBytesSync(),
+        ),
+      );
+
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        methodCalls.add(call.method);
+        switch (call.method) {
+          case 'readEmbeddingTokenizerModel':
+            return tokenizerBytes;
+          case 'loadEmbeddingModel':
+            final identity = call.arguments as Map<Object?, Object?>;
+            return <String, Object?>{
+              'loaded': true,
+              'model_config_id': identity['model_config_id'],
+              'local_asset_id': identity['local_asset_id'],
+              'model_fingerprint': identity['model_fingerprint'],
+            };
+          case 'embedLocalBatch':
+            embeddingDispatches++;
+            final request = call.arguments as Map<Object?, Object?>;
+            final inputs = request['inputs'] as List<Object?>;
+            return <String, Object?>{
+              'model_config_id': request['model_config_id'],
+              'local_asset_id': request['local_asset_id'],
+              'model_fingerprint': request['model_fingerprint'],
+              'dimension': 3,
+              'normalization': 'l2',
+              'purpose': request['purpose'],
+              'vectors': List<List<double>>.generate(
+                inputs.length,
+                (_) => <double>[1, 0, 0],
+              ),
+            };
+          case 'releaseEmbeddingModel':
+            return null;
+          default:
+            throw MissingPluginException(
+              'Unexpected Local AI method: ${call.method}',
+            );
+        }
+      });
+
+      try {
+        await repository.saveLocalAsset(asset);
+        await repository.saveModelConfig(model);
+        await repository.saveTaskSelection(
+          AiTaskModelSelection(
+            taskKind: AiTaskKind.embedding,
+            selectionMode: AiTaskModelSelectionMode.explicit,
+            modelConfigId: model.modelConfigId,
+          ),
+        );
+        await coordinator.initialize();
+        expect(coordinator.canUseAi, isTrue);
+        app = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
+          accessCoordinator: coordinator,
+          repository: repository,
+          credentialVault: vault,
+          httpTransport: transport,
+          sourceCatalog: sourceCatalog,
+        );
+        expect(app, isNotNull);
+
+        Future<CandidateEvidenceBatch?> retrieve(String suffix) =>
+            app!.retrieveIfConfigured(
+              requestId: 'local-app-index-request-$suffix',
+              originalQuery: 'Which synthetic passage describes a blue vessel?',
+              embeddingQuery: 'blue vessel beside a river stone',
+              queryId: 'local-app-index-query-$suffix',
+              topK: 2,
+            );
+
+        final first = await retrieve('first');
+        expect(first?.status, CandidateEvidenceBatchStatus.retrieved);
+        expect(first?.candidates, hasLength(2));
+        expect(
+          first!.candidates.map((candidate) => candidate.localBacklink),
+          everyElement(startsWith('knowledge://')),
+        );
+        expect(
+          first.candidates.map((candidate) => candidate.hasLocalBacklink),
+          everyElement(isTrue),
+        );
+        expect(
+          first.candidates.map((candidate) => candidate.verificationStatus),
+          everyElement('UNKNOWN'),
+        );
+        final firstSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
+        expect(firstSnapshot, isNotNull);
+        expect(
+          firstSnapshot!.generation.status,
+          AiEmbeddingIndexGenerationStatus.active,
+        );
+        expect(
+          firstSnapshot.generation.modelConfigId,
+          model.modelConfigId,
+        );
+        expect(
+          firstSnapshot.generation.modelFingerprint,
+          asset.sha256,
+        );
+        expect(embeddingDispatches, greaterThanOrEqualTo(2));
+
+        final dispatchesAfterFirst = embeddingDispatches;
+        final second = await retrieve('second');
+        expect(second?.status, CandidateEvidenceBatchStatus.retrieved);
+        final secondSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
+        expect(secondSnapshot, isNotNull);
+        expect(
+          secondSnapshot!.generation.generationId,
+          firstSnapshot.generation.generationId,
+        );
+        expect(
+          secondSnapshot.generation.sourceSnapshotHash,
+          firstSnapshot.generation.sourceSnapshotHash,
+        );
+        expect(embeddingDispatches, dispatchesAfterFirst + 1);
+
+        sourceCatalog.sourceVersion = 'synthetic-source-v2';
+        final third = await retrieve('refreshed');
+        expect(third?.status, CandidateEvidenceBatchStatus.retrieved);
+        final thirdSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
+        expect(thirdSnapshot, isNotNull);
+        expect(
+          thirdSnapshot!.generation.status,
+          AiEmbeddingIndexGenerationStatus.active,
+        );
+        expect(
+          thirdSnapshot.generation.generationId,
+          isNot(firstSnapshot.generation.generationId),
+        );
+        expect(
+          thirdSnapshot.generation.sourceSnapshotHash,
+          isNot(firstSnapshot.generation.sourceSnapshotHash),
+        );
+
+        expect(methodCalls, contains('readEmbeddingTokenizerModel'));
+        expect(embeddingDispatches, greaterThan(dispatchesAfterFirst + 1));
+        expect(httpClient.requestCount, 0);
+        expect(credentialStorage.values, isEmpty);
+      } finally {
+        app?.dispose();
+        transport.close();
+        messenger.setMockMethodCallHandler(channel, null);
+        coordinator.dispose();
+        entitlement.dispose();
+        aiEnabled.dispose();
+        // ignore: invalid_use_of_visible_for_testing_member
+        await DatabaseHelper.closeTestDatabase();
+        if (await databaseDirectory.exists()) {
+          await databaseDirectory.delete(recursive: true);
+        }
+      }
+      expect(httpClient.closed, isTrue);
     },
   );
 
