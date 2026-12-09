@@ -220,8 +220,10 @@ class MainActivity : FlutterActivity() {
                     }
                     "embedLocalBatch" -> {
                         val arguments = call.arguments as? Map<*, *>
+                        // Initialization, inference and release are one queue item.
+                        // E4B/another Embedding request cannot interleave in this lease.
                         runAiTask(result, requiresAiAccess = true) {
-                            embedLocalBatch(arguments)
+                            embedLocalBatchWithRuntimeLease(arguments)
                         }
                     }
                     "releaseEmbeddingModel" -> runAiTask(result) {
@@ -583,7 +585,11 @@ class MainActivity : FlutterActivity() {
                                     is AiModelAccessDeniedException -> "AI_ACCESS_REQUIRED"
                                     is AiModelAccessSyncSupersededException ->
                                         "AI_ACCESS_SYNC_SUPERSEDED"
-                                    else -> "LOCAL_AI_ERROR"
+                                    else -> if (error.message == "AI_LOCAL_EMBEDDING_RUNTIME_RELEASE_FAILED") {
+                                        "AI_LOCAL_EMBEDDING_RUNTIME_RELEASE_FAILED"
+                                    } else {
+                                        "LOCAL_AI_ERROR"
+                                    }
                                 },
                                 error.message ?: error.javaClass.simpleName,
                                 null
@@ -1075,6 +1081,25 @@ class MainActivity : FlutterActivity() {
         return status
     }
 
+    private fun embedLocalBatchWithRuntimeLease(arguments: Map<*, *>?): Map<String, Any> {
+        val values = arguments
+            ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_REQUEST_INVALID")
+        return LocalEmbeddingRuntimeLeasePolicy.execute(
+            initialize = {
+                val status = loadLocalEmbeddingModel(values)
+                require(
+                    status["loaded"] == true &&
+                        status["model_config_id"] == requiredEmbeddingString(values, "model_config_id") &&
+                        status["local_asset_id"] == requiredEmbeddingString(values, "local_asset_id") &&
+                        status["model_fingerprint"] ==
+                            requiredEmbeddingString(values, "model_fingerprint").lowercase()
+                ) { "AI_LOCAL_EMBEDDING_RUNTIME_NOT_READY" }
+            },
+            operation = { embedLocalBatch(values) },
+            release = { releaseLocalEmbeddingRuntime() }
+        )
+    }
+
     private fun embedLocalBatch(arguments: Map<*, *>?): Map<String, Any> {
         aiModelAccessGate.requireAccess()
         val values = arguments ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_REQUEST_INVALID")
@@ -1131,7 +1156,7 @@ class MainActivity : FlutterActivity() {
             runtime.close()
         } catch (error: Throwable) {
             LocalAiProcessExecutor.health.markReleaseFailure(error)
-            throw IllegalStateException("本地 Embedding Native Engine 未能安全释放", error)
+            throw IllegalStateException("AI_LOCAL_EMBEDDING_RUNTIME_RELEASE_FAILED", error)
         }
         return mapOf("released" to true)
     }

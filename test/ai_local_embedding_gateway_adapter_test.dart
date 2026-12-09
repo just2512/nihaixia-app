@@ -306,7 +306,7 @@ void main() {
     expect(counter.inputs, isEmpty);
   });
 
-  test('runs one exact-tokenized embedding and releases the Native runtime lease', () async {
+  test('runs exact-tokenized embedding in one atomic Native runtime lease', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     const channel = MethodChannel('com.nihaisha.app/local_ai');
     final messenger =
@@ -316,23 +316,20 @@ void main() {
 
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call.method);
-      switch (call.method) {
-        case 'loadEmbeddingModel':
-          return {
-            'loaded': true,
-            'model_config_id': 'local-embedding-config',
-            'local_asset_id': 'local-embedding-asset',
-            'model_fingerprint': modelFingerprint,
-          };
-        case 'embedLocalBatch':
-          final arguments = call.arguments as Map<Object?, Object?>;
-          expect(arguments['token_counts'], [12]);
-          return response();
-        case 'releaseEmbeddingModel':
-          return {'released': true};
-        default:
-          throw StateError('Unexpected Local Embedding method: ${call.method}');
-      }
+      expect(call.method, 'embedLocalBatch');
+      final arguments = call.arguments as Map<Object?, Object?>;
+      expect(arguments['model_config_id'], 'local-embedding-config');
+      expect(arguments['local_asset_id'], 'local-embedding-asset');
+      expect(arguments['model_identifier'], 'litert-community/embeddinggemma-2-text-270m-litert-lm');
+      expect(arguments['model_fingerprint'], modelFingerprint);
+      expect(arguments['private_relative_path'], 'ai_models/embeddinggemma-2-text-270m.litertlm');
+      expect(arguments['byte_length'], 164626432);
+      expect(arguments['dimension'], 768);
+      expect(arguments['normalization'], 'l2');
+      expect(arguments['max_input_tokens'], 512);
+      expect(arguments['max_batch_items'], 1);
+      expect(arguments['token_counts'], [12]);
+      return response();
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
@@ -343,14 +340,11 @@ void main() {
     final result = await adapter.invoke(model: resolved, request: request);
 
     expect(result, isA<AiLocalEmbeddingResponse>());
-    expect(
-      calls,
-      ['loadEmbeddingModel', 'embedLocalBatch', 'releaseEmbeddingModel'],
-    );
+    expect(calls, ['embedLocalBatch']);
     expect(counter.inputs, ['task: search result | query: 咳嗽的常见原因']);
   });
 
-  test('releases the Native runtime lease when embedding invocation fails', () async {
+  test('propagates an atomic Native embedding failure without a second dispatch', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     const channel = MethodChannel('com.nihaisha.app/local_ai');
     final messenger =
@@ -359,21 +353,8 @@ void main() {
 
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call.method);
-      switch (call.method) {
-        case 'loadEmbeddingModel':
-          return {
-            'loaded': true,
-            'model_config_id': 'local-embedding-config',
-            'local_asset_id': 'local-embedding-asset',
-            'model_fingerprint': modelFingerprint,
-          };
-        case 'embedLocalBatch':
-          throw PlatformException(code: 'AI_LOCAL_EMBEDDING_EXECUTION_FAILED');
-        case 'releaseEmbeddingModel':
-          return {'released': true};
-        default:
-          throw StateError('Unexpected Local Embedding method: ${call.method}');
-      }
+      expect(call.method, 'embedLocalBatch');
+      throw PlatformException(code: 'AI_LOCAL_EMBEDDING_EXECUTION_FAILED');
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
@@ -385,11 +366,7 @@ void main() {
       adapter.invoke(model: resolved, request: request),
       throwsA(isA<PlatformException>()),
     );
-
-    expect(
-      calls,
-      ['loadEmbeddingModel', 'embedLocalBatch', 'releaseEmbeddingModel'],
-    );
+    expect(calls, ['embedLocalBatch']);
   });
 
   test('matches pinned EmbeddingGemma query and document token IDs', () {
@@ -504,13 +481,6 @@ void main() {
       switch (call.method) {
         case 'readEmbeddingTokenizerModel':
           return pinnedTokenizerBytes;
-        case 'loadEmbeddingModel':
-          return {
-            'loaded': true,
-            'model_config_id': 'local-embedding-config',
-            'local_asset_id': 'local-embedding-asset',
-            'model_fingerprint': modelFingerprint,
-          };
         case 'embedLocalBatch':
           final arguments = call.arguments as Map<Object?, Object?>;
           final rawCounts = arguments['token_counts'] as List<Object?>;
@@ -551,12 +521,8 @@ void main() {
     ]);
     expect(calls, [
       'readEmbeddingTokenizerModel',
-      'loadEmbeddingModel',
       'embedLocalBatch',
-      'releaseEmbeddingModel',
-      'loadEmbeddingModel',
       'embedLocalBatch',
-      'releaseEmbeddingModel',
     ]);
   });
 

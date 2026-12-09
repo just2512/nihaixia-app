@@ -403,56 +403,24 @@ class AiLocalEmbeddingGatewayAdapter implements AiModelTaskAdapter {
       'max_input_tokens': config.maxInputTokens!,
       'max_batch_items': config.maxBatchItems!,
     };
-    late final AiLocalEmbeddingResponse parsed;
-    try {
-      final load = await _localAiService.loadEmbeddingModel(identity);
-      if (load?['loaded'] != true ||
-          load?['model_config_id'] != config.modelConfigId ||
-          load?['local_asset_id'] != asset.localAssetId ||
-          load?['model_fingerprint'] != asset.sha256.toLowerCase()) {
-        throw const AiModelGatewayException(
-          'AI_LOCAL_EMBEDDING_RUNTIME_NOT_READY',
-        );
-      }
-
-      final response = await _localAiService.embedLocalBatch({
-        'model_config_id': config.modelConfigId,
-        'local_asset_id': asset.localAssetId,
-        'model_fingerprint': asset.sha256.toLowerCase(),
-        'purpose': request.nativePurpose,
-        'inputs': request.inputs.map((input) => input.toNativeMap()).toList(),
-        'token_counts': tokenCounts,
-      });
-      if (response == null) {
-        throw const AiModelGatewayException(
-          'AI_LOCAL_EMBEDDING_EMPTY_RESPONSE',
-        );
-      }
-      parsed = AiLocalEmbeddingResponse.fromNativeMap(
-        response,
-        resolved: model,
-        request: request,
-      );
-    } on Object {
-      try {
-        await _localAiService.releaseEmbeddingModel();
-      } on Object {
-        throw const AiModelGatewayException(
-          'AI_LOCAL_EMBEDDING_RUNTIME_RELEASE_FAILED',
-        );
-      }
-      rethrow;
-    }
-
-    // No Find N2 memory measurements exist yet. Treat each Gateway invocation
-    // as a runtime lease and release it before returning to the caller.
-    try {
-      await _localAiService.releaseEmbeddingModel();
-    } on Object {
+    // Native owns the complete lease in one process-serial queue item:
+    // initialize -> infer -> release. Separate channel calls would allow an
+    // E4B or concurrent Embedding request to interleave between those phases.
+    final response = await _localAiService.embedLocalBatch({
+      ...identity,
+      'purpose': request.nativePurpose,
+      'inputs': request.inputs.map((input) => input.toNativeMap()).toList(),
+      'token_counts': tokenCounts,
+    });
+    if (response == null) {
       throw const AiModelGatewayException(
-        'AI_LOCAL_EMBEDDING_RUNTIME_RELEASE_FAILED',
+        'AI_LOCAL_EMBEDDING_EMPTY_RESPONSE',
       );
     }
-    return parsed;
+    return AiLocalEmbeddingResponse.fromNativeMap(
+      response,
+      resolved: model,
+      request: request,
+    );
   }
 }

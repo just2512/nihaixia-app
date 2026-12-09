@@ -199,4 +199,43 @@ class LocalEmbeddingRuntimePolicyTest {
             LocalEmbeddingRuntimePolicy.applyTaskPrefix("x", document = true, title = "bad\ntitle")
         }
     }
+
+    @Test
+    fun nativeRuntimeLeaseRunsInitializeInferenceAndReleaseAsOneOrderedOperation() {
+        val events = mutableListOf<String>()
+        val result = LocalEmbeddingRuntimeLeasePolicy.execute(
+            initialize = { events.add("initialize") },
+            operation = { events.add("inference"); 768 },
+            release = { events.add("release") }
+        )
+        assertEquals(768, result)
+        assertEquals(listOf("initialize", "inference", "release"), events)
+    }
+
+    @Test
+    fun nativeRuntimeLeaseReleasesAfterInitializationFailure() {
+        val events = mutableListOf<String>()
+        assertThrows(IllegalStateException::class.java) {
+            LocalEmbeddingRuntimeLeasePolicy.execute(
+                initialize = { events.add("initialize"); throw IllegalStateException("init failed") },
+                operation = { events.add("inference"); 1 },
+                release = { events.add("release") }
+            )
+        }
+        assertEquals(listOf("initialize", "release"), events)
+    }
+
+    @Test
+    fun nativeRuntimeLeaseReleasesAfterInferenceFailure() {
+        val events = mutableListOf<String>()
+        assertThrows(IllegalArgumentException::class.java) {
+            LocalEmbeddingRuntimeLeasePolicy.execute(
+                initialize = { events.add("initialize") },
+                operation = { events.add("inference"); throw IllegalArgumentException("inference failed") },
+                release = { events.add("release") }
+            )
+        }
+        assertEquals(listOf("initialize", "inference", "release"), events)
+    }
+
 }

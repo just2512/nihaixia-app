@@ -77,7 +77,8 @@ class LocalAiService {
         identity,
       );
 
-  /// Computes one bounded, purpose-tagged Embedding batch on the Native queue.
+  /// Computes one bounded batch under a single Native-owned runtime lease.
+  /// Native serializes model initialization, inference and release as one task.
   Future<Map<Object?, Object?>?> embedLocalBatch(
     Map<String, Object?> request,
   ) =>
