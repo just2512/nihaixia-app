@@ -6103,3 +6103,13 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Acceptance:** after a verified configuration correction, dispatch exactly one Text live E2E against the then-current merged master SHA. Require token preflight and structured generation to succeed. Do not dispatch the other four task selectors before Text passes.
 - **Post-merge CI:** master Push Flutter regression, Android arm64/JVM and Fork License all SUCCESS on merge SHA `233515ea4c484af81a90bf3bae5804fbfd65c0d5`; Push-only skipped jobs are not required PR gates.
 - **Scope:** diagnostic/configuration follow-up only; no production code behavior changed and no new endpoint, retry, fallback, replay, budget relaxation or Provider switching added.
+
+
+## 206. 2026-12-09 Cloud Embedding App stale-snapshot rebuild failure regression
+
+- **Task / Owner:** `AI-CLOUD-EMBEDDING-APP-REBUILD-FAILURE-RETENTION-20261209`; Remote owns the App-composition regression, exact-head CI and ledger. Local device App-path acceptance remains separately BLOCKED by the missing production license token/Key Ring and model/task selection.
+- **Base / PR:** `master@9052ac7c11b8e3bebc6497908a3a5d7001b76917`; PR [#815](https://github.com/just2512/nihaixia-app/pull/815), branch `test/cloud-embedding-active-generation-final-20261209`.
+- **CODE:** only `test/ai_cloud_embedding_app_retrieval_test.dart` (+40 lines). The App factory test covers initial index build, unchanged-snapshot reuse, source refresh, then a Provider failure during the next stale-snapshot rebuild. It asserts the previously ACTIVE generation ID and source snapshot hash remain unchanged and that the failed retrieval stops before query-embedding dispatch.
+- **Production boundary:** no production code, database schema, retry, fallback, Provider policy, authorization policy or user-facing behavior changed. This is the Cloud App composition path; it does not claim Find N2 Local App-path acceptance.
+- **Exact-head CI:** PR #815 HEAD `cbfcddbaa83ea052589140056f51e959647a1490` has all five §15 gates SUCCESS: Branch validation, Flutter regression, Android arm64/JVM, PR required gate, and Fork License. Workflow runs: Flutter/regression run `48257013633`; Fork License run `48257013502`. These results apply only to this exact HEAD.
+- **Integration:** PR #815 is open and mergeable at the time of this record. After merge, verify master Push Flutter regression, Android arm64/JVM and Fork License on the actual merge SHA. No Local device status is upgraded by this PR.
