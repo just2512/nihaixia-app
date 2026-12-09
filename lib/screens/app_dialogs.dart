@@ -260,8 +260,13 @@ Future<void> showAboutPage(BuildContext context) async {
             Center(
               child: Column(
                 children: [
-                  Icon(Icons.menu_book_rounded, size: 64,
-                      color: Theme.of(context).colorScheme.primary),
+                  Image.asset(
+                    'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
+                    width: 64,
+                    height: 64,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
+                  ),
                   const SizedBox(height: 8),
                   const Text('研纪', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 4),
