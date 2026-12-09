@@ -43,6 +43,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
     - assets/SKILL.md
     - assets/data/formulas.json
     - assets/tokenizers/cl100k_base.tiktoken
