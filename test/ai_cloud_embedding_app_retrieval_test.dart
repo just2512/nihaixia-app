@@ -782,7 +782,7 @@ void main() {
         );
         expect(
           afterFailedRefresh.generation.generationId,
-          thirdSnapshot!.generation.generationId,
+          thirdSnapshot.generation.generationId,
         );
         expect(
           afterFailedRefresh.generation.sourceSnapshotHash,
