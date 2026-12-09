@@ -1115,7 +1115,7 @@ void main() {
             isA<AiCloudEmbeddingAppRetrievalException>().having(
               (error) => error.code,
               'code',
-              'AI_ACCESS_DENIED',
+              'AI_LOCAL_ACCESS_UNAVAILABLE',
             ),
           ),
         );
