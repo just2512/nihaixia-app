@@ -83,6 +83,7 @@ Future<void> _pumpAuthorizedSettingsWithAiEnabled(
   await tester.runAsync(() async {
     await SettingsRepository.instance.load();
     await SettingsRepository.instance.setAiEnabled(false);
+    await SettingsRepository.instance.setCloudDisclosureAcknowledged(false);
   });
 
   await tester.pumpWidget(MaterialApp(
@@ -485,6 +486,7 @@ void main() {
     await tester.runAsync(() async {
       await SettingsRepository.instance.load();
       await SettingsRepository.instance.setAiEnabled(false);
+      await SettingsRepository.instance.setCloudDisclosureAcknowledged(false);
       await repository.saveLocalAsset(AiLocalModelAsset(
         localAssetId: 'settings-toggle-local-asset',
         modelIdentifier: 'gemma-e4b-local',
