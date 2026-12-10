@@ -6223,3 +6223,11 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **数据库兼容：** 保持 schema v10，不新增表、列或授权字段。既有 `asset_source` CHECK 仅允许 `user_import` / `legacy_native`，因此 App 管理下载沿用 v10 兼容值 `user_import`；真实来源明确写入 manifest/payload 的 `provisioning_source=app_managed_download`，不得将兼容值解释为用户手工导入。
 - **Local 模型边界：** 本地仍只有 Gemma 4 E4B 与 EmbeddingGemma 2；不增加 Local Reranker，不开放 Embedding 模型导入入口、TaskSelection 或 Token 参数。重排继续使用 `SourceAwareLegacyEvidenceRanker`。
 - **验收状态：** 本分支已实现代码和回归覆盖；PR CI 尚待本分支最终 SHA 的完整结果。Find N2 生产 App 的真实下载/复用、生产索引构建/查询、E4B 多模态、runtime 释放与资源占用 TRACE 仍为 **MISSING / UNKNOWN**，Android CI 不替代设备验收。
+
+## 219. 2026-12-11 E4B import remains available when Native status is unknown
+
+- **Defect:** the Local settings E4B import button was disabled when the Native status query failed and the local status remained null, even though import is an independent existing Native operation and the button is the recovery path.
+- **Correction:** gate import only on an in-flight status read or conflicting import/load/backend update. A failed status read remains visibly reported; it does not disable the existing import action. Native import retains its existing entitlement, integrity, lifecycle and error handling.
+- **Regression:** simulate getModelStatus returning a PlatformException, assert the fixed E4B import control remains enabled, then invoke importModel and verify the successful imported/verified state replaces the transient status error.
+- **Scope:** LocalAiBackendSettingsTile, its existing widget test, and this ledger entry only. No model, runtime, backend, entitlement, database, fallback, retry or user-facing feature added.
+- **Acceptance:** exact-HEAD Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License must all succeed. Real Find N2 import and model loading remain device evidence.

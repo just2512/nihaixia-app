@@ -78,6 +78,42 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+      'keeps E4B import available when Native model status cannot be read',
+      (tester) async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'getModelStatus') {
+        throw PlatformException(
+          code: 'STATUS_UNAVAILABLE',
+          message: 'Native model status unavailable',
+        );
+      }
+      if (call.method == 'importModel') return modelStatus();
+      throw PlatformException(code: 'unexpected_method', message: call.method);
+    });
+
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: LocalAiBackendSettingsTile())),
+    );
+    await tester.pumpAndSettle();
+
+    final importButton = tester.widget<OutlinedButton>(
+      find.byKey(const ValueKey('import-e4b-model')),
+    );
+    expect(importButton.onPressed, isNotNull);
+    expect(find.text('Native model status unavailable'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('import-e4b-model')));
+    await tester.pumpAndSettle();
+
+    expect(calls.map((call) => call.method),
+        containsAllInOrder(['getModelStatus', 'importModel']));
+    expect(find.text('Gemma 4 E4B 已导入并通过文件校验。'), findsOneWidget);
+    expect(find.text('Native model status unavailable'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets('imports the fixed Gemma 4 E4B asset from Local model settings',
       (tester) async {
     final calls = <MethodCall>[];
