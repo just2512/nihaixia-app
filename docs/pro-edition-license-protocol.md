@@ -9,7 +9,7 @@
 | Token 前缀 | `YANJI1` |
 | 申请前缀 | `YANJIR1` |
 | Protocol revision | `2`（兼容读取修订 1） |
-| 签发模型 | 人工核单、离线签发、客户端离线验签 |
+| 签发模型 | 用户申请设备码、发行方离线签发、客户端离线验签 |
 | 设备密钥 | Android Keystore P-256 / ECDSA SHA-256 |
 | 发行者签名 | Ed25519 |
 
@@ -80,10 +80,10 @@ YANJIR1.<base64url(canonical_request_payload)>.<base64url(ecdsa_p256_der_signatu
 
 发行端数据库必须持久化 `request_id`、`request_nonce`、完整申请令牌 SHA-256（`request_sha256`）、订单 ID 和处理结果，并设置唯一约束：
 
-1. 同一 `request_id` + 同一订单 + 同一 `request_sha256` 重复提交，幂等返回原签发结果或原处理状态。
-2. 同一 `request_id` 对应不同订单或不同申请摘要，必须拒绝。
-3. 同一订单更换设备必须显式走 reissue，保留旧签发记录及替代关系。
-4. 订单可以关联多次签发历史；订单 1:N 不代表多设备同时有效。
+1. 同一 `request_id` + 同一发行记录 ID + 同一 `request_sha256` 重复提交，幂等返回原签发结果。
+2. 同一 `request_id` 对应不同发行记录 ID 或不同申请摘要，必须拒绝。
+3. 每份设备申请默认独立生成发行记录 ID；更换设备时提交新申请并按普通流程签发。
+4. 历史 `order_id` 字段及数据库表名仅为兼容保留，不构成销售订单、付款核验或账号体系。
 
 客户端不持久化 pending request，也不做最终 Token 的 request nonce / request hash 匹配。Nonce 仅用于发行端去重和审计。
 
@@ -111,7 +111,7 @@ Token 外层仍使用 `YANJI1`，但签名域前缀采用独立且固定的 `YAN
 |---|---|
 | `schema_version` | 整数 1 |
 | `license_id` | 唯一授权 ID |
-| `order_id` | 订单编号，不含客户姓名/手机号 |
+| `order_id` | 历史兼容字段；默认写入 `REQ-<request_id>` 发行记录 ID，不代表销售订单 |
 | `product_id` | 固定 Product ID |
 | `protocol_revision` | 整数；当前客户端只接受支持集合中的值 |
 | `app_id` | 固定 App ID |

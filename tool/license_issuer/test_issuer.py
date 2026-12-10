@@ -96,6 +96,16 @@ class IssuerProtocolTests(unittest.TestCase):
             reissue_reason=reason,
         )
 
+    def test_issue_cli_needs_only_device_request_and_issuer_key_material(self) -> None:
+        args = issuer._build_parser().parse_args([
+            "issue",
+            "--request-file", "request.txt",
+            "--key-id", "issuer-test-01",
+            "--private-key", "issuer.private.pem",
+        ])
+        self.assertIsNone(args.order_id)
+        self.assertFalse(hasattr(args, "payment_confirmed"))
+
     def test_shared_cross_language_vector_verifies(self) -> None:
         vectors = load_vectors()
         request = issuer.verify_device_request(vectors["device_request"]["token"])

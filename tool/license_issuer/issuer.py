@@ -394,7 +394,7 @@ def initialize_database(database_path: Path) -> None:
                 order_id TEXT PRIMARY KEY,
                 product_id TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                payment_status TEXT NOT NULL DEFAULT 'confirmed',
+                payment_status TEXT NOT NULL DEFAULT 'not_applicable',
                 reissue_count INTEGER NOT NULL DEFAULT 0
             )
             """
@@ -567,7 +567,7 @@ def issue_license(
             connection.execute(
                 """
                 INSERT INTO orders (order_id, product_id, created_at, payment_status, reissue_count)
-                VALUES (?, ?, ?, 'confirmed', 0)
+                VALUES (?, ?, ?, 'not_applicable', 0)
                 """,
                 (order_id, PRODUCT_ID, issued_at),
             )
@@ -575,8 +575,6 @@ def issue_license(
             previous_license_id = None
             event_type = "license_issued"
         else:
-            if order["payment_status"] != "confirmed":
-                raise IssuerError("Order is not in confirmed payment status.")
             if not reissue:
                 raise IssuerError(
                     "Order already exists. Use --reissue with a new request and documented reason."
@@ -791,9 +789,12 @@ def _build_parser() -> argparse.ArgumentParser:
     keygen.add_argument("--key-dir", type=Path, default=default_key_dir())
     keygen.add_argument("--keyring", type=Path, default=default_keyring_path())
 
-    issue = subparsers.add_parser("issue", help="Issue after manual payment confirmation.")
+    issue = subparsers.add_parser("issue", help="Issue a device-bound AI access license.")
     issue.add_argument("--request-file", type=Path, required=True)
-    issue.add_argument("--order-id", required=True)
+    issue.add_argument(
+        "--order-id",
+        help="Optional legacy grouping ID; normally generated from the device request.",
+    )
     issue.add_argument("--key-id", required=True)
     issue.add_argument("--private-key", type=Path, required=True)
     issue.add_argument("--keyring", type=Path, default=default_keyring_path())
@@ -801,13 +802,6 @@ def _build_parser() -> argparse.ArgumentParser:
     issue.add_argument("--out", type=Path)
     issue.add_argument("--reissue", action="store_true")
     issue.add_argument("--reason")
-    issue.add_argument(
-        "--payment-confirmed",
-        action="store_true",
-        required=True,
-        help="Operator attests that payment has been checked.",
-    )
-
     listing = subparsers.add_parser("list", help="List technical order/license records.")
     listing.add_argument("--db", type=Path, default=default_database_path())
     return parser
@@ -833,6 +827,8 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "issue":
             request_token = args.request_file.read_text(encoding="utf-8").strip()
+            request = verify_device_request(request_token)
+            grant_record_id = args.order_id or ("REQ-" + request["request_id"])
             passphrase = getpass.getpass("Issuer private-key passphrase: ").encode("utf-8")
             private_key = load_private_key(args.private_key, passphrase)
             keyring = load_issuer_keyring(args.keyring)
@@ -842,7 +838,7 @@ def main(argv: list[str] | None = None) -> int:
             public_key = ed25519.Ed25519PublicKey.from_public_bytes(entry["public_key"])
             token = issue_license(
                 request_token=request_token,
-                order_id=args.order_id,
+                order_id=grant_record_id,
                 issuer_key_id=args.key_id,
                 issuer_private_key=private_key,
                 issuer_public_key=public_key,
