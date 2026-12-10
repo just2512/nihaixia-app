@@ -548,11 +548,6 @@ void main() {
     await _selectCloudAiAndAcknowledge(tester);
     expect(find.text('云端 AI 配置'), findsOneWidget);
 
-    final toggleAfterCloudSelection = find.byWidgetPredicate(
-      (widget) => widget is SwitchListTile &&
-          widget.title is Text &&
-          (widget.title as Text).data == '使用 AI',
-    );
     await tester.ensureVisible(find.text('使用 AI'));
     await tester.tap(find.text('使用 AI'));
     await tester.pump();
