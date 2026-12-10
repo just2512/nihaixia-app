@@ -807,3 +807,7 @@ v1.4 解决“允许做什么、不可越过什么”；完整开发方案进一
 - Local 模型设置不展示云端式配置边界卡、Provider 编辑或五任务模型选择。首次切换到 Cloud 时只显示一次数据传输提示，确认写入现有 user_settings；后续切换不重复显示。既有 Provider 专项 consent 与 dispatch-time gate 不变。
 
 Local 代码和 CI 只证明固定资产导入与调用合同；Find N2 的模型运行、Embedding 索引/检索、E4B 多模态、释放及资源稳定性仍必须由真实设备 TRACE 验收。
+
+### 10.9 Local E4B lifecycle UI ownership
+
+The fixed Local E4B asset's import/verification and load controls are both owned by Settings → AI runtime mode → Local AI → Local model configuration. A verified installed asset is represented as installed/verified, not as a disabled import action. The assistant surface displays compact runtime status only and contains no duplicate E4B import/load action. Existing Native service methods, entitlement gates, backend selection and runtime semantics remain unchanged. This supersedes earlier text that retained the E4B load action in the assistant.

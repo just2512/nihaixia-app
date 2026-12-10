@@ -528,3 +528,11 @@ Reranker 只处理本轮已召回且有界的 CandidateEvidence；输出必须�
 5. E4B 与 EmbeddingGemma 2 的导入入口位于 Settings → AI runtime → Local AI → Local model settings；对话页不承担模型导入。EmbeddingGemma 输入签名固定 512 Token，不得要求用户输入该值。
 6. Cloud 数据提示仅在首次切换到 Cloud runtime 时出现一次，并使用现有 user_settings 保存确认；不保留常驻配置边界卡，不改变 Provider 专项 consent 与每次 dispatch 的安全门禁。
 7. 验收必须区分源码/CI 与 Find N2 设备 TRACE。模型资产登记、Android 编译或 Mock 测试均不能证明真实设备推理、索引检索和资源稳定性。
+
+### 18.7 Local E4B model-management entry is unified
+
+- E4B import/verification and load actions must both be available from the Local model settings surface.
+- Once a file is installed and SHA-256 verified, render an explicit imported/verified state; do not show a disabled import button that implies the model cannot be imported.
+- The assistant screen may show compact readiness information but must not expose duplicate E4B import/load controls.
+- The Local settings load action must call the existing Native `loadModel` contract and preserve existing entitlement, error, resource and backend behavior.
+- This is a UI ownership correction only; no new model, runtime, schema, automatic fallback or capability.

@@ -764,3 +764,10 @@ E4B 与 EmbeddingGemma 2 是本地唯一模型资产。不得让用户选择本�
 ### 19.5 验收状态边界
 
 代码/CI 验收固定模型导入、512 Token 签名、自动 Embedding 绑定、Local/Cloud UI 隔离和无 Local Reranker 配置；Find N2 仍须对固定 E4B、EmbeddingGemma 2、索引构建/查询、runtime 释放及资源占用提供真实 TRACE。设备证据缺失时继续标记 LOCAL ONLY / UNKNOWN，不得用 Flutter/Android CI 替代。
+
+## 20. Local E4B model lifecycle controls belong to Local model settings
+
+- The single management location for the fixed Gemma 4 E4B asset is **Settings → AI runtime mode → Local AI → Local model configuration**.
+- Both existing E4B operations—import/verify and load—are exposed there. When the installed asset already passes file identity and SHA-256 checks, show an explicit imported/verified state; do not present a disabled import button as if the asset were unavailable. Show the existing Native load action until Native reports the model ready.
+- The AI assistant is not a model installation or loading surface. It may display compact runtime readiness/status only; it must not duplicate E4B import or load controls. No automatic Cloud fallback or hidden model-selection flow is introduced.
+- This supersedes the earlier §19/§214/§215 wording that left the E4B load action in the assistant. It does not add a model, provider, runtime, database field, or capability.

@@ -1059,3 +1059,7 @@ Reranker 必须作为知识证据排序层的真实可配置模型能力实现�
 - Cloud 的 Provider、Model、TaskSelection、Embedding 与可选 Reranker 仍由用户独立配置；不得把 Cloud 的配置模式复制到 Local，也不得让 Local 固定配置影响 Cloud。
 - Cloud 数据传输提示只在首次切换到 Cloud runtime 时出现一次，确认写入现有 user_settings；移除常驻配置边界说明卡。既有 Provider consent 与请求分发门禁继续生效。
 - Local EmbeddingGemma 的 512 Token 输入签名属于模型固定合同，不是用户可调参数。模型导入校验成功不等于 Find N2 App 路径验收通过；设备行为仍须真实 TRACE。
+
+### 18.16 Local E4B management UI ownership
+
+For the fixed Local model stack, E4B import/verification and load are managed in Settings → AI runtime mode → Local AI → Local model configuration. An already installed and hash-verified asset must be shown as imported/verified, with the existing Native load action available while it is not ready. The AI assistant may show runtime status but must not duplicate import or load controls. This is a UI ownership correction; it does not alter Pro entitlement, model identity, signing, Native runtime behavior or DB v7.
