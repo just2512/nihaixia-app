@@ -1,90 +1,18 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:nihaisha_app/data/ai_cloud_reasoning_consent_repository.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
 import 'package:nihaisha_app/data/database_helper.dart';
-import 'package:nihaisha_app/licensing/ai_model_access_platform.dart';
-import 'package:nihaisha_app/models/ai_embedding_index_generation.dart';
-import 'package:nihaisha_app/models/ai_evidence.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
-import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
-import 'package:nihaisha_app/services/ai_cloud_embedding_app_retrieval.dart';
 import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
-import 'package:nihaisha_app/services/ai_credential_vault.dart';
-import 'package:nihaisha_app/services/ai_embedding_classic_source_catalog.dart';
-import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
+import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
 import 'package:nihaisha_app/services/ai_http_transport.dart';
-import 'package:nihaisha_app/services/ai_runtime_access_coordinator.dart';
-import 'package:nihaisha_app/services/ai_vector_index_store.dart';
-import 'package:nihaisha_app/services/entitlement_service.dart';
+import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-
-// ignore: invalid_use_of_visible_for_testing_member
-class _LiveCredentialStorage implements AiCredentialVaultStorage {
-  final Map<String, String> _values = <String, String>{};
-
-  @override
-  Future<String?> read({required String key}) async => _values[key];
-
-  @override
-  Future<void> write({required String key, required String value}) async {
-    _values[key] = value;
-  }
-
-  @override
-  Future<void> delete({required String key}) async {
-    _values.remove(key);
-  }
-}
-
-class _EnabledNativeAccessPlatform implements AiModelAccessPlatform {
-  @override
-  Future<void> setEnabled(bool enabled) async {}
-}
-
-/// The source reader returns only synthetic fixtures. It never loads the
-/// user's bundled or private knowledge base during a Provider E2E run.
-class _SyntheticEmbeddingSourceCatalog extends AiEmbeddingClassicSourceCatalog {
-  @override
-  Future<List<AiEmbeddingSourceDocument>> load() async => [
-        AiEmbeddingSourceDocument.create(
-          sourceId:
-              'synthetic-alpha:knowledge://synthetic-live-e2e/asset-alpha',
-          sourceVersion: 'synthetic-source-v1',
-          materialKind: 'synthetic_live_e2e',
-          title: 'Synthetic passage alpha',
-          sourceKey: 'synthetic-alpha',
-          sourceLabel: 'Synthetic live Provider fixture',
-          localBacklink: 'knowledge://synthetic-live-e2e/asset-alpha',
-          hasLocalBacklink: true,
-          contentCompleteness: 'complete',
-          content:
-              'Synthetic alpha passage: a blue ceramic vessel is placed beside a small river stone.',
-          assetId: 'knowledge://synthetic-live-e2e/asset-alpha',
-        ),
-        AiEmbeddingSourceDocument.create(
-          sourceId:
-              'synthetic-beta:knowledge://synthetic-live-e2e/asset-beta',
-          sourceVersion: 'synthetic-source-v1',
-          materialKind: 'synthetic_live_e2e',
-          title: 'Synthetic passage beta',
-          sourceKey: 'synthetic-beta',
-          sourceLabel: 'Synthetic live Provider fixture',
-          localBacklink: 'knowledge://synthetic-live-e2e/asset-beta',
-          hasLocalBacklink: true,
-          contentCompleteness: 'complete',
-          content:
-              'Synthetic beta passage: a copper bell hangs beside a wooden garden gate.',
-          assetId: 'knowledge://synthetic-live-e2e/asset-beta',
-        ),
-      ];
-}
 
 /// Records only endpoint and method metadata. It never retains or prints
 /// request headers, body bytes, response body bytes or Provider credentials.
@@ -105,18 +33,21 @@ class _RecordingLiveHttpClient extends http.BaseClient {
 }
 
 void main() {
-  // AiRuntimeAccessCoordinator requires WidgetsBindingObserver support.
-  // A normal Widgets binding preserves the real dart:io HttpClient; the
-  // TestWidgets binding used by widget tests installs a fake HTTP override.
-  WidgetsFlutterBinding.ensureInitialized();
-
   test(
-    'builds a synthetic Cloud Embedding index and retrieves it through App composition',
+    'standalone Cloud Embedding provider adapter uses exact model identity and persisted consent',
     () async {
+      final enabled =
+          Platform.environment['YANJI_CLOUD_EMBEDDING_E2E'] == '1';
+      if (!enabled) {
+        markTestSkipped(
+          'Set YANJI_CLOUD_EMBEDDING_E2E=1 to run the explicit live Provider E2E.',
+        );
+      }
+
       String requiredEnvironment(String key) {
         final value = Platform.environment[key];
         if (value == null || value.trim().isEmpty) {
-          throw StateError('CLOUD_EMBEDDING_APP_E2E_CONFIG_MISSING:$key');
+          throw StateError('CLOUD_EMBEDDING_E2E_CONFIG_MISSING:$key');
         }
         return value.trim();
       }
@@ -124,14 +55,15 @@ void main() {
       int positiveEnvironmentInt(String key) {
         final value = int.tryParse(requiredEnvironment(key));
         if (value == null || value <= 0) {
-          throw StateError('CLOUD_EMBEDDING_APP_E2E_CONFIG_INVALID:$key');
+          throw StateError('CLOUD_EMBEDDING_E2E_CONFIG_INVALID:$key');
         }
         return value;
       }
 
       if (requiredEnvironment('YANJI_CLOUD_EMBEDDING_E2E_CONFIRM') != 'yes') {
-        throw StateError('CLOUD_EMBEDDING_APP_E2E_EXPLICIT_OPT_IN_REQUIRED');
+        throw StateError('CLOUD_EMBEDDING_E2E_EXPLICIT_OPT_IN_REQUIRED');
       }
+
       final baseUrl = requiredEnvironment('YANJI_CLOUD_EMBEDDING_E2E_BASE_URL');
       final apiKey = requiredEnvironment('YANJI_CLOUD_EMBEDDING_E2E_API_KEY');
       final modelIdentifier =
@@ -147,7 +79,7 @@ void main() {
         'YANJI_CLOUD_EMBEDDING_E2E_MAX_BATCH_ITEMS',
       );
       if (maxBatchItems < 2) {
-        throw StateError('CLOUD_EMBEDDING_APP_E2E_BATCH_LIMIT_TOO_SMALL');
+        throw StateError('CLOUD_EMBEDDING_E2E_BATCH_LIMIT_TOO_SMALL');
       }
 
       final baseUri = Uri.tryParse(baseUrl);
@@ -157,151 +89,116 @@ void main() {
           baseUri.userInfo.isNotEmpty ||
           baseUri.hasQuery ||
           baseUri.hasFragment) {
-        throw StateError('CLOUD_EMBEDDING_APP_E2E_BASE_URL_INVALID');
+        throw StateError('CLOUD_EMBEDDING_E2E_BASE_URL_INVALID');
       }
 
       sqfliteFfiInit();
       final databaseDirectory = await Directory.systemTemp.createTemp(
-        'yanji-live-cloud-embedding-app-e2e-',
+        'yanji-live-cloud-embedding-provider-e2e-',
       );
       // ignore: invalid_use_of_visible_for_testing_member
       DatabaseHelper.configureTestDatabase(
-        'yanji-live-cloud-embedding-app-e2e.db',
+        'yanji-live-cloud-embedding-provider-e2e.db',
         factory: databaseFactoryFfi,
         directoryPath: databaseDirectory.path,
       );
 
-      AiRuntimeAccessCoordinator? accessCoordinator;
-      ValueNotifier<EntitlementSnapshot>? entitlement;
-      ValueNotifier<bool>? aiEnabled;
       AiHttpTransport? transport;
-      AiCloudEmbeddingAppRetrieval? appRetrieval;
       try {
         final repository = AiModelConfigRepository();
         final consentRepository = AiCloudReasoningConsentRepository();
-        // ignore: invalid_use_of_visible_for_testing_member
-        final vault = AiCredentialVault.forTesting(
-          storage: _LiveCredentialStorage(),
-          platform: TargetPlatform.windows,
-        );
-        final credentialReference = await vault.createCredential(apiKey);
         final provider = AiProviderConfig(
           providerId: 'yanji-live-cloud-embedding-provider',
           displayName: 'Live Cloud Embedding Provider',
           protocolAdapterId: AiOpenAiEmbeddingAdapter.adapterIdentity,
           baseUrl: baseUrl,
-          credentialRef: credentialReference,
         );
         await repository.saveProvider(provider);
-        await repository.saveModelConfig(
-          AiModelConfig(
-            modelConfigId: 'yanji-live-cloud-embedding-model',
-            displayName: 'Live Cloud Embedding model',
-            taskKind: AiTaskKind.embedding,
-            runtimeKind: AiRuntimeKind.cloud,
-            modelIdentifier: modelIdentifier,
-            providerId: provider.providerId,
-            apiProtocolId: AiOpenAiEmbeddingAdapter.protocolIdentity,
-            modelFingerprint: modelFingerprint,
-            tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
-            tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
-            maxInputTokens: maxInputTokens,
-            embeddingDimension: dimension,
-            embeddingNormalization: 'l2',
-            maxBatchItems: maxBatchItems,
-          ),
-        );
-        await repository.saveTaskSelection(
-          AiTaskModelSelection(
-            taskKind: AiTaskKind.embedding,
-            selectionMode: AiTaskModelSelectionMode.explicit,
-            modelConfigId: 'yanji-live-cloud-embedding-model',
-          ),
+
+        final model = AiModelConfig(
+          modelConfigId: 'yanji-live-cloud-embedding-model',
+          displayName: 'Live Cloud Embedding model',
+          taskKind: AiTaskKind.embedding,
+          runtimeKind: AiRuntimeKind.cloud,
+          modelIdentifier: modelIdentifier,
+          providerId: provider.providerId,
+          apiProtocolId: AiOpenAiEmbeddingAdapter.protocolIdentity,
+          modelFingerprint: modelFingerprint,
+          tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
+          tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
+          maxInputTokens: maxInputTokens,
+          embeddingDimension: dimension,
+          embeddingNormalization: 'l2',
+          maxBatchItems: maxBatchItems,
         );
         await consentRepository.saveForProvider(
           provider,
           allowUserText: true,
           allowSessionState: false,
-          allowKnowledge: true,
+          allowKnowledge: false,
         );
+        final consent = await consentRepository.loadForProvider(provider);
+        expect(consent, isNotNull);
+        expect(consent!.allowUserText, isTrue);
+        expect(consent.allowKnowledge, isFalse);
 
-        entitlement = ValueNotifier<EntitlementSnapshot>(
-          EntitlementSnapshot(
-            status: EntitlementServiceStatus.active,
-            aiAccess: true,
-          ),
+        final tokenizer = await AiCl100kBaseTokenizer.load();
+        expect(tokenizer.isExact, isTrue);
+        const inputs = <String>[
+          'Synthetic user-text fixture: a blue ceramic vessel beside a river stone.',
+          'Synthetic user-text fixture: a copper bell beside a wooden garden gate.',
+        ];
+        final tokenCounts = await Future.wait(
+          inputs.map(tokenizer.countTokens),
         );
-        aiEnabled = ValueNotifier<bool>(true);
-        accessCoordinator = AiRuntimeAccessCoordinator(
-          entitlementListenable: entitlement,
-          readEntitlement: () => entitlement!.value,
-          settingsListenable: aiEnabled,
-          readAiEnabled: () => aiEnabled!.value,
-          nativeAccessPlatform: _EnabledNativeAccessPlatform(),
-          refreshEntitlement: () async {},
-        );
-        await accessCoordinator.initialize();
+        expect(tokenCounts.every((count) => count > 0), isTrue);
+        expect(tokenCounts.every((count) => count <= maxInputTokens), isTrue);
 
         final liveClient = _RecordingLiveHttpClient();
         transport = AiHttpTransport(client: liveClient);
-        final sourceCatalog = _SyntheticEmbeddingSourceCatalog();
-        appRetrieval = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
-          accessCoordinator: accessCoordinator,
-          repository: repository,
-          credentialVault: vault,
-          httpTransport: transport,
-          sourceCatalog: sourceCatalog,
+        final adapter = AiOpenAiEmbeddingAdapter(
+          transport: transport,
+          loadConsent: consentRepository.loadForProvider,
         );
-        if (appRetrieval == null) {
-          throw StateError('CLOUD_EMBEDDING_APP_E2E_RETRIEVAL_NOT_CREATED');
-        }
-
-        final result = await appRetrieval.retrieveIfConfigured(
-          requestId: 'cloud-embedding-live-e2e-request',
-          originalQuery: 'Which synthetic passage describes the blue vessel?',
-          embeddingQuery: 'blue vessel near a river stone',
-          queryId: 'cloud-embedding-live-e2e-query',
-          topK: 2,
+        final resolved = AiResolvedTaskModel(
+          requestedTaskKind: AiTaskKind.embedding,
+          selectionMode: AiTaskModelSelectionMode.explicit,
+          modelConfig: model,
+          provider: provider,
         );
-        if (result == null) {
-          throw StateError('CLOUD_EMBEDDING_APP_E2E_RESULT_NOT_CONFIGURED');
-        }
-        final activeSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
-        expect(
-          activeSnapshot?.generation.status,
-          AiEmbeddingIndexGenerationStatus.active,
+        final response = await adapter.invoke(
+          model: resolved,
+          request: AiCloudEmbeddingRequest(
+            inputs: inputs,
+            tokenCounts: tokenCounts,
+            dataScope: AiCloudEmbeddingDataScope.userText,
+          ),
+          credential: apiKey,
         );
-        expect(result.status, CandidateEvidenceBatchStatus.retrieved);
-        expect(result.requestId, 'cloud-embedding-live-e2e-request');
-        expect(result.originalQuery, 'Which synthetic passage describes the blue vessel?');
-        expect(result.candidates, hasLength(2));
-        expect(
-          result.candidates.map((candidate) => candidate.sourceId).toSet(),
-          {
-            'synthetic-alpha:knowledge://synthetic-live-e2e/asset-alpha',
-            'synthetic-beta:knowledge://synthetic-live-e2e/asset-beta',
-          },
-        );
-        for (final candidate in result.candidates) {
-          expect(candidate.origin, CandidateEvidenceOrigin.appData);
-          expect(candidate.retrievalMethod, 'AI_EMBEDDING_VECTOR');
-          expect(candidate.verificationStatus, 'UNKNOWN');
-          expect(candidate.localBacklink, startsWith('knowledge://synthetic-live-e2e/'));
+        expect(response, isA<AiCloudEmbeddingResponse>());
+        final embeddings = response as AiCloudEmbeddingResponse;
+        expect(embeddings.dimension, dimension);
+        expect(embeddings.embeddings, hasLength(inputs.length));
+        for (final vector in embeddings.embeddings) {
+          expect(vector, hasLength(dimension));
+          expect(vector.every((value) => value.isFinite), isTrue);
+          final norm = vector.fold<double>(
+            0,
+            (sum, value) => sum + value * value,
+          );
+          expect(norm, closeTo(1, 1e-5));
         }
 
         final basePath = baseUri.path.replaceFirst(RegExp(r'/+$'), '');
-        expect(liveClient.requestedUris, hasLength(2));
-        expect(liveClient.requestedMethods, <String>['POST', 'POST']);
+        expect(liveClient.requestedUris, hasLength(1));
+        expect(liveClient.requestedMethods, <String>['POST']);
+        expect(liveClient.requestedUris.single.scheme, 'https');
         expect(
-          liveClient.requestedUris.map((uri) => uri.path).toList(),
-          <String>['$basePath/embeddings', '$basePath/embeddings'],
+          liveClient.requestedUris.single.path,
+          '$basePath/embeddings',
         );
       } finally {
-        appRetrieval?.dispose();
-        if (appRetrieval == null) transport?.close();
-        accessCoordinator?.dispose();
-        entitlement?.dispose();
-        aiEnabled?.dispose();
+        transport?.close();
         // ignore: invalid_use_of_visible_for_testing_member
         await DatabaseHelper.closeTestDatabase();
         if (await databaseDirectory.exists()) {

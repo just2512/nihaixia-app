@@ -1,8 +1,10 @@
 import '../utils/ai_model_config_validation.dart';
 import 'ai_model_config.dart';
 
-/// Metadata for user-imported retrieval models and explicitly registered
-/// legacy Native model assets. Model bytes are never stored in SQLite.
+/// Metadata for installed retrieval models and explicitly registered legacy
+/// Native model assets. Model bytes are never stored in SQLite. The schema-v10
+/// `user_import` source category is retained for App-managed imports; the true
+/// provisioning origin is recorded in the asset manifest and notice.
 class AiLocalModelAsset {
   AiLocalModelAsset({
     required this.localAssetId,
@@ -124,6 +126,8 @@ class AiLocalModelAsset {
   final String localAssetId;
   final String modelIdentifier;
   final AiTaskKind taskKind;
+  /// Schema-v10 source category. App-managed downloads retain `user_import`
+  /// for database compatibility; manifestJson records their true origin.
   final String assetSource;
   final String runtimeAdapterId;
   final String modelFormat;

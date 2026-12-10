@@ -6214,3 +6214,12 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - E4B import availability is governed by verified installed asset state and in-flight operations, not a stale Native `ready` flag. A stale ready flag must not disable import when the asset is absent or unverified.
 - No model, provider, runtime, database schema, entitlement, consent or dispatch behavior changes.
 - Regression covers absence of the boundary card in both scopes and import availability for an unverified asset.
+
+## 218. 2026-12-10 App-managed fixed Local EmbeddingGemma
+
+- **固定资产：** EmbeddingGemma 2 Text 270M 固定 revision `8c9f652b5233a80313d5c848f3656e492cf0397f`，文件长度 `164626432` bytes，SHA-256 `2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb`；输入签名固定 512 Token，768 维、L2、batch=1。用户不选择、不导入、不配置。
+- **Provisioning：** 仅在 Pro `ai_access` 已授权且 AI 总开关开启时，由知识检索入口触发 Native 固定版本下载；已有文件先校验并复用，缺失/损坏才重新下载。长度、SHA、LiteRT-LM 签名和输入签名全部通过后，才原子安装到 app-private 目录并登记固定 ModelConfig/Embedding TaskSelection。
+- **调用边界：** Native 下载通过既有 `runAiTask(requiresAiAccess=true)` 门禁和串行任务队列；无授权时不下载、不加载、不推理，返回既有确定性/Legacy 检索路径。知识库文档向量和查询向量都使用 Local EmbeddingGemma；文本生成选择 Cloud 不改变向量执行路径。Cloud Provider/Model/TaskSelection（含原有 Cloud Embedding/Reranker 配置）继续保留，不作为 App 知识库向量执行路径。
+- **数据库兼容：** 保持 schema v10，不新增表、列或授权字段。既有 `asset_source` CHECK 仅允许 `user_import` / `legacy_native`，因此 App 管理下载沿用 v10 兼容值 `user_import`；真实来源明确写入 manifest/payload 的 `provisioning_source=app_managed_download`，不得将兼容值解释为用户手工导入。
+- **Local 模型边界：** 本地仍只有 Gemma 4 E4B 与 EmbeddingGemma 2；不增加 Local Reranker，不开放 Embedding 模型导入入口、TaskSelection 或 Token 参数。重排继续使用 `SourceAwareLegacyEvidenceRanker`。
+- **验收状态：** 本分支已实现代码和回归覆盖；PR CI 尚待本分支最终 SHA 的完整结果。Find N2 生产 App 的真实下载/复用、生产索引构建/查询、E4B 多模态、runtime 释放与资源占用 TRACE 仍为 **MISSING / UNKNOWN**，Android CI 不替代设备验收。

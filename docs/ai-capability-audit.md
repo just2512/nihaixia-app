@@ -521,11 +521,11 @@ Reranker 只处理本轮已召回且有界的 CandidateEvidence；输出必须�
 
 本节覆盖本文件 §18.1、§18.4、§18.5 中有关 Local 模型可由用户选择、Local Reranker 必须实现的冲突描述。Cloud 的 Provider/Model/TaskSelection 规则保持不变。
 
-1. Local 文本推理、图片理解、音频理解固定使用 Gemma 4 E4B；Local Embedding 固定使用 EmbeddingGemma 2 Text 270M，输入签名固定 512 Token。导入成功后由 App 自动登记并绑定唯一 Local Embedding 配置。
+1. Local 文本推理、图片理解、音频理解固定使用 Gemma 4 E4B；Local Embedding 固定使用 EmbeddingGemma 2 Text 270M，输入签名固定 512 Token。只有 Pro `ai_access` 授权后，App 才在知识检索首次调用中从固定 revision 自动下载到应用私有目录，校验 SHA-256/长度/LiteRT-LM 签名后登记并绑定唯一内部 Local Embedding 配置；用户不选择、不导入。未授权不下载，保持现有检索路径。
 2. 用户不得选择 Local 模型、Local Provider、Local TaskSelection 或最大输入 Token；Local 设置只管理上述两个固定模型资产及必要运行状态，不提供云端式任务配置边界。
 3. 不实施 Local Reranker，不增加第三个本地模型、Native runtime、模型导入/选择入口或 Find N2 Reranker 设备验收。继续使用 SourceAwareLegacyEvidenceRanker 确定性排序。
 4. Cloud 的 Provider、Model、TaskSelection、Cloud Embedding 与可选 Cloud Reranker 继续独立配置和验收，不得复制 Local 的固定模型约束到 Cloud，也不得把 Cloud 选择映射回 Local。
-5. E4B 与 EmbeddingGemma 2 的导入入口位于 Settings → AI runtime → Local AI → Local model settings；对话页不承担模型导入。EmbeddingGemma 输入签名固定 512 Token，不得要求用户输入该值。
+5. 只有 E4B 导入/加载入口位于 Settings → AI runtime → Local AI → Local model settings；EmbeddingGemma 是 App 管理的隐藏固定资产，不提供用户导入或模型配置入口。Cloud 生成不改变本地知识库向量路径，知识库向量始终使用 Local EmbeddingGemma。
 6. Cloud 数据提示仅在首次切换到 Cloud runtime 时出现一次，并使用现有 user_settings 保存确认；不保留常驻配置边界卡，不改变 Provider 专项 consent 与每次 dispatch 的安全门禁。
 7. 验收必须区分源码/CI 与 Find N2 设备 TRACE。模型资产登记、Android 编译或 Mock 测试均不能证明真实设备推理、索引检索和资源稳定性。
 

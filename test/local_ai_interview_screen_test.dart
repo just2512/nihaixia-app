@@ -14,6 +14,7 @@ import 'package:nihaisha_app/data/formula_repository.dart';
 import 'package:nihaisha_app/engine/diagnostic_engine.dart';
 import 'package:nihaisha_app/models/assistant_message_metadata.dart';
 import 'package:nihaisha_app/models/ai_evidence.dart';
+import 'package:nihaisha_app/models/ai_local_model_asset.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_cloud_image_request.dart';
 import 'package:nihaisha_app/models/ai_cloud_audio_request.dart';
@@ -37,6 +38,7 @@ import 'package:nihaisha_app/services/local_ai_transcript_restore_policy.dart';
 import 'package:nihaisha_app/services/tcm_interview_conversation_controller.dart';
 import 'package:nihaisha_app/services/ai_trace.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_app_retrieval.dart';
+import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
 import 'package:nihaisha_app/services/ai_cloud_reranker_app_integration.dart';
 import 'package:nihaisha_app/services/ai_cloud_reranker_adapter.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
@@ -1449,6 +1451,54 @@ class _UnexpectedStatusFailureService extends LocalAiService {
   }
 }
 
+AiResolvedTaskModel _localEmbeddingResolved() {
+  const fingerprint =
+      '2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb';
+  const revision = '8c9f652b5233a80313d5c848f3656e492cf0397f';
+  final asset = AiLocalModelAsset(
+    localAssetId: 'embeddinggemma2_text_270m_8c9f652',
+    modelIdentifier: 'litert-community/embeddinggemma-2-text-270m-litert-lm',
+    taskKind: AiTaskKind.embedding,
+    assetSource: 'user_import',
+    runtimeAdapterId: AiLocalEmbeddingGatewayAdapter.adapterIdentity,
+    modelFormat: AiLocalEmbeddingGatewayAdapter.protocolIdentity,
+    privateRelativePath: 'ai_models/embeddinggemma-2-text-270m.litertlm',
+    byteLength: 164626432,
+    sha256: fingerprint,
+    manifestJson: '{}',
+    installStatus: 'installed',
+    modelRevision: revision,
+    tokenizerId: 'embeddinggemma_sentencepiece',
+    tokenizerRevision: revision,
+    maxInputTokens: 512,
+    embeddingDimension: 768,
+    embeddingNormalization: 'l2',
+    maxBatchItems: 1,
+  );
+  final model = AiModelConfig(
+    modelConfigId: 'model_embeddinggemma2_text_270m_8c9f652',
+    displayName: 'EmbeddingGemma 2 Text 270M',
+    taskKind: AiTaskKind.embedding,
+    runtimeKind: AiRuntimeKind.local,
+    modelIdentifier: asset.modelIdentifier,
+    localAssetId: asset.localAssetId,
+    modelRevision: revision,
+    modelFingerprint: fingerprint,
+    tokenizerId: asset.tokenizerId,
+    tokenizerRevision: revision,
+    maxInputTokens: 512,
+    embeddingDimension: 768,
+    embeddingNormalization: 'l2',
+    maxBatchItems: 1,
+  );
+  return AiResolvedTaskModel(
+    requestedTaskKind: AiTaskKind.embedding,
+    selectionMode: AiTaskModelSelectionMode.explicit,
+    modelConfig: model,
+    localAsset: asset,
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory screenTestDatabaseDirectory;
@@ -1621,38 +1671,12 @@ void main() {
     },
   );
   testWidgets(
-    'Cloud Embedding receives only the current user turn, not earlier conversation history',
+    'App knowledge-base EmbeddingGemma receives only the current user turn, not earlier conversation history',
     (tester) async {
       const previousTurn = '之前我们聊过天气和行程';
       const currentTurn = '中药柴胡的传统功用是什么？';
       final service = _TextSendService();
-      final model = AiModelConfig(
-        modelConfigId: 'screen-cloud-embedding-model',
-        displayName: 'Screen Cloud Embedding',
-        taskKind: AiTaskKind.embedding,
-        runtimeKind: AiRuntimeKind.cloud,
-        modelIdentifier: 'screen-embedding-model',
-        providerId: 'screen-provider',
-        apiProtocolId: AiOpenAiEmbeddingAdapter.protocolIdentity,
-        modelFingerprint: 'screen-embedding-fingerprint',
-        tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
-        tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
-        maxInputTokens: 8192,
-        embeddingDimension: 3,
-        embeddingNormalization: 'l2',
-        maxBatchItems: 8,
-      );
-      final resolved = AiResolvedTaskModel(
-        requestedTaskKind: AiTaskKind.embedding,
-        selectionMode: AiTaskModelSelectionMode.explicit,
-        modelConfig: model,
-        provider: AiProviderConfig(
-          providerId: 'screen-provider',
-          displayName: 'Screen Provider',
-          protocolAdapterId: AiOpenAiEmbeddingAdapter.adapterIdentity,
-          baseUrl: 'https://screen.example.test/v1',
-        ),
-      );
+      final resolved = _localEmbeddingResolved();
       final receivedEmbeddingQueries = <String>[];
       final receivedOriginalQueries = <String>[];
       final retrieval = AiCloudEmbeddingAppRetrieval.forTesting(
@@ -7543,38 +7567,11 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
   });
 
   testWidgets(
-    'Stage 7 Cloud Embedding sends only the current authored turn, not history',
+    'Stage 7 App EmbeddingGemma sends only the current authored turn, not history',
     (tester) async {
       final store = _MemoryConversationStore();
       final service = _TextSendService();
-      final provider = AiProviderConfig(
-        providerId: 'app-embedding-provider',
-        displayName: 'App Embedding Provider',
-        protocolAdapterId: AiOpenAiEmbeddingAdapter.adapterIdentity,
-        baseUrl: 'https://embedding.example.test/v1',
-      );
-      final model = AiModelConfig(
-        modelConfigId: 'app-embedding-model',
-        displayName: 'App Cloud Embedding',
-        taskKind: AiTaskKind.embedding,
-        runtimeKind: AiRuntimeKind.cloud,
-        modelIdentifier: 'embedding-model',
-        providerId: provider.providerId,
-        apiProtocolId: AiOpenAiEmbeddingAdapter.protocolIdentity,
-        modelFingerprint: 'app-embedding-fingerprint',
-        tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
-        tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
-        maxInputTokens: 8192,
-        embeddingDimension: 3,
-        embeddingNormalization: 'l2',
-        maxBatchItems: 16,
-      );
-      final resolvedModel = AiResolvedTaskModel(
-        requestedTaskKind: AiTaskKind.embedding,
-        selectionMode: AiTaskModelSelectionMode.explicit,
-        modelConfig: model,
-        provider: provider,
-      );
+      final resolvedModel = _localEmbeddingResolved();
       final originalQueries = <String>[];
       final embeddingQueries = <String>[];
       final cloudRetrieval = AiCloudEmbeddingAppRetrieval.forTesting(

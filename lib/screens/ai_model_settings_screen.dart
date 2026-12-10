@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 
 import '../data/ai_model_config_repository.dart';
 import '../data/ai_cloud_reasoning_consent_repository.dart';
@@ -9,7 +8,6 @@ import '../models/ai_provider_config.dart';
 import '../models/ai_cloud_reasoning_consent.dart';
 import '../models/ai_task_model_selection.dart';
 import '../services/ai_credential_vault.dart';
-import '../services/local_ai_embedding_asset_import_service.dart';
 import '../widgets/local_ai_backend_settings_tile.dart';
 import '../utils/fold_aware_routes.dart';
 
@@ -29,20 +27,17 @@ class AiModelSettingsScreen extends StatefulWidget {
     AiCredentialVault? credentialVault,
     AiCloudReasoningConsentRepository? consentRepository,
     AiModelSettingsAsyncExecutor? asyncExecutor,
-    LocalAiEmbeddingAssetImportService? embeddingAssetImportService,
   })  : _runtimeScope = runtimeScope,
         _repository = repository,
         _credentialVault = credentialVault,
         _consentRepository = consentRepository,
-        _asyncExecutor = asyncExecutor,
-        _embeddingAssetImportService = embeddingAssetImportService;
+        _asyncExecutor = asyncExecutor;
 
   final AiRuntimeKind? _runtimeScope;
   final AiModelConfigRepository? _repository;
   final AiCredentialVault? _credentialVault;
   final AiCloudReasoningConsentRepository? _consentRepository;
   final AiModelSettingsAsyncExecutor? _asyncExecutor;
-  final LocalAiEmbeddingAssetImportService? _embeddingAssetImportService;
 
   @override
   State<AiModelSettingsScreen> createState() => _AiModelSettingsScreenState();
@@ -57,14 +52,9 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
       widget._repository ?? AiModelConfigRepository();
   late final AiCloudReasoningConsentRepository _consentRepository =
       widget._consentRepository ?? AiCloudReasoningConsentRepository();
-  late final LocalAiEmbeddingAssetImportService _embeddingAssetImportService =
-      widget._embeddingAssetImportService ??
-      LocalAiEmbeddingAssetImportService(repository: _repository);
-
   AiCredentialVault? _vault;
   String? _vaultError;
   bool _loading = true;
-  bool _importingLocalEmbedding = false;
   List<AiProviderConfig> _providers = const [];
   List<AiModelConfig> _models = const [];
   List<AiLocalModelAsset> _assets = const [];
@@ -303,8 +293,11 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         .where((model) => model.runtimeKind == AiRuntimeKind.cloud)
         .toList();
     final localModels = _models
-        .where((model) => model.runtimeKind == AiRuntimeKind.local)
+        .where((model) =>
+            model.runtimeKind == AiRuntimeKind.local && model.taskKind.isGenerative)
         .toList();
+    final visibleLocalAssets =
+        _assets.where((asset) => asset.taskKind.isGenerative).toList();
     return Scaffold(
       appBar: AppBar(
         title: Text(widget._runtimeScope == AiRuntimeKind.local
@@ -378,45 +371,9 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                       ),
                     ...localModels.map(_modelTile),
                     const SizedBox(height: 8),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('EmbeddingGemma 文件导入',
-                                style: theme.textTheme.titleMedium),
-                            const SizedBox(height: 8),
-                            const Text(
-                              '当前仅支持固定版本 EmbeddingGemma 2 Text 270M，输入签名固定为 512 Token。'
-                              '文件会在设备端校验 SHA-256、LiteRT-LM 模型签名和输入长度后，登记到现有模型资产库。'
-                              '此操作只导入和校验文件，不代表推理或 Find N2 App 路径已验收。'
-                              '本地候选重排沿用现有确定性来源排序，不安装第三个本地模型。',
-                            ),
-                            const SizedBox(height: 12),
-                            Align(
-                              alignment: Alignment.centerLeft,
-                              child: OutlinedButton.icon(
-                                key: const ValueKey('import-local-embedding-model'),
-                                onPressed: defaultTargetPlatform == TargetPlatform.android &&
-                                        !_importingLocalEmbedding
-                                    ? _importLocalEmbeddingAsset
-                                    : null,
-                                icon: const Icon(Icons.file_open_outlined),
-                                label: Text(_importingLocalEmbedding
-                                    ? '正在导入…'
-                                    : '导入 EmbeddingGemma 2 Text 270M'),
-                              ),
-                            ),
-                            if (defaultTargetPlatform != TargetPlatform.android)
-                              const Text('本地 Embedding 文件导入仅支持 Android。'),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (_assets.isNotEmpty) ...[
+                    if (visibleLocalAssets.isNotEmpty) ...[
                       _header(context, '已登记的本地资产'),
-                      ..._assets.map(_assetTile),
+                      ...visibleLocalAssets.map(_assetTile),
                     ],
                   ],
                   if (widget._runtimeScope != AiRuntimeKind.local) ...[
@@ -738,50 +695,6 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
             : null,
       ),
     );
-  }
-
-  Future<void> _importLocalEmbeddingAsset() async {
-    if (_importingLocalEmbedding) return;
-    setState(() => _importingLocalEmbedding = true);
-    try {
-      final asset = await _execute(
-        () => _embeddingAssetImportService.importModel(
-        ),
-      );
-      if (asset == null || !mounted) return;
-      final modelConfigId = 'model_' + asset.localAssetId;
-      await _execute(() => _repository.saveModelConfig(AiModelConfig(
-        modelConfigId: modelConfigId,
-        displayName: 'EmbeddingGemma 2 Text 270M',
-        taskKind: AiTaskKind.embedding,
-        runtimeKind: AiRuntimeKind.local,
-        modelIdentifier: asset.modelIdentifier,
-        localAssetId: asset.localAssetId,
-        enabled: true,
-        modelRevision: asset.modelRevision,
-        modelFingerprint: asset.sha256,
-        tokenizerId: asset.tokenizerId,
-        tokenizerRevision: asset.tokenizerRevision,
-        maxInputTokens: asset.maxInputTokens,
-        embeddingDimension: asset.embeddingDimension,
-        embeddingNormalization: asset.embeddingNormalization,
-        maxBatchItems: asset.maxBatchItems,
-      )));
-      await _execute(() => _repository.saveTaskSelection(AiTaskModelSelection(
-        taskKind: AiTaskKind.embedding,
-        selectionMode: AiTaskModelSelectionMode.explicit,
-        modelConfigId: modelConfigId,
-      )));
-      await _reload();
-      if (!mounted) return;
-      _message(
-        'EmbeddingGemma 2 已按固定 512 Token 输入签名导入，并自动绑定 Embedding 任务。',
-      );
-    } catch (error) {
-      _message('导入本地 Embedding 模型失败：' + _safeError(error));
-    } finally {
-      if (mounted) setState(() => _importingLocalEmbedding = false);
-    }
   }
 
   Widget _assetTile(AiLocalModelAsset asset) => Card(

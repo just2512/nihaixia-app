@@ -739,7 +739,7 @@ PASS 必须有设备、系统、App commit SHA、模型 manifest/SHA、runtime/b
 | 文本推理 | Gemma 4 E4B | 不提供模型选择；在本地模型设置中导入/校验固定资产 |
 | 图片理解 | Gemma 4 E4B | 不提供独立模型选择，沿用 E4B 既有多模态路径 |
 | 音频理解 | Gemma 4 E4B | 不提供独立模型选择，沿用 E4B 既有多模态路径 |
-| Embedding | EmbeddingGemma 2 Text 270M | 固定模型；输入签名固定 512 Token；导入校验成功后自动绑定唯一 Local Embedding 配置，不再要求用户填写 token 或选择模型 |
+| Embedding | EmbeddingGemma 2 Text 270M | App 固定管理；具备 Pro `ai_access` 后在知识检索首次调用时自动下载并校验，512 Token 固定；自动绑定唯一内部 Local Embedding 配置，用户不选择、不导入、不配置 |
 | Reranking | 不安装本地模型 | 沿用 SourceAwareLegacyEvidenceRanker 确定性排序；不增加第三个模型、Native runtime、导入入口或 Local TaskSelection |
 
 E4B 与 EmbeddingGemma 2 是本地唯一模型资产。不得让用户选择本地 Provider、模型 ID、任务模型分配或最大输入 Token；不得新增第三个本地 Reranker。Local 固定模型映射由 App 内部确定性代码维护，不需要向用户暴露配置边界或云端式任务分配表。
@@ -747,13 +747,14 @@ E4B 与 EmbeddingGemma 2 是本地唯一模型资产。不得让用户选择本�
 ### 19.2 本地模型设置 UI
 
 - Gemma 4 E4B 导入入口放在「设置 → AI 运行方式 → 本地 AI → 本地模型配置」，与 E4B 运行状态/后端状态同处一页；AI 对话页只保留当前会话所需的加载/释放操作，不承担模型文件导入。
-- EmbeddingGemma 2 导入也放在同一 Local 模型设置页；导入器内置固定 512 Token 签名，不展示可编辑最大 Token 输入框。
-- 导入时仍须执行文件大小、SHA-256、模型签名/输入签名及资产登记校验。自动绑定只表示固定配置已登记，不代表 Find N2 App 路径或索引构建已通过设备验收。
+- EmbeddingGemma 2 是 App 内部固定资产，不在 Local/Cloud 设置页显示导入入口、模型清单或 TaskSelection。具备 Pro `ai_access` 时，App 在知识检索调用中自动从固定不可变 revision 下载到应用私有目录，完成文件长度、SHA-256、LiteRT-LM 模型签名及 512 Token 输入签名校验后自动登记和绑定。
+- 数据库保持 schema v10；`asset_source` 沿用既有 `user_import` 兼容枚举，不新增表/列/版本，实际下载来源由资产 manifest 的 `provisioning_source=app_managed_download` 与 notice 留痕。该字段兼容仅为数据库约束，不代表用户实际执行了导入。
+- App-managed 下载使用固定 revision `8c9f652b5233a80313d5c848f3656e492cf0397f`、文件长度 `164626432` bytes、SHA-256 `2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb`；校验完成后才原子写入应用私有目录并登记固定内部 ModelConfig/Embedding 绑定。模型不随 APK 增大，首次获授权检索需要下载约 165 MB；文件已验证存在时复用，不要求用户选择/导入。自动绑定只表示资产和配置已登记，不代表 Find N2 App 路径或索引构建已通过设备验收。
 - Local 设置不展示 Cloud Provider、Cloud Model、五任务选择器或可编辑本地模型清单。现有 E4B GPU/CPU 后端状态/控制继续沿用既有实现，不改变其运行时语义。
 
 ### 19.3 Cloud 配置与披露边界
 
-- Cloud 仍独立提供 Provider、Model、Cloud TaskSelection 与云端 Embedding/Reranker 的配置能力；Local 固定映射不改变 Cloud 的配置合同。
+- Cloud 仍独立提供 Provider、Model、Cloud TaskSelection（包括既有 Cloud Embedding/Reranker 配置）；这些 Cloud 能力不作为 App 知识库向量路径。知识库文档向量与查询向量始终使用 App 内部固定的 Local EmbeddingGemma 2，即使文本生成选择 Cloud，也不读取 Cloud Embedding 配置、不调用供应商 Embedding 接口。
 - 删除模型配置页常驻的「配置边界」说明卡。用户首次将 AI 运行方式切换为 Cloud 时，显示一次简洁数据传输提示；确认后写入现有 user_settings 键值，不新增数据库 schema。后续切换不重复提示。
 - 该一次性提示仅为运行方式提示，不替代既有 Provider 专项授权、数据同意和请求分发时的门禁，也不得绕过它们。
 
@@ -763,7 +764,7 @@ E4B 与 EmbeddingGemma 2 是本地唯一模型资产。不得让用户选择本�
 
 ### 19.5 验收状态边界
 
-代码/CI 验收固定模型导入、512 Token 签名、自动 Embedding 绑定、Local/Cloud UI 隔离和无 Local Reranker 配置；Find N2 仍须对固定 E4B、EmbeddingGemma 2、索引构建/查询、runtime 释放及资源占用提供真实 TRACE。设备证据缺失时继续标记 LOCAL ONLY / UNKNOWN，不得用 Flutter/Android CI 替代。
+代码/CI 验收 App-managed 固定模型下载/校验、`ai_access` 门禁、未授权不下载、512 Token 签名、自动 Embedding 绑定、Local/Cloud UI 隔离和无 Local Reranker 配置；Cloud 生成时知识库向量仍走 Local EmbeddingGemma，不调用 Cloud Embedding。Find N2 仍须对固定 E4B、EmbeddingGemma 2、生产知识索引构建/查询、runtime 释放及资源占用提供真实 TRACE。设备证据缺失时继续标记 LOCAL ONLY / UNKNOWN，不得用 Flutter/Android CI 替代。
 
 ## 20. Local E4B model lifecycle controls belong to Local model settings
 

@@ -34,10 +34,7 @@ class MainActivity : FlutterActivity() {
     private val expectedModelBytes = 3_659_530_240L
     private val expectedModelSha256 = "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0"
     private val modelImportRequestCode = 8427
-    private val embeddingModelImportRequestCode = 8428
     private var pendingModelImportResult: MethodChannel.Result? = null
-    private var pendingEmbeddingModelImportResult: MethodChannel.Result? = null
-    private var pendingEmbeddingMaxInputTokens: Int? = null
     private val localAiChannel = "com.nihaisha.app/local_ai"
     // Process-memory only. It starts closed after process death and survives Activity recreation.
     private val aiModelAccessGate = AiModelAccessGate.process
@@ -197,10 +194,12 @@ class MainActivity : FlutterActivity() {
                         runAiTask(result) { updateBackendPreference(requestedBackend) }
                     }
                     "importModel" -> beginModelImport(result)
-                    "importEmbeddingModel" -> beginEmbeddingModelImport(
+                    "ensureBundledEmbeddingModel" -> runAiTask(
                         result,
-                        call.argument<Int>("max_input_tokens")
-                    )
+                        requiresAiAccess = true
+                    ) {
+                        ensureBundledEmbeddingModel()
+                    }
                     "getEmbeddingModelStatus" -> runAiTask(result) {
                         embeddingModelStatus()
                     }
@@ -636,49 +635,56 @@ class MainActivity : FlutterActivity() {
         )
     }
 
-    private fun beginEmbeddingModelImport(
-        result: MethodChannel.Result,
-        maxInputTokens: Int?
-    ) {
-        if (aiTasks.releaseFailure() != null) {
-            result.error(
-                "LOCAL_AI_RUNTIME_RELEASE_FAILED",
-                "上一 Activity 的本地模型资源释放失败；请强制停止 App 进程后重新打开。",
-                null
+    private fun ensureBundledEmbeddingModel(): Map<String, Any> {
+        var connection: java.net.HttpURLConnection? = null
+        try {
+            val asset = LocalEmbeddingModelImporter.ensureInstalled(
+                openSource = {
+                    val remote = java.net.URL(
+                        "https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm/resolve/8c9f652b5233a80313d5c848f3656e492cf0397f/embeddinggemma-2-text-270m.litertlm"
+                    ).openConnection() as java.net.HttpURLConnection
+                    connection = remote
+                    remote.connectTimeout = 30_000
+                    remote.readTimeout = 180_000
+                    remote.instanceFollowRedirects = true
+                    remote.requestMethod = "GET"
+                    remote.connect()
+                    if (remote.responseCode !in 200..299) {
+                        throw java.io.IOException("AI_LOCAL_EMBEDDING_DOWNLOAD_HTTP_ERROR")
+                    }
+                    remote.inputStream
+                },
+                filesDirectory = filesDir,
+                maxInputTokens = 512,
+                newAssetId = "embeddinggemma2_text_270m_8c9f652"
             )
-            return
-        }
-        if (aiTasks.isDestroyed()) {
-            result.error("LOCAL_AI_ACTIVITY_DESTROYED", "Activity 正在销毁，无法导入 Embedding 模型", null)
-            return
-        }
-        if (pendingEmbeddingModelImportResult != null || pendingModelImportResult != null) {
-            result.error("MODEL_IMPORT_BUSY", "已有本地模型文件选择操作正在进行", null)
-            return
-        }
-        if (maxInputTokens == null || maxInputTokens <= 0) {
-            result.error("AI_LOCAL_EMBEDDING_INPUT_LIMIT_INVALID", "必须选择模型已编译支持的输入 Token 长度", null)
-            return
-        }
-        try {
-            aiModelAccessGate.requireAccess()
-        } catch (error: Exception) {
-            result.error("AI_ACCESS_REQUIRED", error.message, null)
-            return
-        }
-        pendingEmbeddingMaxInputTokens = maxInputTokens
-        pendingEmbeddingModelImportResult = result
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        try {
-            startActivityForResult(intent, embeddingModelImportRequestCode)
-        } catch (error: Exception) {
-            pendingEmbeddingModelImportResult = null
-            pendingEmbeddingMaxInputTokens = null
-            result.error("MODEL_PICKER_UNAVAILABLE", error.message ?: "无法打开系统文件选择器", null)
+            return mapOf(
+                "local_asset_id" to asset.localAssetId,
+                "model_identifier" to LocalEmbeddingRuntimePolicy.MODEL_IDENTIFIER,
+                "task_kind" to "embedding",
+                // v10 has no App-managed source enum; preserve true origin in manifest/payload.
+                "asset_source" to "user_import",
+                "provisioning_source" to "app_managed_download",
+                "runtime_adapter_id" to "litertlm_embedding_v1",
+                "model_format" to "litertlm",
+                "private_relative_path" to asset.privateRelativePath,
+                "byte_length" to asset.byteLength,
+                "sha256" to asset.sha256,
+                "manifest_json" to asset.manifestJson,
+                "install_status" to "installed",
+                "model_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
+                "tokenizer_id" to "embeddinggemma_sentencepiece",
+                "tokenizer_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
+                "max_input_tokens" to asset.maxInputTokens,
+                "embedding_dimension" to asset.dimension,
+                "embedding_normalization" to "l2",
+                "max_batch_items" to asset.maxBatchItems,
+                "license_id" to "Apache-2.0",
+                "license_url" to "https://www.apache.org/licenses/LICENSE-2.0",
+                "notice" to "App-managed EmbeddingGemma 2 Text 270M. Source: LiteRT Community, revision ${LocalEmbeddingRuntimePolicy.MODEL_REVISION}; Apache-2.0."
+            )
+        } finally {
+            connection?.disconnect()
         }
     }
 
@@ -2391,10 +2397,6 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Deprecated in Android, retained for FlutterActivity file-picker result compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == embeddingModelImportRequestCode) {
-            handleEmbeddingModelImportResult(resultCode, data)
-            return
-        }
         if (requestCode != modelImportRequestCode) return
 
         val pending = pendingModelImportResult
@@ -2461,102 +2463,7 @@ class MainActivity : FlutterActivity() {
         )
     }
 
-    private fun handleEmbeddingModelImportResult(resultCode: Int, data: Intent?) {
-        val pending = pendingEmbeddingModelImportResult
-        val maxInputTokens = pendingEmbeddingMaxInputTokens
-        pendingEmbeddingModelImportResult = null
-        pendingEmbeddingMaxInputTokens = null
-        if (pending == null) return
-
-        val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
-        if (uri == null) {
-            pending.success(null)
-            return
-        }
-        if (maxInputTokens == null) {
-            pending.error("AI_LOCAL_EMBEDDING_INPUT_LIMIT_INVALID", "模型输入长度配置缺失", null)
-            return
-        }
-
-        aiTasks.submit(
-            task = {
-                try {
-                    aiModelAccessGate.requireAccess()
-                    val input = contentResolver.openInputStream(uri)
-                        ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_SOURCE_UNREADABLE")
-                    val asset = LocalEmbeddingModelImporter.install(
-                        source = input,
-                        filesDirectory = filesDir,
-                        maxInputTokens = maxInputTokens,
-                        newAssetId = java.util.UUID.randomUUID().toString()
-                    )
-                    val payload = mapOf<String, Any>(
-                        "local_asset_id" to asset.localAssetId,
-                        "model_identifier" to LocalEmbeddingRuntimePolicy.MODEL_IDENTIFIER,
-                        "task_kind" to "embedding",
-                        "asset_source" to "user_import",
-                        "runtime_adapter_id" to "litertlm_embedding_v1",
-                        "model_format" to "litertlm",
-                        "private_relative_path" to asset.privateRelativePath,
-                        "byte_length" to asset.byteLength,
-                        "sha256" to asset.sha256,
-                        "manifest_json" to asset.manifestJson,
-                        "install_status" to "installed",
-                        "model_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
-                        "tokenizer_id" to "embeddinggemma_sentencepiece",
-                        "tokenizer_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
-                        "max_input_tokens" to asset.maxInputTokens,
-                        "embedding_dimension" to asset.dimension,
-                        "embedding_normalization" to "l2",
-                        "max_batch_items" to asset.maxBatchItems,
-                        "license_id" to "Apache-2.0",
-                        "license_url" to "https://www.apache.org/licenses/LICENSE-2.0",
-                        "notice" to "User-imported model. Preserve the upstream Apache-2.0 license notice."
-                    )
-                    mainHandler.post {
-                        if (aiTasks.isDestroyed()) {
-                            pending.error("MODEL_IMPORT_CANCELLED", "Activity 已销毁，导入结果不再可用", null)
-                        } else {
-                            pending.success(payload)
-                        }
-                    }
-                } catch (error: Throwable) {
-                    val rawCode = error.message?.takeIf { it.matches(Regex("^[A-Z0-9_]{1,96}$")) }
-                    val code = rawCode ?: "AI_LOCAL_EMBEDDING_IMPORT_FAILED"
-                    mainHandler.post {
-                        if (aiTasks.isDestroyed()) {
-                            pending.error("MODEL_IMPORT_CANCELLED", "Activity 已销毁，导入结果不再可用", null)
-                        } else {
-                            pending.error(code, "Embedding 模型导入或元数据校验失败", null)
-                        }
-                    }
-                }
-            },
-            onRejected = {
-                mainHandler.post {
-                    pending.error("MODEL_IMPORT_CANCELLED", "Activity 正在销毁，模型导入未执行", null)
-                }
-            },
-            onUnavailable = {
-                mainHandler.post {
-                    pending.error(
-                        "LOCAL_AI_RUNTIME_RELEASE_FAILED",
-                        "Native 资源释放失败，本进程已停止新的模型操作",
-                        null
-                    )
-                }
-            }
-        )
-    }
-
     override fun onDestroy() {
-        pendingEmbeddingModelImportResult?.error(
-            "MODEL_IMPORT_CANCELLED",
-            "Activity 已销毁，Embedding 模型导入选择已取消",
-            null
-        )
-        pendingEmbeddingModelImportResult = null
-        pendingEmbeddingMaxInputTokens = null
         pendingModelImportResult?.error(
             "MODEL_IMPORT_CANCELLED",
             "Activity 已销毁，模型导入选择已取消",

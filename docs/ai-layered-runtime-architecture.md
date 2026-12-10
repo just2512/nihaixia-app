@@ -800,10 +800,10 @@ v1.4 解决“允许做什么、不可越过什么”；完整开发方案进一
 本节覆盖本文此前“用户选择本地或云端模型”“本地与云端 Embedding/Reranker 均可配置”的冲突表述。用户可配置的 Provider、Model 与 TaskSelection 只适用于 Cloud；Local 不复用 Cloud 的模型配置 UI。
 
 - Local 文本推理、图片理解和音频理解固定使用 Gemma 4 E4B。
-- Local Embedding 固定使用 EmbeddingGemma 2 Text 270M，输入签名固定 512 Token；模型导入校验完成后由 App 自动绑定唯一 Local Embedding 配置，不要求用户填写 Token 上限或再次选择模型。
+- Local Embedding 固定使用 EmbeddingGemma 2 Text 270M，输入签名固定 512 Token；具备 Pro `ai_access` 时由 App 在知识检索首次调用中自动下载固定 revision，校验 SHA/长度/LiteRT-LM 签名后写入应用私有目录并自动绑定唯一内部 Local Embedding 配置。用户不选择、不导入、不配置；未授权不下载且继续既有检索路径。
 - Local 不部署第三个 Reranker 模型；候选排序继续使用 SourceAwareLegacyEvidenceRanker 确定性策略。不得新增 Local Reranker 模型文件、Native runtime、TaskSelection、导入入口或设备验收任务。
-- E4B 与 EmbeddingGemma 2 的导入入口统一放在 Settings → AI runtime → Local AI → Local model settings；对话界面仅保留 E4B 会话加载/释放，不负责模型文件导入。
-- Cloud Provider/Model/TaskSelection、Cloud Embedding 与 Cloud Reranker 仍按原配置合同独立工作；Cloud 选择不改变 Local 固定映射，Local 资产状态不影响 Cloud 配置。
+- 仅 Gemma 4 E4B 的导入/加载管理入口位于 Settings → AI runtime → Local AI → Local model settings；EmbeddingGemma 是 App 管理的隐藏固定底层资产，不提供用户导入/选择入口。对话界面仅保留 E4B 会话加载/释放，不负责模型文件导入。
+- Cloud Provider/Model 与 Cloud Reranker 继续按原配置合同独立工作；App 知识库的文档/查询向量始终使用 App 内部 Local EmbeddingGemma，即使生成推理选择 Cloud 也不读取 Cloud Embedding 配置、不将知识库向量发给供应商。
 - Local 模型设置不展示云端式配置边界卡、Provider 编辑或五任务模型选择。首次切换到 Cloud 时只显示一次数据传输提示，确认写入现有 user_settings；后续切换不重复显示。既有 Provider 专项 consent 与 dispatch-time gate 不变。
 
 Local 代码和 CI 只证明固定资产导入与调用合同；Find N2 的模型运行、Embedding 索引/检索、E4B 多模态、释放及资源稳定性仍必须由真实设备 TRACE 验收。

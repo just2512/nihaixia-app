@@ -50,25 +50,22 @@ class LocalAiService {
 
   final MethodChannel _channel;
 
-  /// Imports an EmbeddingGemma bundle through the existing Native picker and
-  /// the shared Local AI access gate. A null result means the user cancelled.
-  Future<Map<String, dynamic>?> importEmbeddingModel({
-    required int maxInputTokens,
-  }) async {
-    if (maxInputTokens <= 0) {
-      throw ArgumentError.value(
-        maxInputTokens,
-        'maxInputTokens',
-        'AI_LOCAL_EMBEDDING_INPUT_LIMIT_INVALID',
+  /// Ensures the App-pinned EmbeddingGemma asset is installed by Native.
+  /// The Native method is protected by the same ai_access gate as inference.
+  Future<Map<String, dynamic>> ensureBundledEmbeddingModel() async {
+    final data = await _channel.invokeMapMethod<String, dynamic>(
+      'ensureBundledEmbeddingModel',
+    );
+    if (data == null) {
+      throw PlatformException(
+        code: 'AI_LOCAL_EMBEDDING_PROVISION_EMPTY',
+        message: '没有收到固定本地 Embedding 模型安装结果',
       );
     }
-    return _channel.invokeMapMethod<String, dynamic>(
-      'importEmbeddingModel',
-      {'max_input_tokens': maxInputTokens},
-    );
+    return data;
   }
 
-  /// Loads the explicitly selected Local Embedding asset through MainActivity.
+  /// Loads the App-managed Local Embedding asset through MainActivity.
   Future<Map<Object?, Object?>?> loadEmbeddingModel(
     Map<String, Object?> identity,
   ) =>
