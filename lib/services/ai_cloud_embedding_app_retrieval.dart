@@ -108,16 +108,6 @@ class AiCloudEmbeddingAppRetrieval {
       throw AiCloudEmbeddingAppRetrievalException(_errorCode(error));
     }
 
-    final selection =
-        await configRepository.getTaskSelection(AiTaskKind.embedding);
-    if (selection == null ||
-        selection.selectionMode != AiTaskModelSelectionMode.explicit ||
-        selection.modelConfigId !=
-            LocalAiEmbeddingAssetImportService.modelConfigId) {
-      throw const AiCloudEmbeddingAppRetrievalException(
-        'AI_LOCAL_EMBEDDING_APP_BINDING_MISSING',
-      );
-    }
     final selectedConfig = await configRepository
         .getModelConfig(LocalAiEmbeddingAssetImportService.modelConfigId);
     if (selectedConfig == null ||
@@ -142,6 +132,11 @@ class AiCloudEmbeddingAppRetrieval {
     final resolver = AiTaskModelResolver(
       repository: configRepository,
       credentialVault: vault,
+      taskSelectionOverride: AiTaskModelSelection(
+        taskKind: AiTaskKind.embedding,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfigId: LocalAiEmbeddingAssetImportService.modelConfigId,
+      ),
     );
     final AiResolvedTaskModel initialResolved;
     try {

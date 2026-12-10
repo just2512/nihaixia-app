@@ -110,16 +110,6 @@ class LocalAiEmbeddingAssetImportService {
       await _repository.saveModelConfig(config);
     }
 
-    final selection = await _repository.getTaskSelection(AiTaskKind.embedding);
-    if (selection == null ||
-        selection.selectionMode != AiTaskModelSelectionMode.explicit ||
-        selection.modelConfigId != modelConfigId) {
-      await _repository.saveTaskSelection(AiTaskModelSelection(
-        taskKind: AiTaskKind.embedding,
-        selectionMode: AiTaskModelSelectionMode.explicit,
-        modelConfigId: modelConfigId,
-      ));
-    }
     return asset;
   }
 }

@@ -739,7 +739,7 @@ PASS 必须有设备、系统、App commit SHA、模型 manifest/SHA、runtime/b
 | 文本推理 | Gemma 4 E4B | 不提供模型选择；在本地模型设置中导入/校验固定资产 |
 | 图片理解 | Gemma 4 E4B | 不提供独立模型选择，沿用 E4B 既有多模态路径 |
 | 音频理解 | Gemma 4 E4B | 不提供独立模型选择，沿用 E4B 既有多模态路径 |
-| Embedding | EmbeddingGemma 2 Text 270M | App 固定管理；具备 Pro `ai_access` 后在知识检索首次调用时自动下载并校验，512 Token 固定；自动绑定唯一 Local Embedding 配置，用户不选择、不导入、不配置 |
+| Embedding | EmbeddingGemma 2 Text 270M | App 固定管理；具备 Pro `ai_access` 后在知识检索首次调用时自动下载并校验，512 Token 固定；自动绑定唯一内部 Local Embedding 配置，用户不选择、不导入、不配置 |
 | Reranking | 不安装本地模型 | 沿用 SourceAwareLegacyEvidenceRanker 确定性排序；不增加第三个模型、Native runtime、导入入口或 Local TaskSelection |
 
 E4B 与 EmbeddingGemma 2 是本地唯一模型资产。不得让用户选择本地 Provider、模型 ID、任务模型分配或最大输入 Token；不得新增第三个本地 Reranker。Local 固定模型映射由 App 内部确定性代码维护，不需要向用户暴露配置边界或云端式任务分配表。

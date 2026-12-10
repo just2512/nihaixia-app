@@ -57,11 +57,14 @@ class AiTaskModelResolver {
   AiTaskModelResolver({
     required AiModelConfigRepository repository,
     required AiCredentialVault credentialVault,
+    AiTaskModelSelection? taskSelectionOverride,
   })  : _repository = repository,
-        _credentialVault = credentialVault;
+        _credentialVault = credentialVault,
+        _taskSelectionOverride = taskSelectionOverride;
 
   final AiModelConfigRepository _repository;
   final AiCredentialVault _credentialVault;
+  final AiTaskModelSelection? _taskSelectionOverride;
 
   Future<AiResolvedTaskModel> resolve(
     AiTaskKind requestedTaskKind,
@@ -89,6 +92,14 @@ class AiTaskModelResolver {
   /// disabled, or otherwise invalid explicit selection still throws the same
   /// stable error as [resolve]; it must never be mistaken for "unconfigured"
   /// and must not trigger an automatic Local/Cloud fallback.
+  Future<AiTaskModelSelection?> _selectionFor(AiTaskKind taskKind) async {
+    final override = _taskSelectionOverride;
+    if (override != null && override.taskKind == taskKind) {
+      return override;
+    }
+    return _repository.getTaskSelection(taskKind);
+  }
+
   Future<AiResolvedTaskModel?> resolveIfConfigured(
     AiTaskKind requestedTaskKind,
   ) async {
@@ -102,7 +113,7 @@ class AiTaskModelResolver {
     String unavailableCode = 'AI_TASK_SELECTION_UNAVAILABLE',
   }) async {
     try {
-      return await _repository.getTaskSelection(requestedTaskKind);
+      return await _selectionFor(requestedTaskKind);
     } on Object {
       throw AiTaskModelResolutionException(unavailableCode);
     }

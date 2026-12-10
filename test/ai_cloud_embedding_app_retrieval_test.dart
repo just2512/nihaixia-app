@@ -726,11 +726,9 @@ void main() {
         expect(app, isNotNull);
         expect(methodCalls, contains('ensureBundledEmbeddingModel'));
         expect(methodCalls, isNot(contains('importEmbeddingModel')));
-        final autoSelection =
+        final persistedSelection =
             await repository.getTaskSelection(AiTaskKind.embedding);
-        expect(autoSelection?.selectionMode, AiTaskModelSelectionMode.explicit);
-        expect(autoSelection?.modelConfigId,
-            'model_embeddinggemma2_text_270m_8c9f652');
+        expect(persistedSelection, isNull);
         final autoConfig = await repository.getModelConfig(
           'model_embeddinggemma2_text_270m_8c9f652',
         );
