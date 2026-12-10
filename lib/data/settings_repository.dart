@@ -35,6 +35,7 @@ class SettingsRepository extends ChangeNotifier {
   bool get autoCopyPrescription => _autoCopyPrescription;
   bool get hideSolarTermCard => _hideSolarTermCard;
   bool get aiEnabled => _aiEnabled;
+  bool get cloudDisclosureAcknowledged => _cloudDisclosureAcknowledged;
   bool get isLoaded => _loaded;
   bool get useTrueSolarTime => _useTrueSolarTime;
   bool get distinguishZiShiEnabled => _distinguishZiShiEnabled;
