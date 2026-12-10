@@ -46,6 +46,31 @@ Future<void> _scrollToSettingsEntry(
   expect(target, findsOneWidget);
 }
 
+Future<bool> _selectCloudAiAndAcknowledge(WidgetTester tester) async {
+  final cloudRuntime = find.text('云端 AI');
+  await tester.ensureVisible(cloudRuntime);
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.tap(cloudRuntime);
+  await tester.pump(const Duration(milliseconds: 300));
+
+  final disclosure = find.text('云端 AI 数据提示');
+  final shown = disclosure.evaluate().isNotEmpty;
+  if (shown) {
+    final acknowledge = find.text('我知道了');
+    expect(acknowledge, findsOneWidget);
+    await tester.tap(acknowledge);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pump();
+  }
+
+  expect(find.text('云端 AI 数据提示'), findsNothing);
+  expect(find.text('我知道了'), findsNothing);
+  return shown;
+}
+
 Future<void> _pumpAuthorizedSettingsWithAiEnabled(
   WidgetTester tester,
 ) async {
@@ -58,6 +83,7 @@ Future<void> _pumpAuthorizedSettingsWithAiEnabled(
   await tester.runAsync(() async {
     await SettingsRepository.instance.load();
     await SettingsRepository.instance.setAiEnabled(false);
+    await SettingsRepository.instance.setCloudDisclosureAcknowledged(false);
   });
 
   await tester.pumpWidget(MaterialApp(
@@ -382,9 +408,15 @@ void main() {
     expect(find.text('本地模型配置'), findsWidgets);
     expect(find.text('云端 AI 配置'), findsNothing);
 
-    await tester.tap(find.text('云端 AI'));
-    await tester.pump();
+    final disclosureShown =
+        await _selectCloudAiAndAcknowledge(tester);
+    expect(disclosureShown, isTrue,
+        reason: 'The first Cloud runtime selection must show the one-time disclosure');
     expect(find.text('云端 AI 配置'), findsOneWidget);
+    await tester.runAsync(() async {
+      await SettingsRepository.instance.load();
+    });
+    expect(SettingsRepository.instance.cloudDisclosureAcknowledged, isTrue);
     expect(find.text('云端供应商与模型'), findsOneWidget);
     expect(find.text('本地 AI 配置'), findsNothing);
     expect(find.text('本地模型配置'), findsNothing);
@@ -393,6 +425,10 @@ void main() {
     await tester.pump();
     expect(find.text('本地 AI 配置'), findsOneWidget);
     expect(find.text('云端 AI 配置'), findsNothing);
+    final repeatedDisclosureShown =
+        await _selectCloudAiAndAcknowledge(tester);
+    expect(repeatedDisclosureShown, isFalse,
+        reason: 'Acknowledged Cloud disclosure must not be shown again');
     expect(find.textContaining('需要专业版授权'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -416,8 +452,7 @@ void main() {
   testWidgets('云端供应商入口只打开云端设置范围', (tester) async {
     await _pumpAuthorizedSettingsWithAiEnabled(tester);
     await _scrollToSettingsEntry(tester, '云端 AI');
-    await tester.tap(find.text('云端 AI'));
-    await tester.pump();
+    await _selectCloudAiAndAcknowledge(tester);
     await _scrollToSettingsEntry(tester, '云端供应商与模型');
     await tester.tap(find.text('云端供应商与模型'));
     // Avoid waiting for an indeterminate async status animation on the route.
@@ -445,6 +480,7 @@ void main() {
     await tester.runAsync(() async {
       await SettingsRepository.instance.load();
       await SettingsRepository.instance.setAiEnabled(false);
+      await SettingsRepository.instance.setCloudDisclosureAcknowledged(false);
       await repository.saveLocalAsset(AiLocalModelAsset(
         localAssetId: 'settings-toggle-local-asset',
         modelIdentifier: 'gemma-e4b-local',
@@ -517,12 +553,27 @@ void main() {
 
     expect(SettingsRepository.instance.aiEnabled, isTrue);
     expect(find.text('AI 运行方式'), findsOneWidget);
-    await tester.tap(find.text('云端 AI'));
-    await tester.pump();
+    await _selectCloudAiAndAcknowledge(tester);
     expect(find.text('云端 AI 配置'), findsOneWidget);
 
-    await tester.ensureVisible(toggle);
-    await tester.tap(toggle);
+    final aiSwitch = find.byWidgetPredicate(
+      (widget) => widget is SwitchListTile &&
+          widget.title is Text &&
+          (widget.title as Text).data == '使用 AI',
+    );
+    final settingsList = find.byType(ListView).first;
+    for (var attempt = 0;
+        attempt < 10 && aiSwitch.evaluate().isEmpty;
+        attempt++) {
+      // Cloud configuration is lower in the same settings list. Return to the
+      // AI toggle without depending on a lazily built off-screen child.
+      await tester.drag(settingsList, const Offset(0, 360));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(aiSwitch, findsOneWidget);
+    await tester.ensureVisible(aiSwitch);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(aiSwitch);
     await tester.pump();
     await tester.runAsync(() async {
       await Future<void>.delayed(const Duration(milliseconds: 100));
