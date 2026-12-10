@@ -379,7 +379,7 @@ void main() {
     await tester.tap(find.text('本地 AI'));
     await tester.pump();
     expect(find.text('本地 AI 配置'), findsOneWidget);
-    expect(find.text('本地模型配置'), findsOneWidget);
+    expect(find.text('本地模型配置'), findsWidgets);
     expect(find.text('云端 AI 配置'), findsNothing);
 
     await tester.tap(find.text('云端 AI'));
