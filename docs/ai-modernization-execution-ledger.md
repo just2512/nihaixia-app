@@ -6153,6 +6153,13 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Scope:** one existing test file plus this ledger entry. No production behavior, database schema, authorization format, model selection, fallback, retry, replay or user-facing feature changes.
 - **Acceptance:** all five §15 gates must be SUCCESS on the exact final PR HEAD; post-merge Push CI is checked separately. This synthetic composition regression is not a Find N2 device App-path PASS.
 
+## 210. 2026-12-10 Cloud AI disclosure is one-time and context-triggered
+
+- Remove the persistent Cloud configuration boundary card from the model configuration page.
+- On the first switch to Cloud AI, show one concise disclosure that current task text, images, audio or candidate excerpts are sent to the configured Provider. Persist acknowledgement in the existing user_settings key-value table; no schema migration.
+- Later Cloud selections do not repeat the dialog. Existing Provider-specific consent and dispatch-time checks remain unchanged; this acknowledgement does not grant data consent or bypass task-specific consent.
+- Widget regression verifies first-use display and subsequent suppression.
+
 
 ## 209. 2026-12-10 Embedding exact token-budget chunk splitting
 
