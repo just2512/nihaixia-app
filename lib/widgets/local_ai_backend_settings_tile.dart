@@ -26,6 +26,7 @@ class _LocalAiBackendSettingsTileState
   bool _loading = true;
   bool _saving = false;
   bool _importingModel = false;
+  bool _loadingModel = false;
   String? _error;
 
   @override
@@ -59,7 +60,7 @@ class _LocalAiBackendSettingsTileState
   }
 
   Future<void> _importModel() async {
-    if (_loading || _saving || _importingModel || _status?.ready == true) {
+    if (_loading || _saving || _importingModel || _loadingModel || _status?.ready == true) {
       return;
     }
     setState(() {
@@ -88,8 +89,48 @@ class _LocalAiBackendSettingsTileState
     }
   }
 
+  Future<void> _loadModel() async {
+    final status = _status;
+    if (_loading ||
+        _saving ||
+        _importingModel ||
+        _loadingModel ||
+        status == null ||
+        !status.installed ||
+        status.ready) {
+      return;
+    }
+    setState(() {
+      _loadingModel = true;
+      _error = null;
+    });
+    try {
+      final nextStatus = await _service.loadModel();
+      if (!mounted) return;
+      setState(() {
+        _status = nextStatus;
+        _loadingModel = false;
+        if (!nextStatus.ready) {
+          _error = 'Native 未确认模型已就绪，请检查授权和模型文件状态。';
+        }
+      });
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingModel = false;
+        _error = error.message ?? 'Gemma 4 E4B 加载失败';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loadingModel = false;
+        _error = 'Gemma 4 E4B 加载失败：$error';
+      });
+    }
+  }
+
   Future<void> _selectBackend(String backend) async {
-    if (_saving || _loading || _status == null) return;
+    if (_saving || _loading || _loadingModel || _status == null) return;
     final status = _status!;
     final isRetryingSelectedBackend =
         status.preferredBackend == backend &&
@@ -184,7 +225,7 @@ class _LocalAiBackendSettingsTileState
                   style: theme.textTheme.titleMedium,
                 ),
               ),
-              if (_loading || _saving)
+              if (_loading || _saving || _loadingModel)
                 const SizedBox(
                   width: 20,
                   height: 20,
@@ -217,32 +258,59 @@ class _LocalAiBackendSettingsTileState
                 : (selection) => _selectBackend(selection.first),
           ),
           const SizedBox(height: 10),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              key: const ValueKey('import-e4b-model'),
-              onPressed: _loading ||
-                      _saving ||
-                      _importingModel ||
-                      status == null ||
-                      status.ready ||
-                      (status.installed &&
-                          status.fileExists &&
-                          status.hashVerified)
-                  ? null
-                  : _importModel,
-              icon: _importingModel
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.file_open_outlined),
-              label: Text(
-                _importingModel ? '正在导入 Gemma 4 E4B…' : '导入 Gemma 4 E4B 模型',
+          if (status?.installed == true &&
+              status?.fileExists == true &&
+              status?.hashVerified == true) ...[
+            const Text('Gemma 4 E4B 已导入并通过文件校验。'),
+          ] else ...[
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const ValueKey('import-e4b-model'),
+                onPressed: _loading ||
+                        _saving ||
+                        _importingModel ||
+                        _loadingModel ||
+                        status == null ||
+                        status.ready
+                    ? null
+                    : _importModel,
+                icon: _importingModel
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.file_open_outlined),
+                label: Text(
+                  _importingModel ? '正在导入 Gemma 4 E4B…' : '导入 Gemma 4 E4B 模型',
+                ),
               ),
             ),
-          ),
+          ],
+          if (status?.installed == true && status?.ready != true) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: FilledButton.tonalIcon(
+                key: const ValueKey('load-e4b-model'),
+                onPressed: _loading ||
+                        _saving ||
+                        _importingModel ||
+                        _loadingModel
+                    ? null
+                    : _loadModel,
+                icon: _loadingModel
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.play_arrow),
+                label: Text(_loadingModel ? '正在加载 Gemma 4 E4B…' : '加载 Gemma 4 E4B'),
+              ),
+            ),
+          ],
           const SizedBox(height: 6),
           Text(runtimeLabel, style: theme.textTheme.bodySmall),
           if (status?.backendFallbackReason?.trim().isNotEmpty == true) ...[

@@ -6185,3 +6185,10 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **EmbeddingGemma：** 输入签名固定为 512 Token，不再弹出最大 Token 输入框。文件导入并校验后，自动将唯一 Local Embedding ModelConfig 绑定到全局 Embedding TaskSelection；不要求用户再次选择模型。
 - **边界：** 本地固定配置与 Cloud Provider/Model/TaskSelection 编辑隔离；不修改数据库 schema，不改变 Cloud 配置行为，不新增模型文件、Native runtime 或第三方依赖。
 - **验收：** 自动化测试必须证明固定 512 传入 Native importer、Embedding TaskSelection 自动绑定、Local 设置不显示任务模型下拉框；Find N2 仍需真实重建/安装后进行 App-path TRACE，CI 不替代设备验收。
+
+## 202. 2026-12-10 Local E4B model-management entry unification
+
+- **Scope:** complete the already-approved migration of E4B model management into Settings → AI runtime mode → Local AI → Local model configuration. No new model, provider, runtime, schema, or product capability.
+- **Production change:** the Local model settings surface owns both E4B import and load actions. A verified installed asset is rendered as an explicit imported/verified state rather than a disabled import button; the settings surface exposes the existing Native `loadModel` operation when the asset is installed but not ready.
+- **Assistant surface:** remove the duplicate E4B load action and file-management controls from the assistant screen. The assistant retains only a compact runtime-status hint; actual model lifecycle actions remain in Local model settings.
+- **Acceptance:** add a Local settings test for the existing Native load operation and update assistant tests to assert that duplicate load/import controls are absent. Real Find N2 E4B text/image/audio and Embedding traces remain device-owned evidence and are not upgraded by widget/CI tests.

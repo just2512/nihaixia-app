@@ -63,11 +63,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.map((call) => call.method),
         containsAllInOrder(['getModelStatus', 'importModel']));
-    final importButton = tester.widget<OutlinedButton>(
-      find.byKey(const ValueKey('import-e4b-model')),
+    expect(find.byKey(const ValueKey('import-e4b-model')), findsNothing);
+    expect(find.text('Gemma 4 E4B 已导入并通过文件校验。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('load-e4b-model')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('loads the imported fixed Gemma 4 E4B from Local model settings',
+      (tester) async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'getModelStatus') return modelStatus();
+      if (call.method == 'loadModel') return modelStatus(backend: 'gpu', ready: true);
+      throw PlatformException(code: 'unexpected_method', message: call.method);
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: LocalAiBackendSettingsTile())),
     );
-    expect(importButton.onPressed, isNull,
-        reason: 'a verified installed E4B must not be imported again');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('load-e4b-model')));
+    await tester.pumpAndSettle();
+
+    expect(calls.map((call) => call.method),
+        containsAllInOrder(['getModelStatus', 'loadModel']));
+    expect(find.text('当前实际运行：GPU'), findsOneWidget);
+    expect(find.byKey(const ValueKey('load-e4b-model')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
