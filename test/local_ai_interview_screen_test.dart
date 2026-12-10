@@ -3496,7 +3496,10 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store)),
       );
-      await tester.pumpAndSettle();
+      // The assistant can keep an indeterminate status indicator active while
+      // Native model readiness is being resolved. This test only verifies that
+      // model management controls are not duplicated in the assistant surface.
+      await _pumpUntilFoundWithIo(tester, find.byType(TextField));
 
       expect(find.text('加载本地模型'), findsNothing);
       expect(find.text('加载 Gemma 4 E4B'), findsNothing);
