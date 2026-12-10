@@ -565,14 +565,18 @@ void main() {
           widget.title is Text &&
           (widget.title as Text).data == '使用 AI',
     );
-    await tester.scrollUntilVisible(
-      aiSwitch,
-      240,
-      scrollable: find.byType(Scrollable).first,
-      maxScrolls: 10,
-      duration: const Duration(milliseconds: 300),
-    );
+    final settingsList = find.byType(ListView).first;
+    for (var attempt = 0;
+        attempt < 10 && aiSwitch.evaluate().isEmpty;
+        attempt++) {
+      // Cloud configuration is lower in the same settings list. Return to the
+      // AI toggle without depending on a lazily built off-screen child.
+      await tester.drag(settingsList, const Offset(0, 360));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
     expect(aiSwitch, findsOneWidget);
+    await tester.ensureVisible(aiSwitch);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(aiSwitch);
     await tester.pump();
     await tester.runAsync(() async {
