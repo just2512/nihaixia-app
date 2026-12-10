@@ -1505,6 +1505,8 @@ void main() {
       expect(selection?.selectionMode, AiTaskModelSelectionMode.explicit);
       expect(selection?.modelConfigId, models.single.modelConfigId);
       expect(find.byKey(const ValueKey('task-selection-embedding')), findsNothing);
+      expect(find.byKey(const ValueKey('task-selection-reranking')), findsNothing,
+          reason: 'Local settings must not expose a third Reranker model selector');
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
