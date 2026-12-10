@@ -1017,59 +1017,6 @@ const _releasedStatus = LocalAiModelStatus(
   backend: 'not_loaded',
 );
 
-class _HashVerificationFailureService extends LocalAiService {
-  var _hashVerified = true;
-  var loadCalls = 0;
-  var statusCalls = 0;
-
-  @override
-  Future<LocalAiModelStatus> getStatus() async {
-    statusCalls += 1;
-    return LocalAiModelStatus(
-      installed: true,
-      fileExists: true,
-      hashVerified: _hashVerified,
-      ready: false,
-      modelPath: '/app/ai_models/gemma-4-E4B-it.litertlm',
-      sizeBytes: 3659530240,
-      expectedSizeBytes: 3659530240,
-      backend: 'not_loaded',
-    );
-  }
-
-  @override
-  Future<LocalAiModelStatus> loadModel() async {
-    loadCalls += 1;
-    _hashVerified = false;
-    throw PlatformException(
-      code: 'MODEL_HASH_MISMATCH',
-      message: '模型 SHA-256 校验失败，请重新导入',
-    );
-  }
-}
-
-class _DeferredModelSetupService extends LocalAiService {
-  final loadResult = Completer<LocalAiModelStatus>();
-  final importResult = Completer<LocalAiModelStatus>();
-  var loadCalls = 0;
-  var importCalls = 0;
-
-  @override
-  Future<LocalAiModelStatus> getStatus() async => _releasedStatus;
-
-  @override
-  Future<LocalAiModelStatus> loadModel() {
-    loadCalls += 1;
-    return loadResult.future;
-  }
-
-  @override
-  Future<LocalAiModelStatus> importModel() {
-    importCalls += 1;
-    return importResult.future;
-  }
-}
-
 class _ModelControlFailureService extends _TextSendService {
   var resetCalls = 0;
   var releaseCalls = 0;
