@@ -191,7 +191,7 @@
 
 ## 📦 版本获取与本地安装
 
-> 当前源码版本：`2.0.0+8049`（`versionName=2.0.0`，`versionCode=8048`）。
+> 当前源码版本：`2.0.0+8049`（`versionName=2.0.0`，`versionCode=8049`）。
 > 本版本处于 `PREPARATION / NOT RELEASED`，不代表正式 APK 已构建、签名或完成真机验收。
 >
 > **分发方式：本地构建、原签名、本地交付。** 本仓库不创建发行 Tag、不发布 GitHub Release、不上传正式 APK。不要从上游仓库下载 APK，也不要把本仓库 Releases 页面当作下载渠道。
