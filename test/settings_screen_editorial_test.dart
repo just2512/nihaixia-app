@@ -46,20 +46,29 @@ Future<void> _scrollToSettingsEntry(
   expect(target, findsOneWidget);
 }
 
-Future<void> _selectCloudAiAndAcknowledge(WidgetTester tester) async {
+Future<bool> _selectCloudAiAndAcknowledge(WidgetTester tester) async {
   final cloudRuntime = find.text('云端 AI');
   await tester.ensureVisible(cloudRuntime);
   await tester.pump(const Duration(milliseconds: 300));
   await tester.tap(cloudRuntime);
   await tester.pump(const Duration(milliseconds: 300));
-  if (find.text('我知道了').evaluate().isNotEmpty) {
-    await tester.tap(find.text('我知道了'));
+
+  final disclosure = find.text('云端 AI 数据提示');
+  final shown = disclosure.evaluate().isNotEmpty;
+  if (shown) {
+    final acknowledge = find.text('我知道了');
+    expect(acknowledge, findsOneWidget);
+    await tester.tap(acknowledge);
     await tester.pump(const Duration(milliseconds: 300));
     await tester.runAsync(() async {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     });
     await tester.pump();
   }
+
+  expect(find.text('云端 AI 数据提示'), findsNothing);
+  expect(find.text('我知道了'), findsNothing);
+  return shown;
 }
 
 Future<void> _pumpAuthorizedSettingsWithAiEnabled(
@@ -414,7 +423,10 @@ void main() {
     expect(find.text('本地模型与任务选择'), findsOneWidget);
     expect(find.text('云端 AI 配置'), findsNothing);
 
-    await _selectCloudAiAndAcknowledge(tester);
+    final disclosureShown =
+        await _selectCloudAiAndAcknowledge(tester);
+    expect(disclosureShown, isTrue,
+        reason: 'The first Cloud runtime selection must show the one-time disclosure');
     expect(find.text('云端 AI 配置'), findsOneWidget);
     await tester.runAsync(() async {
       await SettingsRepository.instance.load();
@@ -548,8 +560,20 @@ void main() {
     await _selectCloudAiAndAcknowledge(tester);
     expect(find.text('云端 AI 配置'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('使用 AI'));
-    await tester.tap(find.text('使用 AI'));
+    final aiSwitch = find.byWidgetPredicate(
+      (widget) => widget is SwitchListTile &&
+          widget.title is Text &&
+          (widget.title as Text).data == '使用 AI',
+    );
+    await tester.scrollUntilVisible(
+      aiSwitch,
+      240,
+      scrollable: find.byType(Scrollable).first,
+      maxScrolls: 10,
+      duration: const Duration(milliseconds: 300),
+    );
+    expect(aiSwitch, findsOneWidget);
+    await tester.tap(aiSwitch);
     await tester.pump();
     await tester.runAsync(() async {
       await Future<void>.delayed(const Duration(milliseconds: 100));
