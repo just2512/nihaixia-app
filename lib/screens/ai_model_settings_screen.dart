@@ -739,27 +739,22 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
               model.modelIdentifier + '\n' + status,
         ),
         isThreeLine: true,
-        trailing: PopupMenuButton<String>(
-          tooltip: '模型操作',
-          onSelected: (value) {
-            if (value == 'edit') {
-              if (model.runtimeKind == AiRuntimeKind.cloud) {
-                _editModel(model);
-              } else {
-                _message('本地资产模型在 Stage 5 runtime 完成前只读。');
-              }
-            }
-            if (value == 'delete') _deleteModel(model);
-          },
-          itemBuilder: (_) => [
-            PopupMenuItem(
-              value: 'edit',
-              enabled: model.runtimeKind == AiRuntimeKind.cloud,
-              child: const Text('编辑'),
-            ),
-            const PopupMenuItem(value: 'delete', child: Text('删除')),
-          ],
-        ),
+        trailing: model.runtimeKind == AiRuntimeKind.cloud
+            ? PopupMenuButton<String>(
+                tooltip: '模型操作',
+                onSelected: (value) {
+                  if (value == 'edit') _editModel(model);
+                  if (value == 'delete') _deleteModel(model);
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Text('编辑'),
+                  ),
+                  const PopupMenuItem(value: 'delete', child: Text('删除')),
+                ],
+              )
+            : null,
       ),
     );
   }

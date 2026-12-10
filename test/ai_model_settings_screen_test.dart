@@ -576,6 +576,7 @@ void main() {
     expect(localEmbeddingImport, findsOneWidget);
     expect(find.byKey(key), findsNothing);
     expect(find.byKey(const ValueKey('import-e4b-model')), findsOneWidget);
+    expect(find.byType(PopupMenuButton<String>), findsNothing);
     expect(
       (await _runRepositoryRead(
         tester,
@@ -598,6 +599,7 @@ void main() {
     await _pumpUntilUiSettled(tester);
     expect(find.text('云端供应商连接'), findsOneWidget);
     expect(find.byKey(const ValueKey('add-provider')), findsOneWidget);
+    expect(find.byType(PopupMenuButton<String>), findsWidgets);
     expect(find.text('本地模型配置'), findsNothing);
     expect(find.text('EmbeddingGemma 文件导入'), findsNothing);
     expect(find.byKey(const ValueKey('import-local-embedding-model')), findsNothing);
