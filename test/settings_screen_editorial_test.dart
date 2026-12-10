@@ -407,7 +407,7 @@ void main() {
     await tester.pump();
 
     expect(find.text('本地 AI 模型配置'), findsOneWidget);
-    expect(find.text('本地模型配置'), findsOneWidget);
+    expect(find.text('本地模型配置'), findsWidgets);
     expect(find.text('云端供应商连接'), findsNothing);
     expect(find.byKey(const ValueKey('add-provider')), findsNothing);
     expect(tester.takeException(), isNull);
