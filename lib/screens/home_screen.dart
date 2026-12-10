@@ -27,7 +27,7 @@ class _HomeScreenState extends State<HomeScreen> {
     const ToolsScreen(),
     const KnowledgeScreen(),
     const BookmarksScreen(),
-    const SettingsScreen(),
+    const SettingsScreen(resizeToAvoidBottomInset: false),
   ];
 
   @override
