@@ -287,9 +287,9 @@ jobs:
 
   build-apk:
     name: Android arm64 CI verification APK + unit tests
-    needs: test
-    # Keep Android diagnostics independent of Flutter regression failures, but never run after cancellation.
-    if: always() && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/integration' || github.event_name == 'pull_request') && needs.test.result != 'cancelled' && needs.test.result != 'skipped'
+    # This job checks out and builds independently; run it alongside Flutter regression.
+    # The PR required gate below still waits for branch validation, Flutter tests and this job.
+    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/integration' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
