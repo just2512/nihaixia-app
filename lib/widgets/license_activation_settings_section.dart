@@ -228,6 +228,7 @@ class _LicenseActivationSettingsSectionState
                   ),
                 ),
               ),
+            if (snapshot.status != EntitlementServiceStatus.active) ...[
             Align(
               alignment: Alignment.centerLeft,
               child: OutlinedButton.icon(
@@ -291,6 +292,7 @@ class _LicenseActivationSettingsSectionState
                   ),
                 ),
               ),
+            ],
           ],
         );
       },

@@ -16,6 +16,20 @@ ThemeData _yanjiTestTheme() => ThemeData(
   extensions: <ThemeExtension<dynamic>>[AppColors.light],
 );
 
+class _ActiveEntitlementService extends EntitlementService {
+  _ActiveEntitlementService()
+      : super(
+          platform: MethodChannelLicensePlatform(),
+          verifier: LicenseVerifier(keyRing: LicenseKeyRing(keys: const [])),
+        );
+
+  @override
+  EntitlementSnapshot get snapshot => EntitlementSnapshot(
+        status: EntitlementServiceStatus.active,
+        aiAccess: true,
+      );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -29,6 +43,26 @@ void main() {
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
+  });
+
+  testWidgets('hides activation and token controls after permanent activation',
+      (tester) async {
+    final service = _ActiveEntitlementService();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: _yanjiTestTheme(),
+        home: Scaffold(
+          body: LicenseActivationSettingsSection(entitlementService: service),
+        ),
+      ),
+    );
+    expect(find.text('已激活 · 永久授权'), findsOneWidget);
+    expect(find.text('生成设备激活申请'), findsNothing);
+    expect(find.text('授权令牌'), findsNothing);
+    expect(find.text('验证并安装授权'), findsNothing);
+    expect(find.text('复制申请码'), findsNothing);
+    expect(tester.takeException(), isNull);
+    service.dispose();
   });
 
   testWidgets('shows the actual service state and creates a key only after activation tap',
