@@ -38,7 +38,7 @@ https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/28299f3
 
 1. 使用上方 Hugging Face 直链，将模型下载到电脑或手机本地存储；浏览器下载中断时，先确认文件完整再导入。
 2. 电脑端可用 PowerShell 校验：`Get-FileHash .\\gemma-4-E4B-it.litertlm -Algorithm SHA256`；必须与上表完全一致。
-3. 安装本项目 APK，进入「问诊」→ 右上角本地 AI →「选择并导入模型文件」，从系统文件选择器选择下载文件。
+3. 安装本项目 APK，进入「设置」→「AI 运行方式」→「本地 AI」→「本地模型与任务」→「导入 Gemma 4 E4B 模型」，从系统文件选择器选择下载文件。
 4. 应用会将文件复制到私有目录，先校验字节数和 SHA-256，再替换正式模型；导入失败不会把未校验文件交给推理引擎。
 5. 显示“模型文件已安装”后点击「加载本地模型」。模型不会打包进 APK，也不会由应用自动联网下载。
 
@@ -59,7 +59,7 @@ https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/28299f3
 
 **Find N2 正式验收不得以 CI Debug APK 覆盖旧安装。** 先按 [本地 Android 构建与升级检查清单](local-android-release-checklist.md) 使用本地原签名密钥构建 Release APK，并按 [Find N2 真机验收方案 §9](find-n2-real-device-acceptance.md) 核对 applicationId、versionName/versionCode、签名证书 SHA-256 和 APK SHA-256。只能在签名一致且 versionCode 满足升级条件后执行覆盖安装；不得卸载旧版或清除数据。CI Debug APK 仅用于 arm64 ABI / 构建链路验证，不作为保留旧数据的设备升级包。完成安装前核验后，将模型文件下载到手机可访问的位置（例如“下载”目录），打开应用「问诊」页，点右上角本地 AI 入口：
 
-1. 点击「选择并导入模型文件」。
+1. 点击「导入 Gemma 4 E4B 模型」。
 2. 在 Android 系统文件选择器中找到 `gemma-4-E4B-it.litertlm`。
 3. 等待应用完成本地复制、文件大小和 SHA-256 校验。3.66GB 文件导入期间请保持应用在前台，并确保设备有足够剩余空间。
 4. 状态显示文件已安装后，点击「加载本地模型」。

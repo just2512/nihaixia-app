@@ -426,7 +426,9 @@ Chunking 必须确定性、可版本化：同一 source snapshot + 同一 chunki
 
 source 内容变化采用增量更新：同一 active generation 的模型空间和 chunkingVersion 不变时，只更新受影响 source/chunk；涉及模型空间或 schema 的变化必须新建 generation 全量构建。用户切换 Local/Cloud Embedding 模型也必须按 fingerprint 重新构建，不直接把旧向量标记为新模型的输出。
 
-## 8. Reranker 候选重排
+## 8. Reranker 候选重排（云端可选；本地固定确定性排序）
+
+**本地固定模型栈：** Gemma 4 E4B 负责文本推理、图片理解和音频理解；EmbeddingGemma 2 Text 270M 负责文档/查询向量。Find N2 不增加第三个本地 Reranker 模型。Local 候选排序继续使用既有 `SourceAwareLegacyEvidenceRanker` 确定性策略，不引入额外模型文件、Native runtime、TaskSelection 或模型导入入口。云端 Reranker 仍可作为独立可选能力，但其配置与本地固定栈完全隔离。
 
 ### 8.1 调用范围
 
@@ -630,7 +632,7 @@ PASS 必须有设备、系统、App commit SHA、模型 manifest/SHA、runtime/b
 | 3. 云端文本推理 | AI-CLOUD-TEXT-REASONING-20261128 | Remote | Chat Provider Adapter、SSE parser、ReasoningRequest/Response Adapter、token budget | 阶段 2 | 一个明确协议的真实供应商端到端调用；Mock 合同测试齐全；密钥不入库/日志；没有自动路由 |
 | 4. 云端多模态 | AI-CLOUD-MULTIMODAL-20261128 | Remote | Image/Audio Adapter 与对应配置；附件边界复用当前 App 约束 | 阶段 3 | 两任务独立配置与继承行为测试；实际供应商调用单独记录；不突破现有音视频输入校验 |
 | 5. Local Embedding runtime | LOCAL-EMBED-RUNTIME-20261128 | Local | Local runtime adapter、manifest/importer、Tokenizer 和对应 Native 代码/测试；不改共享 docs | 阶段 0 审计、阶段 1 接口 | 有具体模型/运行库/设备证据；向量维度、预处理、导入哈希、释放和 Find N2 场景通过 |
-| 5. Local Reranker runtime | LOCAL-RERANK-RUNTIME-20261128 | Local | 独立 Reranker adapter、manifest、候选协议和 Native 代码/测试；不与 Embedding 共享任务类型 | 阶段 0 审计、阶段 1 接口 | 候选 ID 合同和真实设备执行通过；无证据则保留 MISSING，不虚构本地模型配置可用 |
+| 5. Local Reranker runtime | 不实施（本地固定栈决策） | — | 不增加第三个本地模型；保留 `SourceAwareLegacyEvidenceRanker` 确定性排序 | 固定本地模型栈决策 | 不新增模型下载、Native runtime、TaskSelection 或用户配置入口 |
 | 6. Cloud Embedding | AI-CLOUD-EMBEDDING-20261128 | Remote | Embedding Cloud Adapter、batch parser、模型 fingerprint 映射 | 阶段 1、2 | 真实供应商调用返回确定维度/向量顺序；Provider/Model/Token 限制可测 |
 | 6. Cloud Reranker | AI-CLOUD-RERANKER-20261128 | Remote | Rerank Cloud Adapter、ID 映射、严格响应解析 | 阶段 1、2 | 真实供应商调用只重排输入候选；完整排列校验通过 |
 | 7. 向量索引与 Core-2 接线 | AI-EMBEDDING-INDEX-20261128 | Core-2/Remote 单一 Owner | VectorIndexStore、IndexGeneration、Chunking、AssistantKnowledgeContext 接线；一次仅一条 PR 可改共享 Core-2 文件 | 阶段 5/6 中至少一条 Adapter 可用；阶段 1 | 新 generation/增量更新/原子切换/回滚和黄金召回测试通过；默认路径零回归 |
@@ -716,12 +718,49 @@ PASS 必须有设备、系统、App commit SHA、模型 manifest/SHA、runtime/b
 - 一个统一 Gateway 覆盖五类 taskKey，授权与 AI 总开关在每个请求前生效，Native AiModelAccessGate 仍有效。
 - 本地和云端文本推理、图片、音频有用户选择和可验证调用；未配置/失败状态如实呈现。
 - 本地与云端 Embedding 各自有独立 Adapter；查询/文档同一向量空间；Index generation 可构建、验证、增量更新、原子切换和回滚。
-- 本地与云端 Reranker 各自有独立 Adapter；严格只重排输入 CandidateEvidence ID；不修改来源字段。
+- 云端 Reranker（如启用）使用独立 Adapter，严格只重排输入 CandidateEvidence ID；Local 保留现有确定性来源排序，不安装第三个本地模型。
 - 现有关键词/实体/结构化召回、确定性排序、来源追溯和知识学习黄金行为保持回归通过。
 - Token 预算对每个生成模型可解释；未知 Token 不冒充 Token；Local 预算有设备实测。
 - 现有 E4B 安装、对话历史、用户资料、书签和旧数据库升级不丢失。
 - 所有 PR 最终 HEAD 五项门禁通过，合并后主线 Push CI 复核完成。
-- Find N2 的 Local Embedding、Local Reranker、E4B 与模型切换/释放/索引场景按唯一设备交接单有真实 TRACE 和结果。
+- Find N2 的固定 E4B、EmbeddingGemma 2 与 Embedding 索引/检索/模型释放场景按唯一设备交接单有真实 TRACE 和结果；本地不验收第三个 Reranker 模型。
 - 没有残留的自动切换、自动上传、自动能力探测、隐式重试、来源状态提升或失败伪装。
 
 达到这些条件前，整体状态只能是 PARTIAL，必须把每个 MISSING/UNKNOWN/BLOCKED 项留在执行台账，不能用“架构已定”代替“功能已实现”。
+
+## 19. 2026-12-10 固定本地模型栈决策（当前实施口径，覆盖旧版冲突条款）
+
+本节是用户已确认的产品决策，优先于本文此前将 Local 与 Cloud 采用同一套可选模型配置的描述。Cloud 任务配置规则不变；不得把 Cloud 的 Provider/Model/TaskSelection 编辑能力复制到 Local。
+
+### 19.1 Local 固定模型映射
+
+| 本地能力 | 固定实现 | 用户操作边界 |
+|---|---|---|
+| 文本推理 | Gemma 4 E4B | 不提供模型选择；在本地模型设置中导入/校验固定资产 |
+| 图片理解 | Gemma 4 E4B | 不提供独立模型选择，沿用 E4B 既有多模态路径 |
+| 音频理解 | Gemma 4 E4B | 不提供独立模型选择，沿用 E4B 既有多模态路径 |
+| Embedding | EmbeddingGemma 2 Text 270M | 固定模型；输入签名固定 512 Token；导入校验成功后自动绑定唯一 Local Embedding 配置，不再要求用户填写 token 或选择模型 |
+| Reranking | 不安装本地模型 | 沿用 SourceAwareLegacyEvidenceRanker 确定性排序；不增加第三个模型、Native runtime、导入入口或 Local TaskSelection |
+
+E4B 与 EmbeddingGemma 2 是本地唯一模型资产。不得让用户选择本地 Provider、模型 ID、任务模型分配或最大输入 Token；不得新增第三个本地 Reranker。Local 固定模型映射由 App 内部确定性代码维护，不需要向用户暴露配置边界或云端式任务分配表。
+
+### 19.2 本地模型设置 UI
+
+- Gemma 4 E4B 导入入口放在「设置 → AI 运行方式 → 本地 AI → 本地模型配置」，与 E4B 运行状态/后端状态同处一页；AI 对话页只保留当前会话所需的加载/释放操作，不承担模型文件导入。
+- EmbeddingGemma 2 导入也放在同一 Local 模型设置页；导入器内置固定 512 Token 签名，不展示可编辑最大 Token 输入框。
+- 导入时仍须执行文件大小、SHA-256、模型签名/输入签名及资产登记校验。自动绑定只表示固定配置已登记，不代表 Find N2 App 路径或索引构建已通过设备验收。
+- Local 设置不展示 Cloud Provider、Cloud Model、五任务选择器或可编辑本地模型清单。现有 E4B GPU/CPU 后端状态/控制继续沿用既有实现，不改变其运行时语义。
+
+### 19.3 Cloud 配置与披露边界
+
+- Cloud 仍独立提供 Provider、Model、Cloud TaskSelection 与云端 Embedding/Reranker 的配置能力；Local 固定映射不改变 Cloud 的配置合同。
+- 删除模型配置页常驻的「配置边界」说明卡。用户首次将 AI 运行方式切换为 Cloud 时，显示一次简洁数据传输提示；确认后写入现有 user_settings 键值，不新增数据库 schema。后续切换不重复提示。
+- 该一次性提示仅为运行方式提示，不替代既有 Provider 专项授权、数据同意和请求分发时的门禁，也不得绕过它们。
+
+### 19.4 对旧条款的处理
+
+本文此前有关“用户为 Local taskKey 选择模型”“Local Reranker 运行时/设备验收”“Local 与 Local Reranker 并行实施”“Local 任务模型选择 UI”的描述均为历史方案，当前统一标记为 SUPERSEDED / NOT APPLICABLE。所有用户可选模型、Provider、TaskSelection、Reranker 真实供应商调用等规则只适用于 Cloud。Local Embedding 的设备验收只覆盖固定 EmbeddingGemma 2，不得再要求 Local Reranker 设备验收。
+
+### 19.5 验收状态边界
+
+代码/CI 验收固定模型导入、512 Token 签名、自动 Embedding 绑定、Local/Cloud UI 隔离和无 Local Reranker 配置；Find N2 仍须对固定 E4B、EmbeddingGemma 2、索引构建/查询、runtime 释放及资源占用提供真实 TRACE。设备证据缺失时继续标记 LOCAL ONLY / UNKNOWN，不得用 Flutter/Android CI 替代。

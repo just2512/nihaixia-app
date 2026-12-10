@@ -794,3 +794,16 @@ MainActivity 的 MethodChannel 入口与当前 UI 调用关系如下。所有推
 ### 10.7 完整模型改造开发方案（强制执行入口）
 
 v1.4 解决“允许做什么、不可越过什么”；完整开发方案进一步冻结“怎么实现、如何配置、怎么验收和如何回滚”。后续 Local 与 Remote 的模型改造任务必须遵循 [本地与云端 AI 模型完整开发方案](ai-local-cloud-model-development-plan.md)。若代码任务发现方案与最新源码不一致，先登记差异和证据，由 Remote 更新共享规范后再实施；Local 提供真实设备约束与 TRACE，不承担远端 GitHub/共享文档写入。Architecture 设计、公共契约冻结、任务集成、PR/CI 协调与合并均由 Remote 执行，不单列 Architecture / Integration 第三角色。不得在代码 PR 中擅自改变公共模型配置、Provider 协议、索引 generation 或失败语义。
+
+### 10.8 2026-12-10 固定本地模型栈（当前有效约束）
+
+本节覆盖本文此前“用户选择本地或云端模型”“本地与云端 Embedding/Reranker 均可配置”的冲突表述。用户可配置的 Provider、Model 与 TaskSelection 只适用于 Cloud；Local 不复用 Cloud 的模型配置 UI。
+
+- Local 文本推理、图片理解和音频理解固定使用 Gemma 4 E4B。
+- Local Embedding 固定使用 EmbeddingGemma 2 Text 270M，输入签名固定 512 Token；模型导入校验完成后由 App 自动绑定唯一 Local Embedding 配置，不要求用户填写 Token 上限或再次选择模型。
+- Local 不部署第三个 Reranker 模型；候选排序继续使用 SourceAwareLegacyEvidenceRanker 确定性策略。不得新增 Local Reranker 模型文件、Native runtime、TaskSelection、导入入口或设备验收任务。
+- E4B 与 EmbeddingGemma 2 的导入入口统一放在 Settings → AI runtime → Local AI → Local model settings；对话界面仅保留 E4B 会话加载/释放，不负责模型文件导入。
+- Cloud Provider/Model/TaskSelection、Cloud Embedding 与 Cloud Reranker 仍按原配置合同独立工作；Cloud 选择不改变 Local 固定映射，Local 资产状态不影响 Cloud 配置。
+- Local 模型设置不展示云端式配置边界卡、Provider 编辑或五任务模型选择。首次切换到 Cloud 时只显示一次数据传输提示，确认写入现有 user_settings；后续切换不重复显示。既有 Provider 专项 consent 与 dispatch-time gate 不变。
+
+Local 代码和 CI 只证明固定资产导入与调用合同；Find N2 的模型运行、Embedding 索引/检索、E4B 多模态、释放及资源稳定性仍必须由真实设备 TRACE 验收。

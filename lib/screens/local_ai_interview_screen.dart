@@ -456,8 +456,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   // from settling while the asynchronous SQLite lookup is still pending.
   bool _resolvingTaskSelection = true;
   bool _checking = false;
-  bool _loading = false;
-  bool _importingModel = false;
   bool _sending = false;
   // Prevent two rapid taps from pushing duplicate tool routes concurrently.
   bool _toolRouteActive = false;
@@ -820,115 +818,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
     } finally {
       _initialAutoSendInProgress = false;
-    }
-  }
-
-  Future<void> _loadModel() async {
-    if (_attachmentBusy ||
-        _modelControlBusy ||
-        _loading ||
-        _importingModel ||
-        _statusUnknown ||
-        _checking ||
-        _status?.installed != true ||
-        _status?.ready != false) {
-      return;
-    }
-    setState(() {
-      _modelControlBusy = true;
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final status = await _service.loadModel();
-      if (!mounted) return;
-      setState(() {
-        _status = status;
-        _loading = false;
-      });
-      if (!status.ready) {
-        setState(() => _error = '模型文件尚未安装，请先将 Gemma 4 E4B 模型放入应用目录。');
-      } else {
-        await _restorePendingHistory();
-      }
-    } on PlatformException catch (error) {
-      final accessMessage = aiAccessFailureMessage(error);
-      if (accessMessage != null) {
-        // Authorization denial is not a model malfunction; keep the raw code
-        // visible for diagnosis instead of surfacing a generic load failure.
-        await _refreshStatusAfterLoadFailure('$accessMessage（${error.code}）');
-      } else {
-        await _refreshStatusAfterLoadFailure(error.message ?? '模型加载失败');
-      }
-    } catch (error) {
-      await _refreshStatusAfterLoadFailure('模型加载失败：$error');
-    } finally {
-      if (mounted) setState(() => _modelControlBusy = false);
-    }
-    if (mounted && _status?.ready == true) {
-      unawaited(_tryAutoSendInitialMessage());
-    }
-  }
-
-  Future<void> _refreshStatusAfterLoadFailure(String message) async {
-    try {
-      final status = await _service.getStatus();
-      if (!mounted) return;
-      setState(() {
-        _status = status;
-        _statusUnknown = false;
-        _loading = false;
-        _error = message;
-      });
-    } catch (statusError) {
-      if (!mounted) return;
-      setState(() {
-        _status = null;
-        _statusUnknown = true;
-        _checking = false;
-        _loading = false;
-        _error = '$message；重新读取本地模型状态失败：$statusError。请重新检查后继续。';
-      });
-    }
-  }
-
-  Future<void> _importModel() async {
-    if (_attachmentBusy ||
-        _modelControlBusy ||
-        _importingModel ||
-        _loading ||
-        _statusUnknown ||
-        _checking ||
-        _status == null ||
-        _status?.ready == true) {
-      return;
-    }
-    setState(() {
-      _modelControlBusy = true;
-      _importingModel = true;
-      _error = null;
-    });
-    try {
-      final status = await _service.importModel();
-      if (!mounted) return;
-      setState(() {
-        _status = status;
-        _importingModel = false;
-      });
-    } on PlatformException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _importingModel = false;
-        _error = error.message ?? '模型导入失败';
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _importingModel = false;
-        _error = '模型导入失败：$error';
-      });
-    } finally {
-      if (mounted) setState(() => _modelControlBusy = false);
     }
   }
 
@@ -12376,136 +12265,43 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     final ready = status?.ready == true;
     final installed = status?.installed == true;
     final backendLabel = status?.backend.toUpperCase() ?? '';
-    final modelSizeLabel = status?.sizeLabel ?? '';
-    final hashVerified = status?.hashVerified ?? false;
+
+    final message = ready
+        ? 'Gemma 4 E4B 正在运行：$backendLabel。'
+        : installed
+            ? 'Gemma 4 E4B 已导入；请前往设置 → AI 运行方式 → 本地 AI → 本地模型配置加载。'
+            : status?.fileExists == true
+                ? '检测到 E4B 文件异常；请前往本地模型配置重新导入。'
+                : '请前往设置 → AI 运行方式 → 本地 AI → 本地模型配置导入 Gemma 4 E4B。';
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.lg, AppSpacing.md),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.lg,
+        vertical: AppSpacing.sm,
+      ),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
         ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Row(
         children: [
-          Row(
-            children: [
-              Icon(
-                ready ? Icons.memory : Icons.download_done_outlined,
-                size: 18,
-                color: ready ? scheme.primary : scheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Text(
-                  ready
-                      ? 'Gemma 4 E4B · ${backendLabel}'
-                      : installed
-                          ? '模型已放入设备，尚未加载'
-                          : '等待安装 Gemma 4 E4B 模型',
-                  style: const TextStyle(fontSize: AppType.caption, fontWeight: FontWeight.w600),
-                ),
-              ),
-              if (ready)
-                Text(
-                  modelSizeLabel,
-                  style: TextStyle(fontSize: AppType.caption, color: scheme.onSurfaceVariant),
-                ),
-            ],
+          Icon(
+            ready ? Icons.memory : Icons.info_outline,
+            size: 18,
+            color: ready ? scheme.primary : scheme.onSurfaceVariant,
           ),
-          if (!ready) ...[
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              installed
-                  ? hashVerified
-                      ? '模型文件大小与 SHA-256 均已通过校验：${modelSizeLabel}。'
-                      : '模型文件大小符合要求：${modelSizeLabel}。首次加载前仍会校验 SHA-256。'
-                  : status?.fileExists == true
-                      ? '检测到模型文件，但大小不符合要求。请重新选择完整模型文件。'
-                      : '模型约 3.66 GB，需从设备本地导入；不会随 APK 打包或自动联网下载。',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: AppType.caption, color: scheme.onSurfaceVariant),
-            ),
-            const SizedBox(height: AppSpacing.sm),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                FilledButton.tonal(
-                  onPressed: installed &&
-                          !_attachmentBusy &&
-                          !_modelControlBusy &&
-                          !_loading &&
-                          !_importingModel
-                      ? _loadModel
-                      : null,
-                  child: _loading
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('加载本地模型'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: !_attachmentBusy &&
-                          !_modelControlBusy &&
-                          !_loading &&
-                          !_importingModel
-                      ? _importModel
-                      : null,
-                  icon: _importingModel
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.folder_open_outlined),
-                  label: Text(_importingModel ? '正在导入…' : '选择并导入模型文件'),
-                ),
-              ],
-            ),
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              childrenPadding: const EdgeInsets.only(bottom: AppSpacing.xs),
-              dense: true,
-              title: const Text(
-                '模型文件位置与校验说明',
-                style: TextStyle(fontSize: AppType.caption),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Text(
+              message,
+              style: TextStyle(
+                fontSize: AppType.caption,
+                color: scheme.onSurfaceVariant,
               ),
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: SelectableText(
-                    status?.modelPath ??
-                        'Android 应用私有目录 /files/ai_models/gemma-4-E4B-it.litertlm',
-                    style: TextStyle(
-                      fontSize: AppType.micro,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    _loading
-                        ? '首次加载前正在核对约 3.66 GB 模型文件的 SHA-256。请保持应用在前台；当前文件版本验证通过后，同一进程内重新加载不会重复扫描。'
-                        : _importingModel
-                            ? '正在导入并校验文件，请保持应用在前台并确保设备有足够可用空间。'
-                            : '导入时在本机流式复制并校验文件大小与 SHA-256；首次加载前也会核验文件完整性。不会上传模型或请求模型服务。',
-                    style: TextStyle(
-                      fontSize: AppType.micro,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
             ),
-          ],
+          ),
         ],
       ),
     );

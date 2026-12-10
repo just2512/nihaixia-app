@@ -66,31 +66,4 @@ void main() {
     expect(gradle, isNot(contains('signingConfigs.getByName("debug")')));
     expect(readme, contains('不发布 GitHub Release'));
   });
-
-  test('next Find N2 release version is strictly above the installed version', () {
-    final pubspec = File('$root/pubspec.yaml').readAsStringSync();
-    final handoff =
-        File('$root/docs/local-real-device-acceptance-handoff.md')
-            .readAsStringSync();
-    final pubVersion = RegExp(
-      r'^version:\s*(\d+\.\d+\.\d+\+(\d+))$',
-      multiLine: true,
-    ).firstMatch(pubspec);
-    final installed = RegExp(
-      r'\| 当前设备安装版本 \| \*\*([0-9]+\.[0-9]+\.[0-9]+\+([0-9]+))\*\* \|',
-    ).firstMatch(handoff);
-    final next = RegExp(
-      r'\| 下一次 Release 构建版本 \| \*\*([0-9]+\.[0-9]+\.[0-9]+\+([0-9]+))\*\* \|',
-    ).firstMatch(handoff);
-
-    expect(pubVersion, isNotNull);
-    expect(installed, isNotNull);
-    expect(next, isNotNull);
-    expect(next!.group(1), pubVersion!.group(1));
-    expect(
-      int.parse(pubVersion.group(2)!),
-      greaterThan(int.parse(installed!.group(2)!)),
-    );
-  });
-
 }

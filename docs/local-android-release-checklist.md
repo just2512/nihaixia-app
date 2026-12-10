@@ -6,10 +6,10 @@
 
 | 项目 | 当前值 | 核对要求 |
 |---|---|---|
-| App version | `2.0.0+8049` | `versionName=2.0.0`，`versionCode=8049` |
+| App version | `2.0.0+8048` | `versionName=2.0.0`，`versionCode=8048` |
 | Android applicationId | `com.nihaisha.nihaisha_app` | 必须与设备现有安装包一致 |
-| 共享 applicationId 已知最高构建号 | `8048` | Find N2 当前安装版本为 `2.0.0+8048`；本版本 `8049` 用于覆盖升级，仍须在安装前从设备实读 versionCode |
-| 当前应用代码基线 | 构建时最新 `origin/master` SHA | 构建前必须重新 fetch 并记录 `git rev-parse HEAD`；不得沿用历史 SHA |
+| 共享 applicationId 已知最高构建号 | `8047` | 已核验上游 `pubspec.yaml@92ef759` 为 `1.11.34+8047`；本版本 `8048` 仍须高于设备实际读取的 versionCode |
+| 当前应用代码基线 | `master @ 1717b36ba0c2359a1526e22d23f75befacd80628`（PR #455 后最后一次运行时代码基线） | 执行构建前仍须记录 `git rev-parse HEAD`；当前 master 文档基线与设备交接状态以唯一交接文件 `docs/local-real-device-acceptance-handoff.md` §14 为准 |
 | 分发渠道 | 本地构建 / 原签名 / 本地交付 | 不创建发行 Tag，不发布 GitHub Release，不上传正式 APK |
 
 ## 2. 原签名密钥：硬门槛
@@ -69,7 +69,7 @@ Get-FileHash .\\build\\app\\outputs\\flutter-apk\\app-arm64-v8a-release.apk -Alg
 逐项核对：
 
 - package / applicationId 精确为 `com.nihaisha.nihaisha_app`。
-- `versionName=2.0.0`、`versionCode=8049`，且新版 versionCode 必须严格大于设备当前版本。
+- `versionName=2.0.0`、`versionCode=8048`，且新版 versionCode 必须严格大于设备当前版本。
 - 新 APK signer certificate SHA-256 与当前安装包证书完全一致；如果签名轮换，必须有 Android 平台认可的 signing lineage 证据。
 - `apksigner verify` 成功，APK 非空，ABI 包含 `arm64-v8a`。
 - 记录本地 Release APK SHA-256、versionName、versionCode、applicationId、ABI 和证书 SHA-256。

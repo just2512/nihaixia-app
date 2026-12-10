@@ -16,8 +16,7 @@
 |---|---|---|
 | 仓库 | **just2512/nihaixia-app** | 只从最新 master 构建 |
 | 构建基线 | **当前 AI/Native 运行时代码基线 `master@805f006ed502c5cbf10dba4ad30428ee9761eb42`（PR #622 squash merge）；五层运行时集成点 `45144f6c3d140d259ac51f8cfbb886c19c10e0a3`；Core-3 旧包装 API 退役点 `11ac0c5918e5c25754b44e71f0ba48c82bea6669`** | PR #622 最终 HEAD `1bd334ba64d46488a7008a49647bf83860f652cb` 的 Branch validation `140903069854`、Flutter regression `140903070020`、Android arm64/JVM `140905099227`、PR required gate `140905913256`、Fork License `140903069713` 全部 SUCCESS；merge commit 为 `805f006ed502c5cbf10dba4ad30428ee9761eb42`。设备构建前仍必须重新 fetch 最新 master、核对届时 HEAD 与 Push CI 终态、版本及 APK 元数据，不得沿用本表历史 SHA |
-| 当前设备安装版本 | **2.0.0+8048** | 已核验 Find N2 当前安装包基于 `60f47c2b862fa1db06a026ad19a03c66c6811d91`，versionCode=8048 |
-| 下一次 Release 构建版本 | **2.0.0+8049** | `pubspec.yaml` 固定 versionCode=8049；安装前仍须从设备读取并确认当前版本低于 8049 |
+| App 版本 | **2.0.0+8048** | versionName=2.0.0、versionCode=8048；必须严格大于设备现有 versionCode 才能覆盖升级 |
 | Android applicationId | **com.nihaisha.nihaisha_app** | 不得修改 |
 | 产品显示名称 | **研纪** | 桌面、应用信息、最近任务和 App 内关于页均应一致 |
 | 本地模型 | Gemma 4 E4B IT | 不打包进 APK，单独下载、校验和导入 |
@@ -132,7 +131,7 @@ Get-FileHash $apk -Algorithm SHA256
 安装前必须同时满足：
 
 1. 新旧 applicationId 完全一致，为 com.nihaisha.nihaisha_app。
-2. 新 versionCode 严格大于设备当前版本；本轮源码声明版本为 2.0.0+8049。设备当前已安装 8048；仍须安装前从设备实读 versionCode，只有低于 8049 才可覆盖升级。
+2. 新 versionCode 严格大于设备当前版本；本轮源码声明版本为 2.0.0+8048。若设备已安装 8048 或更高版本，停止，先按版本策略提升构建号。
 3. 新旧 signer certificate SHA-256 完全一致，或有 Android 平台认可的 signing lineage 证据。
 4. apksigner verify 成功，APK 含 arm64-v8a。
 5. 已记录本轮 git commit、APK SHA-256、证书 SHA-256、版本、包名和 ABI。

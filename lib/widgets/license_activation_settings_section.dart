@@ -173,9 +173,6 @@ class _LicenseActivationSettingsSectionState
       listenable: widget.entitlementService,
       builder: (context, _) {
         final snapshot = widget.entitlementService.snapshot;
-        if (snapshot.status == EntitlementServiceStatus.active && snapshot.aiAccess) {
-          return const SizedBox.shrink();
-        }
         final presentation = licenseStatusPresentation(snapshot);
         final semanticColors = context.colors;
         final statusColors = yanjiStatusChipColors(

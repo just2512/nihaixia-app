@@ -2709,7 +2709,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('模型已放入设备，尚未加载'), findsOneWidget);
+      expect(find.textContaining('Gemma 4 E4B 已导入'), findsOneWidget);
       expect(find.byTooltip('释放模型内存'), findsNothing);
     },
   );
@@ -3054,12 +3054,12 @@ void main() {
           isFalse,
         );
 
-        await tester.tap(find.text('加载本地模型'));
-        await tester.pumpAndSettle();
+        expect(find.text('加载本地模型'), findsNothing);
+        expect(find.text('加载 Gemma 4 E4B'), findsNothing);
 
         expect(
           tester.widget<TextField>(find.byType(TextField)).enabled,
-          isTrue,
+          isFalse,
         );
         expect(find.text(oldText), findsNothing);
         expect(find.text('模型卸载前生成的回复'), findsOneWidget);
@@ -3090,7 +3090,7 @@ void main() {
         await tester.tap(find.byTooltip('发送'));
         await tester.pumpAndSettle();
 
-        expect(find.text('模型已放入设备，尚未加载'), findsOneWidget);
+        expect(find.textContaining('Gemma 4 E4B 已导入'), findsOneWidget);
         expect(
           find.text(
             '本地模型已变为未加载状态，旧会话已结束。编辑框中的内容和附件仍保留；重新加载后可重新发送。',
@@ -3121,12 +3121,12 @@ void main() {
           isFalse,
         );
 
-        await tester.tap(find.text('加载本地模型'));
-        await tester.pumpAndSettle();
+        expect(find.text('加载本地模型'), findsNothing);
+        expect(find.text('加载 Gemma 4 E4B'), findsNothing);
 
         expect(
           tester.widget<TextField>(find.byType(TextField)).enabled,
-          isTrue,
+          isFalse,
         );
         expect(
           tester.widget<TextField>(find.byType(TextField)).controller!.text,
@@ -3543,262 +3543,19 @@ void main() {
     );
   });
 
-  group('local AI model setup serialization', () {
-    testWidgets(
-      'keeps model setup controls disabled during lost-photo recovery',
-      (tester) async {
-        final service = _DeferredModelSetupService();
-        final picker = _DeferredLocalAiImagePicker();
+  group('local AI model controls live in settings', () {
+    testWidgets('assistant does not expose duplicate E4B import or load controls',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store)),
+      );
+      await tester.pumpAndSettle();
 
-        await tester.pumpWidget(
-          MaterialApp(
-            home: LocalAiInterviewScreen(conversationStore: _store,
-              service: service,
-              imagePicker: picker,
-            ),
-          ),
-        );
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 1));
-
-        expect(picker.retrieveCalls, 1);
-        expect(
-          tester.widget<FilledButton>(
-            find.widgetWithText(FilledButton, '加载本地模型'),
-          ).onPressed,
-          isNull,
-        );
-        expect(
-          tester.widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-          ).onPressed,
-          isNull,
-        );
-
-        picker.retrieveResult.complete(null);
-        await tester.pumpAndSettle();
-
-        expect(
-          tester.widget<FilledButton>(
-            find.widgetWithText(FilledButton, '加载本地模型'),
-          ).onPressed,
-          isNotNull,
-        );
-        expect(
-          tester.widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-          ).onPressed,
-          isNotNull,
-        );
-      },
-    );
-
-    testWidgets(
-      'refreshes model hash status after a load-time integrity failure',
-      (tester) async {
-        final service = _HashVerificationFailureService();
-
-        await tester.pumpWidget(
-          MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store, service: service)),
-        );
-        await tester.pumpAndSettle();
-
-        expect(
-          find.text('模型文件大小与 SHA-256 均已通过校验：3.66 GB。'),
-          findsOneWidget,
-        );
-        final load = tester.widget<FilledButton>(
-          find.widgetWithText(FilledButton, '加载本地模型'),
-        ).onPressed!;
-        load();
-        await tester.pumpAndSettle();
-
-        expect(service.loadCalls, 1);
-        expect(service.statusCalls, 2);
-        expect(find.text('模型 SHA-256 校验失败，请重新导入'), findsOneWidget);
-        expect(
-          find.textContaining('首次加载前仍会校验 SHA-256'),
-          findsOneWidget,
-        );
-        expect(
-          tester.widget<FilledButton>(
-            find.widgetWithText(FilledButton, '加载本地模型'),
-          ).onPressed,
-          isNotNull,
-        );
-      },
-    );
-
-    testWidgets(
-      'releases model setup lock after a load failure',
-      (tester) async {
-        final service = _DeferredModelSetupService();
-
-        await tester.pumpWidget(
-          MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store, service: service)),
-        );
-        await tester.pumpAndSettle();
-
-        final load = tester.widget<FilledButton>(
-          find.widgetWithText(FilledButton, '加载本地模型'),
-        ).onPressed!;
-        load();
-        await tester.pump();
-        expect(service.loadCalls, 1);
-
-        service.loadResult.completeError(
-          PlatformException(code: 'LOAD_FAILED', message: '模拟模型加载失败'),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('模拟模型加载失败'), findsOneWidget);
-        expect(
-          tester.widget<FilledButton>(
-            find.widgetWithText(FilledButton, '加载本地模型'),
-          ).onPressed,
-          isNotNull,
-        );
-        expect(
-          tester.widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-          ).onPressed,
-          isNotNull,
-        );
-      },
-    );
-
-    testWidgets(
-      'releases model setup lock after an import failure',
-      (tester) async {
-        final service = _DeferredModelSetupService();
-
-        await tester.pumpWidget(
-          MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store, service: service)),
-        );
-        await tester.pumpAndSettle();
-
-        final import = tester.widget<OutlinedButton>(
-          find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-        ).onPressed!;
-        import();
-        await tester.pump();
-        expect(service.importCalls, 1);
-
-        service.importResult.completeError(
-          PlatformException(code: 'IMPORT_FAILED', message: '模拟模型导入失败'),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('模拟模型导入失败'), findsOneWidget);
-        expect(
-          tester.widget<FilledButton>(
-            find.widgetWithText(FilledButton, '加载本地模型'),
-          ).onPressed,
-          isNotNull,
-        );
-        expect(
-          tester.widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-          ).onPressed,
-          isNotNull,
-        );
-      },
-    );
-
-    testWidgets(
-      'makes model loading exclusive and blocks import and session actions',
-      (tester) async {
-        final service = _DeferredModelSetupService();
-        IconButton iconButton(String tooltip) =>
-            tester.widgetList<IconButton>(find.byType(IconButton)).firstWhere(
-              (button) => button.tooltip == tooltip,
-            );
-
-        await tester.pumpWidget(
-          MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store, service: service)),
-        );
-        await tester.pumpAndSettle();
-
-        final loadButton = tester.widget<FilledButton>(
-          find.widgetWithText(FilledButton, '加载本地模型'),
-        );
-        final load = loadButton.onPressed!;
-        load();
-        load();
-        await tester.pump();
-
-        expect(service.loadCalls, 1);
-        expect(service.importCalls, 0);
-        expect(
-          tester.widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-          ).onPressed,
-          isNull,
-        );
-        expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
-        expect(iconButton('拍摄舌象').onPressed, isNull);
-        expect(iconButton('录制语音（最长 30 秒）').onPressed, isNull);
-
-        service.loadResult.complete(_readyStatus);
-        await tester.pumpAndSettle();
-
-        expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
-        expect(find.text('Gemma 4 E4B · CPU'), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      'makes model import exclusive and blocks load and session actions',
-      (tester) async {
-        final service = _DeferredModelSetupService();
-        IconButton iconButton(String tooltip) =>
-            tester.widgetList<IconButton>(find.byType(IconButton)).firstWhere(
-              (button) => button.tooltip == tooltip,
-            );
-
-        await tester.pumpWidget(
-          MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store, service: service)),
-        );
-        await tester.pumpAndSettle();
-
-        final importButton = tester.widget<OutlinedButton>(
-          find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-        );
-        final import = importButton.onPressed!;
-        import();
-        import();
-        await tester.pump();
-
-        expect(service.importCalls, 1);
-        expect(service.loadCalls, 0);
-        expect(
-          tester.widget<FilledButton>(
-            find.widgetWithText(FilledButton, '加载本地模型'),
-          ).onPressed,
-          isNull,
-        );
-        expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
-        expect(iconButton('拍摄舌象').onPressed, isNull);
-        expect(iconButton('录制语音（最长 30 秒）').onPressed, isNull);
-
-        service.importResult.complete(_releasedStatus);
-        await tester.pumpAndSettle();
-
-        expect(
-          tester.widget<FilledButton>(
-            find.widgetWithText(FilledButton, '加载本地模型'),
-          ).onPressed,
-          isNotNull,
-        );
-        expect(
-          tester.widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-          ).onPressed,
-          isNotNull,
-        );
-        expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
-      },
-    );
+      expect(find.text('加载本地模型'), findsNothing);
+      expect(find.text('加载 Gemma 4 E4B'), findsNothing);
+      expect(find.text('选择并导入模型文件'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
   });
 
   testWidgets('unified assistant starts in automatic dispatch mode', (tester) async {
