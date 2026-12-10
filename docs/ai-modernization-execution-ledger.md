@@ -6206,3 +6206,11 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Production correction on this branch:** Local model settings now owns both existing E4B import and load actions. A verified asset is shown as imported/verified; the existing Native `loadModel` call is available there until Native reports ready. The assistant has no import/load button and only shows compact runtime status.
 - **Supersedes:** §214 and §215 wording that retained the assistant's load control. No new feature, model, runtime, provider, DB field or automatic fallback is introduced.
 - **Acceptance:** the Local settings widget test exercises the Native load action; assistant widget tests assert no duplicate import/load control. Real Find N2 E4B text/image/audio and Embedding index/query TRACE remain separate device evidence.
+
+## 217. 2026-12-10 Remove persistent AI configuration-boundary card and unblock E4B re-import
+
+- Remove the persistent configuration-boundary card from Local and Cloud model settings; retain only the actionable Cloud credential-vault failure message when relevant.
+- Keep the fixed Local model setup focused on the two approved model assets and existing runtime controls.
+- E4B import availability is governed by verified installed asset state and in-flight operations, not a stale Native `ready` flag. A stale ready flag must not disable import when the asset is absent or unverified.
+- No model, provider, runtime, database schema, entitlement, consent or dispatch behavior changes.
+- Regression covers absence of the boundary card in both scopes and import availability for an unverified asset.
