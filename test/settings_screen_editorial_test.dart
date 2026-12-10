@@ -401,7 +401,10 @@ void main() {
     await _pumpAuthorizedSettingsWithAiEnabled(tester);
     await _scrollToSettingsEntry(tester, '本地模型配置');
     await tester.tap(find.text('本地模型配置'));
-    await tester.pumpAndSettle();
+    // Local E4B backend status has an indeterminate loading indicator.
+    // Advance the route without waiting for that ticker to stop.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     expect(find.text('本地 AI 模型与任务'), findsOneWidget);
     expect(find.text('本地模型配置'), findsOneWidget);
