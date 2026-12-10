@@ -4,8 +4,8 @@
 > 生效日期：2026-11-22
 > 维护仓库：just2512/nihaixia-app
 
-**当前项目版本**：`2.0.0+8048`  
-**同 applicationId 已知最高 Android versionCode**：`8047`
+**当前项目版本**：`2.0.0+8049`  
+**同 applicationId 已知最高 Android versionCode**：`8048`
 
 本文件是研纪产品版本治理的权威规范。README、pubspec.yaml、App 更新日志与 CI guard 必须与本文件保持一致。
 
@@ -36,8 +36,8 @@ MAJOR.MINOR.PATCH+BUILD
 
 1. pubspec.yaml 中的 +BUILD 映射到 Android versionCode；MAJOR.MINOR.PATCH 映射到 versionName。
 2. 本仓库当前应用版本为 1.11.30+8039。已核验上游 jangviktor-web/nihaixia-app 的 pubspec.yaml 在提交 92ef759 为 1.11.34+8047。
-3. 本仓库和上游使用相同 Android applicationId：com.nihaisha.nihaisha_app。因此本次独立版本使用 2.0.0+8048，构建号严格高于目前已核验的共享 package 版本源最高值 8047。
-4. 该上限是已核验代码版本源的保守基线，不等同于对所有历史分发包或目标设备当前安装包的完整盘点。**Find N2 当前安装包的实际 versionCode 必须在本地读取**；若设备值不低于 8048，不得安装本版本，须先重新评估构建号。
+3. 本仓库和上游使用相同 Android applicationId：com.nihaisha.nihaisha_app。Find N2 当前已安装版本为 2.0.0+8048，因此本次独立版本使用 2.0.0+8049，构建号高于当前已知最高值 8048。
+4. 该上限是已核验代码版本源的保守基线，不等同于对所有历史分发包或目标设备当前安装包的完整盘点。**Find N2 当前安装包的实际 versionCode 必须在本地读取**；若设备值不低于 8049，不得安装本版本，须先重新评估构建号。
 5. versionCode 更高只是安装升级的必要条件之一；覆盖安装还要求签名证书兼容。不得更换原签名密钥、applicationId、数据目录或数据库身份来绕过系统校验。
 6. 本版本不改变 applicationId、既有签名配置、数据库 schema、持久化目录或用户数据。
 
@@ -62,7 +62,7 @@ MAJOR.MINOR.PATCH+BUILD
 
 - 旧 1.11.x 及更早记录保留，不改写历史记录，不再用于当前版本递增。
 - assets/data/changelog.json 按产品版本倒序；新版本须排在历史版本之前。
-- 2.0.0+8048 当前状态为 PREPARATION / NOT RELEASED。版本源、CI 或版本码门禁通过都不表示已生成正式 APK。
+- 2.0.0+8049 当前状态为 PREPARATION / NOT RELEASED。版本源、CI 或版本码门禁通过都不表示已生成正式 APK。
 - 正式交付前仍须本地验证原签名证书、目标设备实际 versionCode、applicationId、APK SHA-256、adb install -r 和用户数据保留；证据不足时保持 UNKNOWN / LOCAL ONLY。
 
 ## 7. 变更控制
