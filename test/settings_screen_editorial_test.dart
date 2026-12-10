@@ -416,6 +416,10 @@ void main() {
 
     await _selectCloudAiAndAcknowledge(tester);
     expect(find.text('云端 AI 配置'), findsOneWidget);
+    await tester.runAsync(() async {
+      await SettingsRepository.instance.load();
+    });
+    expect(SettingsRepository.instance.cloudDisclosureAcknowledged, isTrue);
     expect(find.text('云端供应商与模型'), findsOneWidget);
     expect(find.text('本地 AI 配置'), findsNothing);
     expect(find.text('本地模型与任务选择'), findsNothing);
@@ -443,9 +447,7 @@ void main() {
 
   testWidgets('云端供应商入口只打开云端设置范围', (tester) async {
     await _pumpAuthorizedSettingsWithAiEnabled(tester);
-    await _scrollToSettingsEntry(tester, '云端 AI');
-    await tester.tap(find.text('云端 AI'));
-    await tester.pump();
+    await _selectCloudAiAndAcknowledge(tester);
     await _scrollToSettingsEntry(tester, '云端供应商与模型');
     await tester.tap(find.text('云端供应商与模型'));
     await tester.pumpAndSettle();
@@ -546,8 +548,13 @@ void main() {
     await _selectCloudAiAndAcknowledge(tester);
     expect(find.text('云端 AI 配置'), findsOneWidget);
 
-    await tester.ensureVisible(toggle);
-    await tester.tap(toggle);
+    final toggleAfterCloudSelection = find.byWidgetPredicate(
+      (widget) => widget is SwitchListTile &&
+          widget.title is Text &&
+          (widget.title as Text).data == '使用 AI',
+    );
+    await tester.ensureVisible(find.text('使用 AI'));
+    await tester.tap(find.text('使用 AI'));
     await tester.pump();
     await tester.runAsync(() async {
       await Future<void>.delayed(const Duration(milliseconds: 100));
