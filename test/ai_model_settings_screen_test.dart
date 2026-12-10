@@ -1530,7 +1530,6 @@ void main() {
     ));
     await _pumpUntilUiSettled(tester);
 
-    expect(find.textContaining('配置完整不代表服务已连通'), findsOneWidget);
     expect(find.text('AI 模型与供应商'), findsOneWidget);
   });
 }

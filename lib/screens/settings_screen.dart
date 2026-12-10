@@ -108,8 +108,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ? const <_AiSettingsRuntime>{}
                       : <_AiSettingsRuntime>{_selectedAiRuntime!},
                   onSelectionChanged: (selection) {
-                    setState(() => _selectedAiRuntime =
-                        selection.isEmpty ? null : selection.single);
+                    if (selection.isEmpty) {
+                      setState(() => _selectedAiRuntime = null);
+                      return;
+                    }
+                    _selectAiRuntime(selection.single);
                   },
                 ),
                 const SizedBox(height: AppSpacing.sm),
