@@ -145,6 +145,21 @@ class _FixedEntitlementService extends EntitlementService {
   }
 }
 
+  testWidgets('nested SettingsScreen delegates keyboard inset resize to outer scaffold',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: const SettingsScreen(resizeToAvoidBottomInset: false),
+    ));
+    final scaffold = tester.widget<Scaffold>(
+      find.descendant(
+        of: find.byType(SettingsScreen),
+        matching: find.byType(Scaffold),
+      ).first,
+    );
+    expect(scaffold.resizeToAvoidBottomInset, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
 void main() {
   setUpAll(() {
     databaseFactory = databaseFactoryFfi;
