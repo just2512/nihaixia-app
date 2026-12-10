@@ -60,7 +60,7 @@ class _LocalAiBackendSettingsTileState
   }
 
   Future<void> _importModel() async {
-    if (_loading || _saving || _importingModel || _loadingModel || _status?.ready == true) {
+    if (_loading || _saving || _importingModel || _loadingModel) {
       return;
     }
     setState(() {
@@ -271,8 +271,7 @@ class _LocalAiBackendSettingsTileState
                         _saving ||
                         _importingModel ||
                         _loadingModel ||
-                        status == null ||
-                        status.ready
+                        status == null
                     ? null
                     : _importModel,
                 icon: _importingModel

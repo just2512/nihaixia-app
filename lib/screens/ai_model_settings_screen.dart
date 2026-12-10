@@ -320,7 +320,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  if (_vaultError != null)
+                  if (_showCloudSettings && _vaultError != null)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Text(

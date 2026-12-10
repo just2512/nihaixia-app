@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/widgets/local_ai_backend_settings_tile.dart';
 
 void main() {
+
   TestWidgetsFlutterBinding.ensureInitialized();
 
   const channel = MethodChannel('com.nihaisha.app/local_ai');
@@ -40,6 +41,41 @@ void main() {
 
   tearDown(() {
     messenger.setMockMethodCallHandler(channel, null);
+  });
+
+  testWidgets('keeps E4B import available when Native reports stale ready without a verified asset',
+      (tester) async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'getModelStatus') {
+        return modelStatus(
+          installed: false,
+          fileExists: false,
+          hashVerified: false,
+          ready: true,
+        );
+      }
+      if (call.method == 'importModel') return modelStatus();
+      throw PlatformException(code: 'unexpected_method', message: call.method);
+    });
+
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: LocalAiBackendSettingsTile())),
+    );
+    await tester.pumpAndSettle();
+
+    final importButton = tester.widget<OutlinedButton>(
+      find.byKey(const ValueKey('import-e4b-model')),
+    );
+    expect(importButton.onPressed, isNotNull);
+    await tester.tap(find.byKey(const ValueKey('import-e4b-model')));
+    await tester.pumpAndSettle();
+
+    expect(calls.map((call) => call.method),
+        containsAllInOrder(['getModelStatus', 'importModel']));
+    expect(find.text('Gemma 4 E4B 已导入并通过文件校验。'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('imports the fixed Gemma 4 E4B asset from Local model settings',
