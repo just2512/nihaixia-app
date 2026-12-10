@@ -6152,3 +6152,21 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Change:** extend the existing SQLite-backed production App-composition regression. Restore the valid entitlement after the entitlement-revocation assertion, disable the existing global AI preference, synchronize the existing coordinator, and assert the next query fails with the stable `AI_LOCAL_ACCESS_UNAVAILABLE` App error before another Native MethodChannel dispatch. Assert no Cloud HTTP request or credential access.
 - **Scope:** one existing test file plus this ledger entry. No production behavior, database schema, authorization format, model selection, fallback, retry, replay or user-facing feature changes.
 - **Acceptance:** all five §15 gates must be SUCCESS on the exact final PR HEAD; post-merge Push CI is checked separately. This synthetic composition regression is not a Find N2 device App-path PASS.
+
+
+## 209. 2026-12-10 Embedding exact token-budget chunk splitting
+
+- Live Find N2 App-path reached Native Embedding inference but index construction failed before generation creation with AI_EMBEDDING_BUILD_INPUT_LIMIT_EXCEEDED: the 1,200 UTF-16-code-unit coarse chunk exceeded the pinned 512-token model limit.
+- The existing index builder now uses the selected model's exact TokenCounter to recursively split over-budget chunks before creating a generation. It preserves source offsets, Unicode surrogate pairs, CRLF boundaries, source identity and exact per-chunk token counts. No character-to-token estimate is used.
+- Chunking identity advances to token-budget-v2 so existing generations rebuild rather than mixing chunk boundaries.
+- Regression covers long Chinese input splitting and retains fail-closed behavior for an indivisible over-limit input.
+- No model, tokenizer, schema, fallback, retry or user-configurable token field changes.
+
+
+## 213. 2026-12-10 Shared token-budget segmentation for index and provenance
+
+- The first token-budget implementation exposed an integration gap: index construction split chunks by exact document TokenCounter, while current-source provenance reconstruction still used only the coarse character chunker. The two production App-composition regressions correctly failed with AI_EMBEDDING_EVIDENCE_CURRENT_CHUNK_NOT_FOUND.
+- Moved exact-token splitting into the shared AiEmbeddingChunker contract. Both index construction and retrieval provenance mapping now call the same chunkWithinTokenBudget implementation and use identical per-source ordinals, chunk IDs, offsets and chunkingVersion.
+- Local query token counting remains query-prefixed; current source chunking explicitly uses the document-prefixed SentencePiece counter, matching index construction. Cloud uses the existing exact Cloud counter for both.
+- The shared splitter preserves source offsets and Unicode boundaries, prefers punctuation/whitespace splits, and still rejects an indivisible over-limit input before generation creation.
+- This fixes the App-path mismatch rather than weakening provenance validation or dropping current-chunk checks.

@@ -196,6 +196,16 @@ class AiEmbeddingTextChunk {
       );
 }
 
+class AiEmbeddingTokenBoundedChunk {
+  const AiEmbeddingTokenBoundedChunk({
+    required this.chunk,
+    required this.tokenCount,
+  });
+
+  final AiEmbeddingTextChunk chunk;
+  final int tokenCount;
+}
+
 /// Deterministic, tokenizer-independent segmentation for Stage 7.
 ///
 /// The size unit is UTF-16 code units, not tokens or Unicode graphemes.
@@ -208,7 +218,7 @@ class AiEmbeddingChunker {
     this.chunkingVersion = defaultChunkingVersion,
   });
 
-  static const String defaultChunkingVersion = 'paragraph-boundary-v1';
+  static const String defaultChunkingVersion = 'token-budget-v2';
 
   final int maxCodeUnits;
   final String chunkingVersion;
@@ -260,6 +270,106 @@ class AiEmbeddingChunker {
       start = end;
     }
     return List.unmodifiable(result);
+  }
+
+  Future<List<AiEmbeddingTokenBoundedChunk>> chunkWithinTokenBudget({
+    required AiEmbeddingSourceDocument source,
+    required int maxInputTokens,
+    required Future<int> Function(String text) countTokens,
+    String tokenCountUnknownErrorCode = 'AI_EMBEDDING_BUILD_TOKEN_COUNT_UNKNOWN',
+    String inputLimitExceededErrorCode = 'AI_EMBEDDING_BUILD_INPUT_LIMIT_EXCEEDED',
+  }) async {
+    if (maxInputTokens <= 0) {
+      throw ArgumentError.value(maxInputTokens, 'maxInputTokens');
+    }
+    final result = <AiEmbeddingTokenBoundedChunk>[];
+
+    Future<void> append(String content, int start, int end) async {
+      final count = await countTokens(content);
+      if (count <= 0) throw StateError(tokenCountUnknownErrorCode);
+      if (count <= maxInputTokens) {
+        final identity = AiEmbeddingChunkIdentity.create(
+          sourceId: source.sourceId,
+          sourceSnapshotHash: source.sourceSnapshotHash,
+          chunkingVersion: chunkingVersion,
+          ordinal: result.length,
+          content: content,
+        );
+        result.add(AiEmbeddingTokenBoundedChunk(
+          chunk: AiEmbeddingTextChunk(
+            identity: identity,
+            source: source,
+            content: content,
+            startCodeUnit: start,
+            endCodeUnit: end,
+          ),
+          tokenCount: count,
+        ));
+        return;
+      }
+      final boundary = _tokenSafeSplitBoundary(content);
+      if (boundary == null) throw StateError(inputLimitExceededErrorCode);
+      await append(content.substring(0, boundary), start, start + boundary);
+      await append(content.substring(boundary), start + boundary, end);
+    }
+
+    for (final coarseChunk in chunk(source)) {
+      await append(
+        coarseChunk.content,
+        coarseChunk.startCodeUnit,
+        coarseChunk.endCodeUnit,
+      );
+    }
+    return List.unmodifiable(result);
+  }
+
+  static int? _tokenSafeSplitBoundary(String text) {
+    if (text.length < 2) return null;
+    final middle = text.length ~/ 2;
+    bool valid(int candidate) =>
+        candidate > 0 &&
+        candidate < text.length &&
+        !_splitsSurrogatePair(text, candidate) &&
+        !_splitsCrLf(text, candidate) &&
+        text.substring(0, candidate).trim().isNotEmpty &&
+        text.substring(candidate).trim().isNotEmpty;
+    bool preferred(int candidate) {
+      if (!valid(candidate)) return false;
+      final previous = text.codeUnitAt(candidate - 1);
+      return previous == 0x000A ||
+          previous == 0x3002 ||
+          previous == 0xFF01 ||
+          previous == 0xFF1F ||
+          previous == 0xFF1B ||
+          previous == 0x002E ||
+          previous == 0x0021 ||
+          previous == 0x003F ||
+          previous == 0x003B ||
+          previous == 0x0020 ||
+          previous == 0x0009;
+    }
+    int? best;
+    var bestDistance = text.length;
+    for (var candidate = 1; candidate < text.length; candidate++) {
+      if (!preferred(candidate)) continue;
+      final distance = (candidate - middle).abs();
+      if (distance < bestDistance) {
+        best = candidate;
+        bestDistance = distance;
+      }
+    }
+    if (best != null) return best;
+    if (valid(middle)) return middle;
+    for (var candidate = 1; candidate < text.length; candidate++) {
+      if (valid(candidate)) {
+        final distance = (candidate - middle).abs();
+        if (distance < bestDistance) {
+          best = candidate;
+          bestDistance = distance;
+        }
+      }
+    }
+    return best;
   }
 
   int _nextBoundary(String text, int start) {

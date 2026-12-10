@@ -341,27 +341,21 @@ class AiEmbeddingIndexBuildService {
         ? localIdentity!.matches(latest)
         : cloudIdentity!.matches(latest);
 
-    final chunks = <AiEmbeddingTextChunk>[];
+    // Index construction and retrieval provenance mapping share the exact
+    // tokenizer-aware chunker, so their source chunk identities stay aligned.
+    final bounded = <AiEmbeddingTokenBoundedChunk>[];
     for (final source in orderedSources) {
-      chunks.addAll(_chunker.chunk(source));
+      bounded.addAll(await _chunker.chunkWithinTokenBudget(
+        source: source,
+        maxInputTokens: maxInputTokens,
+        countTokens: _tokenCounter.countTokens,
+      ));
     }
-    if (chunks.isEmpty) {
+    if (bounded.isEmpty) {
       throw StateError('AI_EMBEDDING_BUILD_CHUNKS_EMPTY');
     }
-
-    // Token counts are resolved before creating a generation. A missing or
-    // over-limit tokenizer result therefore cannot leave a partial DB record.
-    final tokenCounts = <int>[];
-    for (final chunk in chunks) {
-      final count = await _tokenCounter.countTokens(chunk.content);
-      if (count <= 0) {
-        throw StateError('AI_EMBEDDING_BUILD_TOKEN_COUNT_UNKNOWN');
-      }
-      if (count > maxInputTokens) {
-        throw StateError('AI_EMBEDDING_BUILD_INPUT_LIMIT_EXCEEDED');
-      }
-      tokenCounts.add(count);
-    }
+    final chunks = bounded.map((item) => item.chunk).toList(growable: false);
+    final tokenCounts = bounded.map((item) => item.tokenCount).toList();
 
     final latestBeforeCreate = await _resolveEmbeddingModel();
     if (!selectionMatches(latestBeforeCreate)) {

@@ -29,6 +29,24 @@ typedef AiLocalEmbeddingQueryInvoker =
 
 /// Counts exactly the Local adapter's user-query prefix with its pinned
 /// SentencePiece tokenizer. No character/byte approximation is allowed.
+class AiLocalEmbeddingDocumentTokenCounter implements AiEmbeddingTokenCounter {
+  AiLocalEmbeddingDocumentTokenCounter(this.delegate);
+
+  final AiLocalEmbeddingTokenCounter delegate;
+
+  @override
+  String get tokenizerId => delegate.tokenizerId;
+
+  @override
+  String get tokenizerRevision => delegate.tokenizerRevision;
+
+  @override
+  Future<int> countTokens(String text) => delegate.countTokens(
+        AiLocalEmbeddingInput(text: text)
+            .modelInput(AiLocalEmbeddingPurpose.document),
+      );
+}
+
 class AiLocalEmbeddingQueryTokenCounter implements AiEmbeddingTokenCounter {
   AiLocalEmbeddingQueryTokenCounter(this.delegate);
 
@@ -59,6 +77,7 @@ class AiCloudEmbeddingVectorRetrievalService {
     required AiEmbeddingQuerySnapshotLoader loadActiveSnapshot,
     required AiEmbeddingQuerySourceLoader loadCurrentSources,
     required AiEmbeddingTokenCounter tokenCounter,
+    AiEmbeddingTokenCounter? documentTokenCounter,
     AiCloudEmbeddingQueryInvoker? invokeCloudEmbedding,
     AiLocalEmbeddingQueryInvoker? invokeLocalEmbedding,
     AiEmbeddingChunker chunker = const AiEmbeddingChunker(),
@@ -70,6 +89,7 @@ class AiCloudEmbeddingVectorRetrievalService {
         _loadActiveSnapshot = loadActiveSnapshot,
         _loadCurrentSources = loadCurrentSources,
         _tokenCounter = tokenCounter,
+        _documentTokenCounter = documentTokenCounter ?? tokenCounter,
         _invokeCloudEmbedding = invokeCloudEmbedding,
         _invokeLocalEmbedding = invokeLocalEmbedding,
         _chunker = chunker,
@@ -127,6 +147,7 @@ class AiCloudEmbeddingVectorRetrievalService {
       loadActiveSnapshot: vectorIndexStore.loadActiveSnapshot,
       loadCurrentSources: sourceCatalog.load,
       tokenCounter: AiLocalEmbeddingQueryTokenCounter(tokenCounter),
+      documentTokenCounter: AiLocalEmbeddingDocumentTokenCounter(tokenCounter),
       invokeLocalEmbedding: ({required request}) async {
         final response = await gateway.invoke(
           taskKind: AiTaskKind.embedding,
@@ -176,6 +197,7 @@ class AiCloudEmbeddingVectorRetrievalService {
   final AiEmbeddingQuerySnapshotLoader _loadActiveSnapshot;
   final AiEmbeddingQuerySourceLoader _loadCurrentSources;
   final AiEmbeddingTokenCounter _tokenCounter;
+  final AiEmbeddingTokenCounter _documentTokenCounter;
   final AiCloudEmbeddingQueryInvoker? _invokeCloudEmbedding;
   final AiLocalEmbeddingQueryInvoker? _invokeLocalEmbedding;
   final AiEmbeddingChunker _chunker;
@@ -286,7 +308,14 @@ class AiCloudEmbeddingVectorRetrievalService {
     }
     final chunks = <AiEmbeddingTextChunk>[];
     for (final source in sources) {
-      chunks.addAll(_chunker.chunk(source));
+      final bounded = await _chunker.chunkWithinTokenBudget(
+        source: source,
+        maxInputTokens: maxInputTokens,
+        countTokens: _documentTokenCounter.countTokens,
+        tokenCountUnknownErrorCode: 'AI_EMBEDDING_QUERY_TOKEN_COUNT_INVALID',
+        inputLimitExceededErrorCode: 'AI_EMBEDDING_QUERY_INPUT_LIMIT_EXCEEDED',
+      );
+      chunks.addAll(bounded.map((item) => item.chunk));
     }
     if (chunks.isEmpty) {
       throw StateError('AI_EMBEDDING_QUERY_CURRENT_CHUNKS_EMPTY');
