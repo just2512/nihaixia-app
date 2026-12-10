@@ -18,8 +18,18 @@ import '../utils/fold_aware_routes.dart';
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
+    this.resizeToAvoidBottomInset = true,
     @visibleForTesting this.aiModelSettingsAsyncExecutor,
   });
+
+  /// Whether this screen's own [Scaffold] should avoid the keyboard inset.
+  ///
+  /// As the 设置 tab it is embedded under [AdaptiveHomeNavigation]; the outer
+  /// Scaffold already handles the inset, and re-resizing here double-applies
+  /// it on ColorOS, collapsing the body and letting a white gap cover the
+  /// license token field. The standalone route (opened from the chat screen)
+  /// keeps the default so its own Scaffold still avoids the keyboard.
+  final bool resizeToAvoidBottomInset;
 
   /// Allows widget tests to control the model editor's asynchronous reads.
   /// Production callers leave this null and use the normal SQLite/Vault path.
@@ -45,6 +55,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (entitlementService != null) entitlementService,
     ]);
     return Scaffold(
+      resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
       appBar: AppBar(title: const Text('设置')),
       // 监听共享设置变化，开关即时刷新（无需退出重进）。
       body: AnimatedBuilder(
