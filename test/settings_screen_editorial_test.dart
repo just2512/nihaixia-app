@@ -145,6 +145,7 @@ class _FixedEntitlementService extends EntitlementService {
   }
 }
 
+void main() {
   testWidgets('nested SettingsScreen delegates keyboard inset resize to outer scaffold',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
@@ -160,7 +161,7 @@ class _FixedEntitlementService extends EntitlementService {
     expect(tester.takeException(), isNull);
   });
 
-void main() {
+
   setUpAll(() {
     databaseFactory = databaseFactoryFfi;
   });
