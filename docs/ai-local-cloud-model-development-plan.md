@@ -727,3 +727,40 @@ PASS 必须有设备、系统、App commit SHA、模型 manifest/SHA、runtime/b
 - 没有残留的自动切换、自动上传、自动能力探测、隐式重试、来源状态提升或失败伪装。
 
 达到这些条件前，整体状态只能是 PARTIAL，必须把每个 MISSING/UNKNOWN/BLOCKED 项留在执行台账，不能用“架构已定”代替“功能已实现”。
+
+## 19. 2026-12-10 固定本地模型栈决策（当前实施口径，覆盖旧版冲突条款）
+
+本节是用户已确认的产品决策，优先于本文此前将 Local 与 Cloud 采用同一套可选模型配置的描述。Cloud 任务配置规则不变；不得把 Cloud 的 Provider/Model/TaskSelection 编辑能力复制到 Local。
+
+### 19.1 Local 固定模型映射
+
+| 本地能力 | 固定实现 | 用户操作边界 |
+|---|---|---|
+| 文本推理 | Gemma 4 E4B | 不提供模型选择；在本地模型设置中导入/校验固定资产 |
+| 图片理解 | Gemma 4 E4B | 不提供独立模型选择，沿用 E4B 既有多模态路径 |
+| 音频理解 | Gemma 4 E4B | 不提供独立模型选择，沿用 E4B 既有多模态路径 |
+| Embedding | EmbeddingGemma 2 Text 270M | 固定模型；输入签名固定 512 Token；导入校验成功后自动绑定唯一 Local Embedding 配置，不再要求用户填写 token 或选择模型 |
+| Reranking | 不安装本地模型 | 沿用 SourceAwareLegacyEvidenceRanker 确定性排序；不增加第三个模型、Native runtime、导入入口或 Local TaskSelection |
+
+E4B 与 EmbeddingGemma 2 是本地唯一模型资产。不得让用户选择本地 Provider、模型 ID、任务模型分配或最大输入 Token；不得新增第三个本地 Reranker。Local 固定模型映射由 App 内部确定性代码维护，不需要向用户暴露配置边界或云端式任务分配表。
+
+### 19.2 本地模型设置 UI
+
+- Gemma 4 E4B 导入入口放在「设置 → AI 运行方式 → 本地 AI → 本地模型配置」，与 E4B 运行状态/后端状态同处一页；AI 对话页只保留当前会话所需的加载/释放操作，不承担模型文件导入。
+- EmbeddingGemma 2 导入也放在同一 Local 模型设置页；导入器内置固定 512 Token 签名，不展示可编辑最大 Token 输入框。
+- 导入时仍须执行文件大小、SHA-256、模型签名/输入签名及资产登记校验。自动绑定只表示固定配置已登记，不代表 Find N2 App 路径或索引构建已通过设备验收。
+- Local 设置不展示 Cloud Provider、Cloud Model、五任务选择器或可编辑本地模型清单。现有 E4B GPU/CPU 后端状态/控制继续沿用既有实现，不改变其运行时语义。
+
+### 19.3 Cloud 配置与披露边界
+
+- Cloud 仍独立提供 Provider、Model、Cloud TaskSelection 与云端 Embedding/Reranker 的配置能力；Local 固定映射不改变 Cloud 的配置合同。
+- 删除模型配置页常驻的「配置边界」说明卡。用户首次将 AI 运行方式切换为 Cloud 时，显示一次简洁数据传输提示；确认后写入现有 user_settings 键值，不新增数据库 schema。后续切换不重复提示。
+- 该一次性提示仅为运行方式提示，不替代既有 Provider 专项授权、数据同意和请求分发时的门禁，也不得绕过它们。
+
+### 19.4 对旧条款的处理
+
+本文此前有关“用户为 Local taskKey 选择模型”“Local Reranker 运行时/设备验收”“Local 与 Local Reranker 并行实施”“Local 任务模型选择 UI”的描述均为历史方案，当前统一标记为 SUPERSEDED / NOT APPLICABLE。所有用户可选模型、Provider、TaskSelection、Reranker 真实供应商调用等规则只适用于 Cloud。Local Embedding 的设备验收只覆盖固定 EmbeddingGemma 2，不得再要求 Local Reranker 设备验收。
+
+### 19.5 验收状态边界
+
+代码/CI 验收固定模型导入、512 Token 签名、自动 Embedding 绑定、Local/Cloud UI 隔离和无 Local Reranker 配置；Find N2 仍须对固定 E4B、EmbeddingGemma 2、索引构建/查询、runtime 释放及资源占用提供真实 TRACE。设备证据缺失时继续标记 LOCAL ONLY / UNKNOWN，不得用 Flutter/Android CI 替代。
