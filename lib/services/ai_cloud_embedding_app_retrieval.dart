@@ -358,7 +358,6 @@ class AiCloudEmbeddingAppRetrieval {
     if (error is AiCloudEmbeddingInvocationException) return error.code;
     if (error is AiModelGatewayException) return error.code;
     if (error is AiCredentialVaultException) return error.code;
-    if (error is AiExactTokenizerException) return error.code;
     if (error is AiTaskModelResolutionException) return error.code;
     if (error is StateError) {
       final message = error.message;

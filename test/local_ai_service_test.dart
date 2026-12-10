@@ -1562,26 +1562,32 @@ void main() {
 
   group('LocalAiService Local Embedding channel contract', () {
     test(
-      'imports the selected Embedding signature through the shared channel',
+      'requests only the App-managed fixed EmbeddingGemma without a model picker or token input',
       () async {
         MethodCall? received;
         messenger.setMockMethodCallHandler(channel, (call) async {
           received = call;
           return <String, Object?>{
-            'local_asset_id': 'local-embedding-asset',
+            'local_asset_id': 'embeddinggemma2_text_270m_8c9f652',
             'model_identifier':
                 'litert-community/embeddinggemma-2-text-270m-litert-lm',
+            'max_input_tokens': 512,
+            'asset_source': 'user_import',
+            'provisioning_source': 'app_managed_download',
           };
         });
 
-        final payload =
-            await LocalAiService(channel: channel).importEmbeddingModel(
-          maxInputTokens: 512,
-        );
+        final payload = await LocalAiService(channel: channel)
+            .ensureBundledEmbeddingModel();
 
-        expect(received?.method, 'importEmbeddingModel');
-        expect(received?.arguments, {'max_input_tokens': 512});
-        expect(payload?['local_asset_id'], 'local-embedding-asset');
+        expect(received?.method, 'ensureBundledEmbeddingModel');
+        expect(received?.arguments, isNull);
+        expect(
+          payload['local_asset_id'],
+          'embeddinggemma2_text_270m_8c9f652',
+        );
+        expect(payload['max_input_tokens'], 512);
+        expect(payload['provisioning_source'], 'app_managed_download');
       },
     );
 
@@ -1642,22 +1648,6 @@ void main() {
       },
     );
 
-    test(
-      'rejects an unknown Embedding input signature before Native invocation',
-      () async {
-        var invoked = false;
-        messenger.setMockMethodCallHandler(channel, (call) async {
-          invoked = true;
-          return <String, Object?>{};
-        });
-
-        await expectLater(
-          LocalAiService(channel: channel).importEmbeddingModel(maxInputTokens: 0),
-          throwsArgumentError,
-        );
-        expect(invoked, isFalse);
-      },
-    );
   });
 
 }
