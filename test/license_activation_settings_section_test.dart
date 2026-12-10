@@ -56,7 +56,8 @@ void main() {
         ),
       ),
     );
-    expect(find.text('已激活 · 永久授权'), findsOneWidget);
+    expect(find.text('研纪专业版'), findsNothing);
+    expect(find.text('已激活 · 永久授权'), findsNothing);
     expect(find.text('生成设备激活申请'), findsNothing);
     expect(find.text('授权令牌'), findsNothing);
     expect(find.text('验证并安装授权'), findsNothing);
