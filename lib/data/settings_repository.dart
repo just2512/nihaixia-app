@@ -81,6 +81,9 @@ class SettingsRepository extends ChangeNotifier {
         case 'ai_enabled':
           _aiEnabled = value == 'true';
           break;
+        case 'cloud_ai_disclosure_acknowledged':
+          _cloudDisclosureAcknowledged = value == 'true';
+          break;
         case 'use_true_solar_time':
           _useTrueSolarTime = value == 'true';
           break;
