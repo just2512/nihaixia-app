@@ -1332,3 +1332,8 @@ Files:
  docs/tasks/AI-CLOUD-TEXT-TOKEN-PREFLIGHT-ERROR-CLASSIFICATION-20261208.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Cloud Text token-preflight failure classification task and focused fail-closed regression; only stable sanitized error codes cross the Gateway boundary.
+
+Files:
+ docs/tasks/LICENSE-ISSUER-ENV-PASSPHRASE-20261210.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored task record for local-only environment-based offline issuer passphrase input; no key or passphrase material is stored.

@@ -71,6 +71,16 @@ class IssuerError(Exception):
     """Expected validation or operator error."""
 
 
+def _read_issuer_private_key_passphrase() -> bytes:
+    """Read the issue-key passphrase from the operator environment or prompt."""
+    passphrase = os.environ.get("YANJI_ISSUER_PASSPHRASE")
+    if passphrase is None:
+        passphrase = getpass.getpass("Issuer private-key passphrase: ")
+    elif not passphrase:
+        raise IssuerError("YANJI_ISSUER_PASSPHRASE must not be empty.")
+    return passphrase.encode("utf-8")
+
+
 def _now_utc() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace(
         "+00:00", "Z"
@@ -829,7 +839,7 @@ def main(argv: list[str] | None = None) -> int:
             request_token = args.request_file.read_text(encoding="utf-8").strip()
             request = verify_device_request(request_token)
             grant_record_id = args.order_id or ("REQ-" + request["request_id"])
-            passphrase = getpass.getpass("Issuer private-key passphrase: ").encode("utf-8")
+            passphrase = _read_issuer_private_key_passphrase()
             private_key = load_private_key(args.private_key, passphrase)
             keyring = load_issuer_keyring(args.keyring)
             entry = keyring.get(args.key_id)

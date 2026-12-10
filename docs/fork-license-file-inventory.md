@@ -1429,3 +1429,17 @@ The Gateway preserves typed sanitized preflight codes; untyped errors remain fai
 
 - Changed paths: 1220 (1055 added, 165 modified, 15 deleted).
 - Classification: 695 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+
+
+## 2026-12-10 — Offline issuer local passphrase environment support
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| docs/tasks/LICENSE-ISSUER-ENV-PASSPHRASE-20261210.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The offline issuer can consume the operator's local `YANJI_ISSUER_PASSPHRASE` environment variable; an empty value fails closed and the existing hidden prompt remains the fallback. No passphrase is stored in the repository or CI secrets.
+
+## Latest inventory totals — master + issuer environment passphrase task
+
+- Changed paths: 1222 (1057 added, 165 modified, 15 deleted).
+- Classification: 697 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
