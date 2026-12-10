@@ -34,6 +34,7 @@ jobs:
           java-version: '17'
 
       - name: Set up Gradle for native Kotlin tests
+        if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'docs/')
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.1.0'
@@ -67,6 +68,7 @@ jobs:
       # The shared tool verifies immutable upstream sizes and SHA-256 before
       # seeding the exact cache used by sqlite3's native-assets hook.
       - name: Test and prewarm verified SQLite Android ARM/ARM64 assets
+        if: github.event_name != 'pull_request' || !startsWith(github.head_ref, 'docs/')
         shell: bash
         run: |
           set -euo pipefail
@@ -82,6 +84,16 @@ jobs:
           set -euo pipefail
           git fetch origin master
           changed_files="$(git diff --name-only origin/master...HEAD)"
+          # docs/* is a strict documentation-only lane; never allow source/test/build changes to use it.
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$GITHUB_HEAD_REF" == docs/* ]]; then
+            while IFS= read -r file; do
+              [[ -z "$file" ]] && continue
+              if [[ "$file" != docs/* ]]; then
+                echo "docs/* PR may change only docs/**; found: $file" >&2
+                exit 1
+              fi
+            done <<< "$changed_files"
+          fi
           # Pair native Kotlin production changes with native Kotlin unit tests.
           code_changed=0
           dart_test_files=()
@@ -117,12 +129,16 @@ jobs:
             gradle -p android :app:testDebugUnitTest --no-daemon
           fi
           if [[ "${#dart_test_files[@]}" -eq 0 && "${#kotlin_test_files[@]}" -eq 0 ]]; then
-            echo "Documentation/workflow-only change: no language regression test required."
+            echo "Documentation-only change: no production-language test changed."
+          fi
+          # Preserve the version/handoff contract test even in the reduced docs-only lane.
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" && "$GITHUB_HEAD_REF" == docs/* ]]; then
+            flutter test --no-pub --reporter expanded test/version_source_policy_contract_test.dart
           fi
 
 
   test:
-    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/integration' || github.event_name == 'pull_request'
+    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/integration' || (github.event_name == 'pull_request' && !startsWith(github.head_ref, 'docs/'))
     name: Flutter regression tests
     runs-on: ubuntu-latest
     timeout-minutes: 35
@@ -289,7 +305,7 @@ jobs:
     name: Android arm64 CI verification APK + unit tests
     # This job checks out and builds independently; run it alongside Flutter regression.
     # The PR required gate below still waits for branch validation, Flutter tests and this job.
-    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/integration' || github.event_name == 'pull_request'
+    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/integration' || (github.event_name == 'pull_request' && !startsWith(github.head_ref, 'docs/'))
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -513,6 +529,7 @@ jobs:
           BRANCH_VALIDATION_RESULT: ${{ needs.branch-validation.result }}
           FLUTTER_REGRESSION_RESULT: ${{ needs.test.result }}
           ANDROID_RESULT: ${{ needs.build-apk.result }}
+          DOCS_ONLY_PR: ${{ startsWith(github.head_ref, 'docs/') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -524,6 +541,10 @@ jobs:
             name="${check%%:*}"
             result="${check#*:}"
             printf '%-24s %s\n' "$name" "$result"
+            if [[ "$DOCS_ONLY_PR" == "true" && "$name" != "branch-validation" && "$result" == "skipped" ]]; then
+              echo "$name skipped by docs-only policy; branch validation and version contract test are required."
+              continue
+            fi
             if [[ "$result" != "success" ]]; then
               echo "Required PR validation did not succeed: $name=$result" >&2
               failed=1
