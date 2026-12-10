@@ -426,7 +426,9 @@ Chunking 必须确定性、可版本化：同一 source snapshot + 同一 chunki
 
 source 内容变化采用增量更新：同一 active generation 的模型空间和 chunkingVersion 不变时，只更新受影响 source/chunk；涉及模型空间或 schema 的变化必须新建 generation 全量构建。用户切换 Local/Cloud Embedding 模型也必须按 fingerprint 重新构建，不直接把旧向量标记为新模型的输出。
 
-## 8. Reranker 候选重排
+## 8. Reranker 候选重排（云端可选；本地固定确定性排序）
+
+**本地固定模型栈：** Gemma 4 E4B 负责文本推理、图片理解和音频理解；EmbeddingGemma 2 Text 270M 负责文档/查询向量。Find N2 不增加第三个本地 Reranker 模型。Local 候选排序继续使用既有 `SourceAwareLegacyEvidenceRanker` 确定性策略，不引入额外模型文件、Native runtime、TaskSelection 或模型导入入口。云端 Reranker 仍可作为独立可选能力，但其配置与本地固定栈完全隔离。
 
 ### 8.1 调用范围
 
@@ -630,7 +632,7 @@ PASS 必须有设备、系统、App commit SHA、模型 manifest/SHA、runtime/b
 | 3. 云端文本推理 | AI-CLOUD-TEXT-REASONING-20261128 | Remote | Chat Provider Adapter、SSE parser、ReasoningRequest/Response Adapter、token budget | 阶段 2 | 一个明确协议的真实供应商端到端调用；Mock 合同测试齐全；密钥不入库/日志；没有自动路由 |
 | 4. 云端多模态 | AI-CLOUD-MULTIMODAL-20261128 | Remote | Image/Audio Adapter 与对应配置；附件边界复用当前 App 约束 | 阶段 3 | 两任务独立配置与继承行为测试；实际供应商调用单独记录；不突破现有音视频输入校验 |
 | 5. Local Embedding runtime | LOCAL-EMBED-RUNTIME-20261128 | Local | Local runtime adapter、manifest/importer、Tokenizer 和对应 Native 代码/测试；不改共享 docs | 阶段 0 审计、阶段 1 接口 | 有具体模型/运行库/设备证据；向量维度、预处理、导入哈希、释放和 Find N2 场景通过 |
-| 5. Local Reranker runtime | LOCAL-RERANK-RUNTIME-20261128 | Local | 独立 Reranker adapter、manifest、候选协议和 Native 代码/测试；不与 Embedding 共享任务类型 | 阶段 0 审计、阶段 1 接口 | 候选 ID 合同和真实设备执行通过；无证据则保留 MISSING，不虚构本地模型配置可用 |
+| 5. Local Reranker runtime | 不实施（本地固定栈决策） | — | 不增加第三个本地模型；保留 `SourceAwareLegacyEvidenceRanker` 确定性排序 | 固定本地模型栈决策 | 不新增模型下载、Native runtime、TaskSelection 或用户配置入口 |
 | 6. Cloud Embedding | AI-CLOUD-EMBEDDING-20261128 | Remote | Embedding Cloud Adapter、batch parser、模型 fingerprint 映射 | 阶段 1、2 | 真实供应商调用返回确定维度/向量顺序；Provider/Model/Token 限制可测 |
 | 6. Cloud Reranker | AI-CLOUD-RERANKER-20261128 | Remote | Rerank Cloud Adapter、ID 映射、严格响应解析 | 阶段 1、2 | 真实供应商调用只重排输入候选；完整排列校验通过 |
 | 7. 向量索引与 Core-2 接线 | AI-EMBEDDING-INDEX-20261128 | Core-2/Remote 单一 Owner | VectorIndexStore、IndexGeneration、Chunking、AssistantKnowledgeContext 接线；一次仅一条 PR 可改共享 Core-2 文件 | 阶段 5/6 中至少一条 Adapter 可用；阶段 1 | 新 generation/增量更新/原子切换/回滚和黄金召回测试通过；默认路径零回归 |
@@ -716,12 +718,12 @@ PASS 必须有设备、系统、App commit SHA、模型 manifest/SHA、runtime/b
 - 一个统一 Gateway 覆盖五类 taskKey，授权与 AI 总开关在每个请求前生效，Native AiModelAccessGate 仍有效。
 - 本地和云端文本推理、图片、音频有用户选择和可验证调用；未配置/失败状态如实呈现。
 - 本地与云端 Embedding 各自有独立 Adapter；查询/文档同一向量空间；Index generation 可构建、验证、增量更新、原子切换和回滚。
-- 本地与云端 Reranker 各自有独立 Adapter；严格只重排输入 CandidateEvidence ID；不修改来源字段。
+- 云端 Reranker（如启用）使用独立 Adapter，严格只重排输入 CandidateEvidence ID；Local 保留现有确定性来源排序，不安装第三个本地模型。
 - 现有关键词/实体/结构化召回、确定性排序、来源追溯和知识学习黄金行为保持回归通过。
 - Token 预算对每个生成模型可解释；未知 Token 不冒充 Token；Local 预算有设备实测。
 - 现有 E4B 安装、对话历史、用户资料、书签和旧数据库升级不丢失。
 - 所有 PR 最终 HEAD 五项门禁通过，合并后主线 Push CI 复核完成。
-- Find N2 的 Local Embedding、Local Reranker、E4B 与模型切换/释放/索引场景按唯一设备交接单有真实 TRACE 和结果。
+- Find N2 的固定 E4B、EmbeddingGemma 2 与 Embedding 索引/检索/模型释放场景按唯一设备交接单有真实 TRACE 和结果；本地不验收第三个 Reranker 模型。
 - 没有残留的自动切换、自动上传、自动能力探测、隐式重试、来源状态提升或失败伪装。
 
 达到这些条件前，整体状态只能是 PARTIAL，必须把每个 MISSING/UNKNOWN/BLOCKED 项留在执行台账，不能用“架构已定”代替“功能已实现”。

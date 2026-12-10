@@ -457,7 +457,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   bool _resolvingTaskSelection = true;
   bool _checking = false;
   bool _loading = false;
-  bool _importingModel = false;
   bool _sending = false;
   // Prevent two rapid taps from pushing duplicate tool routes concurrently.
   bool _toolRouteActive = false;
@@ -827,7 +826,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     if (_attachmentBusy ||
         _modelControlBusy ||
         _loading ||
-        _importingModel ||
         _statusUnknown ||
         _checking ||
         _status?.installed != true ||
@@ -889,46 +887,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _loading = false;
         _error = '$message；重新读取本地模型状态失败：$statusError。请重新检查后继续。';
       });
-    }
-  }
-
-  Future<void> _importModel() async {
-    if (_attachmentBusy ||
-        _modelControlBusy ||
-        _importingModel ||
-        _loading ||
-        _statusUnknown ||
-        _checking ||
-        _status == null ||
-        _status?.ready == true) {
-      return;
-    }
-    setState(() {
-      _modelControlBusy = true;
-      _importingModel = true;
-      _error = null;
-    });
-    try {
-      final status = await _service.importModel();
-      if (!mounted) return;
-      setState(() {
-        _status = status;
-        _importingModel = false;
-      });
-    } on PlatformException catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _importingModel = false;
-        _error = error.message ?? '模型导入失败';
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _importingModel = false;
-        _error = '模型导入失败：$error';
-      });
-    } finally {
-      if (mounted) setState(() => _modelControlBusy = false);
     }
   }
 
@@ -12438,8 +12396,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   onPressed: installed &&
                           !_attachmentBusy &&
                           !_modelControlBusy &&
-                          !_loading &&
-                          !_importingModel
+                          !_loading
                       ? _loadModel
                       : null,
                   child: _loading
@@ -12449,22 +12406,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
                       : const Text('加载本地模型'),
-                ),
-                OutlinedButton.icon(
-                  onPressed: !_attachmentBusy &&
-                          !_modelControlBusy &&
-                          !_loading &&
-                          !_importingModel
-                      ? _importModel
-                      : null,
-                  icon: _importingModel
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.folder_open_outlined),
-                  label: Text(_importingModel ? '正在导入…' : '选择并导入模型文件'),
                 ),
               ],
             ),
@@ -12494,9 +12435,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   child: Text(
                     _loading
                         ? '首次加载前正在核对约 3.66 GB 模型文件的 SHA-256。请保持应用在前台；当前文件版本验证通过后，同一进程内重新加载不会重复扫描。'
-                        : _importingModel
-                            ? '正在导入并校验文件，请保持应用在前台并确保设备有足够可用空间。'
-                            : '导入时在本机流式复制并校验文件大小与 SHA-256；首次加载前也会核验文件完整性。不会上传模型或请求模型服务。',
+                        : '模型导入和文件校验在设置中的本地模型管理页完成；首次加载前也会核验文件完整性。不会上传模型或请求模型服务。',
                     style: TextStyle(
                       fontSize: AppType.micro,
                       color: scheme.onSurfaceVariant,

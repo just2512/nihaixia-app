@@ -6170,3 +6170,18 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - Local query token counting remains query-prefixed; current source chunking explicitly uses the document-prefixed SentencePiece counter, matching index construction. Cloud uses the existing exact Cloud counter for both.
 - The shared splitter preserves source offsets and Unicode boundaries, prefers punctuation/whitespace splits, and still rejects an indivisible over-limit input before generation creation.
 - This fixes the App-path mismatch rather than weakening provenance validation or dropping current-chunk checks.
+
+## 214. 2026-12-10 Gemma 4 E4B import moved to Local model settings
+
+- Move the fixed Gemma 4 E4B import action out of the AI conversation screen and into Settings → AI runtime → Local AI → Local model settings, alongside the existing E4B backend status and the fixed EmbeddingGemma importer.
+- Keep the conversation screen's load/release controls for the active E4B session; it no longer owns model file installation.
+- Update the E4B device guide to the settings-based import path. No model bytes, SHA, Native import contract, or database schema changes.
+
+
+## 215. 2026-12-10 Local AI 固定双模型配置
+
+- **固定本地模型：** Gemma 4 E4B 负责文本推理、图片理解和音频理解；EmbeddingGemma 2 Text 270M 负责文档与查询 Embedding。Find N2 不安装第三个本地 Reranker 模型，候选重排沿用现有 `SourceAwareLegacyEvidenceRanker` 确定性策略。
+- **UI：** Gemma 4 E4B 导入入口放在「设置 → AI 运行方式 → 本地 AI → 本地模型配置」；对话页仅保留模型加载/释放，不再负责文件导入。Local 模型设置不显示云端式五任务模型分配。
+- **EmbeddingGemma：** 输入签名固定为 512 Token，不再弹出最大 Token 输入框。文件导入并校验后，自动将唯一 Local Embedding ModelConfig 绑定到全局 Embedding TaskSelection；不要求用户再次选择模型。
+- **边界：** 本地固定配置与 Cloud Provider/Model/TaskSelection 编辑隔离；不修改数据库 schema，不改变 Cloud 配置行为，不新增模型文件、Native runtime 或第三方依赖。
+- **验收：** 自动化测试必须证明固定 512 传入 Native importer、Embedding TaskSelection 自动绑定、Local 设置不显示任务模型下拉框；Find N2 仍需真实重建/安装后进行 App-path TRACE，CI 不替代设备验收。

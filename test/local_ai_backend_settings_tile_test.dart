@@ -14,13 +14,16 @@ void main() {
   Map<String, Object?> modelStatus({
     String preferredBackend = 'gpu',
     String backend = 'not_loaded',
+    bool installed = true,
+    bool fileExists = true,
+    bool hashVerified = true,
     bool ready = false,
     String? backendFallbackReason,
   }) =>
       <String, Object?>{
-        'installed': true,
-        'fileExists': true,
-        'hashVerified': true,
+        'installed': installed,
+        'fileExists': fileExists,
+        'hashVerified': hashVerified,
         'ready': ready,
         'modelPath': '/app/files/ai_models/gemma-4-E4B-it.litertlm',
         'sizeBytes': 3659530240,
@@ -37,6 +40,35 @@ void main() {
 
   tearDown(() {
     messenger.setMockMethodCallHandler(channel, null);
+  });
+
+  testWidgets('imports the fixed Gemma 4 E4B asset from Local model settings',
+      (tester) async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'getModelStatus') {
+        return modelStatus(installed: false, fileExists: false, hashVerified: false);
+      }
+      if (call.method == 'importModel') return modelStatus();
+      throw PlatformException(code: 'unexpected_method', message: call.method);
+    });
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: LocalAiBackendSettingsTile()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('import-e4b-model')));
+    await tester.pumpAndSettle();
+    expect(calls.map((call) => call.method),
+        containsAllInOrder(['getModelStatus', 'importModel']));
+    final importButton = tester.widget<OutlinedButton>(
+      find.byKey(const ValueKey('import-e4b-model')),
+    );
+    expect(importButton.onPressed, isNull,
+        reason: 'a verified installed E4B must not be imported again');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('shows both backend choices and the actual Native backend',

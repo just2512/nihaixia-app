@@ -25,6 +25,7 @@ class _LocalAiBackendSettingsTileState
   LocalAiModelStatus? _status;
   bool _loading = true;
   bool _saving = false;
+  bool _importingModel = false;
   String? _error;
 
   @override
@@ -53,6 +54,36 @@ class _LocalAiBackendSettingsTileState
       setState(() {
         _loading = false;
         _error = '读取本地 AI 后端状态失败：$error';
+      });
+    }
+  }
+
+  Future<void> _importModel() async {
+    if (_loading || _saving || _importingModel || _status?.ready == true) {
+      return;
+    }
+    setState(() {
+      _importingModel = true;
+      _error = null;
+    });
+    try {
+      final status = await _service.importModel();
+      if (!mounted) return;
+      setState(() {
+        _status = status;
+        _importingModel = false;
+      });
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _importingModel = false;
+        _error = error.message ?? 'Gemma 4 E4B 导入失败';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _importingModel = false;
+        _error = 'Gemma 4 E4B 导入失败：$error';
       });
     }
   }
@@ -184,6 +215,33 @@ class _LocalAiBackendSettingsTileState
             onSelectionChanged: _loading || _saving || status == null
                 ? null
                 : (selection) => _selectBackend(selection.first),
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const ValueKey('import-e4b-model'),
+              onPressed: _loading ||
+                      _saving ||
+                      _importingModel ||
+                      status == null ||
+                      status.ready ||
+                      (status.installed &&
+                          status.fileExists &&
+                          status.hashVerified)
+                  ? null
+                  : _importModel,
+              icon: _importingModel
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.file_open_outlined),
+              label: Text(
+                _importingModel ? '正在导入 Gemma 4 E4B…' : '导入 Gemma 4 E4B 模型',
+              ),
+            ),
           ),
           const SizedBox(height: 6),
           Text(runtimeLabel, style: theme.textTheme.bodySmall),

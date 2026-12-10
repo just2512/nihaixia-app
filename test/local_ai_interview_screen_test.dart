@@ -3568,12 +3568,7 @@ void main() {
           ).onPressed,
           isNull,
         );
-        expect(
-          tester.widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-          ).onPressed,
-          isNull,
-        );
+        expect(find.text('选择并导入模型文件'), findsNothing);
 
         picker.retrieveResult.complete(null);
         await tester.pumpAndSettle();
@@ -3584,12 +3579,7 @@ void main() {
           ).onPressed,
           isNotNull,
         );
-        expect(
-          tester.widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-          ).onPressed,
-          isNotNull,
-        );
+        expect(find.text('选择并导入模型文件'), findsNothing);
       },
     );
 
@@ -3658,147 +3648,10 @@ void main() {
           ).onPressed,
           isNotNull,
         );
-        expect(
-          tester.widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-          ).onPressed,
-          isNotNull,
-        );
+        expect(find.text('选择并导入模型文件'), findsNothing);
       },
     );
 
-    testWidgets(
-      'releases model setup lock after an import failure',
-      (tester) async {
-        final service = _DeferredModelSetupService();
-
-        await tester.pumpWidget(
-          MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store, service: service)),
-        );
-        await tester.pumpAndSettle();
-
-        final import = tester.widget<OutlinedButton>(
-          find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-        ).onPressed!;
-        import();
-        await tester.pump();
-        expect(service.importCalls, 1);
-
-        service.importResult.completeError(
-          PlatformException(code: 'IMPORT_FAILED', message: '模拟模型导入失败'),
-        );
-        await tester.pumpAndSettle();
-
-        expect(find.text('模拟模型导入失败'), findsOneWidget);
-        expect(
-          tester.widget<FilledButton>(
-            find.widgetWithText(FilledButton, '加载本地模型'),
-          ).onPressed,
-          isNotNull,
-        );
-        expect(
-          tester.widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-          ).onPressed,
-          isNotNull,
-        );
-      },
-    );
-
-    testWidgets(
-      'makes model loading exclusive and blocks import and session actions',
-      (tester) async {
-        final service = _DeferredModelSetupService();
-        IconButton iconButton(String tooltip) =>
-            tester.widgetList<IconButton>(find.byType(IconButton)).firstWhere(
-              (button) => button.tooltip == tooltip,
-            );
-
-        await tester.pumpWidget(
-          MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store, service: service)),
-        );
-        await tester.pumpAndSettle();
-
-        final loadButton = tester.widget<FilledButton>(
-          find.widgetWithText(FilledButton, '加载本地模型'),
-        );
-        final load = loadButton.onPressed!;
-        load();
-        load();
-        await tester.pump();
-
-        expect(service.loadCalls, 1);
-        expect(service.importCalls, 0);
-        expect(
-          tester.widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-          ).onPressed,
-          isNull,
-        );
-        expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
-        expect(iconButton('拍摄舌象').onPressed, isNull);
-        expect(iconButton('录制语音（最长 30 秒）').onPressed, isNull);
-
-        service.loadResult.complete(_readyStatus);
-        await tester.pumpAndSettle();
-
-        expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
-        expect(find.text('Gemma 4 E4B · CPU'), findsOneWidget);
-      },
-    );
-
-    testWidgets(
-      'makes model import exclusive and blocks load and session actions',
-      (tester) async {
-        final service = _DeferredModelSetupService();
-        IconButton iconButton(String tooltip) =>
-            tester.widgetList<IconButton>(find.byType(IconButton)).firstWhere(
-              (button) => button.tooltip == tooltip,
-            );
-
-        await tester.pumpWidget(
-          MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store, service: service)),
-        );
-        await tester.pumpAndSettle();
-
-        final importButton = tester.widget<OutlinedButton>(
-          find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-        );
-        final import = importButton.onPressed!;
-        import();
-        import();
-        await tester.pump();
-
-        expect(service.importCalls, 1);
-        expect(service.loadCalls, 0);
-        expect(
-          tester.widget<FilledButton>(
-            find.widgetWithText(FilledButton, '加载本地模型'),
-          ).onPressed,
-          isNull,
-        );
-        expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
-        expect(iconButton('拍摄舌象').onPressed, isNull);
-        expect(iconButton('录制语音（最长 30 秒）').onPressed, isNull);
-
-        service.importResult.complete(_releasedStatus);
-        await tester.pumpAndSettle();
-
-        expect(
-          tester.widget<FilledButton>(
-            find.widgetWithText(FilledButton, '加载本地模型'),
-          ).onPressed,
-          isNotNull,
-        );
-        expect(
-          tester.widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, '选择并导入模型文件'),
-          ).onPressed,
-          isNotNull,
-        );
-        expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
-      },
-    );
   });
 
   testWidgets('unified assistant starts in automatic dispatch mode', (tester) async {

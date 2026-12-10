@@ -7,7 +7,6 @@ import '../services/entitlement_service.dart';
 import '../theme/app_tokens.dart';
 import '../widgets/text_scale_slider.dart';
 import '../widgets/local_ai_data_clear_tile.dart';
-import '../widgets/local_ai_backend_settings_tile.dart';
 import '../widgets/local_ai_trace_debug_tile.dart';
 import '../widgets/license_activation_settings_section.dart';
 import 'app_dialogs.dart';
@@ -19,18 +18,8 @@ import '../utils/fold_aware_routes.dart';
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     super.key,
-    this.resizeToAvoidBottomInset = true,
     @visibleForTesting this.aiModelSettingsAsyncExecutor,
   });
-
-  /// Whether this screen's own [Scaffold] should avoid the keyboard inset.
-  ///
-  /// As the 设置 tab it is embedded under [AdaptiveHomeNavigation]; the outer
-  /// Scaffold already handles the inset, and re-resizing here double-applies
-  /// it on ColorOS, collapsing the body and letting a white gap cover the
-  /// license token field. The standalone route (opened from the chat screen)
-  /// keeps the default so its own Scaffold still avoids the keyboard.
-  final bool resizeToAvoidBottomInset;
 
   /// Allows widget tests to control the model editor's asynchronous reads.
   /// Production callers leave this null and use the normal SQLite/Vault path.
@@ -56,7 +45,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (entitlementService != null) entitlementService,
     ]);
     return Scaffold(
-      resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
       appBar: AppBar(title: const Text('设置')),
       // 监听共享设置变化，开关即时刷新（无需退出重进）。
       body: AnimatedBuilder(
@@ -116,16 +104,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Text(
                   _selectedAiRuntime == null
                       ? '请选择本地 AI 或云端 AI，再显示对应的配置入口。'
-                      : '这里只切换当前配置面板；各任务实际使用的模型仍由任务模型分配明确决定。',
+                      : '本地模型使用固定配置；云端模型和供应商仅在选择云端 AI 时单独管理。',
                 ),
                 const SizedBox(height: AppSpacing.md),
                 if (_selectedAiRuntime == _AiSettingsRuntime.local) ...[
                   _sectionTitle('本地 AI 配置'),
-                  const LocalAiBackendSettingsTile(),
                   ListTile(
                     leading: const Icon(Icons.memory_outlined),
-                    title: const Text('本地模型与任务选择'),
-                    subtitle: const Text('查看本地模型资产并配置各项任务使用的模型'),
+                    title: const Text('本地模型配置'),
+                    subtitle: const Text('管理 Gemma 4 E4B 与 EmbeddingGemma 2 本地模型文件'),
                     trailing: const Icon(Icons.chevron_right),
                     contentPadding: EdgeInsets.zero,
                     onTap: () => _openAiModelSettings(AiRuntimeKind.local),

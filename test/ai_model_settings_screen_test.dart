@@ -530,6 +530,27 @@ void main() {
       'runtime-choice-cloud-model',
     );
 
+    const localAiChannel = MethodChannel('com.nihaisha.app/local_ai');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(localAiChannel, (call) async {
+      if (call.method != 'getModelStatus') {
+        throw PlatformException(code: 'unexpected_method', message: call.method);
+      }
+      return <String, Object?>{
+        'installed': true,
+        'fileExists': true,
+        'hashVerified': true,
+        'ready': false,
+        'modelPath': '/app/files/ai_models/gemma-4-E4B-it.litertlm',
+        'sizeBytes': 3659530240,
+        'expectedSizeBytes': 3659530240,
+        'backend': 'not_loaded',
+        'preferredBackend': 'gpu',
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(localAiChannel, null));
+
     await tester.pumpWidget(MaterialApp(
       key: const ValueKey('local-runtime-scope-app'),
       home: AiModelSettingsScreen(
@@ -544,41 +565,24 @@ void main() {
     expect(find.text('本地模型配置'), findsOneWidget);
     expect(find.text('云端供应商连接'), findsNothing);
     expect(find.byKey(const ValueKey('add-provider')), findsNothing);
-    expect(find.text('EmbeddingGemma 文件导入'), findsOneWidget);
-    expect(find.byKey(const ValueKey('import-local-embedding-model')), findsOneWidget);
+    final localEmbeddingImport =
+        find.byKey(const ValueKey('import-local-embedding-model'));
     await tester.scrollUntilVisible(
-      find.byKey(key),
+      localEmbeddingImport,
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await _pumpUntilUiSettled(tester);
-    final localScopeLabels = tester
-        .widget<DropdownButton<String>>(find.descendant(
-          of: find.byKey(key),
-          matching: find.byType(DropdownButton<String>),
-        ))
-        .items!
-        .map((item) => (item.child as Text).data)
-        .whereType<String>()
-        .toList();
-    expect(localScopeLabels, contains('本地 · Local E4B'));
-    expect(localScopeLabels.any((label) => label == '云端 · Cloud Model'), isFalse);
-    final localScopedDropdown = tester.widget<DropdownButton<String>>(
-      find.descendant(
-        of: find.byKey(key),
-        matching: find.byType(DropdownButton<String>),
-      ),
-    );
-    final preservedCloudSelection = localScopedDropdown.items!.singleWhere(
-      (item) => item.value == 'runtime-choice-cloud-model',
-    );
-    expect(preservedCloudSelection.enabled, isFalse);
+    await tester.pump();
+    expect(localEmbeddingImport, findsOneWidget);
+    expect(find.byKey(key), findsNothing);
+    expect(find.byKey(const ValueKey('import-e4b-model')), findsOneWidget);
     expect(
       (await _runRepositoryRead(
         tester,
         () => repository.getTaskSelection(AiTaskKind.textReasoning),
       ))?.modelConfigId,
       'runtime-choice-cloud-model',
+      reason: 'Local settings must not rewrite or inherit Cloud task selections',
     );
 
     await tester.pumpWidget(MaterialApp(
@@ -1445,6 +1449,7 @@ void main() {
   
       await tester.pumpWidget(MaterialApp(
         home: AiModelSettingsScreen(
+          runtimeScope: AiRuntimeKind.local,
           repository: repository,
           credentialVault: vault,
           embeddingAssetImportService: LocalAiEmbeddingAssetImportService(
@@ -1468,23 +1473,9 @@ void main() {
       await _pumpUntilUiSettled(tester);
   
       expect(find.byKey(const ValueKey('local-embedding-max-input-tokens')),
-          findsOneWidget);
-      await tester.tap(
-        find.byKey(const ValueKey('confirm-local-embedding-import')),
-      );
-      await _pumpUntilUiSettled(tester);
-      expect(find.text('请输入有效的正整数'), findsOneWidget);
-      expect(requestedInputTokens, isNull);
-  
-      await tester.enterText(
-        find.byKey(const ValueKey('local-embedding-max-input-tokens')),
-        '512',
-      );
-      await tester.tap(
-        find.byKey(const ValueKey('confirm-local-embedding-import')),
-      );
-      await _pumpUntilUiSettled(tester);
-  
+          findsNothing);
+      expect(find.byKey(const ValueKey('confirm-local-embedding-import')),
+          findsNothing);
       expect(requestedInputTokens, 512);
       final assets = await _runRepositoryRead(tester, repository.listLocalAssets);
       expect(assets, hasLength(1));
@@ -1505,14 +1496,13 @@ void main() {
       expect(models.single.embeddingDimension, 768);
       expect(models.single.embeddingNormalization, 'l2');
       expect(models.single.maxBatchItems, 1);
-      expect(
-        await _runOutsideFakeAsync(
-          tester,
-          () => repository.getTaskSelection(AiTaskKind.embedding),
-        ),
-        isNull,
-        reason: 'import must not silently assign the global Embedding task slot',
+      final selection = await _runOutsideFakeAsync(
+        tester,
+        () => repository.getTaskSelection(AiTaskKind.embedding),
       );
+      expect(selection?.selectionMode, AiTaskModelSelectionMode.explicit);
+      expect(selection?.modelConfigId, models.single.modelConfigId);
+      expect(find.byKey(const ValueKey('task-selection-embedding')), findsNothing);
     } finally {
       debugDefaultTargetPlatformOverride = null;
     }
