@@ -1,7 +1,6 @@
 import '../data/ai_model_config_repository.dart';
 import '../models/ai_local_model_asset.dart';
 import '../models/ai_model_config.dart';
-import '../models/ai_task_model_selection.dart';
 import 'local_ai_service.dart';
 
 /// Provisions the one App-pinned EmbeddingGemma asset after ai_access is open.
