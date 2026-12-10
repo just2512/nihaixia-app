@@ -192,6 +192,12 @@ void main() {
     await tester.pump();
     expect(find.text('云端供应商与模型'), findsOneWidget);
     expect(SettingsRepository.instance.cloudDisclosureAcknowledged, isTrue);
+    await SettingsRepository.instance.load();
+    expect(
+      SettingsRepository.instance.cloudDisclosureAcknowledged,
+      isTrue,
+      reason: 'Cloud disclosure acknowledgement must survive settings reload',
+    );
     await tester.tap(find.text('本地 AI'));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.text('云端 AI'));
