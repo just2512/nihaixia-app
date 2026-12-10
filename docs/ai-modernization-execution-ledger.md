@@ -6142,3 +6142,13 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **安全约束：** 保留申请码完整校验、设备 P-256 proof-of-possession、设备指纹绑定、Ed25519 签名、唯一 request_id 和幂等；Token 仍为 revision 2 且仅含 `ai_access`。不改客户端授权格式和门禁。
 - **文档：** 签发器 README 与授权协议同步说明无订单申请流程。
 - **验收：** 新增 CLI 参数回归测试；等待 PR CI 对最终 HEAD 自动验收。设备端仍需生成真实申请码并导入签发令牌，不能由模拟测试替代。
+
+
+## 209. 2026-12-10 Local Embedding App-path global AI switch revocation regression
+
+- **Task / Owner:** `AI-LOCAL-EMBEDDING-APP-AI-TOGGLE-REVOCATION-20261210`; Remote owns the production App-composition regression, exact-HEAD CI and integration. Local device prerequisites and Find N2 TRACE remain separately Local-owned.
+- **Base / branch:** `master@a557a8a7ca8941bbae54c3a5f2e3d02559ec94ab`; `test/local-embedding-app-ai-toggle-revocation-20261210`.
+- **Gap:** the existing Local App-composition test proved that revoking the signed `ai_access` entitlement blocks a later query, while the global user AI preference was only covered at coordinator level. The production App path also needs proof that disabling the preference after index creation blocks dispatch.
+- **Change:** extend the existing SQLite-backed production App-composition regression. Restore the valid entitlement after the entitlement-revocation assertion, disable the existing global AI preference, synchronize the existing coordinator, and assert the next query fails with the stable `AI_LOCAL_ACCESS_UNAVAILABLE` App error before another Native MethodChannel dispatch. Assert no Cloud HTTP request or credential access.
+- **Scope:** one existing test file plus this ledger entry. No production behavior, database schema, authorization format, model selection, fallback, retry, replay or user-facing feature changes.
+- **Acceptance:** all five §15 gates must be SUCCESS on the exact final PR HEAD; post-merge Push CI is checked separately. This synthetic composition regression is not a Find N2 device App-path PASS.

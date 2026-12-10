@@ -1122,6 +1122,33 @@ void main() {
         expect(embeddingDispatches, dispatchesBeforeRevocation);
         expect(httpClient.requestCount, 0);
         expect(credentialStorage.values, isEmpty);
+
+        // Restore the entitlement, then disable only the user's global AI
+        // preference. The same production App path must stop before Native.
+        entitlement.value = EntitlementSnapshot(
+          status: EntitlementServiceStatus.active,
+          aiAccess: true,
+        );
+        await coordinator.synchronize();
+        expect(coordinator.canUseAi, isTrue);
+
+        aiEnabled.value = false;
+        await coordinator.synchronize();
+        expect(coordinator.canUseAi, isFalse);
+        final dispatchesBeforePreferenceOff = embeddingDispatches;
+        await expectLater(
+          retrieve('ai-disabled'),
+          throwsA(
+            isA<AiCloudEmbeddingAppRetrievalException>().having(
+              (error) => error.code,
+              'code',
+              'AI_LOCAL_ACCESS_UNAVAILABLE',
+            ),
+          ),
+        );
+        expect(embeddingDispatches, dispatchesBeforePreferenceOff);
+        expect(httpClient.requestCount, 0);
+        expect(credentialStorage.values, isEmpty);
       } finally {
         app?.dispose();
         transport.close();
