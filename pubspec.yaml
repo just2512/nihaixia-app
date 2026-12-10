@@ -1,7 +1,7 @@
 name: nihaisha_app
 description: "研纪 - 中医诊疗全过程辅助学习工具"
 publish_to: 'none'
-version: 2.0.0+8048
+version: 2.0.0+8049
 
 environment:
   sdk: ^3.13.0
