@@ -51,7 +51,7 @@ Future<bool> _selectCloudAiAndAcknowledge(WidgetTester tester) async {
   await tester.ensureVisible(cloudRuntime);
   await tester.pump(const Duration(milliseconds: 300));
   await tester.tap(cloudRuntime);
-  await tester.pump(const Duration(milliseconds: 300));
+  await tester.pumpAndSettle();
 
   final disclosure = find.text('云端 AI 数据提示');
   final shown = disclosure.evaluate().isNotEmpty;
@@ -59,15 +59,17 @@ Future<bool> _selectCloudAiAndAcknowledge(WidgetTester tester) async {
     final acknowledge = find.text('我知道了');
     expect(acknowledge, findsOneWidget);
     await tester.tap(acknowledge);
-    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
     await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await SettingsRepository.instance.load();
     });
-    await tester.pump();
+    await tester.pumpAndSettle();
   }
 
   expect(find.text('云端 AI 数据提示'), findsNothing);
   expect(find.text('我知道了'), findsNothing);
+  expect(find.text('云端 AI 配置'), findsOneWidget,
+      reason: 'Acknowledging the one-time disclosure must complete the Cloud runtime switch');
   return shown;
 }
 
