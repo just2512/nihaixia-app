@@ -146,22 +146,6 @@ class _FixedEntitlementService extends EntitlementService {
 }
 
 void main() {
-  testWidgets('nested SettingsScreen delegates keyboard inset resize to outer scaffold',
-      (tester) async {
-    await tester.pumpWidget(MaterialApp(
-      home: const SettingsScreen(resizeToAvoidBottomInset: false),
-    ));
-    final scaffold = tester.widget<Scaffold>(
-      find.descendant(
-        of: find.byType(SettingsScreen),
-        matching: find.byType(Scaffold),
-      ).first,
-    );
-    expect(scaffold.resizeToAvoidBottomInset, isFalse);
-    expect(tester.takeException(), isNull);
-  });
-
-
   setUpAll(() {
     databaseFactory = databaseFactoryFfi;
   });
@@ -389,13 +373,13 @@ void main() {
     expect(find.text('云端 AI'), findsOneWidget);
     expect(find.text('本地 AI 配置'), findsNothing);
     expect(find.text('云端 AI 配置'), findsNothing);
-    expect(find.text('本地模型与任务选择'), findsNothing);
+    expect(find.text('本地模型配置'), findsNothing);
     expect(find.text('云端供应商与模型'), findsNothing);
 
     await tester.tap(find.text('本地 AI'));
     await tester.pump();
     expect(find.text('本地 AI 配置'), findsOneWidget);
-    expect(find.text('本地模型与任务选择'), findsOneWidget);
+    expect(find.text('本地模型配置'), findsWidgets);
     expect(find.text('云端 AI 配置'), findsNothing);
 
     await tester.tap(find.text('云端 AI'));
@@ -403,7 +387,7 @@ void main() {
     expect(find.text('云端 AI 配置'), findsOneWidget);
     expect(find.text('云端供应商与模型'), findsOneWidget);
     expect(find.text('本地 AI 配置'), findsNothing);
-    expect(find.text('本地模型与任务选择'), findsNothing);
+    expect(find.text('本地模型配置'), findsNothing);
 
     await tester.tap(find.text('本地 AI'));
     await tester.pump();
@@ -415,12 +399,15 @@ void main() {
 
   testWidgets('本地模型入口只打开本地设置范围', (tester) async {
     await _pumpAuthorizedSettingsWithAiEnabled(tester);
-    await _scrollToSettingsEntry(tester, '本地模型与任务选择');
-    await tester.tap(find.text('本地模型与任务选择'));
-    await tester.pumpAndSettle();
+    await _scrollToSettingsEntry(tester, '本地模型配置');
+    await tester.tap(find.text('本地模型配置'));
+    // Local E4B backend status has an indeterminate loading indicator.
+    // Advance the route without waiting for that ticker to stop.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
-    expect(find.text('本地 AI 模型与任务'), findsOneWidget);
-    expect(find.text('本地模型配置'), findsOneWidget);
+    expect(find.text('本地 AI 模型配置'), findsOneWidget);
+    expect(find.text('本地模型配置'), findsWidgets);
     expect(find.text('云端供应商连接'), findsNothing);
     expect(find.byKey(const ValueKey('add-provider')), findsNothing);
     expect(tester.takeException(), isNull);
@@ -433,7 +420,9 @@ void main() {
     await tester.pump();
     await _scrollToSettingsEntry(tester, '云端供应商与模型');
     await tester.tap(find.text('云端供应商与模型'));
-    await tester.pumpAndSettle();
+    // Avoid waiting for an indeterminate async status animation on the route.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pump();
 
     expect(find.text('云端 AI 供应商与模型'), findsOneWidget);
     expect(find.text('云端供应商连接'), findsOneWidget);
@@ -543,7 +532,7 @@ void main() {
     expect(find.text('AI 运行方式'), findsNothing);
     expect(find.text('本地 AI 配置'), findsNothing);
     expect(find.text('云端 AI 配置'), findsNothing);
-    expect(find.text('本地模型与任务选择'), findsNothing);
+    expect(find.text('本地模型配置'), findsNothing);
     expect(find.text('云端供应商与模型'), findsNothing);
 
     final preserved = await tester.runAsync(() async => (

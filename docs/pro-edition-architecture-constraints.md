@@ -1048,3 +1048,18 @@ Reranker 必须作为知识证据排序层的真实可配置模型能力实现�
 ---
 
 **v1.4 在保留 v1.3 授权 Token 与 ai_access 唯一性基础上，正式扩展 AI 可用范围到本地/云端推理及按任务配置的 Embedding/Reranker；不新增签名 Feature，不改变既有 Token wire format。**
+
+### 18.15 2026-12-10 固定 Local 模型栈（覆盖旧版 Local 可选模型条款）
+
+本节是用户确认的当前产品决策，优先于 §18.1、§18.5–§18.7、§18.13 及其他章节中与 Local 模型可选配置/Local Reranker 相冲突的文字。Cloud 配置能力不受影响。
+
+- Local text_reasoning、image_understanding、audio_understanding 固定绑定 Gemma 4 E4B；Local embedding 固定绑定 EmbeddingGemma 2 Text 270M，输入签名固定 512 Token。导入完成后 App 自动绑定，不向用户展示本地模型选择器、Provider、TaskSelection 或最大 Token 输入。
+- Local 不部署 Reranker 模型。保留 SourceAwareLegacyEvidenceRanker 确定性排序，不增加第三个本地模型、Native runtime、模型导入/选择 UI 或 Find N2 Reranker 验收项。
+- Gemma 4 E4B 与 EmbeddingGemma 2 的文件导入入口均归入「设置 → AI 运行方式 → 本地 AI → 本地模型配置」；对话页不承担文件导入。会话期间的模型加载/释放仍沿用既有生命周期。
+- Cloud 的 Provider、Model、TaskSelection、Embedding 与可选 Reranker 仍由用户独立配置；不得把 Cloud 的配置模式复制到 Local，也不得让 Local 固定配置影响 Cloud。
+- Cloud 数据传输提示只在首次切换到 Cloud runtime 时出现一次，确认写入现有 user_settings；移除常驻配置边界说明卡。既有 Provider consent 与请求分发门禁继续生效。
+- Local EmbeddingGemma 的 512 Token 输入签名属于模型固定合同，不是用户可调参数。模型导入校验成功不等于 Find N2 App 路径验收通过；设备行为仍须真实 TRACE。
+
+### 18.16 Local E4B management UI ownership
+
+For the fixed Local model stack, E4B import/verification and load are managed in Settings → AI runtime mode → Local AI → Local model configuration. An already installed and hash-verified asset must be shown as imported/verified, with the existing Native load action available while it is not ready. The AI assistant may show runtime status but must not duplicate import or load controls. This is a UI ownership correction; it does not alter Pro entitlement, model identity, signing, Native runtime behavior or DB v7.

@@ -6170,3 +6170,32 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - Local query token counting remains query-prefixed; current source chunking explicitly uses the document-prefixed SentencePiece counter, matching index construction. Cloud uses the existing exact Cloud counter for both.
 - The shared splitter preserves source offsets and Unicode boundaries, prefers punctuation/whitespace splits, and still rejects an indivisible over-limit input before generation creation.
 - This fixes the App-path mismatch rather than weakening provenance validation or dropping current-chunk checks.
+
+## 214. 2026-12-10 Gemma 4 E4B import moved to Local model settings
+
+- Move the fixed Gemma 4 E4B import action out of the AI conversation screen and into Settings → AI runtime → Local AI → Local model settings, alongside the existing E4B backend status and the fixed EmbeddingGemma importer.
+- Keep the conversation screen's load/release controls for the active E4B session; it no longer owns model file installation.
+- Update the E4B device guide to the settings-based import path. No model bytes, SHA, Native import contract, or database schema changes.
+
+
+## 215. 2026-12-10 Local AI 固定双模型配置
+
+- **固定本地模型：** Gemma 4 E4B 负责文本推理、图片理解和音频理解；EmbeddingGemma 2 Text 270M 负责文档与查询 Embedding。Find N2 不安装第三个本地 Reranker 模型，候选重排沿用现有 `SourceAwareLegacyEvidenceRanker` 确定性策略。
+- **UI：** Gemma 4 E4B 导入入口放在「设置 → AI 运行方式 → 本地 AI → 本地模型配置」；对话页仅保留模型加载/释放，不再负责文件导入。Local 模型设置不显示云端式五任务模型分配。
+- **EmbeddingGemma：** 输入签名固定为 512 Token，不再弹出最大 Token 输入框。文件导入并校验后，自动将唯一 Local Embedding ModelConfig 绑定到全局 Embedding TaskSelection；不要求用户再次选择模型。
+- **边界：** 本地固定配置与 Cloud Provider/Model/TaskSelection 编辑隔离；不修改数据库 schema，不改变 Cloud 配置行为，不新增模型文件、Native runtime 或第三方依赖。
+- **验收：** 自动化测试必须证明固定 512 传入 Native importer、Embedding TaskSelection 自动绑定、Local 设置不显示任务模型下拉框；Find N2 仍需真实重建/安装后进行 App-path TRACE，CI 不替代设备验收。
+
+## 216. 2026-12-10 Local E4B model-management entry unification
+
+- **Scope:** complete the already-approved migration of E4B model management into Settings → AI runtime mode → Local AI → Local model configuration. No new model, provider, runtime, schema, or product capability.
+- **Production change:** the Local model settings surface owns both E4B import and load actions. A verified installed asset is rendered as an explicit imported/verified state rather than a disabled import button; the settings surface exposes the existing Native `loadModel` operation when the asset is installed but not ready.
+- **Assistant surface:** remove the duplicate E4B load action and file-management controls from the assistant screen. The assistant retains only a compact runtime-status hint; actual model lifecycle actions remain in Local model settings.
+- **Acceptance:** add a Local settings test for the existing Native load operation and update assistant tests to assert that duplicate load/import controls are absent. Real Find N2 E4B text/image/audio and Embedding traces remain device-owned evidence and are not upgraded by widget/CI tests.
+
+## 216. 2026-12-10 Local E4B load/import UI ownership supersedes assistant controls
+
+- **User-confirmed correction:** the previous §214/§215 migration was incomplete because it moved import but left the E4B load button in the assistant. That still produced two model-management surfaces and made an already-imported asset appear unavailable when the settings import button was disabled.
+- **Production correction on this branch:** Local model settings now owns both existing E4B import and load actions. A verified asset is shown as imported/verified; the existing Native `loadModel` call is available there until Native reports ready. The assistant has no import/load button and only shows compact runtime status.
+- **Supersedes:** §214 and §215 wording that retained the assistant's load control. No new feature, model, runtime, provider, DB field or automatic fallback is introduced.
+- **Acceptance:** the Local settings widget test exercises the Native load action; assistant widget tests assert no duplicate import/load control. Real Find N2 E4B text/image/audio and Embedding index/query TRACE remain separate device evidence.

@@ -10,6 +10,7 @@ import '../models/ai_cloud_reasoning_consent.dart';
 import '../models/ai_task_model_selection.dart';
 import '../services/ai_credential_vault.dart';
 import '../services/local_ai_embedding_asset_import_service.dart';
+import '../widgets/local_ai_backend_settings_tile.dart';
 import '../utils/fold_aware_routes.dart';
 
 typedef AiModelSettingsAsyncExecutor = Future<T?> Function<T>(
@@ -77,7 +78,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
   void initState() {
     super.initState();
     _vault = widget._credentialVault;
-    if (_vault == null) {
+    if (_vault == null && widget._runtimeScope != AiRuntimeKind.local) {
       try {
         _vault = AiCredentialVault();
       } on AiCredentialVaultException catch (error) {
@@ -98,6 +99,28 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
   Future<void> _reload() async {
     if (mounted) setState(() => _loading = true);
     try {
+      if (widget._runtimeScope == AiRuntimeKind.local) {
+        final values = await _execute(() => Future.wait<Object>([
+          _repository.listModelConfigs(),
+          _repository.listLocalAssets(),
+        ]));
+        if (values == null) {
+          throw StateError('AI_MODEL_SETTINGS_READ_DID_NOT_COMPLETE');
+        }
+        if (!mounted) return;
+        setState(() {
+          _providers = const [];
+          _models = values[0] as List<AiModelConfig>;
+          _assets = values[1] as List<AiLocalModelAsset>;
+          _selections = const [];
+          _credentialExists.clear();
+          _cloudConsents.clear();
+          _cloudConsentReadSucceeded.clear();
+          _loading = false;
+        });
+        return;
+      }
+
       final values = await _execute(() => Future.wait<Object>([
         _repository.listProviders(),
         _repository.listModelConfigs(),
@@ -285,7 +308,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget._runtimeScope == AiRuntimeKind.local
-            ? '本地 AI 模型与任务'
+            ? '本地 AI 模型配置'
             : widget._runtimeScope == AiRuntimeKind.cloud
                 ? '云端 AI 供应商与模型'
                 : 'AI 模型与供应商'),
@@ -365,6 +388,8 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                   ],
                   if (_showLocalSettings) ...[
                     _header(context, '本地模型配置'),
+                    if (widget._runtimeScope == AiRuntimeKind.local)
+                      const LocalAiBackendSettingsTile(),
                     if (localModels.isEmpty)
                       const ListTile(
                         title: Text('尚未登记本地模型'),
@@ -382,10 +407,10 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                                 style: theme.textTheme.titleMedium),
                             const SizedBox(height: 8),
                             const Text(
-                              '当前仅支持固定版本 EmbeddingGemma 2 Text 270M。'
+                              '当前仅支持固定版本 EmbeddingGemma 2 Text 270M，输入签名固定为 512 Token。'
                               '文件会在设备端校验 SHA-256、LiteRT-LM 模型签名和输入长度后，登记到现有模型资产库。'
                               '此操作只导入和校验文件，不代表推理或 Find N2 App 路径已验收。'
-                              'Local Reranker 导入仍未开放。',
+                              '本地候选重排沿用现有确定性来源排序，不安装第三个本地模型。',
                             ),
                             const SizedBox(height: 12),
                             Align(
@@ -413,14 +438,16 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                       ..._assets.map(_assetTile),
                     ],
                   ],
-                  const Divider(height: 32),
-                  _header(context, '五类任务分配'),
-                  const Text(
-                    '任务映射在全应用范围内唯一生效；不会按助手或单次对话另建模型选择。',
-                  ),
-                  const SizedBox(height: 8),
-                  ...AiTaskKind.values.map(_taskTile),
-                  const SizedBox(height: 24),
+                  if (widget._runtimeScope != AiRuntimeKind.local) ...[
+                    const Divider(height: 32),
+                    _header(context, '云端任务分配'),
+                    const Text(
+                      '任务映射在全应用范围内唯一生效；本地模型使用固定配置，不开放任务模型选择。',
+                    ),
+                    const SizedBox(height: 8),
+                    ...AiTaskKind.values.map(_taskTile),
+                    const SizedBox(height: 24),
+                  ],
                 ],
               ),
             ),
@@ -712,102 +739,38 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
               model.modelIdentifier + '\n' + status,
         ),
         isThreeLine: true,
-        trailing: PopupMenuButton<String>(
-          tooltip: '模型操作',
-          onSelected: (value) {
-            if (value == 'edit') {
-              if (model.runtimeKind == AiRuntimeKind.cloud) {
-                _editModel(model);
-              } else {
-                _message('本地资产模型在 Stage 5 runtime 完成前只读。');
-              }
-            }
-            if (value == 'delete') _deleteModel(model);
-          },
-          itemBuilder: (_) => [
-            PopupMenuItem(
-              value: 'edit',
-              enabled: model.runtimeKind == AiRuntimeKind.cloud,
-              child: const Text('编辑'),
-            ),
-            const PopupMenuItem(value: 'delete', child: Text('删除')),
-          ],
-        ),
+        trailing: model.runtimeKind == AiRuntimeKind.cloud
+            ? PopupMenuButton<String>(
+                tooltip: '模型操作',
+                onSelected: (value) {
+                  if (value == 'edit') _editModel(model);
+                  if (value == 'delete') _deleteModel(model);
+                },
+                itemBuilder: (_) => [
+                  const PopupMenuItem(
+                    value: 'edit',
+                    child: Text('编辑'),
+                  ),
+                  const PopupMenuItem(value: 'delete', child: Text('删除')),
+                ],
+              )
+            : null,
       ),
     );
   }
 
-  Future<int?> _requestEmbeddingInputLimit() {
-    final formKey = GlobalKey<FormState>();
-    var inputValue = '';
-    return showFoldAwareDialog<int>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Embedding 输入长度'),
-        scrollable: true,
-        content: SizedBox(
-          width: 420,
-          child: Form(
-            key: formKey,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  '填写模型文件支持的输入 Token 长度。Native 导入器会按模型元数据校验；不支持的值会拒绝安装。',
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  key: const ValueKey('local-embedding-max-input-tokens'),
-                  initialValue: inputValue,
-                  onChanged: (value) => inputValue = value,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: '最大输入 Token',
-                  ),
-                  validator: (value) {
-                    final parsed = int.tryParse(value?.trim() ?? '');
-                    return parsed == null || parsed <= 0 || parsed > 2147483647
-                        ? '请输入有效的正整数'
-                        : null;
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            key: const ValueKey('confirm-local-embedding-import'),
-            onPressed: () {
-              if (formKey.currentState?.validate() != true) return;
-              Navigator.pop(dialogContext, int.parse(inputValue.trim()));
-            },
-            child: const Text('选择模型文件'),
-          ),
-        ],
-      ),
-    );
-  }
   Future<void> _importLocalEmbeddingAsset() async {
     if (_importingLocalEmbedding) return;
-    final maxInputTokens = await _requestEmbeddingInputLimit();
-    if (!mounted || maxInputTokens == null) return;
-
     setState(() => _importingLocalEmbedding = true);
     try {
       final asset = await _execute(
         () => _embeddingAssetImportService.importModel(
-          maxInputTokens: maxInputTokens,
         ),
       );
       if (asset == null || !mounted) return;
+      final modelConfigId = 'model_' + asset.localAssetId;
       await _execute(() => _repository.saveModelConfig(AiModelConfig(
-        modelConfigId: 'model_' + asset.localAssetId,
+        modelConfigId: modelConfigId,
         displayName: 'EmbeddingGemma 2 Text 270M',
         taskKind: AiTaskKind.embedding,
         runtimeKind: AiRuntimeKind.local,
@@ -823,11 +786,15 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         embeddingNormalization: asset.embeddingNormalization,
         maxBatchItems: asset.maxBatchItems,
       )));
+      await _execute(() => _repository.saveTaskSelection(AiTaskModelSelection(
+        taskKind: AiTaskKind.embedding,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfigId: modelConfigId,
+      )));
       await _reload();
       if (!mounted) return;
       _message(
-        'EmbeddingGemma 文件已校验并登记为本地模型；'
-        '请在 Embedding 任务槽显式选择。推理和 Find N2 App 路径仍待验收。',
+        'EmbeddingGemma 2 已按固定 512 Token 输入签名导入，并自动绑定 Embedding 任务。',
       );
     } catch (error) {
       _message('导入本地 Embedding 模型失败：' + _safeError(error));

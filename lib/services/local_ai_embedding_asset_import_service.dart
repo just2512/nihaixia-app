@@ -15,17 +15,13 @@ class LocalAiEmbeddingAssetImportService {
   final AiModelConfigRepository _repository;
   final LocalAiService _localAiService;
 
-  /// Returns null only when the user cancels the system file picker.
-  ///
-  /// [maxInputTokens] is a compiled LiteRT-LM input signature length, not an
-  /// estimate derived from characters. Exact per-input SentencePiece token
-  /// counting is not exposed by LiteRT-LM 0.18.0 and remains a separate gap.
-  Future<AiLocalModelAsset?> importModel({
-    required int maxInputTokens,
-  }) async {
-    if (maxInputTokens <= 0) {
-      throw ArgumentError('AI_LOCAL_EMBEDDING_INPUT_LIMIT_INVALID');
-    }
+  static const int embeddingGemmaMaxInputTokens = 512;
+
+  /// Imports the one supported Local EmbeddingGemma asset using its compiled
+  /// LiteRT-LM input signature. The value is fixed by the shipped model, not
+  /// selected or estimated by the user.
+  Future<AiLocalModelAsset?> importModel() async {
+    const maxInputTokens = embeddingGemmaMaxInputTokens;
 
     final payload = await _localAiService.importEmbeddingModel(
       maxInputTokens: maxInputTokens,
