@@ -38,9 +38,9 @@ https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/28299f3
 
 1. 使用上方 Hugging Face 直链，将模型下载到电脑或手机本地存储；浏览器下载中断时，先确认文件完整再导入。
 2. 电脑端可用 PowerShell 校验：`Get-FileHash .\\gemma-4-E4B-it.litertlm -Algorithm SHA256`；必须与上表完全一致。
-3. 安装本项目 APK，进入「设置」→「AI 运行方式」→「本地 AI」→「本地模型与任务」→「导入 Gemma 4 E4B 模型」，从系统文件选择器选择下载文件。
+3. 安装本项目 APK，进入「设置」→「AI 运行方式」→「本地 AI」→「本地模型配置」→「导入 Gemma 4 E4B 模型」，从系统文件选择器选择下载文件。
 4. 应用会将文件复制到私有目录，先校验字节数和 SHA-256，再替换正式模型；导入失败不会把未校验文件交给推理引擎。
-5. 显示“模型文件已安装”后点击「加载本地模型」。模型不会打包进 APK，也不会由应用自动联网下载。
+5. 显示“Gemma 4 E4B 已导入并通过文件校验”后，在同一「本地模型配置」页点击「加载 Gemma 4 E4B」。AI 对话页只显示运行状态，不再提供第二个导入/加载入口。模型不会打包进 APK，也不会由应用自动联网下载。
 
 导入阶段会先写入同目录临时文件，校验通过才替换正式文件。请至少预留 4 GB 可用空间；如果已有旧模型且准备重新导入，建议预留更多空间。ADB 方式属于开发备用流程，不经过应用内哈希校验，必须自行核对 SHA-256。
 
@@ -57,12 +57,12 @@ https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/28299f3
 
 ## 安装到 OPPO Find N2
 
-**Find N2 正式验收不得以 CI Debug APK 覆盖旧安装。** 先按 [本地 Android 构建与升级检查清单](local-android-release-checklist.md) 使用本地原签名密钥构建 Release APK，并按 [Find N2 真机验收方案 §9](find-n2-real-device-acceptance.md) 核对 applicationId、versionName/versionCode、签名证书 SHA-256 和 APK SHA-256。只能在签名一致且 versionCode 满足升级条件后执行覆盖安装；不得卸载旧版或清除数据。CI Debug APK 仅用于 arm64 ABI / 构建链路验证，不作为保留旧数据的设备升级包。完成安装前核验后，将模型文件下载到手机可访问的位置（例如“下载”目录），打开应用「问诊」页，点右上角本地 AI 入口：
+**Find N2 正式验收不得以 CI Debug APK 覆盖旧安装。** 先按 [本地 Android 构建与升级检查清单](local-android-release-checklist.md) 使用本地原签名密钥构建 Release APK，并按 [Find N2 真机验收方案 §9](find-n2-real-device-acceptance.md) 核对 applicationId、versionName/versionCode、签名证书 SHA-256 和 APK SHA-256。只能在签名一致且 versionCode 满足升级条件后执行覆盖安装；不得卸载旧版或清除数据。CI Debug APK 仅用于 arm64 ABI / 构建链路验证，不作为保留旧数据的设备升级包。完成安装前核验后，将模型文件下载到手机可访问的位置（例如“下载”目录），打开「设置」→「AI 运行方式」→「本地 AI」→「本地模型配置」：
 
 1. 点击「导入 Gemma 4 E4B 模型」。
 2. 在 Android 系统文件选择器中找到 `gemma-4-E4B-it.litertlm`。
 3. 等待应用完成本地复制、文件大小和 SHA-256 校验。3.66GB 文件导入期间请保持应用在前台，并确保设备有足够剩余空间。
-4. 状态显示文件已安装后，点击「加载本地模型」。
+4. 状态显示“Gemma 4 E4B 已导入并通过文件校验”后，在本页点击「加载 Gemma 4 E4B」。
 
 应用只读取用户选择的 URI，不主动请求模型下载服务，也不会上传模型文件；若用户选择云盘类文档提供方，该提供方可能自行联网读取文件。离线验收必须选择设备本地存储中的模型文件。模型不会打包进 APK。导入使用临时文件；校验通过后才替换正式文件。应用启动、查询模型状态或加载模型时会恢复“旧模型已备份、正式文件暂缺”的中断状态，并清理残余临时文件或已完成替换的旧备份。导入失败会保留原模型，或在下一次状态检查时恢复旧模型。
 
