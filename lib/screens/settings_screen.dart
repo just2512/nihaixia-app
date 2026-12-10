@@ -215,6 +215,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Future<void> _selectAiRuntime(_AiSettingsRuntime runtime) async {
+    if (runtime == _AiSettingsRuntime.cloud &&
+        !_settings.cloudDisclosureAcknowledged) {
+      final acknowledged = await showFoldAwareDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('云端 AI 数据提示'),
+          content: const Text(
+            '使用云端 AI 时，本轮任务所需的文本、图片、音频或候选片段会发送到你配置的供应商处理。请确认只提交你愿意交由该供应商处理的内容。',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('我知道了'),
+            ),
+          ],
+        ),
+      );
+      if (acknowledged != true || !mounted) return;
+      await _settings.setCloudDisclosureAcknowledged(true);
+    }
+    if (!mounted) return;
+    setState(() => _selectedAiRuntime = runtime);
+  }
+
   void _setAiEnabled(bool enabled, EntitlementService? entitlementService) {
     if (!enabled) {
       _settings.setAiEnabled(false);

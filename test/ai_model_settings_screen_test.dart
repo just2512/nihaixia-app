@@ -1519,7 +1519,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  _boundedTestWidgets('configuration page states it does not probe providers',
+  _boundedTestWidgets('configuration page has no persistent cloud disclosure card',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: AiModelSettingsScreen(
