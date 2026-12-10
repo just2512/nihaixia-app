@@ -73,14 +73,14 @@ void main() {
         File('$root/docs/local-real-device-acceptance-handoff.md')
             .readAsStringSync();
     final pubVersion = RegExp(
-      r'^version:\\s*(\\d+\\.\\d+\\.\\d+\\+(\\d+))$',
+      r'^version:\s*(\d+\.\d+\.\d+\+(\d+))$',
       multiLine: true,
     ).firstMatch(pubspec);
     final installed = RegExp(
-      r'\\| 当前设备安装版本 \\| \\*\\*([0-9]+\\.[0-9]+\\.[0-9]+\\+([0-9]+))\\*\\* \\|',
+      r'\| 当前设备安装版本 \| \*\*([0-9]+\.[0-9]+\.[0-9]+\+([0-9]+))\*\* \|',
     ).firstMatch(handoff);
     final next = RegExp(
-      r'\\| 下一次 Release 构建版本 \\| \\*\\*([0-9]+\\.[0-9]+\\.[0-9]+\\+([0-9]+))\\*\\* \\|',
+      r'\| 下一次 Release 构建版本 \| \*\*([0-9]+\.[0-9]+\.[0-9]+\+([0-9]+))\*\* \|',
     ).firstMatch(handoff);
 
     expect(pubVersion, isNotNull);
