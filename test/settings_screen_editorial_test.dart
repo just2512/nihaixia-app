@@ -46,6 +46,22 @@ Future<void> _scrollToSettingsEntry(
   expect(target, findsOneWidget);
 }
 
+Future<void> _selectCloudAiAndAcknowledge(WidgetTester tester) async {
+  final cloudRuntime = find.text('云端 AI');
+  await tester.ensureVisible(cloudRuntime);
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.tap(cloudRuntime);
+  await tester.pump(const Duration(milliseconds: 300));
+  if (find.text('我知道了').evaluate().isNotEmpty) {
+    await tester.tap(find.text('我知道了'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    });
+    await tester.pump();
+  }
+}
+
 Future<void> _pumpAuthorizedSettingsWithAiEnabled(
   WidgetTester tester,
 ) async {
@@ -398,8 +414,7 @@ void main() {
     expect(find.text('本地模型与任务选择'), findsOneWidget);
     expect(find.text('云端 AI 配置'), findsNothing);
 
-    await tester.tap(find.text('云端 AI'));
-    await tester.pump();
+    await _selectCloudAiAndAcknowledge(tester);
     expect(find.text('云端 AI 配置'), findsOneWidget);
     expect(find.text('云端供应商与模型'), findsOneWidget);
     expect(find.text('本地 AI 配置'), findsNothing);
@@ -528,8 +543,7 @@ void main() {
 
     expect(SettingsRepository.instance.aiEnabled, isTrue);
     expect(find.text('AI 运行方式'), findsOneWidget);
-    await tester.tap(find.text('云端 AI'));
-    await tester.pump();
+    await _selectCloudAiAndAcknowledge(tester);
     expect(find.text('云端 AI 配置'), findsOneWidget);
 
     await tester.ensureVisible(toggle);
