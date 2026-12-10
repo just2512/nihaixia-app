@@ -47,7 +47,10 @@ Future<void> _scrollToSettingsEntry(
 }
 
 Future<void> _selectCloudAiAndAcknowledge(WidgetTester tester) async {
-  await tester.tap(find.text('云端 AI'));
+  final cloudRuntime = find.text('云端 AI');
+  await tester.ensureVisible(cloudRuntime);
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.tap(cloudRuntime);
   await tester.pump(const Duration(milliseconds: 300));
   if (find.text('我知道了').evaluate().isNotEmpty) {
     await tester.tap(find.text('我知道了'));
