@@ -406,7 +406,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump();
 
-    expect(find.text('本地 AI 模型与任务'), findsOneWidget);
+    expect(find.text('本地 AI 模型配置'), findsOneWidget);
     expect(find.text('本地模型配置'), findsOneWidget);
     expect(find.text('云端供应商连接'), findsNothing);
     expect(find.byKey(const ValueKey('add-provider')), findsNothing);
