@@ -1519,7 +1519,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  _boundedTestWidgets('configuration page states it does not probe providers',
+  _boundedTestWidgets('configuration page has no persistent cloud disclosure card',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: AiModelSettingsScreen(
@@ -1530,8 +1530,10 @@ void main() {
     ));
     await _pumpUntilUiSettled(tester);
 
-    expect(find.textContaining('不会连接供应商'), findsOneWidget);
-    expect(find.textContaining('配置完整不代表服务已连通'), findsOneWidget);
+    expect(find.text('配置边界'), findsNothing);
+    expect(find.textContaining('不会连接供应商'), findsNothing);
+    expect(find.textContaining('配置完整不代表服务已连通'), findsNothing);
+    expect(find.text('云端 AI 数据提示'), findsNothing);
     expect(find.text('AI 模型与供应商'), findsOneWidget);
   });
 }
