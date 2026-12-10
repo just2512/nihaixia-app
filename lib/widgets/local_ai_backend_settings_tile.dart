@@ -270,8 +270,7 @@ class _LocalAiBackendSettingsTileState
                 onPressed: _loading ||
                         _saving ||
                         _importingModel ||
-                        _loadingModel ||
-                        status == null
+                        _loadingModel
                     ? null
                     : _importModel,
                 icon: _importingModel
