@@ -96,6 +96,36 @@ class IssuerProtocolTests(unittest.TestCase):
             reissue_reason=reason,
         )
 
+    def test_issue_passphrase_uses_environment_without_interactive_prompt(self) -> None:
+        with mock.patch.dict(issuer.os.environ, {"YANJI_ISSUER_PASSPHRASE": "test-passphrase"}):
+            with mock.patch.object(issuer.getpass, "getpass") as prompt:
+                self.assertEqual(
+                    issuer._read_issuer_private_key_passphrase(),
+                    b"test-passphrase",
+                )
+                prompt.assert_not_called()
+
+    def test_empty_issue_passphrase_environment_fails_closed(self) -> None:
+        with mock.patch.dict(issuer.os.environ, {"YANJI_ISSUER_PASSPHRASE": ""}):
+            with mock.patch.object(issuer.getpass, "getpass") as prompt:
+                with self.assertRaisesRegex(issuer.IssuerError, "must not be empty"):
+                    issuer._read_issuer_private_key_passphrase()
+                prompt.assert_not_called()
+
+    def test_issue_passphrase_falls_back_to_hidden_prompt_when_environment_is_absent(self) -> None:
+        with mock.patch.dict(issuer.os.environ, {}, clear=False):
+            issuer.os.environ.pop("YANJI_ISSUER_PASSPHRASE", None)
+            with mock.patch.object(
+                issuer.getpass,
+                "getpass",
+                return_value="prompted-passphrase",
+            ) as prompt:
+                self.assertEqual(
+                    issuer._read_issuer_private_key_passphrase(),
+                    b"prompted-passphrase",
+                )
+                prompt.assert_called_once_with("Issuer private-key passphrase: ")
+
     def test_issue_cli_needs_only_device_request_and_issuer_key_material(self) -> None:
         args = issuer._build_parser().parse_args([
             "issue",
