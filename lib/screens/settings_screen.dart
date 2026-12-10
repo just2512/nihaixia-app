@@ -27,9 +27,7 @@ class SettingsScreen extends StatefulWidget {
   ///
   /// As the 设置 tab it is embedded under [AdaptiveHomeNavigation]; the outer
   /// Scaffold already handles the inset, and re-resizing here double-applies
-  /// it on ColorOS, collapsing the body and letting a white gap cover the
-  /// license token field. The standalone route (opened from the chat screen)
-  /// keeps the default so its own Scaffold still avoids the keyboard.
+  /// it on ColorOS. Standalone routes keep the default.
   final bool resizeToAvoidBottomInset;
 
   /// Allows widget tests to control the model editor's asynchronous reads.
@@ -108,8 +106,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ? const <_AiSettingsRuntime>{}
                       : <_AiSettingsRuntime>{_selectedAiRuntime!},
                   onSelectionChanged: (selection) {
-                    setState(() => _selectedAiRuntime =
-                        selection.isEmpty ? null : selection.single);
+                    if (selection.isNotEmpty) {
+                      _selectAiRuntime(selection.single);
+                    } else {
+                      setState(() => _selectedAiRuntime = null);
+                    }
                   },
                 ),
                 const SizedBox(height: AppSpacing.sm),
@@ -213,6 +214,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _selectAiRuntime(_AiSettingsRuntime runtime) async {
+    if (runtime == _AiSettingsRuntime.cloud &&
+        !_settings.cloudDisclosureAcknowledged) {
+      final acknowledged = await showFoldAwareDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('云端 AI 数据提示'),
+          content: const Text(
+            '使用云端 AI 时，本轮任务所需的文本、图片、音频或候选片段会发送到你配置的供应商处理。请确认只提交你愿意交由该供应商处理的内容。',
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('我知道了'),
+            ),
+          ],
+        ),
+      );
+      if (acknowledged != true || !mounted) return;
+      await _settings.setCloudDisclosureAcknowledged(true);
+    }
+    if (!mounted) return;
+    setState(() => _selectedAiRuntime = runtime);
   }
 
   void _setAiEnabled(bool enabled, EntitlementService? entitlementService) {

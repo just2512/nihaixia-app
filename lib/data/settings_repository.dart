@@ -15,6 +15,7 @@ class SettingsRepository extends ChangeNotifier {
   bool _hideSolarTermCard = false; // 知识库顶部节气卡占屏，允许隐藏（issue #4）
   // Compatibility default: existing users who already have ai_access keep AI enabled.
   bool _aiEnabled = true;
+  bool _cloudDisclosureAcknowledged = false;
   bool _loaded = false;
 
   // ---- 排盘共享设置（紫微 / 八字 同步）----
@@ -34,6 +35,7 @@ class SettingsRepository extends ChangeNotifier {
   bool get autoCopyPrescription => _autoCopyPrescription;
   bool get hideSolarTermCard => _hideSolarTermCard;
   bool get aiEnabled => _aiEnabled;
+  bool get cloudDisclosureAcknowledged => _cloudDisclosureAcknowledged;
   bool get isLoaded => _loaded;
   bool get useTrueSolarTime => _useTrueSolarTime;
   bool get distinguishZiShiEnabled => _distinguishZiShiEnabled;
@@ -45,6 +47,7 @@ class SettingsRepository extends ChangeNotifier {
   Future<void> load() async {
     // Missing preference means true for backwards compatibility; malformed stored values fail closed.
     _aiEnabled = true;
+    _cloudDisclosureAcknowledged = false;
     final db = await DatabaseHelper.instance.database;
     final rows = await db.query('user_settings');
     for (final row in rows) {
@@ -77,6 +80,9 @@ class SettingsRepository extends ChangeNotifier {
           break;
         case 'ai_enabled':
           _aiEnabled = value == 'true';
+          break;
+        case 'cloud_ai_disclosure_acknowledged':
+          _cloudDisclosureAcknowledged = value == 'true';
           break;
         case 'use_true_solar_time':
           _useTrueSolarTime = value == 'true';
@@ -137,6 +143,13 @@ class SettingsRepository extends ChangeNotifier {
     _hideSolarTermCard = value;
     notifyListeners();
     await _save('hide_solar_term_card', value.toString());
+  }
+
+  Future<void> setCloudDisclosureAcknowledged(bool value) async {
+    if (_cloudDisclosureAcknowledged == value) return;
+    _cloudDisclosureAcknowledged = value;
+    notifyListeners();
+    await _save('cloud_ai_disclosure_acknowledged', value.toString());
   }
 
   /// One user preference for Local and Cloud AI; it never changes license entitlement.

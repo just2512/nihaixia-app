@@ -297,34 +297,15 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
               child: ListView(
                 padding: const EdgeInsets.all(16),
                 children: [
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('配置边界', style: theme.textTheme.titleMedium),
-                          const SizedBox(height: 8),
-                          const Text(
-                            '此页面只保存本机配置，不会连接供应商、拉取模型清单或发送测试请求。'
-                            '配置完整不代表服务已连通、模型能力已验证或适配器已实现。',
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            '选择云端任务后，该任务所需的文本、图片、音频或候选片段会发送至所选供应商。',
-                          ),
-                          if (_vaultError != null) ...[
-                            const SizedBox(height: 8),
-                            Text(
-                              '当前平台的凭证保险库不可用（' + _vaultError! +
-                                  '）；不要在此平台输入或保存 API Key。',
-                              style: TextStyle(color: theme.colorScheme.error),
-                            ),
-                          ],
-                        ],
+                  if (_vaultError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(
+                        '当前平台的凭证保险库不可用（' + _vaultError! +
+                            '）；不要在此平台输入或保存 API Key。',
+                        style: TextStyle(color: theme.colorScheme.error),
                       ),
                     ),
-                  ),
                   if (_showCloudSettings) ...[
                     _header(context, '云端供应商连接'),
                     if (_providers.isEmpty)
