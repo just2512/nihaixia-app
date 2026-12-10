@@ -21,6 +21,7 @@ class _FixedTokenCounter implements AiEmbeddingTokenCounter {
     this.tokenizerId = 'tokenizer-a',
     this.tokenizerRevision = 'revision-1',
     this.count = 1,
+    this.maxCharactersPerToken,
   });
 
   @override
@@ -30,9 +31,11 @@ class _FixedTokenCounter implements AiEmbeddingTokenCounter {
   final String tokenizerRevision;
 
   final int count;
+  final int? maxCharactersPerToken;
 
   @override
-  Future<int> countTokens(String text) async => count;
+  Future<int> countTokens(String text) async =>
+      maxCharactersPerToken == null ? count : (text.length / maxCharactersPerToken!).ceil();
 }
 
 AiResolvedTaskModel _resolved({
@@ -497,7 +500,7 @@ void main() {
     );
   });
 
-  test('over-limit exact token count fails before creating a generation',
+  test('indivisible over-limit input fails before creating a generation',
       () async {
     var embedCalls = 0;
     final builder = service(
@@ -526,6 +529,24 @@ void main() {
     );
     expect(embedCalls, 0);
     expect(await store.getGeneration('generation-token-limit'), isNull);
+  });
+
+  test('splits long Chinese source by exact tokenizer budget', () async {
+    final builder = service(
+      model: () => _resolved(maxInputTokens: 2),
+      tokenCounter: _FixedTokenCounter(maxCharactersPerToken: 1),
+    );
+    final result = await builder.build(
+      generationId: 'generation-token-budget-split',
+      sources: [
+        _source(
+          sourceId: 'source-token-budget',
+          content: '桂枝汤主之。太阳病，头痛发热，汗出恶风。',
+        ),
+      ],
+    );
+    expect(result.chunkCount, greaterThan(1));
+    expect(await store.getActiveGenerationId(), result.generation.generationId);
   });
 
   test('missing Provider-reported model identity fails and preserves old ACTIVE',
