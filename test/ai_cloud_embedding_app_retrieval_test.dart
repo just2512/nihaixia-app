@@ -1,11 +1,9 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/services.dart';
-import 'package:http/http.dart' as http;
 import 'package:nihaisha_app/licensing/ai_model_access_platform.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
 import 'package:nihaisha_app/data/ai_cloud_reasoning_consent_repository.dart';
@@ -24,7 +22,6 @@ import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
 import 'package:nihaisha_app/services/ai_cl100k_base_tokenizer.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
 import 'package:nihaisha_app/services/ai_credential_vault.dart';
-import 'package:nihaisha_app/services/ai_http_transport.dart';
 import 'package:nihaisha_app/services/ai_runtime_access_coordinator.dart';
 import 'package:nihaisha_app/services/ai_vector_index_store.dart';
 import 'package:nihaisha_app/services/entitlement_service.dart';
@@ -66,16 +63,17 @@ AiResolvedTaskModel _cloudEmbedding({
 
 AiResolvedTaskModel _localEmbedding() {
   const fingerprint =
-      'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+      '2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb';
   const revision = '8c9f652b5233a80313d5c848f3656e492cf0397f';
   final asset = AiLocalModelAsset(
-    localAssetId: 'local-embedding-asset',
-    modelIdentifier: 'local-embedding-id',
+    localAssetId: 'embeddinggemma2_text_270m_8c9f652',
+    modelIdentifier: 'litert-community/embeddinggemma-2-text-270m-litert-lm',
     taskKind: AiTaskKind.embedding,
+    assetSource: 'user_import',
     runtimeAdapterId: AiLocalEmbeddingGatewayAdapter.adapterIdentity,
     modelFormat: AiLocalEmbeddingGatewayAdapter.protocolIdentity,
-    privateRelativePath: 'ai_models/embedding/model.litertlm',
-    byteLength: 1024,
+    privateRelativePath: 'ai_models/embeddinggemma-2-text-270m.litertlm',
+    byteLength: 164626432,
     sha256: fingerprint,
     manifestJson: '{}',
     installStatus: 'installed',
@@ -83,13 +81,13 @@ AiResolvedTaskModel _localEmbedding() {
     tokenizerId: 'embeddinggemma_sentencepiece',
     tokenizerRevision: revision,
     maxInputTokens: 512,
-    embeddingDimension: 3,
+    embeddingDimension: 768,
     embeddingNormalization: 'l2',
-    maxBatchItems: 8,
+    maxBatchItems: 1,
   );
   final model = AiModelConfig(
-    modelConfigId: 'local-embedding-model',
-    displayName: 'Local Embedding',
+    modelConfigId: 'model_embeddinggemma2_text_270m_8c9f652',
+    displayName: 'EmbeddingGemma 2 Text 270M',
     taskKind: AiTaskKind.embedding,
     runtimeKind: AiRuntimeKind.local,
     modelIdentifier: asset.modelIdentifier,
@@ -99,9 +97,9 @@ AiResolvedTaskModel _localEmbedding() {
     tokenizerId: asset.tokenizerId,
     tokenizerRevision: revision,
     maxInputTokens: 512,
-    embeddingDimension: 3,
+    embeddingDimension: 768,
     embeddingNormalization: 'l2',
-    maxBatchItems: 8,
+    maxBatchItems: 1,
   );
   return AiResolvedTaskModel(
     requestedTaskKind: AiTaskKind.embedding,
@@ -178,47 +176,7 @@ class _CloudEnabledAccessPlatform implements AiModelAccessPlatform {
   Future<void> setEnabled(bool enabled) async {}
 }
 
-class _ClosableHttpClient extends http.BaseClient {
-  bool closed = false;
-  int requestCount = 0;
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    requestCount++;
-    throw StateError('NETWORK_NOT_EXPECTED_IN_COMPOSITION_TEST');
-  }
-
-  @override
-  void close() {
-    closed = true;
-  }
-}
-
-class _ConfiguredCloudEmbeddingRepository extends AiModelConfigRepository {
-  _ConfiguredCloudEmbeddingRepository({
-    required this.selection,
-    required this.model,
-    required this.provider,
-  });
-
-  final AiTaskModelSelection selection;
-  final AiModelConfig model;
-  final AiProviderConfig provider;
-
-  @override
-  Future<AiTaskModelSelection?> getTaskSelection(AiTaskKind taskKind) async =>
-      taskKind == AiTaskKind.embedding ? selection : null;
-
-  @override
-  Future<AiModelConfig?> getModelConfig(String modelConfigId) async =>
-      modelConfigId == model.modelConfigId ? model : null;
-
-  @override
-  Future<AiProviderConfig?> getProvider(String providerId) async =>
-      providerId == provider.providerId ? provider : null;
-}
-
-class _MutableSyntheticCloudSourceCatalog extends AiEmbeddingClassicSourceCatalog {
+class _MutableSyntheticSourceCatalog extends AiEmbeddingClassicSourceCatalog {
   String sourceVersion = 'synthetic-source-v1';
 
   @override
@@ -256,48 +214,30 @@ class _MutableSyntheticCloudSourceCatalog extends AiEmbeddingClassicSourceCatalo
       ];
 }
 
-class _EmbeddingAppHttpClient extends http.BaseClient {
-  int requestCount = 0;
-  int? failOnRequestNumber;
-  bool closed = false;
-  final List<Uri> requestedUris = <Uri>[];
-  final List<String> requestedMethods = <String>[];
-
-  @override
-  Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    requestCount++;
-    requestedUris.add(request.url);
-    requestedMethods.add(request.method);
-    if (requestCount == failOnRequestNumber) {
-      throw StateError('SYNTHETIC_EMBEDDING_PROVIDER_FAILURE');
-    }
-    final vectors = requestCount == 1 || requestCount == 4
-        ? <List<double>>[
-            <double>[1, 0, 0],
-            <double>[0.8, 0.6, 0],
-          ]
-        : <List<double>>[
-            <double>[1, 0, 0],
-          ];
-    final body = jsonEncode({
-      'model': 'embedding-model-id',
-      'data': [
-        for (var index = 0; index < vectors.length; index++)
-          {'index': index, 'embedding': vectors[index]},
-      ],
-    });
-    return http.StreamedResponse(
-      Stream<List<int>>.value(utf8.encode(body)),
-      200,
-      headers: const {'content-type': 'application/json'},
-    );
-  }
-
-  @override
-  void close() {
-    closed = true;
-  }
-}
+Map<String, Object?> _managedEmbeddingPayload() => <String, Object?>{
+      'local_asset_id': 'embeddinggemma2_text_270m_8c9f652',
+      'model_identifier': 'litert-community/embeddinggemma-2-text-270m-litert-lm',
+      'task_kind': 'embedding',
+      'asset_source': 'user_import',
+      'provisioning_source': 'app_managed_download',
+      'runtime_adapter_id': 'litertlm_embedding_v1',
+      'model_format': 'litertlm',
+      'private_relative_path': 'ai_models/embeddinggemma-2-text-270m.litertlm',
+      'byte_length': 164626432,
+      'sha256': '2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb',
+      'manifest_json': '{"manifest_version":1,"task_kind":"embedding","max_input_tokens":512}',
+      'install_status': 'installed',
+      'model_revision': '8c9f652b5233a80313d5c848f3656e492cf0397f',
+      'tokenizer_id': 'embeddinggemma_sentencepiece',
+      'tokenizer_revision': '8c9f652b5233a80313d5c848f3656e492cf0397f',
+      'max_input_tokens': 512,
+      'embedding_dimension': 768,
+      'embedding_normalization': 'l2',
+      'max_batch_items': 1,
+      'license_id': 'Apache-2.0',
+      'license_url': 'https://www.apache.org/licenses/LICENSE-2.0',
+      'notice': 'App-managed EmbeddingGemma 2 Text 270M.',
+    };
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -356,6 +296,55 @@ void main() {
       }
     },
   );
+  test(
+    'without ai_access the fixed EmbeddingGemma is not installed and legacy retrieval remains active',
+    () async {
+      final entitlement = ValueNotifier<EntitlementSnapshot>(
+        EntitlementSnapshot(
+          status: EntitlementServiceStatus.active,
+          aiAccess: false,
+        ),
+      );
+      final aiEnabled = ValueNotifier<bool>(true);
+      final coordinator = AiRuntimeAccessCoordinator(
+        entitlementListenable: entitlement,
+        readEntitlement: () => entitlement.value,
+        settingsListenable: aiEnabled,
+        readAiEnabled: () => aiEnabled.value,
+        nativeAccessPlatform: _CloudEnabledAccessPlatform(),
+        refreshEntitlement: () async {},
+      );
+      final repository = _TaskSelectionRepository(null);
+      var nativeProvisionCalls = 0;
+      const channel = MethodChannel('com.nihaisha.app/local_ai');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'ensureBundledEmbeddingModel') {
+          nativeProvisionCalls++;
+        }
+        throw MissingPluginException('No Native model work is allowed here.');
+      });
+
+      try {
+        await coordinator.initialize();
+        expect(coordinator.canUseAi, isFalse);
+        final app = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
+          accessCoordinator: coordinator,
+          repository: repository,
+        );
+        expect(app, isNull);
+        expect(nativeProvisionCalls, 0);
+        expect(repository.modelConfigReads, 0);
+      } finally {
+        messenger.setMockMethodCallHandler(channel, null);
+        coordinator.dispose();
+        entitlement.dispose();
+        aiEnabled.dispose();
+      }
+    },
+  );
+
   test('unconfigured Embedding task selection returns null and never dispatches', () async {
     var dispatchCount = 0;
     final app = AiCloudEmbeddingAppRetrieval.forTesting(
@@ -422,7 +411,7 @@ void main() {
     expect(result?.diagnostics, contains('AI_EMBEDDING_VECTOR_NO_MATCHES'));
   });
 
-  test('unknown tokenizer identity fails before any Cloud retrieval', () async {
+  test('Cloud Embedding selections are rejected before retrieval dispatch', () async {
     final app = AiCloudEmbeddingAppRetrieval.forTesting(
       resolveIfConfigured: () async => _cloudEmbedding(
         tokenizerId: 'unknown-provider-tokenizer',
@@ -448,7 +437,7 @@ void main() {
         isA<AiCloudEmbeddingAppRetrievalException>().having(
           (error) => error.code,
           'code',
-          'AI_EMBEDDING_TOKENIZER_IDENTITY_UNSUPPORTED',
+          'AI_EMBEDDING_RUNTIME_UNSUPPORTED',
         ),
       ),
     );
@@ -459,7 +448,7 @@ void main() {
     String? capturedEmbeddingQuery;
     String? capturedQueryId;
     final app = AiCloudEmbeddingAppRetrieval.forTesting(
-      resolveIfConfigured: () async => _cloudEmbedding(),
+      resolveIfConfigured: () async => _localEmbedding(),
       retrieve: ({
         required requestId,
         required originalQuery,
@@ -499,7 +488,7 @@ void main() {
       (queryId: 'embedding-query', embeddingQuery: 'different query'),
     ]) {
       final app = AiCloudEmbeddingAppRetrieval.forTesting(
-        resolveIfConfigured: () async => _cloudEmbedding(),
+        resolveIfConfigured: () async => _localEmbedding(),
         retrieve: ({
           required requestId,
           required originalQuery,
@@ -534,7 +523,7 @@ void main() {
 
   test('missing active index fails instead of silently falling back', () async {
     final app = AiCloudEmbeddingAppRetrieval.forTesting(
-      resolveIfConfigured: () async => _cloudEmbedding(),
+      resolveIfConfigured: () async => _localEmbedding(),
       retrieve: ({
         required requestId,
         required originalQuery,
@@ -567,7 +556,7 @@ void main() {
 
   test('valid active index with zero matches is a normal empty batch', () async {
     final app = AiCloudEmbeddingAppRetrieval.forTesting(
-      resolveIfConfigured: () async => _cloudEmbedding(),
+      resolveIfConfigured: () async => _localEmbedding(),
       retrieve: ({
         required requestId,
         required originalQuery,
@@ -598,7 +587,7 @@ void main() {
       CandidateEvidenceBatchStatus.failed,
     ]) {
       final app = AiCloudEmbeddingAppRetrieval.forTesting(
-        resolveIfConfigured: () async => _cloudEmbedding(),
+        resolveIfConfigured: () async => _localEmbedding(),
         retrieve: ({
           required requestId,
           required originalQuery,
@@ -629,287 +618,7 @@ void main() {
     }
   });
   test(
-    'Cloud App retrieval builds, reuses and refreshes its active index',
-    () async {
-      sqfliteFfiInit();
-      final databaseDirectory = await Directory.systemTemp.createTemp(
-        'yanji-cloud-embedding-app-index-test-',
-      );
-      // ignore: invalid_use_of_visible_for_testing_member
-      DatabaseHelper.configureTestDatabase(
-        'yanji-cloud-embedding-app-index-test.db',
-        factory: databaseFactoryFfi,
-        directoryPath: databaseDirectory.path,
-      );
-
-      // ignore: invalid_use_of_visible_for_testing_member
-      final vault = AiCredentialVault.forTesting(
-        storage: _MemoryCredentialStorage(),
-        platform: TargetPlatform.windows,
-      );
-      final credentialReference =
-          await vault.createCredential('synthetic-test-credential');
-      final provider = AiProviderConfig(
-        providerId: 'cloud-app-index-provider',
-        displayName: 'Cloud App index Provider',
-        protocolAdapterId: AiOpenAiEmbeddingAdapter.adapterIdentity,
-        baseUrl: 'https://api.example.test/v1',
-        credentialRef: credentialReference,
-      );
-      final model = AiModelConfig(
-        modelConfigId: 'cloud-app-index-model',
-        displayName: 'Cloud App index model',
-        taskKind: AiTaskKind.embedding,
-        runtimeKind: AiRuntimeKind.cloud,
-        modelIdentifier: 'embedding-model-id',
-        providerId: provider.providerId,
-        apiProtocolId: AiOpenAiEmbeddingAdapter.protocolIdentity,
-        modelFingerprint: 'cloud-app-index-fingerprint',
-        tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
-        tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
-        maxInputTokens: 8192,
-        embeddingDimension: 3,
-        embeddingNormalization: 'l2',
-        maxBatchItems: 16,
-      );
-      final repository = AiModelConfigRepository();
-      final entitlement = ValueNotifier<EntitlementSnapshot>(
-        EntitlementSnapshot(
-          status: EntitlementServiceStatus.active,
-          aiAccess: true,
-        ),
-      );
-      final aiEnabled = ValueNotifier<bool>(true);
-      final coordinator = AiRuntimeAccessCoordinator(
-        entitlementListenable: entitlement,
-        readEntitlement: () => entitlement.value,
-        settingsListenable: aiEnabled,
-        readAiEnabled: () => aiEnabled.value,
-        nativeAccessPlatform: _CloudEnabledAccessPlatform(),
-        refreshEntitlement: () async {},
-      );
-      final consentRepository = AiCloudReasoningConsentRepository();
-      final httpClient = _EmbeddingAppHttpClient();
-      final transport = AiHttpTransport(client: httpClient);
-      final sourceCatalog = _MutableSyntheticCloudSourceCatalog();
-      AiCloudEmbeddingAppRetrieval? app;
-
-      try {
-        await repository.saveProvider(provider);
-        await repository.saveModelConfig(model);
-        await repository.saveTaskSelection(
-          AiTaskModelSelection(
-            taskKind: AiTaskKind.embedding,
-            selectionMode: AiTaskModelSelectionMode.explicit,
-            modelConfigId: model.modelConfigId,
-          ),
-        );
-        await consentRepository.saveForProvider(
-          provider,
-          allowUserText: true,
-          allowSessionState: false,
-          allowKnowledge: true,
-        );
-        await coordinator.initialize();
-        app = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
-          accessCoordinator: coordinator,
-          repository: repository,
-          credentialVault: vault,
-          httpTransport: transport,
-          sourceCatalog: sourceCatalog,
-        );
-        expect(app, isNotNull);
-
-        Future<CandidateEvidenceBatch?> retrieve(String suffix) =>
-            app!.retrieveIfConfigured(
-              requestId: 'cloud-app-index-request-$suffix',
-              originalQuery: 'Which synthetic passage describes a blue vessel?',
-              embeddingQuery: 'blue vessel beside a river stone',
-              queryId: 'cloud-app-index-query-$suffix',
-              topK: 2,
-            );
-
-        final first = await retrieve('first');
-        expect(first?.status, CandidateEvidenceBatchStatus.retrieved);
-        expect(first?.candidates, hasLength(2));
-        final firstSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
-        expect(firstSnapshot, isNotNull);
-        expect(
-          firstSnapshot!.generation.status,
-          AiEmbeddingIndexGenerationStatus.active,
-        );
-        expect(httpClient.requestCount, 2);
-
-        final second = await retrieve('second');
-        expect(second?.status, CandidateEvidenceBatchStatus.retrieved);
-        expect(second?.candidates, hasLength(2));
-        final secondSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
-        expect(secondSnapshot, isNotNull);
-        expect(
-          secondSnapshot!.generation.sourceSnapshotHash,
-          firstSnapshot.generation.sourceSnapshotHash,
-        );
-        expect(httpClient.requestCount, 3);
-
-        sourceCatalog.sourceVersion = 'synthetic-source-v2';
-        final third = await retrieve('third');
-        expect(third?.status, CandidateEvidenceBatchStatus.retrieved);
-        expect(third?.candidates, hasLength(2));
-        final thirdSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
-        expect(thirdSnapshot, isNotNull);
-        expect(
-          thirdSnapshot!.generation.status,
-          AiEmbeddingIndexGenerationStatus.active,
-        );
-        expect(
-          thirdSnapshot.generation.sourceSnapshotHash,
-          isNot(firstSnapshot.generation.sourceSnapshotHash),
-        );
-        expect(httpClient.requestCount, 5);
-
-        // A stale source snapshot must never replace the previous ACTIVE
-        // generation when the rebuild fails. The current query must stop
-        // before dispatching its query-embedding request.
-        sourceCatalog.sourceVersion = 'synthetic-source-v3';
-        httpClient.failOnRequestNumber = 6;
-        await expectLater(
-          retrieve('failed-refresh'),
-          throwsA(isA<AiCloudEmbeddingAppRetrievalException>()),
-        );
-        final afterFailedRefresh =
-            await AiVectorIndexStore().loadActiveSnapshot();
-        expect(afterFailedRefresh, isNotNull);
-        expect(
-          afterFailedRefresh!.generation.status,
-          AiEmbeddingIndexGenerationStatus.active,
-        );
-        expect(
-          afterFailedRefresh.generation.generationId,
-          thirdSnapshot.generation.generationId,
-        );
-        expect(
-          afterFailedRefresh.generation.sourceSnapshotHash,
-          thirdSnapshot.generation.sourceSnapshotHash,
-        );
-        expect(
-          afterFailedRefresh.generation.sourceSnapshotHash,
-          isNot(computeAiEmbeddingSourceSnapshotHash(
-            await sourceCatalog.load(),
-          )),
-        );
-        expect(
-          httpClient.requestCount,
-          6,
-          reason: 'A failed index build must stop before query embedding.',
-        );
-        expect(httpClient.requestedMethods, everyElement('POST'));
-        expect(
-          httpClient.requestedUris.every((uri) => uri.path == '/v1/embeddings'),
-          isTrue,
-        );
-      } finally {
-        app?.dispose();
-        if (app == null) transport.close();
-        coordinator.dispose();
-        entitlement.dispose();
-        aiEnabled.dispose();
-        // ignore: invalid_use_of_visible_for_testing_member
-        await DatabaseHelper.closeTestDatabase();
-        if (await databaseDirectory.exists()) {
-          await databaseDirectory.delete(recursive: true);
-        }
-      }
-      expect(httpClient.closed, isTrue);
-    },
-  );
-
-  test(
-    'Cloud factory uses injected Vault and owns the supplied transport',
-    () async {
-      // ignore: invalid_use_of_visible_for_testing_member
-      final vault = AiCredentialVault.forTesting(
-        storage: _MemoryCredentialStorage(),
-        platform: TargetPlatform.windows,
-      );
-      final credentialReference =
-          await vault.createCredential('synthetic-test-credential');
-      final provider = AiProviderConfig(
-        providerId: 'cloud-app-composition-provider',
-        displayName: 'Cloud App composition Provider',
-        protocolAdapterId: AiOpenAiEmbeddingAdapter.adapterIdentity,
-        baseUrl: 'https://api.example.test/v1',
-        credentialRef: credentialReference,
-      );
-      final model = AiModelConfig(
-        modelConfigId: 'cloud-app-composition-model',
-        displayName: 'Cloud App composition model',
-        taskKind: AiTaskKind.embedding,
-        runtimeKind: AiRuntimeKind.cloud,
-        modelIdentifier: 'embedding-model-id',
-        providerId: provider.providerId,
-        apiProtocolId: AiOpenAiEmbeddingAdapter.protocolIdentity,
-        modelFingerprint: 'composition-model-fingerprint',
-        tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
-        tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
-        maxInputTokens: 8192,
-        embeddingDimension: 3,
-        embeddingNormalization: 'l2',
-        maxBatchItems: 16,
-      );
-      final repository = _ConfiguredCloudEmbeddingRepository(
-        selection: AiTaskModelSelection(
-          taskKind: AiTaskKind.embedding,
-          selectionMode: AiTaskModelSelectionMode.explicit,
-          modelConfigId: model.modelConfigId,
-        ),
-        model: model,
-        provider: provider,
-      );
-      final entitlement = ValueNotifier<EntitlementSnapshot>(
-        EntitlementSnapshot(
-          status: EntitlementServiceStatus.active,
-          aiAccess: true,
-        ),
-      );
-      final aiEnabled = ValueNotifier<bool>(true);
-      final coordinator = AiRuntimeAccessCoordinator(
-        entitlementListenable: entitlement,
-        readEntitlement: () => entitlement.value,
-        settingsListenable: aiEnabled,
-        readAiEnabled: () => aiEnabled.value,
-        nativeAccessPlatform: _CloudEnabledAccessPlatform(),
-        refreshEntitlement: () async {},
-      );
-      final client = _ClosableHttpClient();
-      final transport = AiHttpTransport(client: client);
-      AiCloudEmbeddingAppRetrieval? app;
-
-      try {
-        await coordinator.initialize();
-        app = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
-          accessCoordinator: coordinator,
-          repository: repository,
-          credentialVault: vault,
-          httpTransport: transport,
-          sourceCatalog: const AiEmbeddingClassicSourceCatalog(),
-        );
-        expect(app, isNotNull);
-        expect(client.closed, isFalse);
-      } finally {
-        app?.dispose();
-        if (app == null) transport.close();
-        coordinator.dispose();
-        entitlement.dispose();
-        aiEnabled.dispose();
-      }
-
-      expect(client.closed, isTrue);
-    },
-  );
-
-
-  test(
-    'production Local App composition builds and reuses its ACTIVE index without Cloud dispatch',
+    'Pro retrieval auto-binds the fixed Local EmbeddingGemma without Cloud embedding dispatch',
     () async {
       sqfliteFfiInit();
       final databaseDirectory = await Directory.systemTemp.createTemp(
@@ -947,9 +656,7 @@ void main() {
         nativeAccessPlatform: _CloudEnabledAccessPlatform(),
         refreshEntitlement: () async {},
       );
-      final sourceCatalog = _MutableSyntheticCloudSourceCatalog();
-      final httpClient = _ClosableHttpClient();
-      final transport = AiHttpTransport(client: httpClient);
+      final sourceCatalog = _MutableSyntheticSourceCatalog();
       const channel = MethodChannel('com.nihaisha.app/local_ai');
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -967,6 +674,8 @@ void main() {
       messenger.setMockMethodCallHandler(channel, (call) async {
         methodCalls.add(call.method);
         switch (call.method) {
+          case 'ensureBundledEmbeddingModel':
+            return _managedEmbeddingPayload();
           case 'readEmbeddingTokenizerModel':
             return tokenizerBytes;
           case 'loadEmbeddingModel':
@@ -985,12 +694,16 @@ void main() {
               'model_config_id': request['model_config_id'],
               'local_asset_id': request['local_asset_id'],
               'model_fingerprint': request['model_fingerprint'],
-              'dimension': 3,
+              'dimension': 768,
               'normalization': 'l2',
               'purpose': request['purpose'],
               'vectors': List<List<double>>.generate(
                 inputs.length,
-                (_) => <double>[1, 0, 0],
+                (_) {
+                  final vector = List<double>.filled(768, 0);
+                  vector[0] = 1;
+                  return vector;
+                },
               ),
             };
           case 'releaseEmbeddingModel':
@@ -1003,25 +716,29 @@ void main() {
       });
 
       try {
-        await repository.saveLocalAsset(asset);
-        await repository.saveModelConfig(model);
-        await repository.saveTaskSelection(
-          AiTaskModelSelection(
-            taskKind: AiTaskKind.embedding,
-            selectionMode: AiTaskModelSelectionMode.explicit,
-            modelConfigId: model.modelConfigId,
-          ),
-        );
         await coordinator.initialize();
         expect(coordinator.canUseAi, isTrue);
         app = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
           accessCoordinator: coordinator,
           repository: repository,
           credentialVault: vault,
-          httpTransport: transport,
           sourceCatalog: sourceCatalog,
         );
         expect(app, isNotNull);
+        expect(methodCalls, contains('ensureBundledEmbeddingModel'));
+        expect(methodCalls, isNot(contains('importEmbeddingModel')));
+        final autoSelection =
+            await repository.getTaskSelection(AiTaskKind.embedding);
+        expect(autoSelection?.selectionMode, AiTaskModelSelectionMode.explicit);
+        expect(autoSelection?.modelConfigId,
+            'model_embeddinggemma2_text_270m_8c9f652');
+        final autoConfig = await repository.getModelConfig(
+          'model_embeddinggemma2_text_270m_8c9f652',
+        );
+        expect(autoConfig?.runtimeKind, AiRuntimeKind.local);
+        expect(autoConfig?.maxInputTokens, 512);
+        expect(autoConfig?.embeddingDimension, 768);
+        expect(autoConfig?.maxBatchItems, 1);
 
         Future<CandidateEvidenceBatch?> retrieve(String suffix) =>
             app!.retrieveIfConfigured(
@@ -1098,8 +815,7 @@ void main() {
 
         expect(methodCalls, contains('readEmbeddingTokenizerModel'));
         expect(embeddingDispatches, greaterThan(dispatchesAfterFirst + 1));
-        expect(httpClient.requestCount, 0);
-        expect(credentialStorage.values, isEmpty);
+          expect(credentialStorage.values, isEmpty);
 
         // Revoking the single ai_access entitlement after a successful Local
         // index build must stop the next query before the Native dispatch.
@@ -1120,8 +836,7 @@ void main() {
           ),
         );
         expect(embeddingDispatches, dispatchesBeforeRevocation);
-        expect(httpClient.requestCount, 0);
-        expect(credentialStorage.values, isEmpty);
+          expect(credentialStorage.values, isEmpty);
 
         // Restore the entitlement, then disable only the user's global AI
         // preference. The same production App path must stop before Native.
@@ -1147,11 +862,9 @@ void main() {
           ),
         );
         expect(embeddingDispatches, dispatchesBeforePreferenceOff);
-        expect(httpClient.requestCount, 0);
-        expect(credentialStorage.values, isEmpty);
+          expect(credentialStorage.values, isEmpty);
       } finally {
         app?.dispose();
-        transport.close();
         messenger.setMockMethodCallHandler(channel, null);
         coordinator.dispose();
         entitlement.dispose();
@@ -1162,7 +875,6 @@ void main() {
           await databaseDirectory.delete(recursive: true);
         }
       }
-      expect(httpClient.closed, isTrue);
     },
   );
 
