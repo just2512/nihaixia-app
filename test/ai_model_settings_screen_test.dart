@@ -575,7 +575,12 @@ void main() {
     await tester.pump();
     expect(localEmbeddingImport, findsOneWidget);
     expect(find.byKey(key), findsNothing);
-    expect(find.byKey(const ValueKey('import-e4b-model')), findsOneWidget);
+    expect(find.byKey(const ValueKey('import-e4b-model')), findsNothing);
+    expect(
+      find.text('Gemma 4 E4B 已导入并通过文件校验。'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('load-e4b-model')), findsOneWidget);
     expect(find.byType(PopupMenuButton<String>), findsNothing);
     expect(
       (await _runRepositoryRead(
