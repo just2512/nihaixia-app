@@ -191,6 +191,68 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+      'license token field remains above the keyboard in the nested Settings tab',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+
+    final entitlement = _FixedEntitlementService(
+      EntitlementSnapshot(
+        status: EntitlementServiceStatus.unlicensed,
+        aiAccess: false,
+      ),
+    );
+    await tester.runAsync(() async {
+      await SettingsRepository.instance.load();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: AppColors.colorSchemeFor(Brightness.light),
+          extensions: [AppColors.light],
+        ),
+        home: Scaffold(
+          resizeToAvoidBottomInset: true,
+          body: EntitlementServiceScope(
+            service: entitlement,
+            child: const SettingsScreen(resizeToAvoidBottomInset: false),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final tokenField = find.byType(TextField);
+    final settingsList = find.byType(ListView).first;
+    for (var attempt = 0; attempt < 8 && tokenField.evaluate().isEmpty; attempt++) {
+      await tester.drag(settingsList, const Offset(0, -320));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+    expect(tokenField, findsOneWidget);
+    await tester.ensureVisible(tokenField);
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(tokenField);
+    await tester.pump();
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    await tester.pumpAndSettle();
+
+    final fieldBottom = tester.getRect(tokenField).bottom;
+    expect(
+      fieldBottom,
+      lessThanOrEqualTo(480),
+      reason: 'The outer tab scaffold must resize for the keyboard while the '
+          'nested Settings scaffold delegates inset handling.',
+    );
+    expect(tester.takeException(), isNull);
+    entitlement.dispose();
+  });
   setUpAll(() {
     databaseFactory = databaseFactoryFfi;
   });
