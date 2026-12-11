@@ -65,12 +65,13 @@ class AiCloudEmbeddingAppRetrieval {
   final AiEmbeddingIndexEnsurer? _ensureIndex;
   Future<void>? _backgroundIndexBuild;
   Future<void> Function()? _pendingIndexBuildStarter;
+  bool _disposed = false;
 
   Future<bool> prepareIndexForBackground() async =>
       await _ensureIndex?.call() ?? true;
 
   void startPendingIndexBuild() {
-    if (_backgroundIndexBuild != null) return;
+    if (_disposed || _backgroundIndexBuild != null) return;
     final starter = _pendingIndexBuildStarter;
     if (starter == null) return;
     _pendingIndexBuildStarter = null;
@@ -454,7 +455,10 @@ class AiCloudEmbeddingAppRetrieval {
 
   // Retained for callers that own the retrieval composition. The App-managed
   // Local path owns no Cloud HTTP transport or external connection.
-  void dispose() {}
+  void dispose() {
+    _disposed = true;
+    _pendingIndexBuildStarter = null;
+  }
 }
 
 class AiCloudEmbeddingAppRetrievalException implements Exception {
