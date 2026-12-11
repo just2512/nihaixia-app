@@ -19,6 +19,7 @@ import '../services/ai_trace_runtime.dart';
 import '../services/local_ai_attachment_store.dart';
 import '../services/assistant_knowledge_context.dart';
 import '../services/ai_cloud_embedding_app_retrieval.dart';
+import '../services/ai_embedding_index_build_service.dart';
 import '../services/ai_cloud_reranker_app_integration.dart';
 import '../services/ai_runtime_access_coordinator.dart';
 import '../services/ai_cloud_reasoning_app_runtime.dart';
@@ -471,6 +472,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   bool _cloudAudioTaskSelected = false;
   int _cloudMediaSelectionRevision = 0;
   AiCloudEmbeddingAppRetrieval? _cloudEmbeddingAppRetrieval;
+  AiEmbeddingIndexBuildProgress? _embeddingIndexBuildProgress;
+  bool _embeddingAppInitializationPending = false;
+  Future<void>? _embeddingAppInitialization;
   AiCloudRerankerAppIntegration? _cloudRerankerAppIntegration;
   Future<void> _taskStateWrite = Future<void>.value();
   final Set<String> _persistedDiagnosisTaskIds = <String>{};
@@ -1250,16 +1254,86 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
     final existing = _cloudEmbeddingAppRetrieval;
     if (existing != null) return existing;
+    if (_embeddingAppInitialization != null) return null;
 
-    final created = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
-      accessCoordinator: _aiRuntimeAccessCoordinator,
-    );
-    if (!mounted) {
-      created?.dispose();
-      return null;
+    // Provisioning the fixed EmbeddingGemma asset and building its full index
+    // are both deferred until after this turn's answer. This turn uses the
+    // already-available classic retrieval path without waiting on either task.
+    _embeddingAppInitializationPending = true;
+    return null;
+  }
+
+  void _startEmbeddingIndexSetupAfterTurn() {
+    final existing = _cloudEmbeddingAppRetrieval;
+    if (existing != null) {
+      existing.startPendingIndexBuild();
+      return;
     }
-    if (created != null) _cloudEmbeddingAppRetrieval = created;
-    return created;
+    if (!_embeddingAppInitializationPending ||
+        _embeddingAppInitialization != null) {
+      return;
+    }
+    _embeddingAppInitializationPending = false;
+    setState(() {
+      _embeddingIndexBuildProgress = const AiEmbeddingIndexBuildProgress(
+        phase: AiEmbeddingIndexBuildPhase.preparing,
+        sourceCount: 0,
+        completedBatches: 0,
+      );
+    });
+    final future = _initializeEmbeddingIndexInBackground();
+    _embeddingAppInitialization = future;
+    unawaited(future.whenComplete(() {
+      if (identical(_embeddingAppInitialization, future)) {
+        _embeddingAppInitialization = null;
+      }
+    }));
+  }
+
+  Future<void> _initializeEmbeddingIndexInBackground() async {
+    AiCloudEmbeddingAppRetrieval? created;
+    try {
+      created = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
+        accessCoordinator: _aiRuntimeAccessCoordinator,
+        onIndexBuildProgress: (progress) {
+          if (!mounted) return;
+          setState(() {
+            _embeddingIndexBuildProgress =
+                progress.phase == AiEmbeddingIndexBuildPhase.completed
+                    ? null
+                    : progress;
+          });
+        },
+      );
+      if (!mounted) {
+        created?.dispose();
+        return;
+      }
+      if (created == null) {
+        setState(() => _embeddingIndexBuildProgress = null);
+        return;
+      }
+      _cloudEmbeddingAppRetrieval = created;
+      final indexReady = await created.prepareIndexForBackground();
+      if (!mounted) {
+        created.dispose();
+        return;
+      }
+      if (indexReady) {
+        setState(() => _embeddingIndexBuildProgress = null);
+      } else {
+        created.startPendingIndexBuild();
+      }
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _embeddingIndexBuildProgress = const AiEmbeddingIndexBuildProgress(
+          phase: AiEmbeddingIndexBuildPhase.failed,
+          sourceCount: 0,
+          completedBatches: 0,
+        );
+      });
+    }
   }
 
   Future<AiCloudRerankerAppIntegration?> _cloudRerankerForTurn() async {
@@ -11094,6 +11168,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                     : 'NATIVE_CALL_FAILED',
       );
     }
+
+    // Start queued Local Embedding only after this turn has finished.
+    // The current answer therefore gets first use of the Native AI queue.
+    if (mounted) {
+      _startEmbeddingIndexSetupAfterTurn();
+    }
   }
 
   Future<void> _extractSymptoms() async {
@@ -11744,6 +11824,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             if (_confirmedDraft != null)
               _buildConfirmedDraftPanel(context),
             ..._messages.map((message) => _InterviewMessageBubble(message: message)),
+            if (_embeddingIndexBuildProgress != null)
+              _buildEmbeddingIndexProgress(context),
             if (_sending || _extracting)
               _InterviewMessageBubble(
                 message: _InterviewMessage(
@@ -11955,6 +12037,73 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           );
         },
       ),
+      ),
+    );
+  }
+
+  Widget _buildEmbeddingIndexProgress(BuildContext context) {
+    final progress = _embeddingIndexBuildProgress!;
+    final scheme = Theme.of(context).colorScheme;
+    final phase = progress.phase;
+    String message = '';
+    double? value;
+    switch (phase) {
+      case AiEmbeddingIndexBuildPhase.preparing:
+        message = '正在准备本地知识库索引；本次回答先使用现有经典检索。';
+        value = null;
+        break;
+      case AiEmbeddingIndexBuildPhase.embedding:
+        final total = progress.totalBatches ?? 0;
+        final completed = progress.completedBatches;
+        message = total > 0
+            ? '本地向量索引后台构建中：$completed/$total 批；当前回答不等待全库索引。'
+            : '本地向量索引后台构建中；当前回答不等待全库索引。';
+        value = total > 0
+            ? (completed / total).clamp(0.0, 1.0).toDouble()
+            : null;
+        break;
+      case AiEmbeddingIndexBuildPhase.sealing:
+        message = '正在校验并启用本地知识库索引；对话可以继续使用。';
+        value = null;
+        break;
+      case AiEmbeddingIndexBuildPhase.completed:
+        message = '本地知识库索引已就绪。';
+        value = 1;
+        break;
+      case AiEmbeddingIndexBuildPhase.failed:
+        message = '本地向量索引构建失败；当前回答仍使用现有经典检索，后续提问会重新尝试。';
+        value = null;
+        break;
+    }
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        0,
+      ),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            message,
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: AppType.caption,
+              height: 1.4,
+            ),
+          ),
+          if (phase != AiEmbeddingIndexBuildPhase.failed) ...[
+            const SizedBox(height: AppSpacing.xs),
+            LinearProgressIndicator(value: value, minHeight: 3),
+          ],
+        ],
       ),
     );
   }

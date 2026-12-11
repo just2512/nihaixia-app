@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../data/ai_model_config_repository.dart';
@@ -31,7 +33,7 @@ typedef AiCloudEmbeddingBatchRetriever = Future<CandidateEvidenceBatch>
 
 typedef AiCloudEmbeddingSelectionResolver =
     Future<AiResolvedTaskModel?> Function();
-typedef AiEmbeddingIndexEnsurer = Future<void> Function();
+typedef AiEmbeddingIndexEnsurer = Future<bool> Function();
 
 /// App-owned composition for the fixed Local EmbeddingGemma knowledge-base path.
 ///
@@ -61,20 +63,49 @@ class AiCloudEmbeddingAppRetrieval {
   final AiCloudEmbeddingSelectionResolver _resolveIfConfigured;
   final AiCloudEmbeddingBatchRetriever _retrieve;
   final AiEmbeddingIndexEnsurer? _ensureIndex;
+  Future<void>? _backgroundIndexBuild;
+  Future<void> Function()? _pendingIndexBuildStarter;
+  bool _disposed = false;
+
+  Future<bool> prepareIndexForBackground() async =>
+      await _ensureIndex?.call() ?? true;
+
+  void startPendingIndexBuild() {
+    if (_disposed || _backgroundIndexBuild != null) return;
+    final starter = _pendingIndexBuildStarter;
+    if (starter == null) return;
+    _pendingIndexBuildStarter = null;
+    final buildFuture = starter();
+    _backgroundIndexBuild = buildFuture;
+    unawaited(buildFuture.then<void>(
+      (_) {
+        if (identical(_backgroundIndexBuild, buildFuture)) {
+          _backgroundIndexBuild = null;
+        }
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        if (identical(_backgroundIndexBuild, buildFuture)) {
+          _backgroundIndexBuild = null;
+        }
+      },
+    ));
+  }
 
   static const int defaultTopK = 6;
   static const String _indexNotConfigured =
       'AI_EMBEDDING_VECTOR_INDEX_NOT_CONFIGURED';
   static const String _noMatches = 'AI_EMBEDDING_VECTOR_NO_MATCHES';
 
-  /// Returns null only when no Embedding TaskSelection exists or the user has
-  /// explicitly kept deterministic retrieval. Invalid configured selections
-  /// are errors and never get mistaken for an unconfigured legacy path.
+  /// Returns null when no Embedding path is configured, or while the first or
+  /// stale full-corpus generation is being built in the background. In the
+  /// latter case the caller continues with its established classic context.
+  /// Invalid authorization and query-time inference failures remain errors.
   static Future<AiCloudEmbeddingAppRetrieval?> createIfConfigured({
     required AiRuntimeAccessCoordinator? accessCoordinator,
     AiModelConfigRepository? repository,
     AiCredentialVault? credentialVault,
     AiEmbeddingClassicSourceCatalog? sourceCatalog,
+    AiEmbeddingIndexBuildProgressCallback? onIndexBuildProgress,
   }) async {
     final configRepository = repository ?? AiModelConfigRepository();
     final AiTaskModelSelection? priorSelection;
@@ -209,50 +240,97 @@ class AiCloudEmbeddingAppRetrieval {
       chunker: chunker,
     );
 
-    Future<void> ensureLocalIndex() async {
+    void reportIndexProgress(AiEmbeddingIndexBuildProgress progress) {
+      try {
+        onIndexBuildProgress?.call(progress);
+      } on Object {
+        // A view observer must never affect index integrity or activation.
+      }
+    }
+
+    late final AiCloudEmbeddingAppRetrieval app;
+    Future<bool> ensureLocalIndex() async {
       await coordinator.synchronize();
       if (!coordinator.canUseAi) {
         throw const AiModelGatewayException('AI_LOCAL_ACCESS_UNAVAILABLE');
       }
-      final latestResolved = await resolver.resolve(AiTaskKind.embedding);
-      final latestIdentity =
-          AiLocalEmbeddingIndexModelIdentity.fromResolved(latestResolved);
-      final sources = await sourceReader.load();
-      if (sources.isEmpty) {
-        throw StateError('AI_EMBEDDING_INDEX_SOURCE_CATALOG_EMPTY');
+      if (app._backgroundIndexBuild != null ||
+          app._pendingIndexBuildStarter != null) {
+        return false;
       }
-      final sourceSnapshotHash =
-          computeAiEmbeddingSourceSnapshotHash(sources);
-      final active = await vectorIndexStore.loadActiveSnapshot();
-      final generation = active?.generation;
-      final expectedNormalization = latestIdentity.normalization == 'l2'
-          ? AiEmbeddingNormalization.l2
-          : AiEmbeddingNormalization.none;
-      final existingMatches = generation != null &&
-          generation.status == AiEmbeddingIndexGenerationStatus.active &&
-          generation.modelConfigId == latestIdentity.modelConfigId &&
-          generation.modelFingerprint == latestIdentity.modelFingerprint &&
-          generation.dimension == latestIdentity.dimension &&
-          generation.normalization == expectedNormalization &&
-          generation.tokenizerId == latestIdentity.tokenizerId &&
-          generation.tokenizerRevision == latestIdentity.tokenizerRevision &&
-          generation.chunkingVersion == chunker.chunkingVersion &&
-          generation.sourceSnapshotHash == sourceSnapshotHash;
-      if (existingMatches) return;
 
-      await indexBuilder.build(
-        generationId:
-            'local-embedding-${DateTime.now().toUtc().microsecondsSinceEpoch}',
-        sources: sources,
-      );
+      List<AiEmbeddingSourceDocument> sources = const [];
+      try {
+        final latestResolved = await resolver.resolve(AiTaskKind.embedding);
+        final latestIdentity =
+            AiLocalEmbeddingIndexModelIdentity.fromResolved(latestResolved);
+        sources = await sourceReader.load();
+        if (sources.isEmpty) {
+          throw StateError('AI_EMBEDDING_INDEX_SOURCE_CATALOG_EMPTY');
+        }
+        final sourceSnapshotHash =
+            computeAiEmbeddingSourceSnapshotHash(sources);
+        final active = await vectorIndexStore.loadActiveSnapshot();
+        final generation = active?.generation;
+        final expectedNormalization = latestIdentity.normalization == 'l2'
+            ? AiEmbeddingNormalization.l2
+            : AiEmbeddingNormalization.none;
+        final existingMatches = generation != null &&
+            generation.status == AiEmbeddingIndexGenerationStatus.active &&
+            generation.modelConfigId == latestIdentity.modelConfigId &&
+            generation.modelFingerprint == latestIdentity.modelFingerprint &&
+            generation.dimension == latestIdentity.dimension &&
+            generation.normalization == expectedNormalization &&
+            generation.tokenizerId == latestIdentity.tokenizerId &&
+            generation.tokenizerRevision == latestIdentity.tokenizerRevision &&
+            generation.chunkingVersion == chunker.chunkingVersion &&
+            generation.sourceSnapshotHash == sourceSnapshotHash;
+        if (existingMatches) return true;
+      } on Object {
+        reportIndexProgress(AiEmbeddingIndexBuildProgress(
+          phase: AiEmbeddingIndexBuildPhase.failed,
+          sourceCount: sources.length,
+          completedBatches: 0,
+        ));
+        // Initial full-index preparation must not block this answer. A later
+        // user turn can re-evaluate the fixed Local model/index prerequisites.
+        return false;
+      }
+
+      reportIndexProgress(AiEmbeddingIndexBuildProgress(
+        phase: AiEmbeddingIndexBuildPhase.preparing,
+        sourceCount: sources.length,
+        completedBatches: 0,
+      ));
+      // Queue the full-corpus build but do not start it until the current
+      // Assistant turn has completed its E4B inference and final render.
+      app._pendingIndexBuildStarter = () async {
+        try {
+          await indexBuilder.build(
+            generationId:
+                'local-embedding-${DateTime.now().toUtc().microsecondsSinceEpoch}',
+            sources: sources,
+            onProgress: reportIndexProgress,
+          );
+        } on Object {
+          reportIndexProgress(AiEmbeddingIndexBuildProgress(
+            phase: AiEmbeddingIndexBuildPhase.failed,
+            sourceCount: sources.length,
+            completedBatches: 0,
+          ));
+          rethrow;
+        }
+      };
+      return false;
     }
 
-    return AiCloudEmbeddingAppRetrieval._(
+    app = AiCloudEmbeddingAppRetrieval._(
       resolveIfConfigured: () =>
           resolver.resolveIfConfigured(AiTaskKind.embedding),
       retrieve: retrieval.retrieve,
       ensureIndex: ensureLocalIndex,
     );
+    return app;
   }
 
   Future<CandidateEvidenceBatch?> retrieveIfConfigured({
@@ -296,7 +374,12 @@ class AiCloudEmbeddingAppRetrieval {
     }
 
     try {
-      await _ensureIndex?.call();
+      final indexReady = await _ensureIndex?.call() ?? true;
+      if (!indexReady) {
+        // Initial or stale full-corpus indexing is a background warm-up. The
+        // caller continues with the established classic retrieval context.
+        return null;
+      }
     } on AiCloudEmbeddingAppRetrievalException {
       rethrow;
     } on Object catch (error) {
@@ -372,7 +455,10 @@ class AiCloudEmbeddingAppRetrieval {
 
   // Retained for callers that own the retrieval composition. The App-managed
   // Local path owns no Cloud HTTP transport or external connection.
-  void dispose() {}
+  void dispose() {
+    _disposed = true;
+    _pendingIndexBuildStarter = null;
+  }
 }
 
 class AiCloudEmbeddingAppRetrievalException implements Exception {
