@@ -637,7 +637,7 @@ void main() {
         required topK,
       }) async {
         retrieveCalls++;
-        return _batch(
+        return _emptyBatch(
           requestId: requestId,
           originalQuery: originalQuery,
           embeddingQuery: embeddingQuery,
@@ -823,9 +823,10 @@ void main() {
               topK: 2,
             );
 
+        final firstBuildCompleted = completedBuilds.stream.first;
         final first = await retrieve('first');
         expect(first, isNull);
-        await completedBuilds.stream.first.timeout(const Duration(seconds: 30));
+        await firstBuildCompleted.timeout(const Duration(seconds: 30));
 
         final firstSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
         expect(firstSnapshot, isNotNull);
