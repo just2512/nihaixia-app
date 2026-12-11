@@ -12049,8 +12049,18 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     double? value;
     switch (phase) {
       case AiEmbeddingIndexBuildPhase.preparing:
-        message = '正在准备本地知识库索引；本次回答先使用现有经典检索。';
+        message =
+            '正在准备本地知识库组件；首次使用需要自动下载约 165 MB，已有有效文件会直接复用。本次回答先使用现有经典检索。';
         value = null;
+        break;
+      case AiEmbeddingIndexBuildPhase.chunking:
+        final total = progress.sourceCount;
+        final completed = progress.completedSources;
+        message =
+            '正在拆分知识来源并计算精确 Token：$completed/$total 个来源；当前对话不等待全库索引。';
+        value = total > 0
+            ? (completed / total).clamp(0.0, 1.0).toDouble()
+            : null;
         break;
       case AiEmbeddingIndexBuildPhase.embedding:
         final total = progress.totalBatches ?? 0;
