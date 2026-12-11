@@ -708,6 +708,9 @@ void main() {
       progress.map((item) => item.phase),
       [
         AiEmbeddingIndexBuildPhase.preparing,
+        AiEmbeddingIndexBuildPhase.chunking,
+        AiEmbeddingIndexBuildPhase.chunking,
+        AiEmbeddingIndexBuildPhase.chunking,
         AiEmbeddingIndexBuildPhase.embedding,
         AiEmbeddingIndexBuildPhase.embedding,
         AiEmbeddingIndexBuildPhase.embedding,
@@ -715,6 +718,9 @@ void main() {
         AiEmbeddingIndexBuildPhase.completed,
       ],
     );
+    expect(progress[1].completedSources, 0);
+    expect(progress[2].completedSources, 1);
+    expect(progress[3].completedSources, 2);
     expect(progress.last.completedBatches, 2);
     expect(progress.last.totalBatches, 2);
     expect(progress.last.chunkCount, 4);
