@@ -879,7 +879,7 @@ void main() {
         final refreshCompleted = completedBuilds.stream.first;
         final third = await retrieve('refreshed');
         expect(third, isNull);
-        app!.startPendingIndexBuild();
+        app.startPendingIndexBuild();
         await refreshCompleted.timeout(const Duration(seconds: 30));
         final thirdSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
         expect(thirdSnapshot, isNotNull);
