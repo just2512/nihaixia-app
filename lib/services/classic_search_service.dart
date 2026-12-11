@@ -473,7 +473,8 @@ class ClassicSearchService {
     final seenSourceIds = <String>{};
     final sources = <ClassicSourceCatalogEntry>[];
 
-    for (final entry in entries) {
+    for (var sourceIndex = 0; sourceIndex < entries.length; sourceIndex++) {
+      final entry = entries[sourceIndex];
       final assetId = entry.asset;
       final bookId = entry.bookId;
       final chapterIndex = entry.chapterIndex;
@@ -523,6 +524,13 @@ class ClassicSearchService {
           chapterPath: chapterPath,
         ),
       );
+
+      // Source hydration runs after the first answer, but still shares the
+      // Flutter event loop. Yield periodically so later turns and UI input
+      // remain responsive while the catalog is materialized.
+      if ((sourceIndex + 1) % 64 == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
     }
 
     sources.sort((left, right) => left.sourceId.compareTo(right.sourceId));
