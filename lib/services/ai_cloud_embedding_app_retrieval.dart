@@ -360,6 +360,13 @@ class AiCloudEmbeddingAppRetrieval {
         return message;
       }
     }
+    if (error is ArgumentError) {
+      final message = error.message;
+      if (message is String &&
+          RegExp(r'^[A-Z][A-Z0-9_]+$').hasMatch(message)) {
+        return message;
+      }
+    }
     return 'AI_EMBEDDING_RETRIEVAL_FAILED';
   }
 

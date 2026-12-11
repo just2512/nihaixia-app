@@ -616,6 +616,35 @@ void main() {
       );
     }
   });
+  test('preserves stable ArgumentError codes from Local Embedding retrieval', () async {
+    final app = AiCloudEmbeddingAppRetrieval.forTesting(
+      resolveIfConfigured: () async => _localEmbedding(),
+      retrieve: ({
+        required requestId,
+        required originalQuery,
+        required embeddingQuery,
+        required queryId,
+        required topK,
+      }) async => throw ArgumentError('AI_LOCAL_EMBEDDING_INPUT_INVALID'),
+    );
+
+    await expectLater(
+      app.retrieveIfConfigured(
+        requestId: 'request-argument-error',
+        originalQuery: 'query',
+        embeddingQuery: 'query',
+        queryId: 'embedding-query',
+      ),
+      throwsA(
+        isA<AiCloudEmbeddingAppRetrievalException>().having(
+          (error) => error.code,
+          'code',
+          'AI_LOCAL_EMBEDDING_INPUT_INVALID',
+        ),
+      ),
+    );
+  });
+
   test(
     'Pro retrieval auto-binds the fixed Local EmbeddingGemma without Cloud embedding dispatch',
     () async {
