@@ -772,3 +772,17 @@ E4B 与 EmbeddingGemma 2 是本地唯一模型资产。不得让用户选择本�
 - Both existing E4B operations—import/verify and load—are exposed there. When the installed asset already passes file identity and SHA-256 checks, show an explicit imported/verified state; do not present a disabled import button as if the asset were unavailable. Show the existing Native load action until Native reports the model ready.
 - The AI assistant is not a model installation or loading surface. It may display compact runtime readiness/status only; it must not duplicate E4B import or load controls. No automatic Cloud fallback or hidden model-selection flow is introduced.
 - This supersedes the earlier §19/§214/§215 wording that left the E4B load action in the assistant. It does not add a model, provider, runtime, database field, or capability.
+
+
+## 21. 2026-12-11 首问优先与完整向量索引后台构建（当前执行时序）
+
+本节补充 §19 固定 Local 模型栈的执行时序，不改变模型资产、索引数据合同、授权或 Local/Cloud 边界。
+
+1. **首问不等待完整向量索引。** 当前 Assistant turn 使用既有 classic retrieval/evidence pipeline 获取知识上下文并完成 E4B（或用户已选 Cloud runtime）的生成、持久化和 final-render；不得在当前回答关键路径内等待 EmbeddingGemma 首次下载/校验、tokenizer 初始化、完整源目录载入或全库向量化。
+2. **回答结束后才初始化固定 Local Embedding。** 本轮回复结束后，App 才按 §19 的 Pro `ai_access` 和 AI 总开关门禁创建 Local Embedding runtime，校验/复用固定资产；缺失或损坏时通过既有 Native App-managed provisioning 下载。无授权不得下载、加载或推理，继续既有检索路径。
+3. **索引仍由现有 generation 流程负责。** 先比较 active generation 的 modelConfigId、model fingerprint、dimension、normalization、tokenizer identity/revision、chunkingVersion 和 sourceSnapshotHash。全部匹配则复用；缺失/过期时调用现有 `AiEmbeddingIndexBuildService` 与 `AiVectorIndexStore` 构建 staged generation、校验 manifest/checksum 并原子激活。不得创建第二套索引、schema 或 builder。
+4. **构建期间持续可回答。** 后续问题在新 generation 尚未 ACTIVE 时仍走现有 classic retrieval/evidence pipeline；只有严格匹配的 generation 完成原子激活后，后续问题才使用 Local Embedding query + vector retrieval。不能将未完成索引当作有效向量命中。
+5. **进度只报告真实阶段。** 显示准备阶段、Embedding 已完成/总批数、seal/activation、完成或失败。批次进度来自构建服务回调；未取得 Find N2 设备耗时前不显示推测剩余分钟。
+6. **失败保持原子性。** 失败构建不得激活不完整 generation，旧 ACTIVE generation 保持可用；失败状态对用户可见，后续自然用户轮次重新核验前置条件。不得增加自动重试循环、备用模型、Cloud Embedding 替代或静默 fallback。
+
+该时序只消除全量向量化对本轮答复的同步阻塞；不缩减知识覆盖、不改变候选证据、来源追溯、确定性排序或现有安全门禁。Find N2 首问耗时、下载/复用、后台构建、后续向量检索和 Native 资源竞争仍须按唯一设备交接单提供真实 TRACE。

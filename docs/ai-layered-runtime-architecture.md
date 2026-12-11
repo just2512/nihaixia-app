@@ -811,3 +811,13 @@ Local 代码和 CI 只证明固定资产导入与调用合同；Find N2 的模�
 ### 10.9 Local E4B lifecycle UI ownership
 
 The fixed Local E4B asset's import/verification and load controls are both owned by Settings → AI runtime mode → Local AI → Local model configuration. A verified installed asset is represented as installed/verified, not as a disabled import action. The assistant surface displays compact runtime status only and contains no duplicate E4B import/load action. Existing Native service methods, entitlement gates, backend selection and runtime semantics remain unchanged. This supersedes earlier text that retained the E4B load action in the assistant.
+
+
+### 10.10 2026-12-11 首问优先与 Local Embedding 索引异步启动
+
+- 首个 Assistant turn 不同步等待 EmbeddingGemma App-managed download/provisioning、tokenizer/source-catalog 初始化或完整知识库向量索引生成；该 turn 使用既有 classic retrieval/evidence pipeline 完成回答。
+- E4B/Cloud 本轮生成、持久化与 final-render 完成后，App 才初始化 §10.8 固定 Local Embedding runtime，并重新检查既有 `ai_access` / AI 总开关。该动作不改变 Native 最终 fail-closed 边界。
+- 既有 active generation 身份与源快照完全匹配则复用；否则仅通过既有 `AiEmbeddingIndexBuildService` / `AiVectorIndexStore` 的 staged generation、manifest 校验和原子激活构建，不引入第二套索引机制或数据库 schema。
+- 新 generation ACTIVE 前的后续问题继续走 classic retrieval；ACTIVE 且 model fingerprint、dimension、normalization、tokenizer、chunking 与 source snapshot 均匹配后，后续问题才进入 Local query embedding/vector retrieval。
+- 对话界面只显示真实准备阶段、已完成/总 Embedding 批次、seal/activation 和失败状态；不估算未经设备测量的剩余时间。失败不得激活不完整 generation，旧 ACTIVE generation 保留。
+- 本节只定义执行时序与状态呈现，不新增模型、Reranker、用户设置、Provider、Cloud fallback、自动重试或用户可见模型导入入口。Find N2 性能与资源竞争必须由真实 TRACE 判定，CI 不得替代。
