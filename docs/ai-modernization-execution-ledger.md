@@ -6252,3 +6252,16 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **并行与文件所有权：** 两个 PR 均从相同主线起步，生产文件与测试文件集合完全不重叠；先合入错误码映射，再把 DTO 修复分支重放到新 master 并按新 SHA 完整验收。没有串行等待前一分支完成才启动后一分支。
 - **范围：** 不修改 chunker、索引/数据库 schema、模型文件、512 Token / 768 维 / L2 / batch=1 合同、Reranker、检索排序、授权、fallback 或用户界面；没有新增产品功能。
 - **剩余验收：** Find N2 真实 App-path 的 EmbeddingGemma 下载/复用、生产索引构建与查询、Cloud generation + Local Embedding、授权 Gate 与 runtime 资源/释放 TRACE 仍为 LOCAL ONLY / MISSING / UNKNOWN。CI 不替代真实设备验收；设备安装继续使用交接单的 Debug signer + 正式 Key Ring 非破坏性覆盖流程。
+
+## 222. 2026-12-11 First answer no longer waits for Local EmbeddingGemma provisioning or full index build
+
+- **主线基线：** `master@bb9d7369faf925fd1dd87edc9779009f2edb5188`，该基线已包含 PR #847 合并的确定性索引阶段/批次进度接口。
+- **PR #847 已合入：** `feat/embedding-index-progress-callback-20261211`，合并提交 `bb9d7369faf925fd1dd87edc9779009f2edb5188`。索引构建服务报告 preparing / embedding / sealing / completed / failed 和 completed/total batches；进度观察者异常不会改变生成校验、持久化或原子激活。最终 PR HEAD `97ac8c12f6468a2f697a340ab4971500c8680a7d` 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License 五项均 SUCCESS。
+- **首问路径修正：** PR #848（`fix/embedding-index-first-answer-20261211`）。当前候选 HEAD `310a77d1c6cc6042058dab1b9fe159efaf14afe1`，目标基线 `bb9d7369faf925fd1dd87edc9779009f2edb5188`；PR 仍为 Draft，CI 未全部完成，本条不把候选实现写成已合并状态。
+- **首问关键路径：** `_cloudEmbeddingRetrievalForTurn` 在首次创建 App-managed Local Embedding runtime 前返回现有 classic retrieval 路径；当前 Assistant turn 不等待 EmbeddingGemma 下载/校验、tokenizer 初始化、全量源目录读取或全库索引生成。E4B/Cloud 回复、会话持久化与 final render 完成本轮后，才在后台创建固定 Local Embedding runtime，并按既有授权门禁、固定模型身份与源快照校验准备索引。
+- **索引生命周期：** 命中匹配 ACTIVE generation 时直接复用；缺失/过期时通过原 `AiEmbeddingIndexBuildService` 排队，当前回复完成后启动；生成期间后续问题继续走既有 classic retrieval，完成 checksum/身份校验并原子激活后，后续问题才走 Local query embedding + vector retrieval。失败保留现有 ACTIVE generation，不激活不完整数据；状态保留 FAILED，下一轮重新校验前置条件。没有 Cloud Embedding 替代或静默 fallback。
+- **界面进度：** 现有 Assistant 对话流显示准备、Embedding 已完成/总批次、seal/activation、完成或失败；不编造预计剩余分钟。只有 Find N2 实测后才可登记实际耗时。
+- **固定模型与授权边界：** 仍只有 E4B 与 §218 固定 EmbeddingGemma 2 Text 270M；Local 不新增 Reranker，继续 `SourceAwareLegacyEvidenceRanker`；Embedding 下载/加载/推理仍受 Pro `ai_access` 与 AI 总开关保护。DB schema v10、Cloud Provider/Model/TaskSelection 合同、Native Gateway 和原子代际存储均不改变。
+- **精确验收：** #848 当前最终候选 HEAD 的 Fork License 已 SUCCESS；Flutter 工作流仍 QUEUED / PENDING，尚无可引用的当前 HEAD Branch validation、Flutter regression、Android arm64/JVM 与 PR required gate 结果。不得拿较早 SHA 的失败或通过结果替代 `310a77d1` 的验收；该 PR 合入后还须检查实际 master Push CI。
+- **设备边界：** Find N2 当前安装包下的首次回答耗时、EmbeddGemma App-managed 下载/复用、完整索引耗时、进度显示、后续向量查询和 E4B 不被后台任务抢占的真实 TRACE 仍为 **LOCAL ONLY / MISSING / UNKNOWN**。Android CI 不替代设备验收；继续遵循 `docs/local-real-device-acceptance-handoff.md`，不得卸载/清数据/手工放置模型/替换 Token。
+- **范围：** 没有新增模型、Reranker、设置项、用户配置、数据库字段、Provider、自动 Cloud fallback、重试循环或新的功能入口；仅修正首问的执行时序并显示实际索引阶段与批次进度。
