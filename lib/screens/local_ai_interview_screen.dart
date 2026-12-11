@@ -1254,6 +1254,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
     final existing = _cloudEmbeddingAppRetrieval;
     if (existing != null) return existing;
+    if (_embeddingAppInitialization != null) return null;
 
     // Provisioning the fixed EmbeddingGemma asset and building its full index
     // are both deferred until after this turn's answer. This turn uses the
@@ -1314,7 +1315,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
       _cloudEmbeddingAppRetrieval = created;
       final indexReady = await created.prepareIndexForBackground();
-      if (!mounted) return;
+      if (!mounted) {
+        created.dispose();
+        return;
+      }
       if (indexReady) {
         setState(() => _embeddingIndexBuildProgress = null);
       } else {
