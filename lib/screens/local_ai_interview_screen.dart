@@ -471,6 +471,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   bool _cloudAudioTaskSelected = false;
   int _cloudMediaSelectionRevision = 0;
   AiCloudEmbeddingAppRetrieval? _cloudEmbeddingAppRetrieval;
+  AiEmbeddingIndexBuildProgress? _embeddingIndexBuildProgress;
   AiCloudRerankerAppIntegration? _cloudRerankerAppIntegration;
   Future<void> _taskStateWrite = Future<void>.value();
   final Set<String> _persistedDiagnosisTaskIds = <String>{};
@@ -1253,6 +1254,15 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
     final created = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
       accessCoordinator: _aiRuntimeAccessCoordinator,
+      onIndexBuildProgress: (progress) {
+        if (!mounted) return;
+        setState(() {
+          _embeddingIndexBuildProgress =
+              progress.phase == AiEmbeddingIndexBuildPhase.completed
+                  ? null
+                  : progress;
+        });
+      },
     );
     if (!mounted) {
       created?.dispose();
@@ -11744,6 +11754,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             if (_confirmedDraft != null)
               _buildConfirmedDraftPanel(context),
             ..._messages.map((message) => _InterviewMessageBubble(message: message)),
+            if (_embeddingIndexBuildProgress != null)
+              _buildEmbeddingIndexProgress(context),
             if (_sending || _extracting)
               _InterviewMessageBubble(
                 message: _InterviewMessage(
@@ -11955,6 +11967,73 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           );
         },
       ),
+      ),
+    );
+  }
+
+  Widget _buildEmbeddingIndexProgress(BuildContext context) {
+    final progress = _embeddingIndexBuildProgress!;
+    final scheme = Theme.of(context).colorScheme;
+    final phase = progress.phase;
+    final String message;
+    final double? value;
+    switch (phase) {
+      case AiEmbeddingIndexBuildPhase.preparing:
+        message = '正在准备本地知识库索引；本次回答先使用现有经典检索。';
+        value = null;
+        break;
+      case AiEmbeddingIndexBuildPhase.embedding:
+        final total = progress.totalBatches ?? 0;
+        final completed = progress.completedBatches;
+        message = total > 0
+            ? '本地向量索引后台构建中：$completed/$total 批；当前回答不等待全库索引。'
+            : '本地向量索引后台构建中；当前回答不等待全库索引。';
+        value = total > 0
+            ? (completed / total).clamp(0.0, 1.0).toDouble()
+            : null;
+        break;
+      case AiEmbeddingIndexBuildPhase.sealing:
+        message = '正在校验并启用本地知识库索引；对话可以继续使用。';
+        value = null;
+        break;
+      case AiEmbeddingIndexBuildPhase.completed:
+        message = '本地知识库索引已就绪。';
+        value = 1;
+        break;
+      case AiEmbeddingIndexBuildPhase.failed:
+        message = '本地向量索引构建失败；当前回答仍使用现有经典检索，后续提问会重新尝试。';
+        value = null;
+        break;
+    }
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        0,
+      ),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            message,
+            style: TextStyle(
+              color: scheme.onSurfaceVariant,
+              fontSize: AppType.caption,
+              height: 1.4,
+            ),
+          ),
+          if (phase != AiEmbeddingIndexBuildPhase.failed) ...[
+            const SizedBox(height: AppSpacing.xs),
+            LinearProgressIndicator(value: value, minHeight: 3),
+          ],
+        ],
       ),
     );
   }
