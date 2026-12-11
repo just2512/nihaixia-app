@@ -77,3 +77,18 @@ No changes to DatabaseHelper/schema, AiVectorIndexStore, AiEmbeddingChunker, AiV
 - **Changed production/test paths:** `lib/services/ai_embedding_index_build_service.dart`, `lib/services/ai_cloud_embedding_vector_retrieval_service.dart`, `lib/services/ai_cloud_embedding_app_retrieval.dart`, `lib/screens/local_ai_interview_screen.dart`; focused tests in the corresponding Builder, vector retrieval, App retrieval and Assistant screen test files.
 - **Product boundary:** no new settings UI, model/provider registry, Provider/Vault/Gateway, DB migration, image/audio behavior or user feature entry is added. Local Reranker remains a separate MISSING/UNKNOWN task and is not simulated by Embedding.
 - **Acceptance:** exact PR HEAD must pass all five §15 CI gates; after merge, verify Push CI on the actual master SHA. Find N2 final App-path Local Embedding TRACE, repeated-call resource use and real latency remain LOCAL ONLY / MISSING / UNKNOWN until Local runs the installed package and exact model SHA on the device. CI does not replace that evidence.
+
+
+## 2026-12-11 First-answer path: defer fixed Local Embedding setup and full index construction
+
+This extension supersedes the earlier exclusion that kept the existing Assistant retrieval entry point unchanged. The user-visible requirement is that the first answer must not wait for EmbeddingGemma provisioning, tokenizer initialization, full source-catalog loading, or full-corpus vector construction.
+
+- The current Assistant turn stays on the existing classic retrieval/evidence path. The first turn does not create the Local Embedding App retrieval runtime and does not dispatch an Embedding query while the full index is absent or stale.
+- Only after the current Assistant turn has completed its E4B/Cloud generation, persistence and final-render path does the App initialize the fixed Local Embedding runtime. The existing Pro `ai_access` and global-AI gates remain mandatory; without access the existing deterministic/Legacy retrieval path remains in use and no model download/load/inference is started.
+- App-managed provisioning remains pinned to the §218 EmbeddingGemma 2 Text 270M asset and existing tokenizer/model-space identity. The user still does not select, import, or configure an Embedding model or token limit.
+- After the current turn, the App checks the active generation against model fingerprint, dimension, normalization, tokenizer identity/revision, chunking version and source snapshot. A matching ACTIVE generation is reused. A missing/stale generation is queued and started after the answer, using the existing `AiEmbeddingIndexBuildService` and `AiVectorIndexStore` staged-generation/atomic-activation contract.
+- While preparation or generation is pending, each subsequent question continues through the existing classic retrieval path. Only after the exact generation becomes ACTIVE do subsequent turns use Local query embedding and vector retrieval. No Cloud Embedding replacement or silent model fallback is introduced.
+- The Assistant shows preparation, Embedding completed/total batches, sealing, completion and failure. The batch count is authoritative progress; no remaining-time estimate is claimed until measured on Find N2.
+- A failed/incomplete generation cannot become ACTIVE. The previous ACTIVE generation remains available. The failure remains visible, and a later turn re-evaluates the prerequisites without adding a new retry loop or alternate model.
+
+No new model, Reranker, database schema, provider/configuration surface, entitlement, fallback, Native dispatch type or product entry point is added. Local ranking remains `SourceAwareLegacyEvidenceRanker`.
