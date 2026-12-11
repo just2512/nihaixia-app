@@ -15,6 +15,7 @@ import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_app_retrieval.dart';
+import 'package:nihaisha_app/services/ai_embedding_index_build_service.dart';
 import 'package:nihaisha_app/services/ai_embedding_classic_source_catalog.dart';
 import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
@@ -826,6 +827,8 @@ void main() {
         final firstBuildCompleted = completedBuilds.stream.first;
         final first = await retrieve('first');
         expect(first, isNull);
+        expect(embeddingDispatches, 0);
+        app!.startPendingIndexBuild();
         await firstBuildCompleted.timeout(const Duration(seconds: 30));
 
         final firstSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
@@ -876,6 +879,7 @@ void main() {
         final refreshCompleted = completedBuilds.stream.first;
         final third = await retrieve('refreshed');
         expect(third, isNull);
+        app!.startPendingIndexBuild();
         await refreshCompleted.timeout(const Duration(seconds: 30));
         final thirdSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
         expect(thirdSnapshot, isNotNull);
@@ -895,7 +899,7 @@ void main() {
         expect(fourth?.status, CandidateEvidenceBatchStatus.retrieved);
 
                 expect(methodCalls, contains('readEmbeddingTokenizerModel'));
-        expect(embeddingDispatches, greaterThan(dispatchesAfterFirst + 1));
+        expect(embeddingDispatches, greaterThan(dispatchesAfterBuild + 1));
           expect(credentialStorage.values, isEmpty);
 
         // Revoking the single ai_access entitlement after a successful Local
