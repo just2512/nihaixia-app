@@ -31,6 +31,33 @@ typedef AiLocalEmbeddingIndexBatchExecutor =
   required AiLocalEmbeddingRequest request,
 });
 
+enum AiEmbeddingIndexBuildPhase {
+  preparing,
+  embedding,
+  sealing,
+  completed,
+  failed,
+}
+
+class AiEmbeddingIndexBuildProgress {
+  const AiEmbeddingIndexBuildProgress({
+    required this.phase,
+    required this.sourceCount,
+    required this.completedBatches,
+    this.chunkCount,
+    this.totalBatches,
+  });
+
+  final AiEmbeddingIndexBuildPhase phase;
+  final int sourceCount;
+  final int completedBatches;
+  final int? chunkCount;
+  final int? totalBatches;
+}
+
+typedef AiEmbeddingIndexBuildProgressCallback =
+    void Function(AiEmbeddingIndexBuildProgress progress);
+
 /// Adapts the exact Local SentencePiece counter to the existing index builder.
 /// The document prefix is counted exactly as the Native adapter will submit it.
 class AiLocalEmbeddingDocumentTokenCounter implements AiEmbeddingTokenCounter {
@@ -269,7 +296,28 @@ class AiEmbeddingIndexBuildService {
   Future<AiEmbeddingIndexBuildResult> build({
     required String generationId,
     required List<AiEmbeddingSourceDocument> sources,
+    AiEmbeddingIndexBuildProgressCallback? onProgress,
   }) async {
+    void report(
+      AiEmbeddingIndexBuildPhase phase, {
+      int completedBatches = 0,
+      int? chunkCount,
+      int? totalBatches,
+    }) {
+      try {
+        onProgress?.call(AiEmbeddingIndexBuildProgress(
+          phase: phase,
+          sourceCount: sources.length,
+          completedBatches: completedBatches,
+          chunkCount: chunkCount,
+          totalBatches: totalBatches,
+        ));
+      } on Object {
+        // Progress observers must never change index correctness or lifecycle.
+      }
+    }
+
+    report(AiEmbeddingIndexBuildPhase.preparing);
     if (generationId.trim().isEmpty || generationId != generationId.trim()) {
       throw ArgumentError.value(
         generationId,
@@ -356,6 +404,12 @@ class AiEmbeddingIndexBuildService {
     }
     final chunks = bounded.map((item) => item.chunk).toList(growable: false);
     final tokenCounts = bounded.map((item) => item.tokenCount).toList();
+    final totalBatches = (chunks.length + maxBatchItems - 1) ~/ maxBatchItems;
+    report(
+      AiEmbeddingIndexBuildPhase.embedding,
+      chunkCount: chunks.length,
+      totalBatches: totalBatches,
+    );
 
     final latestBeforeCreate = await _resolveEmbeddingModel();
     if (!selectionMatches(latestBeforeCreate)) {
@@ -427,9 +481,21 @@ class AiEmbeddingIndexBuildService {
         );
         records.addAll(batchRecords);
         batchCount++;
+        report(
+          AiEmbeddingIndexBuildPhase.embedding,
+          completedBatches: batchCount,
+          chunkCount: chunks.length,
+          totalBatches: totalBatches,
+        );
         offset = end;
       }
 
+      report(
+        AiEmbeddingIndexBuildPhase.sealing,
+        completedBatches: batchCount,
+        chunkCount: chunks.length,
+        totalBatches: totalBatches,
+      );
       final latestBeforeSeal = await _resolveEmbeddingModel();
       if (!selectionMatches(latestBeforeSeal)) {
         throw StateError('AI_EMBEDDING_BUILD_MODEL_SELECTION_CHANGED');
@@ -454,6 +520,12 @@ class AiEmbeddingIndexBuildService {
         generationId,
         expectedActiveGenerationId: expectedActiveGenerationId,
       );
+      report(
+        AiEmbeddingIndexBuildPhase.completed,
+        completedBatches: batchCount,
+        chunkCount: chunks.length,
+        totalBatches: totalBatches,
+      );
       return AiEmbeddingIndexBuildResult(
         generation: active,
         sourceCount: orderedSources.length,
@@ -461,6 +533,12 @@ class AiEmbeddingIndexBuildService {
         batchCount: batchCount,
       );
     } on Object {
+      report(
+        AiEmbeddingIndexBuildPhase.failed,
+        completedBatches: batchCount,
+        chunkCount: chunks.length,
+        totalBatches: totalBatches,
+      );
       // A failed staged generation is isolated from the prior ACTIVE one.
       // Preserve the original failure if cleanup itself cannot complete.
       try {

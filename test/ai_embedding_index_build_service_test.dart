@@ -674,6 +674,7 @@ void main() {
   test('builds and activates Local Embedding generations through the existing index store', () async {
     final localModel = _localResolved();
     final localRequests = <AiLocalEmbeddingRequest>[];
+    final progress = <AiEmbeddingIndexBuildProgress>[];
     final builder = AiEmbeddingIndexBuildService(
       store: store,
       resolveEmbeddingModel: () async => localModel,
@@ -695,6 +696,7 @@ void main() {
         _source(sourceId: 'source-b'),
         _source(sourceId: 'source-a'),
       ],
+      onProgress: progress.add,
     );
 
     expect(result.generation.status, AiEmbeddingIndexGenerationStatus.active);
@@ -702,6 +704,20 @@ void main() {
     expect(result.generation.modelFingerprint, _localFingerprint);
     expect(result.generation.dimension, 2);
     expect(result.batchCount, 2);
+    expect(
+      progress.map((item) => item.phase),
+      [
+        AiEmbeddingIndexBuildPhase.preparing,
+        AiEmbeddingIndexBuildPhase.embedding,
+        AiEmbeddingIndexBuildPhase.embedding,
+        AiEmbeddingIndexBuildPhase.embedding,
+        AiEmbeddingIndexBuildPhase.sealing,
+        AiEmbeddingIndexBuildPhase.completed,
+      ],
+    );
+    expect(progress.last.completedBatches, 2);
+    expect(progress.last.totalBatches, 2);
+    expect(progress.last.chunkCount, 4);
     expect(localRequests, hasLength(2));
     expect(
       localRequests.every(
