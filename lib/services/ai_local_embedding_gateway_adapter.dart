@@ -13,8 +13,9 @@ import 'local_ai_service.dart';
 enum AiLocalEmbeddingPurpose { query, document }
 
 class AiLocalEmbeddingInput {
-  AiLocalEmbeddingInput({required this.text, this.title}) {
-    if (text.trim().isEmpty || text != text.trim() || text.length > 24000) {
+  AiLocalEmbeddingInput({required String text, this.title})
+    : text = text.trim() {
+    if (this.text.isEmpty || this.text.length > 24000) {
       throw ArgumentError('AI_LOCAL_EMBEDDING_INPUT_INVALID');
     }
     if (title != null &&

@@ -239,6 +239,19 @@ void main() {
     );
   });
 
+  test('normalizes chunk boundary whitespace before Native DTO validation', () {
+    final input = AiLocalEmbeddingInput(text: '  \n正文\t ');
+    expect(input.text, '正文');
+    expect(
+      input.modelInput(AiLocalEmbeddingPurpose.document),
+      'title: none | text: 正文',
+    );
+    expect(
+      () => AiLocalEmbeddingInput(text: ' \n \t '),
+      throwsArgumentError,
+    );
+  });
+
   test('formats asymmetric query and document prefixes for token counting', () {
     expect(
       request.inputs.single.modelInput(request.purpose),
