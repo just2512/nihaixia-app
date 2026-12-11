@@ -52,6 +52,14 @@ class MainActivity : FlutterActivity() {
             processHealth = LocalAiProcessExecutor.health
         )
     }
+    // App-managed Embedding asset download/verification is file/network I/O,
+    // not model inference; keep it off the process-wide E4B serial executor.
+    private val embeddingProvisionTasks by lazy {
+        LocalAiActivityTaskLifecycle(
+            executor = LocalAiAssetProvisioningProcessExecutor.executor,
+            release = {}
+        )
+    }
     private val mainHandler = Handler(Looper.getMainLooper())
 
     // The model stays outside the APK. Copy the .litertlm file into this app-private folder.
@@ -196,7 +204,8 @@ class MainActivity : FlutterActivity() {
                     "importModel" -> beginModelImport(result)
                     "ensureBundledEmbeddingModel" -> runAiTask(
                         result,
-                        requiresAiAccess = true
+                        requiresAiAccess = true,
+                        taskLifecycle = embeddingProvisionTasks
                     ) {
                         ensureBundledEmbeddingModel()
                     }
@@ -552,15 +561,16 @@ class MainActivity : FlutterActivity() {
     private fun runAiTask(
         result: MethodChannel.Result,
         requiresAiAccess: Boolean = false,
+        taskLifecycle: LocalAiActivityTaskLifecycle = aiTasks,
         task: () -> Any?
     ) {
-        aiTasks.submit(
+        taskLifecycle.submit(
             task = {
                 try {
                     if (requiresAiAccess) aiModelAccessGate.requireAccess()
                     val value = task()
                     mainHandler.post {
-                        if (aiTasks.isDestroyed()) {
+                        if (taskLifecycle.isDestroyed()) {
                             result.error(
                                 "LOCAL_AI_ACTIVITY_DESTROYED",
                                 "Activity 已销毁，本轮 Native 结果不可再交付",
@@ -572,7 +582,7 @@ class MainActivity : FlutterActivity() {
                     }
                 } catch (error: Exception) {
                     mainHandler.post {
-                        if (aiTasks.isDestroyed()) {
+                        if (taskLifecycle.isDestroyed()) {
                             result.error(
                                 "LOCAL_AI_ACTIVITY_DESTROYED",
                                 "Activity 已销毁，本轮 Native 结果不可再交付",
@@ -598,7 +608,7 @@ class MainActivity : FlutterActivity() {
                 } catch (error: Throwable) {
                     // Fatal native failures must not strand the Dart Future.
                     mainHandler.post {
-                        if (aiTasks.isDestroyed()) {
+                        if (taskLifecycle.isDestroyed()) {
                             result.error(
                                 "LOCAL_AI_ACTIVITY_DESTROYED",
                                 "Activity 已销毁，本轮 Native 结果不可再交付",
@@ -2473,6 +2483,7 @@ class MainActivity : FlutterActivity() {
 
         // Do not shut down the process-wide executor. A recreated Activity
         // queues its work behind this release task and cannot race a live Engine.
+        embeddingProvisionTasks.destroy()
         aiTasks.destroy { error ->
             android.util.Log.e(
                 "LocalAiLifecycle",
