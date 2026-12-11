@@ -898,9 +898,9 @@ void main() {
         final fourth = await retrieve('after-refresh');
         expect(fourth?.status, CandidateEvidenceBatchStatus.retrieved);
 
-                expect(methodCalls, contains('readEmbeddingTokenizerModel'));
+        expect(methodCalls, contains('readEmbeddingTokenizerModel'));
         expect(embeddingDispatches, greaterThan(dispatchesAfterBuild + 1));
-          expect(credentialStorage.values, isEmpty);
+        expect(credentialStorage.values, isEmpty);
 
         // Revoking the single ai_access entitlement after a successful Local
         // index build must stop the next query before the Native dispatch.
