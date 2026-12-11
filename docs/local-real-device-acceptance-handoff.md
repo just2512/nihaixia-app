@@ -1,9 +1,9 @@
 # 研纪 OPPO Find N2 本地实机验收交接单
 
-> **文档版本：** 1.8  
-> **编制日期：** 2026-11-27  
+> **文档版本：** 1.9  
+> **编制日期：** 2026-12-11  
 > **执行地点：** 本地 Windows + OPPO Find N2（PUG110）  
-> **当前状态：** **PR #622 CORE-1 CLOUD CI: PASS / DOC CLOSEOUT: IN PROGRESS / DEVICE: LOCAL ONLY / NOT RUN**
+> **当前状态：** **PR #836/#837/#838/#840 REMOTE CODE: MERGED / master@47b53bfd PUSH CI: IN PROGRESS / PR #839 DOCS-ONLY GATE: PENDING / FIND N2 DEVICE: NOT RE-RUN**
 > **目标：** 汇总远端交付后的唯一设备验收入口。本文件是本地执行交接，不是修复任务，也不是实机通过报告。
 
 ---
@@ -15,12 +15,13 @@
 | 项目 | 当前核对值 | 执行要求 |
 |---|---|---|
 | 仓库 | **just2512/nihaixia-app** | 只从最新 master 构建 |
-| 构建基线 | **当前 AI/Native 运行时代码基线 `master@805f006ed502c5cbf10dba4ad30428ee9761eb42`（PR #622 squash merge）；五层运行时集成点 `45144f6c3d140d259ac51f8cfbb886c19c10e0a3`；Core-3 旧包装 API 退役点 `11ac0c5918e5c25754b44e71f0ba48c82bea6669`** | PR #622 最终 HEAD `1bd334ba64d46488a7008a49647bf83860f652cb` 的 Branch validation `140903069854`、Flutter regression `140903070020`、Android arm64/JVM `140905099227`、PR required gate `140905913256`、Fork License `140903069713` 全部 SUCCESS；merge commit 为 `805f006ed502c5cbf10dba4ad30428ee9761eb42`。设备构建前仍必须重新 fetch 最新 master、核对届时 HEAD 与 Push CI 终态、版本及 APK 元数据，不得沿用本表历史 SHA |
-| 当前设备安装版本 | **2.0.0+8048** | 已核验 Find N2 当前安装包基于 `60f47c2b862fa1db06a026ad19a03c66c6811d91`，versionCode=8048 |
+| 构建基线 | **当前 AI/Native 运行时代码基线 `master@47b53bfd9e44e1d0ffc0f88b7dc713fd4b4d880d`（PR #840 CI 瘦身合并；PR #838 键盘回归、PR #837 E4B 状态恢复、PR #836 App-managed EmbeddingGemma 均已在祖先主线）** | PR #836 exact HEAD `006e08a0bc713c14379a1e8cc9497ad51d5dd64d`、PR #837 exact HEAD `e25a76526585d6c65b4c754b5cc84981c7612680`、PR #838 exact HEAD `733517374eafb89820aa07865a78c0aeaf6e91b4` 的五项 PR 门禁均 SUCCESS；PR #840 exact HEAD `78dfc614302495a43813e12bc1ee48081c34e1f8` 的 Branch validation、Flutter、Android arm64/JVM、PR required gate、Fork License 均 SUCCESS；#837 merge `4604d70d34de44cbcab234de2b56cc400493daf4`；#838 merge `93eae179010356a45b1f632dc0a4d1ef1cc4afea`；#840 merge `47b53bfd9e44e1d0ffc0f88b7dc713fd4b4d880d`。当前 master Push run `48676899943` 的 Flutter regression 与 Android arm64/JVM 在本文更新时 IN_PROGRESS；Push Fork License run `48676900064` SUCCESS。PR #839 正在重放到该基线，须以新 HEAD 的 docs-only Branch validation、版本契约测试、PR gate 和 Fork License 终态决定是否合并。设备构建前必须再次核对最新 master SHA 与 Push CI 终态，不得沿用历史 SHA |
+| 当前设备安装版本 | **2.0.0+8048** | 本轮最近一次设备实读：versionCode=8048，当前安装包为 Android Debug 签名，证书 SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`；仍须在本次覆盖前重新读取并核对 |
 | 下一次 Release 构建版本 | **2.0.0+8049** | `pubspec.yaml` 固定 versionCode=8049；安装前仍须从设备读取并确认当前版本低于 8049 |
 | Android applicationId | **com.nihaisha.nihaisha_app** | 不得修改 |
 | 产品显示名称 | **研纪** | 桌面、应用信息、最近任务和 App 内关于页均应一致 |
 | 本地模型 | Gemma 4 E4B IT | 不打包进 APK，单独下载、校验和导入 |
+| 本地知识库 Embedding | **EmbeddingGemma 2 Text 270M**；revision `8c9f652b5233a80313d5c848f3656e492cf0397f`；164,626,432 bytes；SHA-256 `2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb`；512 Token / 768 维 / L2 / batch=1 | **仅 Pro `ai_access` 且 AI 总开关开启时由 App 在首次知识检索时自动下载、验证、原子安装和绑定；用户不导入、不选择、不填写 Token 参数** |
 | 模型文件长度 | **3,659,530,240 bytes** | 必须完全一致 |
 | 模型 SHA-256 | **0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0** | 必须逐字符一致 |
 | LiteRT-LM | **0.18.0** | 以当前锁定依赖为准 |
@@ -139,6 +140,70 @@ Get-FileHash $apk -Algorithm SHA256
 
 **任何一项不满足都判 BLOCKED，不得安装。**
 
+### 3.2.1 当前已安装包为 Debug 签名时的无损覆盖路径
+
+本轮设备最近一次实读为 versionCode=8048，Android Debug signer SHA-256：
+`c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`。
+已知原 Release keystore（`D:\release-key.jks`）证书为 `ddbd2628…`，与当前安装包不同，**本轮禁止用 Release 签名 APK 覆盖当前 Debug 包**。
+
+本路径只用于当前 Debug 安装的无损验证，不替代正式 Release 发行：
+
+1. 用 `keytool` 读取**本次实际 Flutter/Gradle 构建环境**正在使用的标准 Debug keystore 证书 SHA-256；Windows PowerShell 通常为 `$env:USERPROFILE\.android\debug.keystore`。如果 Claude Code 在 WSL 中执行构建，则必须检查该 WSL 用户的 `$HOME/.android/debug.keystore`，不能检查 Windows keystore 却用 WSL 另一把密钥构建。指纹必须与设备当前已安装包的 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d` 完全一致。若不一致，只能定位此前已存在且证书匹配的 Debug keystore；不得新建密钥、切换签名或卸载应用。
+2. 只从本机既有发行配置读取 `YANJI_LICENSE_KEY_RING` 公钥 JSON。校验其 `keys` schema、至少一个 `active`/`standby` issuer、每个 Ed25519 公钥解码长度为 32 bytes、无 `test-*` issuer。不得打印或提交 Key Ring 原文；不得使用旧环境变量名、测试公钥、临时生成的公钥或发行私钥。
+3. 构建前必须确认已有激活 Token 文件仍存在，并确认其 issuer 在将注入的正式 Key Ring 中；同时记录 E4B 与 EmbeddingGemma 已安装资产的路径标识、长度和 SHA-256。此步骤只读，不删除、不重新导入、不覆盖模型资产。
+4. 清除 `ORG_GRADLE_PROJECT_localDebugUsesReleaseSigning`，不得设置为 `true`。该属性会把 Debug 构建改用 Release keystore，证书与当前设备不匹配。
+5. 仅在最新 master Push Flutter/Android CI 均 SUCCESS、Debug signer 与设备证书匹配、正式 Key Ring 可用后，运行以下本地构建：
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$pkg = 'com.nihaisha.nihaisha_app'
+$expectedSigner = 'c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d'
+$debugKeystore = Join-Path $env:USERPROFILE '.android\debug.keystore'
+if (-not (Test-Path $debugKeystore)) { throw 'Default Debug keystore is missing; do not generate a replacement.' }
+$keytool = & keytool -list -v -keystore $debugKeystore -alias androiddebugkey -storepass android -keypass android 2>&1
+$debugFingerprintLine = $keytool | Select-String -Pattern 'SHA256:\s*([0-9A-Fa-f:]+)' | Select-Object -First 1
+if (-not $debugFingerprintLine) { throw 'Cannot read Debug keystore certificate fingerprint.' }
+$debugFingerprint = ([regex]::Match($debugFingerprintLine.Line, 'SHA256:\s*([0-9A-Fa-f:]+)').Groups[1].Value -replace ':','').ToLowerInvariant()
+if ($debugFingerprint -ne $expectedSigner) { throw 'Local Debug keystore does not match the installed package. Stop without building or installing.' }
+
+$ring = [Environment]::GetEnvironmentVariable('YANJI_LICENSE_KEY_RING', 'Process')
+if ([string]::IsNullOrWhiteSpace($ring)) { $ring = [Environment]::GetEnvironmentVariable('YANJI_LICENSE_KEY_RING', 'User') }
+if ([string]::IsNullOrWhiteSpace($ring)) { $ring = [Environment]::GetEnvironmentVariable('YANJI_LICENSE_KEY_RING', 'Machine') }
+if ([string]::IsNullOrWhiteSpace($ring)) { throw 'Existing production YANJI_LICENSE_KEY_RING is unavailable. Do not build with an empty/test ring.' }
+$ringObject = $ring | ConvertFrom-Json
+if ($ringObject.PSObject.Properties.Name.Count -ne 1 -or $null -eq $ringObject.keys) { throw 'Invalid production Key Ring schema.' }
+$validIssuers = @($ringObject.keys | Where-Object { $_.status -in @('active','standby') -and $_.key_id -notmatch '^test-' })
+if ($validIssuers.Count -lt 1) { throw 'No active/standby production issuer exists in Key Ring.' }
+foreach ($entry in $ringObject.keys) {
+  if ($entry.key_id -match '^test-' -or $entry.public_key_base64url.Length -ne 43) { throw 'Invalid or test issuer in Key Ring.' }
+  $b64 = $entry.public_key_base64url.Replace('-','+').Replace('_','/')
+  $b64 += '=' * ((4 - ($b64.Length % 4)) % 4)
+  if ([Convert]::FromBase64String($b64).Length -ne 32) { throw 'Issuer public key is not 32 bytes.' }
+}
+
+Remove-Item Env:ORG_GRADLE_PROJECT_localDebugUsesReleaseSigning -ErrorAction SilentlyContinue
+$env:ORG_GRADLE_PROJECT_ciArm64Only = 'true'
+try {
+  flutter pub get --enforce-lockfile
+  if ($LASTEXITCODE -ne 0) { throw 'Dependency resolution failed.' }
+  flutter build apk --debug --no-pub --target-platform android-arm64 "--dart-define=YANJI_LICENSE_KEY_RING=$ring"
+  if ($LASTEXITCODE -ne 0) { throw 'Debug-signed production-Key-Ring build failed.' }
+} finally {
+  Remove-Item Env:ORG_GRADLE_PROJECT_ciArm64Only -ErrorAction SilentlyContinue
+}
+
+$apk = '.\build\app\outputs\flutter-apk\app-debug.apk'
+if (-not (Test-Path $apk)) { throw 'Expected local arm64 Debug APK is missing.' }
+apksigner verify --verbose --print-certs $apk
+apkanalyzer manifest application-id $apk
+apkanalyzer manifest version-code $apk
+Get-FileHash $apk -Algorithm SHA256
+```
+
+构建产物证书必须再次与设备 `c49d…` 一致，applicationId 必须为 `com.nihaisha.nihaisha_app`，versionCode 必须为 `8049`，ABI 必须包含 `arm64-v8a`。同时确认编译注入的 Key Ring 与当前激活 Token issuer 匹配。以上全部 PASS 后才可 `adb install -r $apk`。该路径不使用 Release signer，不启用 `localDebugUsesReleaseSigning`，不改变生产代码、授权门禁或数据库；它也不代表正式 Release 已可发布。
+
+若标准 Debug keystore 或正式 Key Ring 不匹配/缺失，状态记 BLOCKED，保留当前 8048 安装及其 Token/模型/数据；不得卸载、清数据、生成新签名或导入测试模型/Token。
+
 ### 3.3 覆盖安装
 
 全部门槛通过后执行：
@@ -237,6 +302,18 @@ GPU、CPU 必须分开建立会话与记录。每组要求：
 
 原签名材料不可用时 TRACE 记 BLOCKED；不得改装 CI Debug APK。
 
+### 5.5 App-managed EmbeddingGemma 与知识库检索（本轮新增验收项）
+
+固定资产及行为依据为模型开发方案 §19、能力审计 §18.6–§18.7、执行台账 §218：
+
+- **唯一资产：** `embeddinggemma-2-text-270m.litertlm`，固定 revision `8c9f652b5233a80313d5c848f3656e492cf0397f`，长度 `164626432` bytes，SHA-256 `2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb`，输入签名固定 512 Token，768 维、L2、batch=1。它是 App 私有资产，不出现在用户模型导入、选择或配置页面，也不打包进 APK。
+- **正向授权路径：** 只有当前签名授权真实有效且 `ai_access=true`、App AI 总开关开启时，首次知识检索才触发 App-managed 下载。应核验下载完成后的字节长度、SHA-256、LiteRT-LM 模型签名和 512 Token 输入签名；校验通过后才可原子安装、登记固定内部 ModelConfig/Embedding TaskSelection。后续检索复用已验证资产，不要求用户重复下载或导入。
+- **知识库向量路径：** 文档索引向量和查询向量都由本地 EmbeddingGemma 生成。即使 AI 文本生成运行方式选择 Cloud，也必须验证知识库向量步骤仍通过本地 Native Embedding 路径完成，不调用 Cloud Embedding TaskSelection、供应商 Embedding HTTP 或第三个本地模型。Local 重排继续使用 `SourceAwareLegacyEvidenceRanker`，不得安装 Local Reranker。
+- **无授权/AI 关闭路径：** 未授权、授权检查失败或 AI 总开关关闭时，不下载、不登记、不加载、不调用 EmbeddingGemma；应保持现有 deterministic/Legacy retrieval 路径。保留清晰的实际状态，不能把未执行写成成功，也不能自动转 Cloud Embedding。
+- **索引与来源：** 验证首次检索生成 ACTIVE generation、同源再次查询复用、来源快照变化触发既有重建逻辑，向量召回的 sourceId/sourceVersion/chunkId/local backlink 与当前来源一致。512 Token 分段由既有精确 SentencePiece TokenCounter 执行；不得用字符数估算 Token 或放松 provenance 校验。
+- **实机证据：** 对每个场景记录 trace_id、稳定 ID、阶段/状态、实际 backend、耗时、错误码、模型 revision/SHA、索引 generation ID 和应用版本。TRACE 不含 prompt/response 原文、知识正文、个人资料、媒体内容、文件绝对路径、Token 或密钥。
+- **状态边界：** PR #836 的代码与 CI 证明固定资产 App-managed provisioning 和 App 检索组合已接线，不证明 Find N2 的授权、下载、推理、索引或资源稳定性。以上所有真实设备步骤在取得本轮 TRACE 前保持 MISSING；缺少真实生产授权/发行信任链时，正向路径记 BLOCKED / MISSING，不得用测试密钥或手动 ADB 伪装 App-managed 下载。
+
 ## 6. 专业版离线授权与 Native Gate 验收
 
 **本轮需额外关注：** 当前 master 已有协议修订 2 的单一 ai_access 权益实现，并保留修订 1 旧 Token 兼容。权威架构要求见 docs/pro-edition-architecture-constraints.md v1.3。代码提交和单测通过不等于 Find N2 的 Keystore / Gate / 正式发行者链路通过。
@@ -285,7 +362,7 @@ Android 系统清除 App 数据、卸载重装、删除 Token、模拟 KeyStore 
 - 不得把测试 issuer 加入生产 Release，不得伪造 Token，不得用本地开关绕过 Gate。
 
 ### 6.5 云端 v1.3 / Core 集成证据（不是实机通过证明）
-- **AI 五层运行时集成点：** 45144f6c3d140d259ac51f8cfbb886c19c10e0a3（PR #585 merge commit，包含 #583 媒体结构化协议）。本轮运行时代码复核基线：master@04eb5bec9321b3d00eb85fdea7c0bd31b6fdc40f；当前 app version 2.0.0+8048，Android applicationId = com.nihaisha.nihaisha_app。本地执行前始终重新读取最新 origin/master 并记录实际构建 SHA、APK 元数据、签名证书及设备当前安装版本。
+- **AI 五层运行时集成点：** 45144f6c3d140d259ac51f8cfbb886c19c10e0a3（PR #585 merge commit，包含 #583 媒体结构化协议）。**历史快照（非当前基线）：** 该历史记录曾使用 `master@04eb5bec9321b3d00eb85fdea7c0bd31b6fdc40f` 和 app version `2.0.0+8048`；这两个值均已被后续主线更新取代，不得用于本轮构建或安装判断。当前 master SHA、目标版本及设备实际安装版本一律以本文件 §1 / §24 和本地实读为准；Android applicationId = `com.nihaisha.nihaisha_app`。本地执行前始终重新读取最新 origin/master 并记录实际构建 SHA、APK 元数据、签名证书及设备当前安装版本。
 - **v1.3 单一授权链路：** PR #472（冻结单一授权架构）、#478（Native LiteRT `ai_access` 总门禁）、#482（撤销 Dispatcher/Gateway 独立收费判断）、#491（云端收尾台账/交接）均已合并。协议修订 1 的历史 AI 权益兼容映射为同一 `aiAccess`；协议修订 2 只使用 `ai_access`。App 永久 Token 不等于 Fork 源代码商业许可。
 - **Core 云端实现记录：**
   - PR #493 已合并（`fd2c0da989a9d748088b9ef0bbad3f697c6d327d`），分离瞬时 RAG 正文与 Native 恢复 transcript；Fork、Flutter、Android arm64/JVM 检查均 SUCCESS（run `45541268760` / `45541268723` / Android job `138942270425`）。
@@ -356,6 +433,11 @@ test-results.md 每一行按以下格式填写：
 | Core-5 跨层应用流程 | 20 轮知识追问与一次工具提案/确认/执行/解释的 widget E2E 已通过；使用 fake Native/executor | MISSING / DEVICE UNKNOWN | 真机 E4B 真实模型输出、引用回填、工具结果解释与持久化链路 |
 | AI 数据清理与重启恢复 | 代码及自动化覆盖已合并；不扩大删除范围 | MISSING | 清理前后 AI 数据与非 AI 数据哨兵、强停/重启后复核、失败域报告 |
 | ai_access / Token / Keystore | 云端单一授权 Gate 与协议回归已覆盖；正式发行者材料/合法绑定 Token 不由 CI 伪造 | MISSING；合法生产 Token 未准备时正向授权场景记 BLOCKED | Keystore/设备密钥状态、合法设备绑定 Token 的验签/替换/重启复验；不使用测试密钥绕过 |
+| 固定 Local 双模型与统一管理入口 | PR #836/#837 已合并：固定 E4B + App-managed EmbeddingGemma；E4B 导入/加载统一归 Settings → Local model settings；assistant 不保留重复管理入口；Native 状态读取 unknown 时导入仍可用 | MISSING | Local 设置截图、E4B 导入/验证/加载状态、assistant 无重复按钮、状态读取失败后恢复导入 |
+| EmbeddingGemma 首次自动下载与 Local/Cloud 向量隔离 | 固定 revision/长度/SHA/512 Token、授权门禁、自动内部绑定、Local 索引构建与查询已有生产接线/自动化覆盖；Cloud 文本生成不改变知识库 Local Embedding 路径 | MISSING；真实生产授权缺失时记 BLOCKED | App 首次授权下载 TRACE、资产 SHA/长度、索引 ACTIVE/reuse/rebuild、文档/查询本地向量、Cloud 生成下仍无 Cloud Embedding 请求、撤权后不再 Native dispatch |
+| 本地排序与 Reranker 数量边界 | 代码保持 `SourceAwareLegacyEvidenceRanker`；不安装本地 Reranker，不增加第三个本地模型 | MISSING（UI/资产核验） | Local 设置只出现固定 E4B 管理和必要状态；无 Reranker 下载、导入、任务选择或 Native runtime |
+| 专业版激活界面及授权令牌键盘避让 | 有效 `ai_access` 时隐藏申请/令牌/验证控件已有 Widget 回归；嵌套 Settings 键盘布局由外层导航 Scaffold 处理；PR #838 精确 HEAD `733517374eafb89820aa07865a78c0aeaf6e91b4` 的五项门禁均 SUCCESS，已合并为 `93eae179010356a45b1f632dc0a4d1ef1cc4afea` | MISSING | 有效授权状态下界面截图；未授权时聚焦令牌字段，软键盘弹出/收起和外屏/内屏下输入框完整可见；不出现白板遮挡 |
+| Cloud 一次性披露与配置页空间 | 删除 Local/Cloud 常驻“配置边界”卡；Cloud 首次切换一次披露、后续不重复已有 Widget 回归；Provider 专项 consent 与 dispatch 门禁保持独立 | MISSING | 首次切换显示提示、确认后第二次切换不重复；Provider consent 仍按原范围单独验证 |
 
 记忆层边界：当前已接入的 `Conversation.getTokenCount()` 与 `ModelInfo.maxContextTokens()` 只是 Native 运行时只读观测；`conversationKvCacheBudgetStatus=NOT_CONFIGURED_DEVICE_CALIBRATION_REQUIRED`。本地不得把观测值解释为剩余输入预算，不得自行补出 Token 阈值、输出预留或自动压缩结论。所有未执行项维持 MISSING / UNKNOWN / BLOCKED。
 
@@ -769,3 +851,17 @@ GPU 与 CPU 必须分开建会话、分别记录。每次记录用户选择 back
   - 检索异常返回 `AI_EMBEDDING_FAILED:<code>`，`configuredEmbeddingRetrievalFailureResponse` 在自动/问诊/学习/工具各模式生成回答前统一拦截并返回“本轮未自动切换到其他检索方式或模型，也不会基于未完成的检索生成回答”，不会伪装成功。
 - **测试边界：** 上述链路已有单元/Widget 回归，但 App 级测试使用 `AiCloudEmbeddingAppRetrieval.forTesting` 注入 fake retrieval，不能当作生产路径通过；本任务不修改 Remote 正在维护的 `test/ai_cloud_embedding_app_retrieval_test.dart`，也未重复六项 Engine TRACE、未运行 androidTest、未发起任何 Provider 网络请求。
 - **结论：** Local Embedding App 集成代码存在且静态接线完整、失败路径 fail-closed；Find N2 App-path 真机验收为 BLOCKED / MISSING，唯一结构性阻塞是真实专业版授权不可用（无 Token、debug 构建空 Key Ring），其次为模型资产未导入与 TaskSelection 不存在。未使用测试授权/测试开关/本地绕过；未卸载、未清数据、未重建数据库。下次设备验收需先由授权发行方提供真实 Token，并在包含生产 Key Ring 的构建中完成导入/任务选择后复跑本表全部环节。
+
+
+## 24. 2026-12-11 固定本地模型栈合入后的 Find N2 交接增量
+
+- **当前远端代码基线：** `master@47b53bfd9e44e1d0ffc0f88b7dc713fd4b4d880d`（PR #840 合并后）。PR #836 `8d3ed60877c54bc71f4fd5e558cbf6d4dd0c3562` 完成 App-managed EmbeddingGemma；PR #837 `4604d70d34de44cbcab234de2b56cc400493daf4` 修复 Native status unknown 时 E4B 导入按钮错误禁用；PR #838 `93eae179010356a45b1f632dc0a4d1ef1cc4afea` 合入授权令牌键盘避让回归；PR #840 `47b53bfd9e44e1d0ffc0f88b7dc713fd4b4d880d` 合入严格 docs-only CI 快速门禁，不修改生产代码。
+- **自动化结果边界：** PR #836、PR #837、PR #838 的精确 HEAD 五项门禁均 SUCCESS；PR #840 精确 HEAD `78dfc614302495a43813e12bc1ee48081c34e1f8` 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License 均 SUCCESS。`master@93eae179` 合并后 Push Flutter/Android/Fork License 均 SUCCESS。当前 `master@47b53bfd` Push run `48676899943` 中 Flutter regression 与 Android arm64/JVM 在本节编写时 IN_PROGRESS；Push Fork License run `48676900064` SUCCESS。PR #839 重放后将按 docs-only 规则只执行全仓静态分析、严格 docs/** 路径检查、`test/version_source_policy_contract_test.dart`、Fork License；全量 Flutter 与 Android job 仅显示 SKIPPED，PR required gate 只豁免这两个明确允许的 docs-only SKIPPED，不豁免 Branch validation/Fork License/失败/取消。任何非 docs/** 路径都由 Branch validation 拒绝；生产代码 PR 仍执行完整门禁。任何 SKIPPED、旧 SHA、被取消 run 均不计 PASS。
+- **Local 固定模型：** Gemma 4 E4B IT 负责文本/图片/音频；EmbeddingGemma 2 Text 270M 是 App 隐藏固定资产；不增加 Local Reranker。知识库文档/查询向量始终使用本地 EmbeddingGemma，即使文本生成选 Cloud。
+- **用户界面：** E4B 文件导入和加载只在 Settings → AI runtime → Local AI → Local model settings；AI 对话页仅保留紧凑运行状态。专业版有效授权后隐藏激活申请、授权令牌和验证控件。Local/Cloud 配置页不常驻显示配置边界；Cloud 首次切换提示一次，Provider consent 不受其替代。
+- **文档 PR 的 CI 快速路径：** 当前 master 只对 `docs/*` 分支应用文档专用门禁；Branch validation 仍运行静态分析、全仓色彩/导入边界检查、严格 docs/** 路径检查和版本/交接契约测试；Fork License 仍独立运行。仅跳过全量 Flutter regression 和 Android APK/JVM build。包含代码、测试、工作流、构建配置或模型资产的分支不能使用该路径。
+- **当前设备状态（依据本轮本地实测回报，安装前需复核）：** Debug `2.0.0+8048`、versionCode `8048`，安装 signer 为 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`；Pro Token 已存在且当前显示授权有效；Gemma 4 E4B 与 EmbeddingGemma 2 已在 App 私有目录，两个资产 SHA 已校验正确。升级前后必须只读核对 Token 与模型 SHA，不得重复导入或删除。
+- **设备前置阻塞：** Find N2 真实安装版本、ColorOS 版本、当前签名和数据哨兵必须先从设备实读；不得沿用文档中的 `2.0.0+8048` 旧读数。当前目标源码 `pubspec.yaml` 为 `2.0.0+8049`。正式 Release 只能使用本机原 `android/key.properties` 和原 keystore。若原签名缺失、目标版版本码不高于设备当前版本、包名/签名证书不一致或 APK SHA 无法核验，立即停止安装。
+- **授权前置阻塞：** 若无生产发行者可信 Key Ring 和合法、绑定 Find N2 的 `ai_access` Token，正向授权、E4B Native 推理、EmbeddingGemma 首次自动下载及 Cloud/Local 授权路径均记 BLOCKED / MISSING。不得导入测试 token、修改源码、调试开关或通过 ADB 手工放置 EmbeddingGemma 来绕过 App-managed provisioning。
+- **仅由设备执行者完成：** 原签名覆盖升级与数据保留、键盘避让/授权界面、多折叠姿态、E4B GPU/CPU 多轮/图片/音频/恢复、EmbeddingGemma 首次授权自动下载/文件校验/索引构建与查询、Cloud 文本生成下本地向量、撤权后不再 dispatch、AI 数据清理与进程恢复。CI 不替代任何一项真机证据。
+- **设备记录：** 以上场景的初始状态均维持 MISSING；若生产授权/签名材料缺失则相应正向场景为 BLOCKED。不得因代码、Widget、Android CI 或历史 §21–§23 Embedding engine TRACE 改写为设备 PASS。历史 TRACE 只对当时的 SHA 和已明确列出的 engine-level 范围有效，不证明当前 App-managed 下载/检索调用链。
