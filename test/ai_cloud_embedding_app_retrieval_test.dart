@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -14,6 +15,7 @@ import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_app_retrieval.dart';
+import 'package:nihaisha_app/services/ai_embedding_index_build_service.dart';
 import 'package:nihaisha_app/services/ai_embedding_classic_source_catalog.dart';
 import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
@@ -379,7 +381,10 @@ void main() {
     var retrievalCalls = 0;
     final app = AiCloudEmbeddingAppRetrieval.forTesting(
       resolveIfConfigured: () async => _localEmbedding(),
-      ensureIndex: () async => localIndexEnsures++,
+      ensureIndex: () async {
+        localIndexEnsures++;
+        return true;
+      },
       retrieve: ({
         required requestId,
         required originalQuery,
@@ -616,6 +621,44 @@ void main() {
       );
     }
   });
+  test('returns immediately while initial Local index construction is pending', () async {
+    var retrieveCalls = 0;
+    var ensureCalls = 0;
+    final app = AiCloudEmbeddingAppRetrieval.forTesting(
+      resolveIfConfigured: () async => _localEmbedding(),
+      ensureIndex: () async {
+        ensureCalls++;
+        return false;
+      },
+      retrieve: ({
+        required requestId,
+        required originalQuery,
+        required embeddingQuery,
+        required queryId,
+        required topK,
+      }) async {
+        retrieveCalls++;
+        return _emptyBatch(
+          requestId: requestId,
+          originalQuery: originalQuery,
+          embeddingQuery: embeddingQuery,
+          queryId: queryId,
+        );
+      },
+    );
+
+    final result = await app.retrieveIfConfigured(
+      requestId: 'request-index-building',
+      originalQuery: 'query',
+      embeddingQuery: 'query',
+      queryId: 'embedding-query',
+    );
+
+    expect(result, isNull);
+    expect(ensureCalls, 1);
+    expect(retrieveCalls, 0);
+  });
+
   test('preserves stable ArgumentError codes from Local Embedding retrieval', () async {
     final app = AiCloudEmbeddingAppRetrieval.forTesting(
       resolveIfConfigured: () async => _localEmbedding(),
@@ -691,6 +734,7 @@ void main() {
       final methodCalls = <String>[];
       var embeddingDispatches = 0;
       AiCloudEmbeddingAppRetrieval? app;
+      final completedBuilds = StreamController<void>.broadcast();
 
       final tokenizerBytes = Uint8List.fromList(
         gzip.decode(
@@ -751,6 +795,11 @@ void main() {
           repository: repository,
           credentialVault: vault,
           sourceCatalog: sourceCatalog,
+          onIndexBuildProgress: (progress) {
+            if (progress.phase == AiEmbeddingIndexBuildPhase.completed) {
+              completedBuilds.add(null);
+            }
+          },
         );
         expect(app, isNotNull);
         expect(methodCalls, contains('ensureBundledEmbeddingModel'));
@@ -775,21 +824,13 @@ void main() {
               topK: 2,
             );
 
+        final firstBuildCompleted = completedBuilds.stream.first;
         final first = await retrieve('first');
-        expect(first?.status, CandidateEvidenceBatchStatus.retrieved);
-        expect(first?.candidates, hasLength(2));
-        expect(
-          first!.candidates.map((candidate) => candidate.localBacklink),
-          everyElement(startsWith('knowledge://')),
-        );
-        expect(
-          first.candidates.map((candidate) => candidate.hasLocalBacklink),
-          everyElement(isTrue),
-        );
-        expect(
-          first.candidates.map((candidate) => candidate.verificationStatus),
-          everyElement('UNKNOWN'),
-        );
+        expect(first, isNull);
+        expect(embeddingDispatches, 0);
+        app!.startPendingIndexBuild();
+        await firstBuildCompleted.timeout(const Duration(seconds: 30));
+
         final firstSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
         expect(firstSnapshot, isNotNull);
         expect(
@@ -806,9 +847,22 @@ void main() {
         );
         expect(embeddingDispatches, greaterThanOrEqualTo(2));
 
-        final dispatchesAfterFirst = embeddingDispatches;
+        final dispatchesAfterBuild = embeddingDispatches;
         final second = await retrieve('second');
         expect(second?.status, CandidateEvidenceBatchStatus.retrieved);
+        expect(second?.candidates, hasLength(2));
+        expect(
+          second!.candidates.map((candidate) => candidate.localBacklink),
+          everyElement(startsWith('knowledge://')),
+        );
+        expect(
+          second.candidates.map((candidate) => candidate.hasLocalBacklink),
+          everyElement(isTrue),
+        );
+        expect(
+          second.candidates.map((candidate) => candidate.verificationStatus),
+          everyElement('UNKNOWN'),
+        );
         final secondSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
         expect(secondSnapshot, isNotNull);
         expect(
@@ -819,11 +873,14 @@ void main() {
           secondSnapshot.generation.sourceSnapshotHash,
           firstSnapshot.generation.sourceSnapshotHash,
         );
-        expect(embeddingDispatches, dispatchesAfterFirst + 1);
+        expect(embeddingDispatches, dispatchesAfterBuild + 1);
 
         sourceCatalog.sourceVersion = 'synthetic-source-v2';
+        final refreshCompleted = completedBuilds.stream.first;
         final third = await retrieve('refreshed');
-        expect(third?.status, CandidateEvidenceBatchStatus.retrieved);
+        expect(third, isNull);
+        app!.startPendingIndexBuild();
+        await refreshCompleted.timeout(const Duration(seconds: 30));
         final thirdSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
         expect(thirdSnapshot, isNotNull);
         expect(
@@ -838,10 +895,12 @@ void main() {
           thirdSnapshot.generation.sourceSnapshotHash,
           isNot(firstSnapshot.generation.sourceSnapshotHash),
         );
+        final fourth = await retrieve('after-refresh');
+        expect(fourth?.status, CandidateEvidenceBatchStatus.retrieved);
 
         expect(methodCalls, contains('readEmbeddingTokenizerModel'));
-        expect(embeddingDispatches, greaterThan(dispatchesAfterFirst + 1));
-          expect(credentialStorage.values, isEmpty);
+        expect(embeddingDispatches, greaterThan(dispatchesAfterBuild + 1));
+        expect(credentialStorage.values, isEmpty);
 
         // Revoking the single ai_access entitlement after a successful Local
         // index build must stop the next query before the Native dispatch.
@@ -891,6 +950,7 @@ void main() {
           expect(credentialStorage.values, isEmpty);
       } finally {
         app?.dispose();
+        await completedBuilds.close();
         messenger.setMockMethodCallHandler(channel, null);
         coordinator.dispose();
         entitlement.dispose();
