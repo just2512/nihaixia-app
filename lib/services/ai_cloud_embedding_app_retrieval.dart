@@ -66,9 +66,8 @@ class AiCloudEmbeddingAppRetrieval {
   Future<void>? _backgroundIndexBuild;
   Future<void> Function()? _pendingIndexBuildStarter;
 
-  Future<void> prepareIndexForBackground() async {
-    await _ensureIndex?.call();
-  }
+  Future<bool> prepareIndexForBackground() async =>
+      await _ensureIndex?.call() ?? true;
 
   void startPendingIndexBuild() {
     if (_backgroundIndexBuild != null) return;
