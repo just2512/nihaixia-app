@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
+import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
 
 AiEmbeddingSourceDocument _source({
   String sourceId = 'source:book-a:chapter-1',
@@ -50,6 +51,35 @@ void main() {
         expect(chunk.content.trim().isNotEmpty, isTrue);
       }
       expect(chunks.last.endCodeUnit, sourceText.length);
+    });
+
+    test(
+      'keeps original chunk text and identity when Native DTO trims boundaries',
+      () {
+      const sourceText = 'alpha beta.\n\nsecond paragraph with trailing spaces  ';
+      final chunks = const AiEmbeddingChunker(maxCodeUnits: 12).chunk(
+        _source(content: sourceText),
+      );
+      final originalContents = chunks.map((chunk) => chunk.content).toList();
+      final originalHashes = chunks.map((chunk) => chunk.contentHash).toList();
+
+      expect(originalContents.join(), sourceText);
+      expect(originalContents.any((content) => content != content.trim()), isTrue);
+
+      final nativeInputs = chunks
+          .map((chunk) => AiLocalEmbeddingInput(text: chunk.content))
+          .toList();
+
+      expect(
+        nativeInputs.map((input) => input.text).toList(),
+        originalContents.map((content) => content.trim()).toList(),
+      );
+      expect(chunks.map((chunk) => chunk.content).toList(), originalContents);
+      expect(
+        chunks.map((chunk) => chunk.contentHash).toList(),
+        originalHashes,
+      );
+      expect(chunks.map((chunk) => chunk.content).join(), sourceText);
     });
 
     test('prefers a newline boundary in the latter half of a chunk', () {
