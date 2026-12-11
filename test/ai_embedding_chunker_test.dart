@@ -53,8 +53,10 @@ void main() {
       expect(chunks.last.endCodeUnit, sourceText.length);
     });
 
-    test('keeps original chunk text and identity when Native DTO trims boundaries', () {
-      const sourceText = 'alpha beta.\\n\\nsecond paragraph with trailing spaces  ';
+    test(
+      'keeps original chunk text and identity when Native DTO trims boundaries',
+      () {
+      const sourceText = 'alpha beta.\n\nsecond paragraph with trailing spaces  ';
       final chunks = const AiEmbeddingChunker(maxCodeUnits: 12).chunk(
         _source(content: sourceText),
       );
@@ -68,10 +70,15 @@ void main() {
           .map((chunk) => AiLocalEmbeddingInput(text: chunk.content))
           .toList();
 
-      expect(nativeInputs.map((input) => input.text).toList(),
-          originalContents.map((content) => content.trim()).toList());
+      expect(
+        nativeInputs.map((input) => input.text).toList(),
+        originalContents.map((content) => content.trim()).toList(),
+      );
       expect(chunks.map((chunk) => chunk.content).toList(), originalContents);
-      expect(chunks.map((chunk) => chunk.contentHash).toList(), originalHashes);
+      expect(
+        chunks.map((chunk) => chunk.contentHash).toList(),
+        originalHashes,
+      );
       expect(chunks.map((chunk) => chunk.content).join(), sourceText);
     });
 
