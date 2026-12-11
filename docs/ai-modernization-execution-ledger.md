@@ -6267,3 +6267,11 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **本地模型文件/运行时：** EmbeddingGemma 不是编译进 APK 的第二个大模型；Native 在 App 私有目录 `files/ai_models/embeddinggemma-2-text-270m.litertlm` 通过固定不可变 revision URL 下载，先校验字节长度、SHA-256、LiteRT-LM magic 与模型元数据，已存在且验证匹配时复用。模型 Runtime 不是常驻内存：Native 每个 batch 将 initialize → infer → release 放在一个 process-serial lease 内，避免 E4B 与 Embedding 同时争用 RAM/Native queue。
 - **设备边界：** Find N2 的首问实测耗时、App-managed下载/复用、完整索引耗时与批次进度、后续向量查询以及 E4B 不被后台任务抢占的真实 TRACE 仍为 LOCAL ONLY / MISSING / UNKNOWN。Android CI 不替代设备验收；继续遵循 `docs/local-real-device-acceptance-handoff.md` §24 / §7.1，严禁卸载/清数据/手动放模型或 Token。
 - **范围：** 无新增模型、Reranker、数据库字段、设置项、用户模型选择、Provider、Cloud fallback、自动重试循环或新产品入口；仅调整首次问答与既有 Local Embedding 完整索引的执行时序，并显示真实构建阶段/批次进度。
+
+## 223. 2026-12-11 App-managed Local Embedding asset provisioning queue isolation
+
+- **根因：** PR #848 已让首个 Assistant turn 先回答、后准备固定 EmbeddingGemma 与索引，但 Native `ensureBundledEmbeddingModel` 仍通过 `runAiTask` 提交到 `LocalAiProcessExecutor`。165 MB 首次下载、完整文件校验和模型文件元数据检查占住该单线程队列，后续 E4B 请求仍需等下载结束。
+- **修正：** 新增进程级单线程 `LocalAiAssetProvisioningProcessExecutor`，只承载既有 App-managed 固定资产下载/校验；`ensureBundledEmbeddingModel` 使用独立 Activity 生命周期门禁并继续执行同一 `AiModelAccessGate`。E4B 的 Engine/Conversation、Native 模型导入/加载、Embedding 单批次 initialize→infer→release lease 仍使用原 `LocalAiProcessExecutor`，Embedding runtime 不与 E4B 并发加载或推理。
+- **完整性边界：** 不改固定模型 revision、164626432-byte 长度、SHA-256、LiteRT-LM/512-token 输入签名、应用私有目录、校验后原子安装、schema v10、授权或 Local/Cloud 行为。资产准备仍为单线程串行，不创建第三个模型或新 runtime。
+- **回归：** Native JVM 测试占住资产准备队列，并验证原推理队列中的任务能在资产准备结束前完成；精确 PR HEAD 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate 与 Fork License 仍须全部 SUCCESS。
+- **设备边界：** Find N2 必须实测首问完成后后台下载期间，后续 E4B turn 能继续响应；并核对下载/复用、索引构建/查询和 runtime 释放 TRACE。Android CI 不替代真实设备验收。

@@ -174,6 +174,30 @@ class LocalAiActivityTaskLifecycleTest {
 
 
     @Test
+    fun embeddingAssetProvisioningDoesNotBlockInferenceQueue() {
+        val provisioningStarted = CountDownLatch(1)
+        val allowProvisioningToFinish = CountDownLatch(1)
+        val inferenceFinished = CountDownLatch(1)
+
+        try {
+            LocalAiAssetProvisioningProcessExecutor.executor.execute {
+                provisioningStarted.countDown()
+                assertTrue(allowProvisioningToFinish.await(5, TimeUnit.SECONDS))
+            }
+            assertTrue(provisioningStarted.await(5, TimeUnit.SECONDS))
+
+            // The asset download/verification lane remains occupied, but an
+            // E4B task must still be able to start on its independent queue.
+            LocalAiProcessExecutor.executor.execute {
+                inferenceFinished.countDown()
+            }
+            assertTrue(inferenceFinished.await(5, TimeUnit.SECONDS))
+        } finally {
+            allowProvisioningToFinish.countDown()
+        }
+    }
+
+    @Test
     fun oneEmbeddingRuntimeLeaseTaskCannotBeInterleavedByAnotherModelTask() {
         val executor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "local-ai-embedding-lease-test").apply { isDaemon = true }

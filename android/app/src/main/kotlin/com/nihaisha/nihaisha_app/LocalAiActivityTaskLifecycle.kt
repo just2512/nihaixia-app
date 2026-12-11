@@ -38,6 +38,19 @@ internal object LocalAiProcessExecutor {
 }
 
 /**
+ * Serializes App-managed model asset download and verification separately from
+ * the inference executor. Network/file I/O must not hold the E4B inference
+ * queue while the pinned EmbeddingGemma asset is being provisioned.
+ *
+ * This executor never owns a LiteRT Engine or Conversation.
+ */
+internal object LocalAiAssetProvisioningProcessExecutor {
+    val executor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "local-ai-asset-provisioning").apply { isDaemon = true }
+    }
+}
+
+/**
  * Activity-scoped admission gate over the process-wide serial executor.
  *
  * Once destroyed, queued-but-not-started tasks are rejected and one release
