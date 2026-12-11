@@ -473,6 +473,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   int _cloudMediaSelectionRevision = 0;
   AiCloudEmbeddingAppRetrieval? _cloudEmbeddingAppRetrieval;
   AiEmbeddingIndexBuildProgress? _embeddingIndexBuildProgress;
+  bool _embeddingAppInitializationPending = false;
+  Future<void>? _embeddingAppInitialization;
   AiCloudRerankerAppIntegration? _cloudRerankerAppIntegration;
   Future<void> _taskStateWrite = Future<void>.value();
   final Set<String> _persistedDiagnosisTaskIds = <String>{};
@@ -1253,24 +1255,81 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     final existing = _cloudEmbeddingAppRetrieval;
     if (existing != null) return existing;
 
-    final created = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
-      accessCoordinator: _aiRuntimeAccessCoordinator,
-      onIndexBuildProgress: (progress) {
-        if (!mounted) return;
-        setState(() {
-          _embeddingIndexBuildProgress =
-              progress.phase == AiEmbeddingIndexBuildPhase.completed
-                  ? null
-                  : progress;
-        });
-      },
-    );
-    if (!mounted) {
-      created?.dispose();
-      return null;
+    // Provisioning the fixed EmbeddingGemma asset and building its full index
+    // are both deferred until after this turn's answer. This turn uses the
+    // already-available classic retrieval path without waiting on either task.
+    _embeddingAppInitializationPending = true;
+    return null;
+  }
+
+  void _startEmbeddingIndexSetupAfterTurn() {
+    final existing = _cloudEmbeddingAppRetrieval;
+    if (existing != null) {
+      existing.startPendingIndexBuild();
+      return;
     }
-    if (created != null) _cloudEmbeddingAppRetrieval = created;
-    return created;
+    if (!_embeddingAppInitializationPending ||
+        _embeddingAppInitialization != null) {
+      return;
+    }
+    _embeddingAppInitializationPending = false;
+    setState(() {
+      _embeddingIndexBuildProgress = const AiEmbeddingIndexBuildProgress(
+        phase: AiEmbeddingIndexBuildPhase.preparing,
+        sourceCount: 0,
+        completedBatches: 0,
+      );
+    });
+    final future = _initializeEmbeddingIndexInBackground();
+    _embeddingAppInitialization = future;
+    unawaited(future.whenComplete(() {
+      if (identical(_embeddingAppInitialization, future)) {
+        _embeddingAppInitialization = null;
+      }
+    }));
+  }
+
+  Future<void> _initializeEmbeddingIndexInBackground() async {
+    AiCloudEmbeddingAppRetrieval? created;
+    try {
+      created = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
+        accessCoordinator: _aiRuntimeAccessCoordinator,
+        onIndexBuildProgress: (progress) {
+          if (!mounted) return;
+          setState(() {
+            _embeddingIndexBuildProgress =
+                progress.phase == AiEmbeddingIndexBuildPhase.completed
+                    ? null
+                    : progress;
+          });
+        },
+      );
+      if (!mounted) {
+        created?.dispose();
+        return;
+      }
+      if (created == null) {
+        setState(() => _embeddingIndexBuildProgress = null);
+        return;
+      }
+      _cloudEmbeddingAppRetrieval = created;
+      final indexReady = await created.prepareIndexForBackground();
+      if (!mounted) return;
+      if (indexReady) {
+        setState(() => _embeddingIndexBuildProgress = null);
+      } else {
+        created.startPendingIndexBuild();
+      }
+    } on Object {
+      if (!mounted) return;
+      setState(() {
+        _embeddingIndexBuildProgress = const AiEmbeddingIndexBuildProgress(
+          phase: AiEmbeddingIndexBuildPhase.failed,
+          sourceCount: 0,
+          completedBatches: 0,
+        );
+      });
+    }
   }
 
   Future<AiCloudRerankerAppIntegration?> _cloudRerankerForTurn() async {
@@ -11109,7 +11168,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     // Start queued Local Embedding only after this turn has finished.
     // The current answer therefore gets first use of the Native AI queue.
     if (mounted) {
-      _cloudEmbeddingAppRetrieval?.startPendingIndexBuild();
+      _startEmbeddingIndexSetupAfterTurn();
     }
   }
 
