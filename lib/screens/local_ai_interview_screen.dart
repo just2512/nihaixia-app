@@ -19,6 +19,7 @@ import '../services/ai_trace_runtime.dart';
 import '../services/local_ai_attachment_store.dart';
 import '../services/assistant_knowledge_context.dart';
 import '../services/ai_cloud_embedding_app_retrieval.dart';
+import '../services/ai_embedding_index_build_service.dart';
 import '../services/ai_cloud_reranker_app_integration.dart';
 import '../services/ai_runtime_access_coordinator.dart';
 import '../services/ai_cloud_reasoning_app_runtime.dart';
@@ -11104,6 +11105,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                     : 'NATIVE_CALL_FAILED',
       );
     }
+
+    // Start queued Local Embedding only after this turn has finished.
+    // The current answer therefore gets first use of the Native AI queue.
+    if (mounted) {
+      _cloudEmbeddingAppRetrieval?.startPendingIndexBuild();
+    }
   }
 
   Future<void> _extractSymptoms() async {
@@ -11975,8 +11982,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     final progress = _embeddingIndexBuildProgress!;
     final scheme = Theme.of(context).colorScheme;
     final phase = progress.phase;
-    final String message;
-    final double? value;
+    String message = '';
+    double? value;
     switch (phase) {
       case AiEmbeddingIndexBuildPhase.preparing:
         message = '正在准备本地知识库索引；本次回答先使用现有经典检索。';
