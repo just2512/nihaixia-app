@@ -33,6 +33,7 @@ typedef AiLocalEmbeddingIndexBatchExecutor =
 
 enum AiEmbeddingIndexBuildPhase {
   preparing,
+  chunking,
   embedding,
   sealing,
   completed,
@@ -44,6 +45,7 @@ class AiEmbeddingIndexBuildProgress {
     required this.phase,
     required this.sourceCount,
     required this.completedBatches,
+    this.completedSources = 0,
     this.chunkCount,
     this.totalBatches,
   });
@@ -51,6 +53,7 @@ class AiEmbeddingIndexBuildProgress {
   final AiEmbeddingIndexBuildPhase phase;
   final int sourceCount;
   final int completedBatches;
+  final int completedSources;
   final int? chunkCount;
   final int? totalBatches;
 }
@@ -303,12 +306,14 @@ class AiEmbeddingIndexBuildService {
       int completedBatches = 0,
       int? chunkCount,
       int? totalBatches,
+      int completedSources = 0,
     }) {
       try {
         onProgress?.call(AiEmbeddingIndexBuildProgress(
           phase: phase,
           sourceCount: sources.length,
           completedBatches: completedBatches,
+          completedSources: completedSources,
           chunkCount: chunkCount,
           totalBatches: totalBatches,
         ));
@@ -392,12 +397,19 @@ class AiEmbeddingIndexBuildService {
     // Index construction and retrieval provenance mapping share the exact
     // tokenizer-aware chunker, so their source chunk identities stay aligned.
     final bounded = <AiEmbeddingTokenBoundedChunk>[];
+    report(AiEmbeddingIndexBuildPhase.chunking);
+    var completedSources = 0;
     for (final source in orderedSources) {
       bounded.addAll(await _chunker.chunkWithinTokenBudget(
         source: source,
         maxInputTokens: maxInputTokens,
         countTokens: _tokenCounter.countTokens,
       ));
+      completedSources++;
+      report(
+        AiEmbeddingIndexBuildPhase.chunking,
+        completedSources: completedSources,
+      );
     }
     if (bounded.isEmpty) {
       throw StateError('AI_EMBEDDING_BUILD_CHUNKS_EMPTY');
