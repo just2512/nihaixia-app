@@ -536,3 +536,14 @@ Reranker 只处理本轮已召回且有界的 CandidateEvidence；输出必须�
 - The assistant screen may show compact readiness information but must not expose duplicate E4B import/load controls.
 - The Local settings load action must call the existing Native `loadModel` contract and preserve existing entitlement, error, resource and backend behavior.
 - This is a UI ownership correction only; no new model, runtime, schema, automatic fallback or capability.
+
+
+### 18.8 2026-12-11 首问响应与后台索引验收边界
+
+1. 首个 Assistant turn 必须先走现有 classic retrieval/evidence pipeline 完成生成与展示；不得等待 EmbeddingGemma 下载、tokenizer 初始化、完整 source catalog hydrate 或全量向量 generation。
+2. 当前 turn 完成后才允许开始 App-managed EmbeddingGemma provisioning/校验与全库索引构建，且仍须通过既有 Pro `ai_access`、AI 总开关和 Native fail-closed Gate。未授权场景必须保持既有确定性/Legacy 检索，且不能触发任何 Embedding 下载/加载/推理。
+3. 索引构建期间的后续 turn 继续使用 classic retrieval；仅严格匹配的 ACTIVE generation 可用于 Local query embedding/vector retrieval。Staging/FAILED/身份不匹配的 generation 不得参与查询。
+4. UI 必须暴露准备、Embedding 已完成/总批次、seal/activation 和失败状态。没有 Find N2 的实测吞吐数据时，禁止声称预计剩余分钟或性能改善百分比。
+5. 自动化门禁验证阶段状态、批次统计、先答后构建调用次序、失败不激活及旧 ACTIVE 保留；Find N2 必须单独提供首问端到端 TRACE、App-managed 下载/复用、后台索引进度/耗时、后续向量检索和 Native runtime 资源/队列证据。Flutter/Android CI 不得升级设备项为 PASS。
+
+验收重点是移除全库向量化对首问的同步阻塞，而不是减少资料覆盖、放弃来源追溯或更换模型。Local 仍固定 E4B + EmbeddingGemma 2，不增加第三个 Reranker；Cloud generation 不改变 App 知识库向量固定走 Local Embedding 的合同。
