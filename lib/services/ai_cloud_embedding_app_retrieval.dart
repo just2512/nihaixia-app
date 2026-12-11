@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../data/ai_model_config_repository.dart';
@@ -31,7 +33,7 @@ typedef AiCloudEmbeddingBatchRetriever = Future<CandidateEvidenceBatch>
 
 typedef AiCloudEmbeddingSelectionResolver =
     Future<AiResolvedTaskModel?> Function();
-typedef AiEmbeddingIndexEnsurer = Future<void> Function();
+typedef AiEmbeddingIndexEnsurer = Future<bool> Function();
 
 /// App-owned composition for the fixed Local EmbeddingGemma knowledge-base path.
 ///
@@ -43,6 +45,7 @@ class AiCloudEmbeddingAppRetrieval {
     required this._resolveIfConfigured,
     required this._retrieve,
     this._ensureIndex,
+    this._onIndexBuildProgress,
   });
 
   /// A narrow fake seam for App and Widget regression tests. Production must
@@ -52,15 +55,18 @@ class AiCloudEmbeddingAppRetrieval {
     required AiCloudEmbeddingSelectionResolver resolveIfConfigured,
     required AiCloudEmbeddingBatchRetriever retrieve,
     AiEmbeddingIndexEnsurer? ensureIndex,
+    AiEmbeddingIndexBuildProgressCallback? onIndexBuildProgress,
   }) : this._(
           resolveIfConfigured: resolveIfConfigured,
           retrieve: retrieve,
           ensureIndex: ensureIndex,
+          onIndexBuildProgress: onIndexBuildProgress,
         );
 
   final AiCloudEmbeddingSelectionResolver _resolveIfConfigured;
   final AiCloudEmbeddingBatchRetriever _retrieve;
   final AiEmbeddingIndexEnsurer? _ensureIndex;
+  final AiEmbeddingIndexBuildProgressCallback? _onIndexBuildProgress;
 
   static const int defaultTopK = 6;
   static const String _indexNotConfigured =
@@ -75,6 +81,7 @@ class AiCloudEmbeddingAppRetrieval {
     AiModelConfigRepository? repository,
     AiCredentialVault? credentialVault,
     AiEmbeddingClassicSourceCatalog? sourceCatalog,
+    AiEmbeddingIndexBuildProgressCallback? onIndexBuildProgress,
   }) async {
     final configRepository = repository ?? AiModelConfigRepository();
     final AiTaskModelSelection? priorSelection;
@@ -209,11 +216,28 @@ class AiCloudEmbeddingAppRetrieval {
       chunker: chunker,
     );
 
-    Future<void> ensureLocalIndex() async {
+    Future<AiEmbeddingIndexBuildResult>? backgroundIndexBuild;
+
+    void reportIndexProgress(AiEmbeddingIndexBuildProgress progress) {
+      try {
+        onIndexBuildProgress?.call(progress);
+      } on Object {
+        // A view observer must never affect index integrity or activation.
+      }
+    }
+
+    Future<bool> ensureLocalIndex() async {
       await coordinator.synchronize();
       if (!coordinator.canUseAi) {
         throw const AiModelGatewayException('AI_LOCAL_ACCESS_UNAVAILABLE');
       }
+      if (backgroundIndexBuild != null) return false;
+
+      reportIndexProgress(const AiEmbeddingIndexBuildProgress(
+        phase: AiEmbeddingIndexBuildPhase.preparing,
+        sourceCount: 0,
+        completedBatches: 0,
+      ));
       final latestResolved = await resolver.resolve(AiTaskKind.embedding);
       final latestIdentity =
           AiLocalEmbeddingIndexModelIdentity.fromResolved(latestResolved);
@@ -238,13 +262,33 @@ class AiCloudEmbeddingAppRetrieval {
           generation.tokenizerRevision == latestIdentity.tokenizerRevision &&
           generation.chunkingVersion == chunker.chunkingVersion &&
           generation.sourceSnapshotHash == sourceSnapshotHash;
-      if (existingMatches) return;
+      if (existingMatches) return true;
 
-      await indexBuilder.build(
+      // Keep the current question independent of the full-corpus build. The
+      // existing classic retrieval path supplies this turn's evidence while
+      // one immutable Local Embedding generation is built in the background.
+      final buildFuture = indexBuilder.build(
         generationId:
             'local-embedding-${DateTime.now().toUtc().microsecondsSinceEpoch}',
         sources: sources,
+        onProgress: reportIndexProgress,
       );
+      backgroundIndexBuild = buildFuture;
+      unawaited(buildFuture.then<void>(
+        (_) {
+          if (identical(backgroundIndexBuild, buildFuture)) {
+            backgroundIndexBuild = null;
+          }
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          if (identical(backgroundIndexBuild, buildFuture)) {
+            backgroundIndexBuild = null;
+          }
+          // The builder reports FAILED through the progress callback. Observe
+          // the Future here so it cannot become an uncaught async error.
+        },
+      ));
+      return false;
     }
 
     return AiCloudEmbeddingAppRetrieval._(
@@ -252,6 +296,7 @@ class AiCloudEmbeddingAppRetrieval {
           resolver.resolveIfConfigured(AiTaskKind.embedding),
       retrieve: retrieval.retrieve,
       ensureIndex: ensureLocalIndex,
+      onIndexBuildProgress: reportIndexProgress,
     );
   }
 
@@ -296,7 +341,12 @@ class AiCloudEmbeddingAppRetrieval {
     }
 
     try {
-      await _ensureIndex?.call();
+      final indexReady = await _ensureIndex?.call() ?? true;
+      if (!indexReady) {
+        // Initial or stale full-corpus indexing is a background warm-up. The
+        // caller continues with the established classic retrieval context.
+        return null;
+      }
     } on AiCloudEmbeddingAppRetrievalException {
       rethrow;
     } on Object catch (error) {
