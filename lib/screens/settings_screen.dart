@@ -136,7 +136,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ListTile(
                     leading: const Icon(Icons.cloud_outlined),
                     title: const Text('云端供应商与模型'),
-                    subtitle: const Text('配置云端供应商，并为各项任务明确选择模型'),
+                    subtitle: const Text('配置一个云端多模态大模型，统一处理文本、图片和音频'),
                     trailing: const Icon(Icons.chevron_right),
                     contentPadding: EdgeInsets.zero,
                     onTap: () => _openAiModelSettings(AiRuntimeKind.cloud),

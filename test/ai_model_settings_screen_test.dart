@@ -460,6 +460,34 @@ void main() {
       contextWindowTokens: 8192,
       maxOutputTokens: 1024,
     )));
+    await _runRepositoryWrite(tester, () => repository.saveModelConfig(AiModelConfig(
+      modelConfigId: 'runtime-choice-cloud-alternate',
+      displayName: 'Cloud Alternate',
+      taskKind: AiTaskKind.textReasoning,
+      runtimeKind: AiRuntimeKind.cloud,
+      modelIdentifier: 'cloud-alternate-id',
+      providerId: providerId,
+      apiProtocolId: 'runtime-choice-chat-v1',
+      contextWindowTokens: 8192,
+      maxOutputTokens: 1024,
+    )));
+    await _runRepositoryWrite(tester, () => repository.saveModelConfig(AiModelConfig(
+      modelConfigId: 'runtime-choice-cloud-image',
+      displayName: 'Legacy Cloud Image',
+      taskKind: AiTaskKind.imageUnderstanding,
+      runtimeKind: AiRuntimeKind.cloud,
+      modelIdentifier: 'legacy-cloud-image-id',
+      providerId: providerId,
+      apiProtocolId: 'openai-responses-v1',
+      maxOutputTokens: 1024,
+    )));
+    await _runRepositoryWrite(tester, () => repository.saveTaskSelection(
+      AiTaskModelSelection(
+        taskKind: AiTaskKind.imageUnderstanding,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfigId: 'runtime-choice-cloud-image',
+      ),
+    ));
 
     await tester.pumpWidget(MaterialApp(
       home: AiModelSettingsScreen(
@@ -601,35 +629,44 @@ void main() {
     expect(find.text('本地模型配置'), findsNothing);
     expect(find.text('EmbeddingGemma 文件导入'), findsNothing);
     expect(find.byKey(const ValueKey('import-local-embedding-model')), findsNothing);
-    await tester.scrollUntilVisible(
-      find.byKey(key),
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
+    expect(find.text('云端任务分配'), findsNothing);
+    expect(find.byKey(key), findsNothing);
+    expect(find.byKey(const ValueKey('task-selection-image_understanding')),
+        findsNothing);
+    expect(find.byKey(const ValueKey('task-selection-audio_understanding')),
+        findsNothing);
+    expect(find.byKey(const ValueKey('task-selection-embedding')), findsNothing);
+    expect(find.byKey(const ValueKey('task-selection-reranking')), findsNothing);
+    expect(find.textContaining('文本 · 图片 · 音频统一模型'), findsNWidgets(2));
+    expect(find.text('Legacy Cloud Image'), findsNothing);
+    expect(find.text('Cloud Model'), findsOneWidget);
+    expect(find.text('Cloud Alternate'), findsOneWidget);
+    expect(find.text('Local E4B'), findsNothing);
+    expect(find.textContaining('当前使用'), findsOneWidget);
+
+    // Only one primary multimodal model is active. Switching it does not
+    // expose Text/Image/Audio task assignment controls.
+    await tester.tap(find.byType(PopupMenuButton<String>).last);
+    await tester.pumpAndSettle();
+    expect(find.text('设为当前云端大模型'), findsOneWidget);
+    await tester.tap(find.text('设为当前云端大模型'));
     await _pumpUntilUiSettled(tester);
-    final cloudScopeLabels = tester
-        .widget<DropdownButton<String>>(find.descendant(
-          of: find.byKey(key),
-          matching: find.byType(DropdownButton<String>),
-        ))
-        .items!
-        .map((item) => (item.child as Text).data)
-        .whereType<String>()
-        .toList();
-    expect(cloudScopeLabels, contains('云端 · Cloud Model'));
-    expect(cloudScopeLabels.any((label) => label == '本地 · Local E4B'), isFalse);
-    final cloudScopedDropdown = tester.widget<DropdownButton<String>>(
-      find.descendant(
-        of: find.byKey(key),
-        matching: find.byType(DropdownButton<String>),
-      ),
-    );
     expect(
-      cloudScopedDropdown.items!.singleWhere(
-        (item) => item.value == 'runtime-choice-cloud-model',
-      ).enabled,
-      isTrue,
+      (await _runRepositoryRead(
+        tester,
+        () => repository.getTaskSelection(AiTaskKind.textReasoning),
+      ))?.modelConfigId,
+      'runtime-choice-cloud-alternate',
     );
+    expect(find.textContaining('当前使用'), findsOneWidget);
+
+    // Editing the Cloud model no longer asks the user to pick a task type.
+    await tester.tap(find.byType(PopupMenuButton<String>).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('编辑').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('model-task-kind')), findsNothing);
+    expect(find.byKey(const ValueKey('model-provider')), findsOneWidget);
   });
 
   _boundedTestWidgets('retrieval tasks expose deterministic option, never chat inheritance',

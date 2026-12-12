@@ -290,7 +290,10 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cloudModels = _models
-        .where((model) => model.runtimeKind == AiRuntimeKind.cloud)
+        .where((model) =>
+            model.runtimeKind == AiRuntimeKind.cloud &&
+            (widget._runtimeScope != AiRuntimeKind.cloud ||
+                model.taskKind == AiTaskKind.textReasoning))
         .toList();
     final localModels = _models
         .where((model) =>
@@ -340,11 +343,14 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                       ),
                     ),
                     const Divider(height: 32),
-                    _header(context, '云端模型配置'),
+                    _header(context, '云端多模态大模型'),
                     if (cloudModels.isEmpty)
                       const ListTile(
-                        title: Text('尚未配置云端模型'),
-                        subtitle: Text('先添加供应商，再按任务类型手工录入模型 ID 和参数。'),
+                        title: Text('尚未配置云端大模型'),
+                        subtitle: Text(
+                          '配置一个支持文本、图片和音频的模型即可。知识库向量固定使用本地 EmbeddingGemma 2，'
+                          '排序使用应用内置逻辑，不需要配置 Embedding 或 Reranker。',
+                        ),
                       ),
                     ...cloudModels.map(_modelTile),
                     Align(
@@ -356,7 +362,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                                 ? _editModel
                                 : null,
                         icon: const Icon(Icons.add),
-                        label: const Text('添加云端模型配置'),
+                        label: const Text('添加云端大模型'),
                       ),
                     ),
                   ],
@@ -376,12 +382,12 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                       ...visibleLocalAssets.map(_assetTile),
                     ],
                   ],
-                  if (widget._runtimeScope != AiRuntimeKind.local) ...[
+                  // The unscoped internal/test view may still inspect legacy
+                  // task mappings. Production Local and Cloud settings never
+                  // expose per-task model selectors.
+                  if (widget._runtimeScope == null) ...[
                     const Divider(height: 32),
-                    _header(context, '云端任务分配'),
-                    const Text(
-                      '任务映射在全应用范围内唯一生效；本地模型使用固定配置，不开放任务模型选择。',
-                    ),
+                    _header(context, '任务映射（内部兼容）'),
                     const SizedBox(height: 8),
                     ...AiTaskKind.values.map(_taskTile),
                     const SizedBox(height: 24),
@@ -639,10 +645,39 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
     }
   }
 
+  Future<void> _selectPrimaryCloudModel(AiModelConfig model) async {
+    if (widget._runtimeScope != AiRuntimeKind.cloud ||
+        model.runtimeKind != AiRuntimeKind.cloud ||
+        model.taskKind != AiTaskKind.textReasoning ||
+        !model.enabled) {
+      return;
+    }
+    try {
+      await _execute(() => _repository.saveTaskSelection(
+        AiTaskModelSelection(
+          taskKind: AiTaskKind.textReasoning,
+          selectionMode: AiTaskModelSelectionMode.explicit,
+          modelConfigId: model.modelConfigId,
+        ),
+      ));
+      _message('当前云端多模态大模型已设为：${model.displayName}');
+      await _reload();
+    } catch (error) {
+      _message('设置当前云端大模型失败：' + _safeError(error));
+    }
+  }
+
   Widget _modelTile(AiModelConfig model) {
     final provider = model.providerId == null
         ? null
         : _first(_providers.where((p) => p.providerId == model.providerId));
+    final selectedText = _selection(AiTaskKind.textReasoning);
+    final isPrimaryCloudModel =
+        widget._runtimeScope == AiRuntimeKind.cloud &&
+        model.runtimeKind == AiRuntimeKind.cloud &&
+        model.taskKind == AiTaskKind.textReasoning &&
+        selectedText?.selectionMode == AiTaskModelSelectionMode.explicit &&
+        selectedText?.modelConfigId == model.modelConfigId;
     final asset = model.localAssetId == null
         ? null
         : _first(_assets.where((a) => a.localAssetId == model.localAssetId));
@@ -673,7 +708,12 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
             : Icons.memory_outlined),
         title: Text(model.displayName),
         subtitle: Text(
-          _taskLabel(model.taskKind) + ' · ' + model.runtimeKind.key + '\n' +
+          (widget._runtimeScope == AiRuntimeKind.cloud &&
+                  model.taskKind == AiTaskKind.textReasoning
+              ? '文本 · 图片 · 音频统一模型' +
+                  (isPrimaryCloudModel ? ' · 当前使用' : '')
+              : _taskLabel(model.taskKind)) +
+              ' · ' + model.runtimeKind.key + '\n' +
               model.modelIdentifier + '\n' + status,
         ),
         isThreeLine: true,
@@ -681,10 +721,18 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
             ? PopupMenuButton<String>(
                 tooltip: '模型操作',
                 onSelected: (value) {
+                  if (value == 'primary') _selectPrimaryCloudModel(model);
                   if (value == 'edit') _editModel(model);
                   if (value == 'delete') _deleteModel(model);
                 },
                 itemBuilder: (_) => [
+                  if (widget._runtimeScope == AiRuntimeKind.cloud &&
+                      model.taskKind == AiTaskKind.textReasoning &&
+                      !isPrimaryCloudModel)
+                    const PopupMenuItem(
+                      value: 'primary',
+                      child: Text('设为当前云端大模型'),
+                    ),
                   const PopupMenuItem(
                     value: 'edit',
                     child: Text('编辑'),
@@ -1162,24 +1210,25 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                       decoration: const InputDecoration(labelText: '显示名称'),
                       validator: _required,
                     ),
-                    DropdownButtonFormField<AiTaskKind>(
-                      key: const ValueKey('model-task-kind'),
-                      value: task,
-                      decoration: const InputDecoration(labelText: '任务类型'),
-                      items: AiTaskKind.values
-                          .map((kind) => DropdownMenuItem(
-                                value: kind,
-                                child: Text(_taskLabel(kind)),
-                              ))
-                          .toList(growable: false),
-                      onChanged: existing == null
-                          ? (value) {
-                              if (value != null) {
-                                setDialogState(() => task = value);
+                    if (widget._runtimeScope != AiRuntimeKind.cloud)
+                      DropdownButtonFormField<AiTaskKind>(
+                        key: const ValueKey('model-task-kind'),
+                        value: task,
+                        decoration: const InputDecoration(labelText: '任务类型'),
+                        items: AiTaskKind.values
+                            .map((kind) => DropdownMenuItem(
+                                  value: kind,
+                                  child: Text(_taskLabel(kind)),
+                                ))
+                            .toList(growable: false),
+                        onChanged: existing == null
+                            ? (value) {
+                                if (value != null) {
+                                  setDialogState(() => task = value);
+                                }
                               }
-                            }
-                          : null,
-                    ),
+                            : null,
+                      ),
                     DropdownButtonFormField<String>(
                       key: const ValueKey('model-provider'),
                       value: providerId,
@@ -1364,46 +1413,67 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         return value.isEmpty ? null : value;
       }
 
-      final selectedTask = values['taskKind'] as AiTaskKind;
-      await _execute(() => _repository.saveModelConfig(AiModelConfig(
-        modelConfigId: existing?.modelConfigId ??
-            'model_' + DateTime.now().toUtc().microsecondsSinceEpoch.toString(),
-        displayName: values['displayName'] as String,
-        taskKind: selectedTask,
-        runtimeKind: AiRuntimeKind.cloud,
-        modelIdentifier: values['modelIdentifier'] as String,
-        providerId: values['providerId'] as String,
-        apiProtocolId: values['apiProtocolId'] as String,
-        enabled: values['enabled'] as bool,
-        modelRevision: optional('modelRevision'),
-        tokenizerId: optional('tokenizerId'),
-        tokenizerRevision: optional('tokenizerRevision'),
-        contextWindowTokens: selectedTask.isGenerative
-            ? optionalNumber('contextWindowTokens')
-            : null,
-        maxOutputTokens:
-            selectedTask.isGenerative ? number('maxOutputTokens') : null,
-        maxInputTokens:
-            selectedTask.isGenerative ? null : number('maxInputTokens'),
-        embeddingDimension: selectedTask == AiTaskKind.embedding
-            ? number('embeddingDimension')
-            : null,
-        embeddingNormalization: selectedTask == AiTaskKind.embedding
-            ? values['embeddingNormalization'] as String
-            : null,
-        maxBatchItems: selectedTask == AiTaskKind.embedding
-            ? number('maxBatchItems')
-            : null,
-        maxCandidates: selectedTask == AiTaskKind.reranking
-            ? number('maxCandidates')
-            : null,
-        maxCandidateTokens: selectedTask == AiTaskKind.reranking
-            ? number('maxCandidateTokens')
-            : null,
-        outputProtocolId: selectedTask == AiTaskKind.reranking
-            ? values['outputProtocolId'] as String
-            : null,
-      )));
+      final selectedTask = widget._runtimeScope == AiRuntimeKind.cloud
+          ? AiTaskKind.textReasoning
+          : values['taskKind'] as AiTaskKind;
+      final savedModelConfigId = existing?.modelConfigId ??
+          'model_' + DateTime.now().toUtc().microsecondsSinceEpoch.toString();
+      await _execute(() async {
+        await _repository.saveModelConfig(
+          AiModelConfig(
+            modelConfigId: savedModelConfigId,
+            displayName: values['displayName'] as String,
+            taskKind: selectedTask,
+            runtimeKind: AiRuntimeKind.cloud,
+            modelIdentifier: values['modelIdentifier'] as String,
+            providerId: values['providerId'] as String,
+            apiProtocolId: values['apiProtocolId'] as String,
+            enabled: values['enabled'] as bool,
+            modelRevision: optional('modelRevision'),
+            tokenizerId: optional('tokenizerId'),
+            tokenizerRevision: optional('tokenizerRevision'),
+            contextWindowTokens: selectedTask.isGenerative
+                ? optionalNumber('contextWindowTokens')
+                : null,
+            maxOutputTokens:
+                selectedTask.isGenerative ? number('maxOutputTokens') : null,
+            maxInputTokens:
+                selectedTask.isGenerative ? null : number('maxInputTokens'),
+            embeddingDimension: selectedTask == AiTaskKind.embedding
+                ? number('embeddingDimension')
+                : null,
+            embeddingNormalization: selectedTask == AiTaskKind.embedding
+                ? values['embeddingNormalization'] as String
+                : null,
+            maxBatchItems: selectedTask == AiTaskKind.embedding
+                ? number('maxBatchItems')
+                : null,
+            maxCandidates: selectedTask == AiTaskKind.reranking
+                ? number('maxCandidates')
+                : null,
+            maxCandidateTokens: selectedTask == AiTaskKind.reranking
+                ? number('maxCandidateTokens')
+                : null,
+            outputProtocolId: selectedTask == AiTaskKind.reranking
+                ? values['outputProtocolId'] as String
+                : null,
+          ),
+        );
+        // Creating a Cloud model from the scoped Cloud settings page means
+        // the user is configuring the one primary multimodal model. Bind it
+        // immediately; no separate Text/Image/Audio task assignment is needed.
+        if (existing == null &&
+            widget._runtimeScope == AiRuntimeKind.cloud &&
+            values['enabled'] as bool) {
+          await _repository.saveTaskSelection(
+            AiTaskModelSelection(
+              taskKind: AiTaskKind.textReasoning,
+              selectionMode: AiTaskModelSelectionMode.explicit,
+              modelConfigId: savedModelConfigId,
+            ),
+          );
+        }
+      });
       _message('模型配置已保存；尚未验证供应商调用能力。');
       await _reload();
     } catch (error) {
