@@ -22,6 +22,7 @@ class _FakeLicensePlatform implements LicensePlatform {
   DeviceKeyInfo? deviceKey;
   DeviceKeyInfo? challengeDeviceKey;
   Completer<String?>? readCompleter;
+  bool releaseReadCompleterAfterFirstRead = false;
   LicensePlatformFailure? failure;
   String? writtenToken;
   int readCount = 0;
@@ -36,7 +37,10 @@ class _FakeLicensePlatform implements LicensePlatform {
     readCount++;
     if (failure != null) throw failure!;
     final pending = readCompleter;
-    if (pending != null) return pending.future;
+    if (pending != null) {
+      if (releaseReadCompleterAfterFirstRead) readCompleter = null;
+      return pending.future;
+    }
     return token;
   }
 
@@ -332,6 +336,7 @@ void main() {
       expect(service.snapshot.failureReason,
           LicenseFailureReason.initializationTimeout);
       expect(service.snapshot.aiAccess, isFalse);
+      expect(platform.readCount, 2, reason: 'one bounded retry follows a transient timeout');
 
       completer.complete(null);
       platform.readCompleter = null;
@@ -340,6 +345,31 @@ void main() {
       service.dispose();
     });
 
+    test('transient startup timeout retries once and restores a valid existing entitlement', () async {
+      final firstRead = Completer<String?>();
+      final platform = _FakeLicensePlatform(
+        token: validToken,
+        deviceKey: _deviceKey(fingerprint),
+        readCompleter: firstRead,
+      )..releaseReadCompleterAfterFirstRead = true;
+      final service = EntitlementService(
+        platform: platform,
+        verifier: _verifier(vectors),
+        initializationTimeout: const Duration(milliseconds: 5),
+      );
+
+      await service.initialize();
+
+      expect(platform.readCount, 2);
+      expect(service.snapshot.status, EntitlementServiceStatus.active);
+      expect(service.snapshot.aiAccess, isTrue);
+      expect(platform.keyReadCount, 1);
+      expect(platform.challengeCount, 1);
+      expect(platform.keyCreateCount, 0);
+
+      firstRead.complete(null);
+      service.dispose();
+    });
     test('invalid replacement does not overwrite the existing Token', () async {
       final platform = _FakeLicensePlatform(
         token: validToken,
