@@ -19,7 +19,6 @@ import '../services/ai_trace_runtime.dart';
 import '../services/local_ai_attachment_store.dart';
 import '../services/assistant_knowledge_context.dart';
 import '../services/ai_cloud_embedding_app_retrieval.dart';
-import '../services/ai_embedding_index_build_service.dart';
 import '../services/ai_cloud_reranker_app_integration.dart';
 import '../services/ai_runtime_access_coordinator.dart';
 import '../services/ai_cloud_reasoning_app_runtime.dart';
@@ -472,7 +471,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   bool _cloudAudioTaskSelected = false;
   int _cloudMediaSelectionRevision = 0;
   AiCloudEmbeddingAppRetrieval? _cloudEmbeddingAppRetrieval;
-  AiEmbeddingIndexBuildProgress? _embeddingIndexBuildProgress;
   bool _embeddingAppInitializationPending = false;
   Future<void>? _embeddingAppInitialization;
   Future<void> _taskStateWrite = Future<void>.value();
@@ -1273,13 +1271,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       return;
     }
     _embeddingAppInitializationPending = false;
-    setState(() {
-      _embeddingIndexBuildProgress = const AiEmbeddingIndexBuildProgress(
-        phase: AiEmbeddingIndexBuildPhase.preparing,
-        sourceCount: 0,
-        completedBatches: 0,
-      );
-    });
     final future = _initializeEmbeddingIndexInBackground();
     _embeddingAppInitialization = future;
     unawaited(future.whenComplete(() {
@@ -1294,44 +1285,22 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     try {
       created = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
         accessCoordinator: _aiRuntimeAccessCoordinator,
-        onIndexBuildProgress: (progress) {
-          if (!mounted) return;
-          setState(() {
-            _embeddingIndexBuildProgress =
-                progress.phase == AiEmbeddingIndexBuildPhase.completed
-                    ? null
-                    : progress;
-          });
-        },
       );
       if (!mounted) {
         created?.dispose();
         return;
       }
-      if (created == null) {
-        setState(() => _embeddingIndexBuildProgress = null);
-        return;
-      }
+      if (created == null) return;
       _cloudEmbeddingAppRetrieval = created;
       final indexReady = await created.prepareIndexForBackground();
       if (!mounted) {
         created.dispose();
         return;
       }
-      if (indexReady) {
-        setState(() => _embeddingIndexBuildProgress = null);
-      } else {
-        created.startPendingIndexBuild();
-      }
+      if (!indexReady) created.startPendingIndexBuild();
     } on Object {
-      if (!mounted) return;
-      setState(() {
-        _embeddingIndexBuildProgress = const AiEmbeddingIndexBuildProgress(
-          phase: AiEmbeddingIndexBuildPhase.failed,
-          sourceCount: 0,
-          completedBatches: 0,
-        );
-      });
+      // Index initialization is opportunistic and never blocks or interrupts
+      // the current conversation. A subsequent turn can retry the setup.
     }
   }
 
@@ -11806,8 +11775,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             if (_confirmedDraft != null)
               _buildConfirmedDraftPanel(context),
             ..._messages.map((message) => _InterviewMessageBubble(message: message)),
-            if (_embeddingIndexBuildProgress != null)
-              _buildEmbeddingIndexProgress(context),
             if (_sending || _extracting)
               _InterviewMessageBubble(
                 message: _InterviewMessage(
@@ -12019,83 +11986,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           );
         },
       ),
-      ),
-    );
-  }
-
-  Widget _buildEmbeddingIndexProgress(BuildContext context) {
-    final progress = _embeddingIndexBuildProgress!;
-    final scheme = Theme.of(context).colorScheme;
-    final phase = progress.phase;
-    String message = '';
-    double? value;
-    switch (phase) {
-      case AiEmbeddingIndexBuildPhase.preparing:
-        message =
-            '正在准备本地知识库组件；首次使用需要自动下载约 165 MB，已有有效文件会直接复用。本次回答先使用现有经典检索。';
-        value = null;
-        break;
-      case AiEmbeddingIndexBuildPhase.chunking:
-        final total = progress.sourceCount;
-        final completed = progress.completedSources;
-        message =
-            '正在拆分知识来源并计算精确 Token：$completed/$total 个来源；当前对话不等待全库索引。';
-        value = total > 0
-            ? (completed / total).clamp(0.0, 1.0).toDouble()
-            : null;
-        break;
-      case AiEmbeddingIndexBuildPhase.embedding:
-        final total = progress.totalBatches ?? 0;
-        final completed = progress.completedBatches;
-        message = total > 0
-            ? '本地向量索引后台构建中：$completed/$total 批；当前回答不等待全库索引。'
-            : '本地向量索引后台构建中；当前回答不等待全库索引。';
-        value = total > 0
-            ? (completed / total).clamp(0.0, 1.0).toDouble()
-            : null;
-        break;
-      case AiEmbeddingIndexBuildPhase.sealing:
-        message = '正在校验并启用本地知识库索引；对话可以继续使用。';
-        value = null;
-        break;
-      case AiEmbeddingIndexBuildPhase.completed:
-        message = '本地知识库索引已就绪。';
-        value = 1;
-        break;
-      case AiEmbeddingIndexBuildPhase.failed:
-        message = '本地向量索引构建失败；当前回答仍使用现有经典检索，后续提问会重新尝试。';
-        value = null;
-        break;
-    }
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.sm,
-        AppSpacing.lg,
-        0,
-      ),
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            message,
-            style: TextStyle(
-              color: scheme.onSurfaceVariant,
-              fontSize: AppType.caption,
-              height: 1.4,
-            ),
-          ),
-          if (phase != AiEmbeddingIndexBuildPhase.failed) ...[
-            const SizedBox(height: AppSpacing.xs),
-            LinearProgressIndicator(value: value, minHeight: 3),
-          ],
-        ],
       ),
     );
   }
