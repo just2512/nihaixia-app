@@ -11903,10 +11903,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             children: [
             if (!keyboardVisible) ...[
               _buildModelPanel(context),
-              if (_embeddingIndexProgress != null)
-                AiEmbeddingIndexProgressBanner(
-                  progress: _embeddingIndexProgress!,
-                ),
               _buildModeSelector(context),
               Container(
                 width: double.infinity,
@@ -11922,6 +11918,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 ),
               ),
             ],
+            if (_embeddingIndexProgress != null)
+              AiEmbeddingIndexProgressBanner(
+                progress: _embeddingIndexProgress!,
+              ),
             if (ready && _confirmedDraft == null && _messages.any((m) => m.isUser))
               Padding(
                 padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 0),
