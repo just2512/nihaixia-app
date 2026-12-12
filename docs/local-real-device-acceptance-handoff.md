@@ -519,30 +519,59 @@ test-results.md 每一行按以下格式填写：
  
 本项目不执行临床红旗 detector、临床风险分类、医学审核、本人/他人/否定/历史/假设/引用等临床语义测试。此类事项不属于设备验收，不得重新列为 MISSING、BLOCKED 或发布前置条件。
  
-### 14.3 Debug-only TRACE 的原签名切换流程
- 
+### 14.3 Debug-only TRACE 的签名一致性流程
+
 TRACE 只用于本机诊断；不得安装 CI Debug APK，不得上传或分发带调试能力的 APK。
- 
-\`\`\`powershell
-$env:ORG_GRADLE_PROJECT_localDebugUsesReleaseSigning = 'true'
+
+**签名规则以本文件 §3.2 / §3.2.1 为准：**先从设备实读当前安装包的 applicationId、versionCode 和 signer certificate SHA-256，再读取本次构建环境实际使用的 keystore。当前设备已知的最近一次读数为 Debug signer c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d；该历史读数不得替代本次实读。若设备当前包仍为此 Debug signer，只允许使用证书 SHA-256 完全匹配的既有 Debug keystore，并保持 ORG_GRADLE_PROJECT_localDebugUsesReleaseSigning 未设置。**不得将 Debug TRACE 构建切换为 Release keystore。**若本次设备包实际为 Release signer，则只能按 §3 的原 Release 签名路径构建；两种签名不得混用。
+
+~~~powershell
+$ErrorActionPreference = 'Stop'
+$pkg = 'com.nihaisha.nihaisha_app'
+$installedPath = (adb shell pm path $pkg | Select-Object -First 1) -replace '^package:', ''
+if (-not $installedPath) { throw 'Installed package APK is unavailable.' }
+$installedApk = Join-Path $env:TEMP 'nihaixia-installed-before-trace.apk'
+adb pull $installedPath $installedApk
+if ($LASTEXITCODE -ne 0) { throw 'Cannot pull installed APK for signer verification.' }
+$installedSigner = (apksigner verify --print-certs $installedApk | Select-String 'Signer #1 certificate SHA-256 digest:').Line
+if (-not $installedSigner) { throw 'Cannot read installed signer certificate.' }
+$installedVersionCode = (apkanalyzer manifest version-code $installedApk).Trim()
+$installedPackage = (apkanalyzer manifest application-id $installedApk).Trim()
+if ($installedPackage -ne $pkg) { throw 'Installed applicationId mismatch.' }
+
+# Verify the existing Debug keystore. Never create or replace a key.
+$debugKeystore = Join-Path $env:USERPROFILE '.android\debug.keystore'
+if (-not (Test-Path $debugKeystore)) { throw 'Default Debug keystore is missing.' }
+$debugInfo = & keytool -list -v -keystore $debugKeystore -alias androiddebugkey -storepass android -keypass android 2>&1
+$debugLine = $debugInfo | Select-String 'SHA256:' | Select-Object -First 1
+if (-not $debugLine) { throw 'Cannot read existing Debug certificate.' }
+$debugFingerprint = ([regex]::Match($debugLine.Line, 'SHA256:\s*([0-9A-Fa-f:]+)').Groups[1].Value -replace ':','').ToLowerInvariant()
+$installedFingerprint = ([regex]::Match($installedSigner, '([0-9A-Fa-f]{64})$').Groups[1].Value).ToLowerInvariant()
+if ($debugFingerprint -ne $installedFingerprint) { throw 'Existing Debug keystore does not match the installed signer.' }
+Remove-Item Env:ORG_GRADLE_PROJECT_localDebugUsesReleaseSigning -ErrorAction SilentlyContinue
+
+$ring = [Environment]::GetEnvironmentVariable('YANJI_LICENSE_KEY_RING', 'Process')
+if ([string]::IsNullOrWhiteSpace($ring)) { $ring = [Environment]::GetEnvironmentVariable('YANJI_LICENSE_KEY_RING', 'User') }
+if ([string]::IsNullOrWhiteSpace($ring)) { $ring = [Environment]::GetEnvironmentVariable('YANJI_LICENSE_KEY_RING', 'Machine') }
+if ([string]::IsNullOrWhiteSpace($ring)) { throw 'Existing production YANJI_LICENSE_KEY_RING is unavailable.' }
 $env:ORG_GRADLE_PROJECT_ciArm64Only = 'true'
 try {
-  flutter build apk --debug --no-pub --target-platform android-arm64
-  if ($LASTEXITCODE -ne 0) { throw "Local TRACE Debug build failed." }
-}
-finally {
-  Remove-Item Env:ORG_GRADLE_PROJECT_localDebugUsesReleaseSigning -ErrorAction SilentlyContinue
+  flutter build apk --debug --no-pub --target-platform android-arm64 "--dart-define=YANJI_LICENSE_KEY_RING=$ring"
+  if ($LASTEXITCODE -ne 0) { throw 'Local TRACE Debug build failed.' }
+} finally {
   Remove-Item Env:ORG_GRADLE_PROJECT_ciArm64Only -ErrorAction SilentlyContinue
+  Remove-Item Env:ORG_GRADLE_PROJECT_localDebugUsesReleaseSigning -ErrorAction SilentlyContinue
 }
-$debugApk = ".\\build\\app\\outputs\\flutter-apk\\app-debug.apk"
+$debugApk = '.\build\app\outputs\flutter-apk\app-debug.apk'
+if (-not (Test-Path $debugApk)) { throw 'Expected arm64 Debug APK is missing.' }
 apksigner verify --verbose --print-certs $debugApk
 Get-FileHash $debugApk -Algorithm SHA256
 apkanalyzer manifest application-id $debugApk
 apkanalyzer manifest version-code $debugApk
-\`\`\`
- 
-仅当 Debug APK 的 applicationId 一致、versionCode 不低于设备当前包、签名证书 SHA-256 与设备当前包完全相同，才允许 \`adb install -r $debugApk\`。TRACE 完成后清除本地构建属性，按 §3 重建正常 Release APK，并用原签名覆盖安装恢复。原签名材料缺失时标记 BLOCKED，不安装、不卸载、不清数据。
- 
+~~~
+
+安装前再次核对新 APK 的 applicationId、versionCode、ABI 和 signer SHA-256 与设备当前安装包完全匹配；随后才允许执行覆盖安装。当前 Debug 安装的 TRACE 完成后仍使用同一 Debug signer，不要切换 Release signer。若设备当前 signer、已有 keystore 或生产 Key Ring 无法核实，标记 BLOCKED；不得卸载、清数据、生成新密钥或使用测试 Key Ring。
+
 ### 14.4 本地回传内容
  
 在独立的 \`output/find-n2/<run-id>/\` 目录回传：
