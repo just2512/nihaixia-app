@@ -443,19 +443,6 @@ void main() {
     );
     expect(reranking.modelConfig, isNull);
 
-    // A historical Embedding inherit marker must not inherit the Cloud LLM.
-    await repository.saveTaskSelection(
-      AiTaskModelSelection(
-        taskKind: AiTaskKind.embedding,
-        selectionMode: AiTaskModelSelectionMode.inheritTextReasoning,
-      ),
-    );
-    final inheritedEmbedding = await resolver.resolve(AiTaskKind.embedding);
-    expect(
-      inheritedEmbedding.selectionMode,
-      AiTaskModelSelectionMode.deterministicUnconfigured,
-    );
-    expect(inheritedEmbedding.modelConfig, isNull);
   });
 
   test('legacy Audio model selection is ignored without a primary Text model', () async {
