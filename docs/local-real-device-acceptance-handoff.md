@@ -16,8 +16,8 @@
 |---|---|---|
 | 仓库 | **just2512/nihaixia-app** | 只从最新 master 构建 |
 | 构建基线 | **当前 AI/Native 运行时代码基线 `master@eec3f2a2e84d960867f12835de7f2bc7227be6bf`（包含 #855 Embedding runtime session 复用、#856 键盘 Insets、#857 单云端多模态模型、#858 断点续建、#859 E4B 导入状态恢复、#861 E4B inference readiness、#862 ROUTE→RETRIEVAL 有界诊断、#863 TRACE 签名一致性）** | PR #836 exact HEAD `006e08a0bc713c14379a1e8cc9497ad51d5dd64d`、PR #837 exact HEAD `e25a76526585d6c65b4c754b5cc84981c7612680`、PR #838 exact HEAD `733517374eafb89820aa07865a78c0aeaf6e91b4` 的五项 PR 门禁均 SUCCESS；PR #840 exact HEAD `78dfc614302495a43813e12bc1ee48081c34e1f8` 的 Branch validation、Flutter、Android arm64/JVM、PR required gate、Fork License 均 SUCCESS；#837 merge `4604d70d34de44cbcab234de2b56cc400493daf4`；#838 merge `93eae179010356a45b1f632dc0a4d1ef1cc4afea`；#840 merge `47b53bfd9e44e1d0ffc0f88b7dc713fd4b4d880d`。当前 master Push run `48676899943` 的 Flutter regression 与 Android arm64/JVM 在本文更新时 IN_PROGRESS；Push Fork License run `48676900064` SUCCESS。PR #839 正在重放到该基线，须以新 HEAD 的 docs-only Branch validation、版本契约测试、PR gate 和 Fork License 终态决定是否合并。设备构建前必须再次核对最新 master SHA 与 Push CI 终态，不得沿用历史 SHA |
-| 当前设备安装版本 | **2.0.0+8048** | 历史最近一次实读为 versionCode=8048、Android Debug signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`；该读数已过期，本次必须重新读取安装包 versionCode、APK signer、Token 与两份模型 SHA 后再决定是否覆盖 |
-| 下一次 Release 构建版本 | **2.0.0+8049** | `pubspec.yaml` 固定 versionCode=8049；安装前仍须从设备读取并确认当前版本低于 8049 |
+| 当前设备安装版本 | **2.0.0+8049** | §26 已记录本轮实机无损升级后 versionCode=8049；Android Debug signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`。本轮安装前仍须重新读取设备 versionCode、APK signer、Token 与两份模型 SHA |
+| 下一次 Release 构建版本 | **2.0.0+8050** | 本次候选 `pubspec.yaml` 固定 versionCode=8050；安装前仍须从设备读取并确认当前版本低于 8050 |
 | Android applicationId | **com.nihaisha.nihaisha_app** | 不得修改 |
 | 产品显示名称 | **研纪** | 桌面、应用信息、最近任务和 App 内关于页均应一致 |
 | 本地模型 | Gemma 4 E4B IT | 不打包进 APK，单独下载、校验和导入 |
