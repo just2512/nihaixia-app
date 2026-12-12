@@ -2694,6 +2694,12 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('Gemma 4 E4B 已导入'), findsOneWidget);
+      // The 'imported but not running' banner must stay recoverable without a
+      // restart, which would unload E4B again and repeat the stale state.
+      expect(
+        find.byKey(const ValueKey('recheck-local-model-status')),
+        findsOneWidget,
+      );
       expect(find.byTooltip('释放模型内存'), findsNothing);
     },
   );

@@ -128,6 +128,7 @@ class MainActivity : FlutterActivity() {
         5. 若用户描述胸痛、明显呼吸困难、意识不清、抽搐或大量出血等明显急重症表现，提示立即拨打120或前往急诊。该提示仅用于提醒求助，不开展病情分级、临床分诊或急救操作指导；不得自行发明医学阈值或处置规则。
         6. 解释知识库内容时只依据本轮实际检索到的本地条目，并提供稳定 sourceId 或可打开定位；没有命中时明确说明未检索到，不使用模型记忆补造医学事实或来源。
         7. 语气自然、克制，避免模板化开场、夸张承诺和“作为AI”等表述。
+        ${StructuredReasoningResponsePromptPolicy.jsonOnlyContractRule}
     """.trimIndent()
 
 
