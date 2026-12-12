@@ -12451,6 +12451,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               ),
             ),
           ),
+          IconButton(
+            key: const ValueKey('recheck-local-model-status'),
+            tooltip: '重新检查状态',
+            onPressed: _checking || _sending
+                ? null
+                : () => _refreshStatus(showProgress: true),
+            icon: const Icon(Icons.refresh),
+          ),
         ],
       ),
     );

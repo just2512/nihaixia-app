@@ -79,6 +79,10 @@ class EntitlementService extends ChangeNotifier {
   final LicenseVerifier _verifier;
   final Duration initializationTimeout;
 
+  static const int _transientRecoveryAttempts = 2;
+  static const Duration _transientRecoveryRetryDelay =
+      Duration(milliseconds: 300);
+
   EntitlementSnapshot _snapshot = EntitlementSnapshot(
     status: EntitlementServiceStatus.checking,
   );
@@ -107,7 +111,7 @@ class EntitlementService extends ChangeNotifier {
     final inFlight = _initializationFuture;
     if (inFlight != null && !supersedeInFlight) return inFlight;
 
-    final future = _refreshFromPlatform();
+    final future = _refreshWithTransientRecovery();
     _initializationFuture = future;
     return future.whenComplete(() {
       if (identical(_initializationFuture, future)) {
@@ -117,8 +121,25 @@ class EntitlementService extends ChangeNotifier {
     });
   }
 
-  Future<void> _refreshFromPlatform() async {
+  /// Retries one transient startup failure without weakening the entitlement gate.
+  /// Only a complete successful verification can publish active; missing, invalid,
+  /// revoked, or device-mismatched credentials are never retried or promoted.
+  Future<void> _refreshWithTransientRecovery() async {
     final generation = ++_generation;
+    for (var attempt = 0; attempt < _transientRecoveryAttempts; attempt++) {
+      if (_disposed || generation != _generation) return;
+      await _refreshFromPlatform(generation);
+      if (_disposed || generation != _generation) return;
+      if (_snapshot.status != EntitlementServiceStatus.temporarilyUnavailable) {
+        return;
+      }
+      if (attempt + 1 < _transientRecoveryAttempts) {
+        await Future<void>.delayed(_transientRecoveryRetryDelay);
+      }
+    }
+  }
+
+  Future<void> _refreshFromPlatform(int generation) async {
     _publish(
       EntitlementSnapshot(status: EntitlementServiceStatus.checking),
     );
@@ -327,7 +348,9 @@ class EntitlementService extends ChangeNotifier {
     var writeAttempted = false;
     LicenseVerificationResult? verification;
     try {
-      await initialize().timeout(initializationTimeout);
+      // Every platform operation inside initialization is individually bounded;
+      // allow its single transient-recovery attempt to complete before deciding.
+      await initialize();
       if (_snapshot.status == EntitlementServiceStatus.temporarilyUnavailable ||
           _snapshot.status == EntitlementServiceStatus.checking) {
         return LicenseTokenReplacementResult(
@@ -380,7 +403,7 @@ class EntitlementService extends ChangeNotifier {
       await _platform
           .writeActiveTokenAtomically(token)
           .timeout(initializationTimeout);
-      await refresh().timeout(initializationTimeout);
+      await refresh();
       final persisted =
           _snapshot.licenseId == verification.payload!.licenseId &&
           _snapshot.status != EntitlementServiceStatus.invalid &&
@@ -445,8 +468,7 @@ class EntitlementService extends ChangeNotifier {
       // Generation checks prevent that stale result from publishing after the
       // old token has been restored.
       _initialized = false;
-      await _startRefresh(supersedeInFlight: true)
-          .timeout(initializationTimeout);
+      await _startRefresh(supersedeInFlight: true);
     } on Object {
       _publish(
         _temporarilyUnavailable(
