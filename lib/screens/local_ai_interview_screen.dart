@@ -11041,6 +11041,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               : traceMismatch
                   ? 'TRACE_ID_MISMATCH'
                   : 'NATIVE_CALL_FAILED',
+          nativeErrorCode: error.code,
+          nativeErrorMessage: error.message,
         );
       }
       if (!resultValidationCompleted) {
