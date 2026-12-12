@@ -130,9 +130,9 @@ void main() {
     );
     await repository.saveProvider(provider);
     final model = AiModelConfig(
-      modelConfigId: 'cloud-audio-explicit-model',
-      displayName: 'Cloud Audio Model',
-      taskKind: AiTaskKind.audioUnderstanding,
+      modelConfigId: 'cloud-audio-primary-text-model',
+      displayName: 'Cloud multimodal primary model',
+      taskKind: AiTaskKind.textReasoning,
       runtimeKind: AiRuntimeKind.cloud,
       modelIdentifier: 'provider-audio-model-id',
       providerId: provider.providerId,
@@ -143,7 +143,7 @@ void main() {
     await repository.saveModelConfig(model);
     await repository.saveTaskSelection(
       AiTaskModelSelection(
-        taskKind: AiTaskKind.audioUnderstanding,
+        taskKind: AiTaskKind.textReasoning,
         selectionMode: AiTaskModelSelectionMode.explicit,
         modelConfigId: model.modelConfigId,
       ),
@@ -178,7 +178,7 @@ void main() {
         },
       };
 
-  test('explicit Cloud Audio traverses consent, Vault, Gateway and exact preflight',
+  test('primary Cloud multimodal model traverses Audio consent, Vault, Gateway and exact preflight',
       () async {
     await configureAudioTask(allowAudio: true);
     final paths = <String>[];
