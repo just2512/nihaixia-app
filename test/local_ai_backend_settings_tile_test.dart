@@ -81,7 +81,7 @@ void main() {
   });
 
   testWidgets(
-      'keeps E4B import available when Native model status remains queued',
+      'allows E4B import immediately while Native model status remains queued',
       (tester) async {
     final calls = <MethodCall>[];
     final pendingStatus = Completer<Map<String, Object?>?>();
@@ -95,13 +95,10 @@ void main() {
     await tester.pumpWidget(
       const MaterialApp(home: Scaffold(body: LocalAiBackendSettingsTile())),
     );
-    await tester.pump(const Duration(seconds: 9));
     await tester.pump();
 
-    expect(
-      find.text('本地模型状态读取超时；仍可直接尝试导入 Gemma 4 E4B。'),
-      findsOneWidget,
-    );
+    // The initial Native status call deliberately remains unresolved. The
+    // model file picker must still be actionable without waiting 8 seconds.
     final importButton = tester.widget<OutlinedButton>(
       find.byKey(const ValueKey('import-e4b-model')),
     );
