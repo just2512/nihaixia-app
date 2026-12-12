@@ -12527,6 +12527,7 @@ class AiEmbeddingIndexProgressBanner extends StatelessWidget {
   String get _title {
     return switch (progress.phase) {
       AiEmbeddingIndexBuildPhase.preparing => '正在准备本地知识索引',
+      AiEmbeddingIndexBuildPhase.chunking => '正在整理知识片段',
       AiEmbeddingIndexBuildPhase.embedding =>
         '正在构建本地知识索引 · ${progress.completedBatches}/${progress.totalBatches ?? '—'} 批',
       AiEmbeddingIndexBuildPhase.sealing => '正在校验并启用知识索引',
@@ -12539,6 +12540,8 @@ class AiEmbeddingIndexProgressBanner extends StatelessWidget {
     return switch (progress.phase) {
       AiEmbeddingIndexBuildPhase.preparing =>
         '当前对话不等待索引准备，仍可正常提问。',
+      AiEmbeddingIndexBuildPhase.chunking =>
+        '正在整理本地知识资料；当前对话不等待索引准备。',
       AiEmbeddingIndexBuildPhase.embedding =>
         '后台分批构建；当前回答不等待索引。${progress.chunkCount == null ? '' : ' 共 ${progress.chunkCount} 个片段。'}',
       AiEmbeddingIndexBuildPhase.sealing =>
@@ -12554,6 +12557,7 @@ class AiEmbeddingIndexProgressBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final isBusy = progress.phase == AiEmbeddingIndexBuildPhase.preparing ||
+        progress.phase == AiEmbeddingIndexBuildPhase.chunking ||
         progress.phase == AiEmbeddingIndexBuildPhase.embedding ||
         progress.phase == AiEmbeddingIndexBuildPhase.sealing;
     final total = progress.totalBatches;
