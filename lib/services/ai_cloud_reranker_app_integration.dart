@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../data/ai_model_config_repository.dart';
 import '../models/ai_evidence.dart';
+import 'ai_cloud_reranker_adapter.dart';
+import 'ai_cloud_reranker_request_builder.dart';
 import 'ai_credential_vault.dart';
 import 'ai_http_transport.dart';
 import 'ai_model_gateway.dart';
@@ -37,10 +39,8 @@ class AiCloudRerankerAppIntegration {
   final AiCloudRerankerAppCall _rerank;
   final AiHttpTransport? _ownedTransport;
 
-  /// Returns null only for an absent or explicitly deterministic Reranker
-  /// selection. A malformed, disabled, Local, unlicensed or unavailable
-  /// configured selection fails closed instead of reverting to legacy order.
   /// Cloud Reranker is retired from the fixed App architecture.
+  /// The App-owned deterministic ranking path remains authoritative.
   ///
   /// Knowledge ranking is owned by AiHybridEvidenceRankingPolicy and
   /// SourceAwareLegacyEvidenceRanker. Historical Reranker rows remain readable
