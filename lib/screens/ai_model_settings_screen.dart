@@ -719,6 +719,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         isThreeLine: true,
         trailing: model.runtimeKind == AiRuntimeKind.cloud
             ? PopupMenuButton<String>(
+                key: ValueKey('cloud-model-actions-${model.modelConfigId}'),
                 tooltip: '模型操作',
                 onSelected: (value) {
                   if (value == 'primary') _selectPrimaryCloudModel(model);
