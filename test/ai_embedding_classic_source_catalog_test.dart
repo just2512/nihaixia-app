@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/services/ai_embedding_classic_source_catalog.dart';
 import 'package:nihaisha_app/services/classic_search_service.dart';
@@ -155,6 +157,18 @@ void main() {
         )),
       );
     });
+  });
+
+  test('yields to the event loop while projecting the bundled source catalog',
+      () async {
+    await ClassicSearchService.ensureLoaded();
+    var eventLoopAdvanced = false;
+    Timer.run(() => eventLoopAdvanced = true);
+
+    final documents = await const AiEmbeddingClassicSourceCatalog().load();
+
+    expect(documents.length, greaterThan(40));
+    expect(eventLoopAdvanced, isTrue);
   });
 
   test('loads the full bundled classic index beyond the UI search hit cap', () async {
