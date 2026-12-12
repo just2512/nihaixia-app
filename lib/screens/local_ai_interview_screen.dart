@@ -228,6 +228,7 @@ class LocalAiInterviewScreen extends StatefulWidget {
   const LocalAiInterviewScreen({
     super.key,
     this.service,
+    this.isActive = true,
     this.audioRecorder,
     this.recordingFileInspector,
     this.imagePicker,
@@ -266,6 +267,10 @@ class LocalAiInterviewScreen extends StatefulWidget {
 
   /// Injectable to verify initialization and error states without a native model.
   final LocalAiService? service;
+
+  /// Whether the root navigation currently exposes this retained screen.
+  /// Returning to the AI tab rechecks Native readiness without reloading E4B.
+  final bool isActive;
 
   /// Optional recorder adapter for deterministic recording lifecycle tests.
   final LocalAiAudioRecorder? audioRecorder;
@@ -656,6 +661,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         : _createNewConversation();
     _refreshStatus();
     _recoverLostImage();
+  }
+
+  @override
+  void didUpdateWidget(covariant LocalAiInterviewScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!oldWidget.isActive && widget.isActive && !_checking && !_sending) {
+      unawaited(_refreshStatus());
+    }
   }
 
   Future<void> _refreshStatus({bool showProgress = false}) async {

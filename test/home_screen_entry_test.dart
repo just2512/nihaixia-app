@@ -10,9 +10,13 @@ import 'package:nihaisha_app/screens/home_screen.dart';
 import 'package:nihaisha_app/widgets/adaptive_home_navigation.dart';
 import 'package:nihaisha_app/theme/app_colors.dart';
 
-List<Widget> _homeShellScreens() => [
+List<Widget> _homeShellScreens({
+  bool assistantActive = true,
+  _ReadyLocalAiService? service,
+}) => [
   LocalAiInterviewScreen(
-    service: _ReadyLocalAiService(),
+    isActive: assistantActive,
+    service: service ?? _ReadyLocalAiService(),
     conversationStore: _NoopAssistantConversationStore(),
   ),
   Scaffold(body: Center(child: Text('工具测试页'))),
@@ -22,6 +26,8 @@ List<Widget> _homeShellScreens() => [
 ];
 
 class _ReadyLocalAiService extends LocalAiService {
+  int statusCalls = 0;
+
   static const status = LocalAiModelStatus(
     installed: true,
     fileExists: true,
@@ -33,7 +39,10 @@ class _ReadyLocalAiService extends LocalAiService {
   );
 
   @override
-  Future<LocalAiModelStatus> getStatus() async => status;
+  Future<LocalAiModelStatus> getStatus() async {
+    statusCalls += 1;
+    return status;
+  }
 }
 
 class _NoopAssistantConversationStore implements AssistantConversationStore {
@@ -135,6 +144,43 @@ void main() {
     await tester.tap(find.text('设置'));
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('设置测试页'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('root navigation rechecks retained AI readiness when returning from Settings', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(402, 790);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final service = _ReadyLocalAiService();
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(
+        colorScheme: AppColors.colorSchemeFor(Brightness.light),
+        useMaterial3: true,
+        extensions: [AppColors.light],
+      ),
+      home: HomeScreen(
+        testScreenBuilder: (assistantActive) => _homeShellScreens(
+          assistantActive: assistantActive,
+          service: service,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final initialStatusReads = service.statusCalls;
+    expect(initialStatusReads, greaterThan(0));
+
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('设置测试页'), findsOneWidget);
+    expect(service.statusCalls, initialStatusReads);
+
+    await tester.tap(find.text('AI'));
+    await tester.pumpAndSettle();
+    expect(find.text('研纪 AI 助手'), findsOneWidget);
+    expect(service.statusCalls, greaterThan(initialStatusReads));
     expect(tester.takeException(), isNull);
   });
 

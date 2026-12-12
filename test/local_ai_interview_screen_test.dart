@@ -2659,6 +2659,43 @@ void main() {
     },
   );
 
+  testWidgets('rechecks Native status when a retained assistant screen becomes active', (tester) async {
+    final service = _TextSendService();
+    var isActive = false;
+
+    await tester.pumpWidget(MaterialApp(
+      home: StatefulBuilder(
+        builder: (context, setState) => Scaffold(
+          body: Column(
+            children: [
+              Expanded(
+                child: LocalAiInterviewScreen(
+                  isActive: isActive,
+                  conversationStore: _store,
+                  service: service,
+                ),
+              ),
+              TextButton(
+                onPressed: () => setState(() => isActive = true),
+                child: const Text('activate assistant'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final initialStatusReads = service.statusCalls;
+    expect(initialStatusReads, greaterThan(0));
+
+    await tester.tap(find.text('activate assistant'));
+    await tester.pumpAndSettle();
+
+    expect(service.statusCalls, greaterThan(initialStatusReads));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'release model clears prior turns and returns the UI to the unloaded state',
     (tester) async {

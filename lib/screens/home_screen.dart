@@ -8,12 +8,20 @@ import 'settings_screen.dart';
 import '../widgets/adaptive_home_navigation.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, @visibleForTesting this.testScreens});
+  const HomeScreen({
+    super.key,
+    @visibleForTesting this.testScreens,
+    @visibleForTesting this.testScreenBuilder,
+  });
 
   /// Optional page fixtures for root-shell widget tests; production keeps the
   /// real feature pages below and never supplies this override.
   @visibleForTesting
   final List<Widget>? testScreens;
+
+  /// Builds root-tab fixtures with the production active-tab signal.
+  @visibleForTesting
+  final List<Widget> Function(bool assistantActive)? testScreenBuilder;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -22,13 +30,13 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _currentIndex = 0;
 
-  final List<Widget> _screens = [
-    const LocalAiInterviewScreen(),
-    const ToolsScreen(),
-    const KnowledgeScreen(),
-    const BookmarksScreen(),
-    const SettingsScreen(resizeToAvoidBottomInset: false),
-  ];
+  List<Widget> _buildScreens() => [
+        LocalAiInterviewScreen(isActive: _currentIndex == 0),
+        const ToolsScreen(),
+        const KnowledgeScreen(),
+        const BookmarksScreen(),
+        const SettingsScreen(resizeToAvoidBottomInset: false),
+      ];
 
   @override
   Widget build(BuildContext context) {
@@ -37,7 +45,9 @@ class _HomeScreenState extends State<HomeScreen> {
       onDestinationSelected: (index) {
         setState(() => _currentIndex = index);
       },
-      screens: widget.testScreens ?? _screens,
+      screens: widget.testScreenBuilder?.call(_currentIndex == 0) ??
+          widget.testScreens ??
+          _buildScreens(),
       destinations: const [
           AppNavigationDestination(
             icon: Icon(Icons.chat_bubble_outline),
