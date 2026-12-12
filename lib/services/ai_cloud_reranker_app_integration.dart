@@ -8,7 +8,6 @@ import 'ai_credential_vault.dart';
 import 'ai_http_transport.dart';
 import 'ai_model_gateway.dart';
 import 'ai_runtime_access_coordinator.dart';
-import 'ai_task_model_resolver.dart';
 
 typedef AiCloudRerankerAppCall = Future<List<CandidateEvidence>?> Function({
   required String query,
