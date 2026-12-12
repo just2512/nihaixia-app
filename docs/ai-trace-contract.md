@@ -71,7 +71,7 @@
 
 不适用的阶段写 `NOT_APPLICABLE`；尚未开始写 `NOT_STARTED`；明确完成写 `SUCCEEDED`；明确失败写 `FAILED`；超时、进程中断、Native Future 未完成或跨层 ID 不匹配写 `UNKNOWN`。不得把 UNKNOWN 映射为 FAILED 或 SUCCEEDED。
 
-事件字段沿用 `AiTraceEvent`：schema_version、trace_id、stage、status、occurred_at、duration_ms、conversation_id、message_id、route、mode、tool_id、backend、model_version、source_ids、error_code。error_code 必须是稳定枚举/allowlist，不能写入异常原文。
+事件字段沿用 `AiTraceEvent`：schema_version、trace_id、stage、status、occurred_at、duration_ms、conversation_id、message_id、route、mode、tool_id、backend、model_version、source_ids、error_code；仅 Native 推理异常的 Debug TRACE 可额外包含可选 `native_error_code` / `native_error_message`，遵守第 11 节限长与本地存储约束。error_code 必须是稳定枚举/allowlist，不能写入异常原文。
 
 ## 5. 隐私与存储
 
@@ -168,3 +168,14 @@
 - Find N2 GPU 至少 20 轮、CPU 至少 20 轮，图片/语音、进程中断/恢复、模型/Activity 生命周期，以及 AI 数据清除后强停/重启的真实验收仍未执行；未提供设备 TRACE 的项目保持 `UNKNOWN`。新版本不再采集临床 `PREFLIGHT` / `RED_FLAG` 阶段，不为满足 TRACE 而新增临床 detector 或全入口阻断 Gate。
 - 因此 F 整体保持 `PARTIAL / DEVICE UNKNOWN`，不能标 `IMPLEMENTED` 或 RELEASE READY。CI、静态审计和 Widget 测试不能替代真实设备 TRACE。
 
+## 11. 2026-12-12 Native PlatformException 诊断字段
+
+Find N2 的 E4B 失败中，Android MethodChannel 已将 Native 异常映射为 `PlatformException` 并向 Dart 提供 code/message；助手页此前只记录稳定兜底码 `NATIVE_CALL_FAILED`，丢失了用于定位的原生异常信息。本补充只扩展 Debug-only 本地 TRACE 的单个失败事件，不改变业务错误状态或异常传递。
+
+- `error_code` 仍使用稳定 allowlist 分类，例如 `NATIVE_CALL_FAILED`；不得将异常 message 塞入该字段。
+- 仅在助手轮次的 `NATIVE_INFERENCE` 收到 `PlatformException` 时，可额外写 `native_error_code` 与 `native_error_message`。Native code 保持原值；message 先清除控制字符、压缩空白，再最多保留 512 字符。
+- 两个字段均为可选元数据，缺失时不写 JSON key；TRACE 关闭时不生成 ID、不传 trace_id、不写任何记录。现有 schema_version 保持 1（仅新增可选 allowlist 字段）。
+- message 是本地 Native 错误诊断，不是用户对话内容；禁止将 TRACE 自动上传或复制到云端/Provider。回传前只提供经检查的错误码与必要诊断片段。
+- 不写用户输入、prompt、模型回复、附件路径、图片/音频内容、Token、Provider 凭据或身份信息。即使 Native message 意外包含控制字符，也必须先归一；若包含不应外传的数据，设备回传前继续脱敏。
+- Native 调用状态仍记 `UNKNOWN`，业务 `error_code` 仍为 `NATIVE_CALL_FAILED`；不因为捕获 message 就推断调用失败发生在模型执行的哪个内部阶段。
+- 本变更不改 Kotlin 推理、E4B 生命周期、GPU/CPU 选择、索引、检索、结构化协议、重试策略或用户界面。

@@ -931,3 +931,40 @@ GPU 与 CPU 必须分开建会话、分别记录。每次记录用户选择 back
   4. 记录相同 trace ID 的事件顺序、durationMs、errorCode、logcat 与向量数前后变化。不得上传用户问题、病历、附件、Token、Provider 凭据或数据库内容。
 - **证据及判定：** 各项分别输出 PASS / REJECT / MISSING / UNKNOWN；真机操作未做、前置授权缺失或 trace 缺字段均不得写 PASS。CI PASS 不能代替设备 PASS。若出现 NATIVE_CALL_FAILED、会话 reload 失败、向量增量停滞、重复 XNNPack 初始化或 ROUTE 无 retrieval marker，停止扩大测试，保留当前日志并按真实证据定位。
 - **本地运行清理（强制）：** 每次执行开始先 `git fetch origin --prune`，只从最新 master 构建。结束时只清理由本次 run 创建的临时目录/文件；不得执行 `git clean -fdx` 或删除既有 evidence、数据库、模型和 Token。切回 master 后回溯所有已合入 origin/master 的本地分支，删除对应 clean worktree 和本地分支；未合入分支、dirty worktree 或用户文件不得强制删除，须单独报告。
+
+## 26. 2026-12-12 Find N2 E4B Native failure and diagnostic TRACE follow-up
+
+### 26.1 Latest device evidence
+
+- **Build/CI:** tested master `6328ee366c1b72e0e57dfc6d5187370f1e5a3a1b`; Push Flutter regression, Android arm64/JVM and Fork License are PASS (workflow runs 48927710945 / 48927710935).
+- **Local sync and upgrade:** local D:\app fast-forward sync PASS; no-loss install PASS using the device-matching signer c49d9270… and versionCode 8049. Installed app data, Pro token, E4B, EmbeddingGemma and ACTIVE 6801 remain intact. The tested local APK contained a temporary refresh control not in the mainline; that control is not part of this Remote change.
+- **ROUTE→RETRIEVAL:** PASS. Traces e3be8b2d / 8961f0f1 show transcript/task dependencies followed by knowledge_retrieval:entered and RETRIEVAL SUCCEEDED (reported 0.37s / 3.8s).
+- **E4B text:** FAIL. Two separate attempts completed MODEL_INPUT then returned NATIVE_INFERENCE UNKNOWN / NATIVE_CALL_FAILED (about 1.1 seconds). This is not an INVALID_REASONING_REQUEST failure.
+- **Image/audio:** UNKNOWN; not attempted past the failing text precondition.
+- **Embedding performance and crash resume:** MISSING. The device already has ACTIVE=6801 and there was no eligible BUILDING generation. Do not delete or replace ACTIVE data to manufacture a test state.
+
+### 26.2 E4B failure root-cause boundary
+
+Kotlin `runAiTask` returns a native exception message through the MethodChannel. Dart receives it as `PlatformException.code/message`; the assistant UI displayed the message, but the previous NATIVE_INFERENCE TRACE stored only the generic `NATIVE_CALL_FAILED`. Therefore the original native diagnostic was lost from the trace event.
+
+No `LocalAiSessionRecovery` reload marker was observed. This establishes only that the E4B reload branch did not run; the readiness guard may have run and returned normally because it considered the session healthy. Do not infer that the guard was never called or that session invalidation is the root cause. The underlying native error remains UNKNOWN until its message/code is captured and examined.
+
+### 26.3 Minimum next action
+
+Build the diagnostic-only Remote change with the device's existing matching signer and production Key Ring. Explicitly enable Debug-only TRACE on the device, repeat the same E4B text request once, then collect the single trace's NATIVE_INFERENCE `native_error_code` and `native_error_message` plus the overlapping logcat window. Match all events by trace_id.
+
+The Native message is locally stored only, control characters removed, whitespace normalized and capped at 512 characters. It is not uploaded. Do not change models, backend, inference retries, request replay, authorization, the 6801 ACTIVE index or any app data. Once the actual native failure code/message is known, implement only the evidenced minimum correction in a separate reviewed change.
+
+### 26.4 Current device status
+
+| Item | Status | Evidence |
+|---|---|---|
+| Latest master CI | PASS | Flutter, Android arm64/JVM, Fork License on 6328ee |
+| Local master sync | PASS | Fast-forward only |
+| No-loss upgrade | PASS | versionCode 8049; matching signer; existing app data retained |
+| ROUTE→RETRIEVAL | PASS | e3be8b2d / 8961f0f1 |
+| E4B text generation | FAIL | Two NATIVE_CALL_FAILED after MODEL_INPUT |
+| Image/audio generation | UNKNOWN | Not reached after text failure |
+| Embedding full-build performance | MISSING | No eligible BUILDING generation |
+| Embedding process-kill resume | MISSING | No eligible BUILDING generation; ACTIVE=6801 preserved |
+
