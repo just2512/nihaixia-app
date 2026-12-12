@@ -18,7 +18,62 @@ class AiEmbeddingClassicSourceCatalog {
 
   Future<List<AiEmbeddingSourceDocument>> load() async {
     final entries = await ClassicSearchService.loadSourceCatalog();
-    return fromEntries(entries);
+    if (entries.isEmpty) {
+      throw StateError('AI_EMBEDDING_CLASSIC_SOURCE_CATALOG_EMPTY');
+    }
+
+    final ordered = List<ClassicSourceCatalogEntry>.of(entries)
+      ..sort((left, right) => left.sourceId.compareTo(right.sourceId));
+    final seenSourceIds = <String>{};
+    final documents = <AiEmbeddingSourceDocument>[];
+
+    for (var sourceIndex = 0; sourceIndex < ordered.length; sourceIndex++) {
+      final entry = ordered[sourceIndex];
+      if (!seenSourceIds.add(entry.sourceId)) {
+        throw StateError('AI_EMBEDDING_CLASSIC_SOURCE_CATALOG_DUPLICATE_ID');
+      }
+      documents.add(_projectEntry(entry));
+
+      // Hashing and snapshot serialization operate on complete source text.
+      // Keep exact identity and text, but yield between bounded groups so
+      // post-answer index preparation does not monopolize the UI event loop.
+      if ((sourceIndex + 1) % 8 == 0) {
+        await Future<void>.delayed(Duration.zero);
+      }
+    }
+
+    return List.unmodifiable(documents);
+  }
+
+  static AiEmbeddingSourceDocument _projectEntry(
+    ClassicSourceCatalogEntry entry,
+  ) {
+    if (!entry.hasLocalBacklink || entry.localBacklink == 'MISSING') {
+      throw StateError('AI_EMBEDDING_CLASSIC_SOURCE_CATALOG_BACKLINK_MISSING');
+    }
+    if (entry.content.trim().isEmpty) {
+      throw StateError('AI_EMBEDDING_CLASSIC_SOURCE_CATALOG_CONTENT_MISSING');
+    }
+
+    // The generated index stores the complete normalized body separately
+    // from its title. Prefixing the title makes each chunk self-describing.
+    // It does not claim byte-for-byte equivalence with the original asset.
+    final content = '${entry.title}\n${entry.content}';
+    final sourceVersion = sha256.convert(utf8.encode(content)).toString();
+    return AiEmbeddingSourceDocument.create(
+      sourceId: entry.sourceId,
+      sourceVersion: sourceVersion,
+      materialKind: entry.materialKind,
+      title: entry.title,
+      sourceKey: entry.sourceKey,
+      sourceLabel: entry.sourceLabel,
+      assetId: entry.assetId,
+      chapterPath: entry.chapterPath,
+      localBacklink: entry.localBacklink,
+      hasLocalBacklink: true,
+      contentCompleteness: 'complete',
+      content: content,
+    );
   }
 
   /// Pure projection seam for deterministic tests and future source readers.
@@ -38,34 +93,7 @@ class AiEmbeddingClassicSourceCatalog {
       if (!seenSourceIds.add(entry.sourceId)) {
         throw StateError('AI_EMBEDDING_CLASSIC_SOURCE_CATALOG_DUPLICATE_ID');
       }
-      if (!entry.hasLocalBacklink || entry.localBacklink == 'MISSING') {
-        throw StateError('AI_EMBEDDING_CLASSIC_SOURCE_CATALOG_BACKLINK_MISSING');
-      }
-      if (entry.content.trim().isEmpty) {
-        throw StateError('AI_EMBEDDING_CLASSIC_SOURCE_CATALOG_CONTENT_MISSING');
-      }
-
-      // The generated index stores the complete normalized body separately
-      // from its title. Prefixing the title makes each chunk self-describing.
-      // It does not claim byte-for-byte equivalence with the original asset.
-      final content = '${entry.title}\n${entry.content}';
-      final sourceVersion = sha256.convert(utf8.encode(content)).toString();
-      documents.add(
-        AiEmbeddingSourceDocument.create(
-          sourceId: entry.sourceId,
-          sourceVersion: sourceVersion,
-          materialKind: entry.materialKind,
-          title: entry.title,
-          sourceKey: entry.sourceKey,
-          sourceLabel: entry.sourceLabel,
-          assetId: entry.assetId,
-          chapterPath: entry.chapterPath,
-          localBacklink: entry.localBacklink,
-          hasLocalBacklink: true,
-          contentCompleteness: 'complete',
-          content: content,
-        ),
-      );
+      documents.add(_projectEntry(entry));
     }
 
     return List.unmodifiable(documents);
