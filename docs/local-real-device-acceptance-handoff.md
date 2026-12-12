@@ -1,9 +1,9 @@
 # 研纪 OPPO Find N2 本地实机验收交接单
 
-> **文档版本：** 2.0  
-> **编制日期：** 2026-12-11  
+> **文档版本：** 2.1  
+> **编制日期：** 2026-12-12  
 > **执行地点：** 本地 Windows + OPPO Find N2（PUG110）  
-> **当前状态：** **REMOTE CODE: PR #855/#856/#857/#858/#859/#860/#861/#862/#863 MERGED / master@eec3f2a2 / latest Push Flutter + Android CI IN PROGRESS, Fork License SUCCESS / Find N2 device re-run REQUIRED**
+> **当前状态：** **REMOTE CODE: #869/#870/#875 MERGED / master@fbe9aca5 / post-merge Push Flutter + Android arm64/JVM IN PROGRESS, Fork License SUCCESS / Find N2 device re-run REQUIRED; latest device record 2.0.0+8049, current preflight MISSING**
 > **目标：** 汇总远端交付后的唯一设备验收入口。本文件是本地执行交接，不是修复任务，也不是实机通过报告。
 
 ---
@@ -15,7 +15,7 @@
 | 项目 | 当前核对值 | 执行要求 |
 |---|---|---|
 | 仓库 | **just2512/nihaixia-app** | 只从最新 master 构建 |
-| 构建基线 | **当前 AI/Native 运行时代码基线 `master@eec3f2a2e84d960867f12835de7f2bc7227be6bf`（包含 #855 Embedding runtime session 复用、#856 键盘 Insets、#857 单云端多模态模型、#858 断点续建、#859 E4B 导入状态恢复、#861 E4B inference readiness、#862 ROUTE→RETRIEVAL 有界诊断、#863 TRACE 签名一致性）** | PR #836 exact HEAD `006e08a0bc713c14379a1e8cc9497ad51d5dd64d`、PR #837 exact HEAD `e25a76526585d6c65b4c754b5cc84981c7612680`、PR #838 exact HEAD `733517374eafb89820aa07865a78c0aeaf6e91b4` 的五项 PR 门禁均 SUCCESS；PR #840 exact HEAD `78dfc614302495a43813e12bc1ee48081c34e1f8` 的 Branch validation、Flutter、Android arm64/JVM、PR required gate、Fork License 均 SUCCESS；#837 merge `4604d70d34de44cbcab234de2b56cc400493daf4`；#838 merge `93eae179010356a45b1f632dc0a4d1ef1cc4afea`；#840 merge `47b53bfd9e44e1d0ffc0f88b7dc713fd4b4d880d`。当前 master Push run `48676899943` 的 Flutter regression 与 Android arm64/JVM 在本文更新时 IN_PROGRESS；Push Fork License run `48676900064` SUCCESS。PR #839 正在重放到该基线，须以新 HEAD 的 docs-only Branch validation、版本契约测试、PR gate 和 Fork License 终态决定是否合并。设备构建前必须再次核对最新 master SHA 与 Push CI 终态，不得沿用历史 SHA |
+| 构建基线 | **当前 AI/Native 运行时代码基线 `master@fbe9aca5fb37d954e4601f8d81c35ba5d12cd17c`**（包含 #855 Embedding generation session 复用、#858 断点续建、#861 E4B Native session recovery、#862 ROUTE→RETRIEVAL 诊断、#865/#866 Native 错误细节、#869 4096-token 输入预算、#870 JSON Markdown fence 容忍、#875 授权瞬时失败恢复 / JSON-only prompt / AI 页状态重检及缺陷登记） | #875 exact HEAD `c349ec5a44452738cb571159d96c9b598693d914` 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License 五项均 SUCCESS 后已 squash merge，merge SHA=`fbe9aca5fb37d954e4601f8d81c35ba5d12cd17c`。合并后 Push run `48993674814` 的 Flutter regression 与 Android arm64/JVM 在本文更新时 IN_PROGRESS；Fork License run `48993674836` SUCCESS。设备构建前必须再次核对当前 master SHA 和该 SHA 的 Flutter/Android Push jobs 均 SUCCESS；Push 上 SKIPPED 的 Branch validation 不作为 PASS |
 | 当前设备安装版本 | **2.0.0+8049** | §26 已记录本轮实机无损升级后 versionCode=8049；Android Debug signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`。本轮安装前仍须重新读取设备 versionCode、APK signer、Token 与两份模型 SHA |
 | 下一次 Release 构建版本 | **2.0.0+8050** | 本次候选 `pubspec.yaml` 固定 versionCode=8050；安装前仍须从设备读取并确认当前版本低于 8050 |
 | Android applicationId | **com.nihaisha.nihaisha_app** | 不得修改 |
@@ -133,7 +133,7 @@ Get-FileHash $apk -Algorithm SHA256
 安装前必须同时满足：
 
 1. 新旧 applicationId 完全一致，为 com.nihaisha.nihaisha_app。
-2. 新 versionCode 严格大于设备当前版本；本轮源码声明版本为 2.0.0+8049。设备当前已安装 8048；仍须安装前从设备实读 versionCode，只有低于 8049 才可覆盖升级。
+2. 新 versionCode 严格大于设备当前版本；本轮源码声明版本为 2.0.0+8050。设备最近一次实测记录为 8049（§26.1）；本轮构建前仍须通过只读预检重新读取设备 versionCode，只有低于 8050 才可覆盖升级。
 3. 新旧 signer certificate SHA-256 完全一致，或有 Android 平台认可的 signing lineage 证据。
 4. apksigner verify 成功，APK 含 arm64-v8a。
 5. 已记录本轮 git commit、APK SHA-256、证书 SHA-256、版本、包名和 ABI。
@@ -142,7 +142,7 @@ Get-FileHash $apk -Algorithm SHA256
 
 ### 3.2.1 当前已安装包为 Debug 签名时的无损覆盖路径
 
-本轮设备最近一次实读为 versionCode=8048，Android Debug signer SHA-256：
+§26.1 记录的最近一次实机无损升级版本为 versionCode=8049；本轮实际安装版本仍须在构建前重新读取。历史已知 Android Debug signer SHA-256：
 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`。
 已知原 Release keystore（`D:\release-key.jks`）证书为 `ddbd2628…`，与当前安装包不同，**本轮禁止用 Release 签名 APK 覆盖当前 Debug 包**。
 
@@ -200,9 +200,9 @@ apkanalyzer manifest version-code $apk
 Get-FileHash $apk -Algorithm SHA256
 ```
 
-构建产物证书必须再次与设备 `c49d…` 一致，applicationId 必须为 `com.nihaisha.nihaisha_app`，versionCode 必须为 `8049`，ABI 必须包含 `arm64-v8a`。同时确认编译注入的 Key Ring 与当前激活 Token issuer 匹配。以上全部 PASS 后才可 `adb install -r $apk`。该路径不使用 Release signer，不启用 `localDebugUsesReleaseSigning`，不改变生产代码、授权门禁或数据库；它也不代表正式 Release 已可发布。
+构建产物证书必须再次与设备 `c49d…` 一致，applicationId 必须为 `com.nihaisha.nihaisha_app`，versionCode 必须为 `8050`，ABI 必须包含 `arm64-v8a`。同时确认编译注入的 Key Ring 与当前激活 Token issuer 匹配。以上全部 PASS 后才可 `adb install -r $apk`。该路径不使用 Release signer，不启用 `localDebugUsesReleaseSigning`，不改变生产代码、授权门禁或数据库；它也不代表正式 Release 已可发布。
 
-若标准 Debug keystore 或正式 Key Ring 不匹配/缺失，状态记 BLOCKED，保留当前 8048 安装及其 Token/模型/数据；不得卸载、清数据、生成新签名或导入测试模型/Token。
+若标准 Debug keystore 或正式 Key Ring 不匹配/缺失，状态记 BLOCKED，保留当前安装及其 Token/模型/数据（最近一次记录为 8049，必须现场复核）；不得卸载、清数据、生成新签名或导入测试模型/Token。
 
 ### 3.3 覆盖安装
 
@@ -968,3 +968,14 @@ The Native message is locally stored only, control characters removed, whitespac
 | Embedding full-build performance | MISSING | No eligible BUILDING generation |
 | Embedding process-kill resume | MISSING | No eligible BUILDING generation; ACTIVE=6801 preserved |
 
+
+## 27. 2026-12-12 集成修复批次后的最新设备验收基线
+
+- **唯一远端基线：** `master@fbe9aca5fb37d954e4601f8d81c35ba5d12cd17c`，由 PR #875 squash 合并。PR #875 最终 HEAD `c349ec5a44452738cb571159d96c9b598693d914` 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License 均 SUCCESS。合并后 Push Flutter/Android run `48993674814` 在本节建立时仍 IN_PROGRESS；Fork License run `48993674836` SUCCESS。不得把 PR CI 代替 merge commit Push CI。
+- **本次进入主线的修复：** #869 已合入 4096-token 上下文预算；#870 已合入模型响应 Markdown fence 容忍；#875 合入 AI 页 E4B 状态重检入口、结构化协议元数据存在时的 JSON-only Native system prompt 及配对 JVM 测试、EntitlementService 对 `temporarilyUnavailable` 的一次 300ms 有界重试，以及 D1–D7 缺陷登记。D1 修复只有在完整重读已有 Token、核对设备 Key 并通过签名验证后才能恢复 `active`；无效/撤销/错设备 Token、缺失/失效 Key 不重试、不创建新 Key。**这仍不是 Find N2 真机 PASS。**
+- **当前版本契约：** `pubspec.yaml` 为 `2.0.0+8050`；`docs/versioning-policy.md` 登记的同 applicationId 已知最高构建号为 `8049`。设备 §26.1 最近一次记录的无损安装版本也是 `8049`，Debug signer `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`。这些是历史记录，不是本次设备实时状态；必须运行当前会话的只读预检，重新读取安装 APK versionCode、applicationId、signer、APK SHA、Token 文件存在性及 E4B/EmbeddingGemma 资产长度和 SHA。
+- **下一次设备构建：** 只在当前 `master` 的 Push Flutter 与 Android arm64/JVM 均 SUCCESS、Push Fork License SUCCESS、现有 Debug keystore 与设备 signer 完全一致、生产 `YANJI_LICENSE_KEY_RING` 有效时，构建 arm64 Debug 验收包 `2.0.0+8050`。执行 §3.2.1 的 `flutter pub get --enforce-lockfile` 与 `flutter build apk --debug --no-pub --target-platform android-arm64`；再次验证 APK signer、包名、`versionCode=8050`、ABI 和 SHA 后才 `adb install -r`。若现场 versionCode 已达到或超过 8050，立即停止，先按版本规范另行评估，不允许降级或卸载重装。
+- **数据与签名保护：** 保留已安装 App 的数据库、Token、E4B、EmbeddingGemma 和 ACTIVE generation。禁止卸载、`pm clear`、清库、删 Token/模型、删 ACTIVE=6801 或导入测试授权。Key Ring 不存在、Token issuer 不匹配或 signer 不匹配时只记录 BLOCKED/MISSING；不生成新密钥、不改包名、不切换 Release signer。
+- **设备验收优先级：** D1 在正常退出/重进或系统进程回收后验证现有有效授权自动恢复且无重复激活；A E4B 文本只复现一次并关联 trace_id 的 `native_error_code/native_error_message` 与 logcat，再继续图片/音频和多轮；D 用同一 trace 核对 ROUTE 依赖、`knowledge_retrieval:entered` 与 RETRIEVAL。B/C 仅在自然形成可安全测试的 BUILDING generation、有已提交 SQLite batch 时测时长与 force-stop 续建；当前 ACTIVE=6801 不得删除以制造场景。没有真实设备证据一律 MISSING/UNKNOWN。
+- **固定模型合同不变：** E4B 为唯一本地生成模型，EmbeddingGemma 2 为 App-managed 本地固定向量模型（512 Token / 768 维 / L2 / batch=1），不存在本地 Reranker 模型；排序继续 `AiHybridEvidenceRankingPolicy` / `SourceAwareLegacyEvidenceRanker`。Cloud 只配置一个 TextReasoning 主模型，图片/音频继承它，知识库文档和查询向量仍由本地 EmbeddingGemma 产生。不得新增模型、TaskSelection、数据库 schema、后台 Worker 或设备 UI。
+- **判定边界：** 本节建立时，合并后 Push Flutter/Android 仍 IN_PROGRESS，因此本轮 APK 构建状态 MISSING；设备实时预检 MISSING；D1、A、B、C、D 的新版本真机复验均 MISSING。任何 CI PASS 不得上调为设备 PASS。每次本地执行按 §25.7 的清理规则处理本轮临时文件与已合并 clean 本地分支；保留 dirty/未合并 worktree 和用户文件。
