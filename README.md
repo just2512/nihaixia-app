@@ -191,7 +191,7 @@
 
 ## 📦 版本获取与本地安装
 
-> 当前源码版本：`2.0.0+8049`（`versionName=2.0.0`，`versionCode=8049`）。
+> 当前源码版本：`2.0.0+8050`（`versionName=2.0.0`，`versionCode=8050`）。
 > 本版本处于 `PREPARATION / NOT RELEASED`，不代表正式 APK 已构建、签名或完成真机验收。
 >
 > **分发方式：本地构建、原签名、本地交付。** 本仓库不创建发行 Tag、不发布 GitHub Release、不上传正式 APK。不要从上游仓库下载 APK，也不要把本仓库 Releases 页面当作下载渠道。
@@ -329,7 +329,7 @@ flutter analyze
 | `assets/data/formula_oral_hints.json` | 患者口语语料库（170 首方：口语 / 辨证指针 / 治法 / 原文条文） |
 | `lib/theme/app_colors.dart` | 39 个语义色 Token（品牌棕/暖调中性/状态色/六经六色），全站硬编码颜色清零 |
 
-**版本管理规范**：[研纪独立版本管理规范](docs/versioning-policy.md) 是产品版本治理的权威文件；`pubspec.yaml` 的 `version: X.Y.Z+N` 是唯一可编辑来源，`+N` 对应 Android `versionCode`。当前仓库版本为 `2.0.0+8049`，由 `tool/check_version_source.sh` 校验 README / pubspec / 规范一致性及共享 applicationId 版本码上限。
+**版本管理规范**：[研纪独立版本管理规范](docs/versioning-policy.md) 是产品版本治理的权威文件；`pubspec.yaml` 的 `version: X.Y.Z+N` 是唯一可编辑来源，`+N` 对应 Android `versionCode`。当前仓库版本为 `2.0.0+8050`，由 `tool/check_version_source.sh` 校验 README / pubspec / 规范一致性及共享 applicationId 版本码上限。
 
 **发版方式**：维护者在本地使用原签名密钥构建正式 APK，并在完成证书、版本、覆盖安装与真机验收后线下或私下交付。本仓库不创建发行 Tag、不使用 GitHub Release 分发正式 APK。
 

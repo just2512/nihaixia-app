@@ -1785,7 +1785,7 @@ class MainActivity : FlutterActivity() {
                     )
                 }
                 throw IllegalStateException(
-                    "此前成功对话已恢复；当前请求执行状态未知，未自动重放。请确认后重新发送。",
+                    LocalAiInferenceErrorMessagePolicy.recoveredTurnFailure(error),
                     error
                 )
             }
