@@ -60,8 +60,6 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
   List<AiLocalModelAsset> _assets = const [];
   List<AiTaskModelSelection> _selections = const [];
   final Map<String, bool?> _credentialExists = {};
-  final Map<String, AiCloudReasoningConsent?> _cloudConsents = {};
-  final Map<String, bool> _cloudConsentReadSucceeded = {};
   final Set<String> _cloudConsentBusy = {};
 
   @override
@@ -104,8 +102,6 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
           _assets = values[1] as List<AiLocalModelAsset>;
           _selections = const [];
           _credentialExists.clear();
-          _cloudConsents.clear();
-          _cloudConsentReadSucceeded.clear();
           _loading = false;
         });
         return;
@@ -134,20 +130,6 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
           }
         }
       }
-      final cloudConsents = <String, AiCloudReasoningConsent?>{};
-      final cloudConsentReadSucceeded = <String, bool>{};
-      for (final provider in providers) {
-        try {
-          cloudConsents[provider.providerId] =
-              await _execute<AiCloudReasoningConsent?>(
-            () => _consentRepository.loadForProvider(provider),
-          );
-          cloudConsentReadSucceeded[provider.providerId] = true;
-        } catch (_) {
-          cloudConsents[provider.providerId] = null;
-          cloudConsentReadSucceeded[provider.providerId] = false;
-        }
-      }
       if (!mounted) return;
       setState(() {
         _providers = providers;
@@ -157,12 +139,6 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
         _credentialExists
           ..clear()
           ..addAll(credentials);
-        _cloudConsents
-          ..clear()
-          ..addAll(cloudConsents);
-        _cloudConsentReadSucceeded
-          ..clear()
-          ..addAll(cloudConsentReadSucceeded);
         _loading = false;
       });
     } catch (error) {
@@ -413,23 +389,6 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                 ? 'API Key 缺失'
                 : '凭证状态未知';
     final enabledLabel = provider.enabled ? '已启用' : '已停用';
-    final consent = _cloudConsents[provider.providerId];
-    final consentKnown =
-        _cloudConsentReadSucceeded[provider.providerId] == true;
-    final consentStatus = !provider.enabled
-        ? '\u4e91\u7aef\u6570\u636e\u8303\u56f4\uff1a\u4f9b\u5e94\u5546\u5df2\u505c\u7528\uff08\u6388\u6743\u4e0d\u751f\u6548\uff09'
-        : !consentKnown
-            ? '\u4e91\u7aef\u6570\u636e\u8303\u56f4\uff1a\u72b6\u6001\u672a\u77e5'
-            : consent == null
-                ? '\u4e91\u7aef\u6570\u636e\u8303\u56f4\uff1a\u672a\u6388\u6743'
-                : '\u4e91\u7aef\u6570\u636e\u8303\u56f4\uff1a\u5df2\u6388\u6743 \u00b7 \u4f1a\u8bdd\u72b6\u6001' +
-                    (consent.allowSessionState ? '\u5df2\u5141\u8bb8' : '\u672a\u5141\u8bb8') +
-                    ' \u00b7 \u77e5\u8bc6\u5e93' +
-                    (consent.allowKnowledge ? '\u5df2\u5141\u8bb8' : '\u672a\u5141\u8bb8') +
-                    ' \u00b7 \u56fe\u7247' +
-                    (consent.allowUserImage ? '\u5df2\u5141\u8bb8' : '\u672a\u5141\u8bb0') +
-                    ' \u00b7 \u97f3\u9891' +
-                    (consent.allowUserAudio ? '\u5df2\u5141\u8bb8' : '\u672a\u5141\u8bb8');
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -455,27 +414,19 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    consentStatus,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton.icon(
-                  key: ValueKey('provider-consent-${provider.providerId}'),
-                  onPressed: !provider.enabled ||
-                          _cloudConsentBusy.contains(provider.providerId)
-                      ? null
-                      : () => _manageCloudReasoningConsent(provider),
-                  icon: const Icon(Icons.privacy_tip_outlined),
-                  label: const Text('数据范围授权'),
-                ),
-              ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: OutlinedButton.icon(
+                key: ValueKey('provider-consent-${provider.providerId}'),
+                onPressed: !provider.enabled ||
+                        _cloudConsentBusy.contains(provider.providerId)
+                    ? null
+                    : () => _manageCloudReasoningConsent(provider),
+                icon: const Icon(Icons.privacy_tip_outlined),
+                label: const Text('数据范围授权'),
+              ),
             ),
           ),
         ],
