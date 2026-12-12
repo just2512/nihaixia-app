@@ -406,6 +406,21 @@ void main() {
         modelConfigId: 'legacy-cloud-embedding',
       ),
     );
+    await repository.saveModelConfig(
+      AiModelConfig(
+        modelConfigId: 'legacy-cloud-reranker',
+        displayName: 'Legacy Cloud Reranker',
+        taskKind: AiTaskKind.reranking,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'legacy-reranker-model',
+        providerId: 'provider-1',
+        apiProtocolId: 'ordered-candidate-ids-v1',
+        maxInputTokens: 512,
+        maxCandidates: 8,
+        maxCandidateTokens: 256,
+        outputProtocolId: 'ordered-candidate-ids-v1',
+      ),
+    );
     await repository.saveTaskSelection(
       AiTaskModelSelection(
         taskKind: AiTaskKind.reranking,
@@ -473,13 +488,16 @@ void main() {
     final resolved = await resolver.resolve(AiTaskKind.audioUnderstanding);
 
     expect(resolved.requestedTaskKind, AiTaskKind.audioUnderstanding);
-    expect(
-      resolved.selectionMode,
-      AiTaskModelSelectionMode.deterministicUnconfigured,
+    await expectLater(
+      resolver.resolve(AiTaskKind.audioUnderstanding),
+      throwsA(
+        isA<AiTaskModelResolutionException>().having(
+          (error) => error.code,
+          'code',
+          'AI_MODEL_NOT_CONFIGURED',
+        ),
+      ),
     );
-    expect(resolved.modelConfig, isNull);
-    expect(resolved.provider, isNull);
-    expect(resolved.credentialRef, isNull);
   });
 
   test('inheritance without a current text model fails instead of guessing', () async {
@@ -668,12 +686,16 @@ void main() {
       },
     );
 
-    final resolved = await resolver.resolve(AiTaskKind.imageUnderstanding);
-    expect(
-      resolved.selectionMode,
-      AiTaskModelSelectionMode.deterministicUnconfigured,
+    await expectLater(
+      resolver.resolve(AiTaskKind.imageUnderstanding),
+      throwsA(
+        isA<AiTaskModelResolutionException>().having(
+          (error) => error.code,
+          'code',
+          'AI_MODEL_NOT_CONFIGURED',
+        ),
+      ),
     );
-    expect(resolved.modelConfig, isNull);
   });
 
   test('deleted Provider referenced by a persisted cloud ModelConfig fails closed', () async {
