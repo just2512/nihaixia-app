@@ -1358,3 +1358,8 @@ Files:
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiInferenceErrorMessagePolicyTest.kt
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored focused JVM regression for Native inference error-message preservation.
+
+Files:
+ docs/defect-register-20261212.md
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Find N2 defect register and evidence index; contains no new runtime behavior.
