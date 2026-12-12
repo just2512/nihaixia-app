@@ -820,3 +820,14 @@ E4B 与 EmbeddingGemma 2 是本地唯一模型资产。不得让用户选择本�
 - Process boundary: an in-process background Future stops when Android terminates the app process. The completed SQLite batches remain durable and resume the next time the user opens the app and enters the assistant; this change does not claim OS-scheduled work continues while the app is force-stopped, and it does not add a new WorkManager/foreground-service dependency or notification.
 - No database migration, vector schema change, model, token limit, batch-size increase, new task selector, cloud Embedding or Reranker is introduced. Automated tests simulate database close/reopen for a legacy timestamp generation and for a fully VALIDATING generation; Find N2 device kill/relaunch and real-duration measurements remain local acceptance.
 
+
+
+## 25. 2026-12-12 Restore E4B Native session before reasoning after Embedding
+
+- **Device evidence:** Find N2 trace 1454d45fba9e0a1a648e4ea92857da27 completed RETRIEVAL, CONTEXT_ASSEMBLY and MODEL_INPUT, then failed at NATIVE_INFERENCE with NATIVE_CALL_FAILED after the long Local Embedding index task.
+- **Lifecycle root cause confirmed in code:** loading fixed EmbeddingGemma releases E4B Engine/Conversation to preserve the one-model-at-a-time memory contract. Releasing Embedding at generation completion does not reload E4B. The former ensureActiveConversation checked references only and rejected missing handles; it did not restore E4B or probe an existing Native Conversation.
+- **Correction:** immediately before every Local reasoning/attachment inference, probe the existing E4B Conversation via getTokenCount on the serialized Native executor. If Embedding is resident, either E4B handle is missing, or the probe fails, release any remaining E4B handles through releaseRuntimePreservingConversationState and restore E4B through the existing loadLocalModel path. This preserves the bounded completed transcript and user's configured backend; it does not use the CPU-only recovery helper.
+- **Failure safety:** model file size/SHA and ai_access are still revalidated by loadLocalModel. Failed close poisons LocalAiProcessExecutor health and prevents a second Engine from opening. If the file is absent or reload fails, the request fails closed before inference.
+- **No replay:** the guard executes before the new request is sent. If a later generation call itself fails, existing pending-turn/UNKNOWN/no-automatic-replay semantics remain unchanged.
+- **Regression:** policy tests cover Embedding resident, missing Engine/Conversation, failed Native Conversation probe, and healthy E4B no-reload.
+- **Device acceptance remains required:** after completing an Embedding generation and after force-stop/relaunch, a new E4B text turn must complete; capture load/release/probe logs, active backend and trace stages. CI does not claim Find N2 PASS.

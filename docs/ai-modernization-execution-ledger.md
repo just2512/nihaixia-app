@@ -6319,3 +6319,14 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Internal acceptance:** Generation status and committed-vector count remain durable in SQLite. Builder/retrieval tests continue to assert phase/batch behavior, exact source/model identity, contiguous-prefix resume, atomic activation, preservation of the prior ACTIVE generation and fail-closed behavior; those internal checks are not user-facing UI.
 - **Process boundary:** Android process termination stops the in-memory background Future; already committed batches remain in SQLite. The next app session resumes after the next assistant turn has completed. This is not OS-scheduled work after force-stop and introduces no WorkManager/notification/foreground-service dependency.
 - **No scope expansion:** No new UI, model, worker, database schema, setting, notification or fallback is introduced. This entry only reconciles existing specification wording with the merged implementation.
+
+
+## 228. 2026-12-12 Find N2 E4B Native session recovery after Embedding
+
+- **Tracking:** GitHub Issues are disabled in this repository (Create Issue returns HTTP 410); this task is therefore registered in the Remote implementation ledger and PR # only.
+- **Device evidence:** Find N2 / Android 16 trace 1454d45fba9e0a1a648e4ea92857da27 reports RETRIEVAL, CONTEXT_ASSEMBLY and MODEL_INPUT SUCCEEDED followed by NATIVE_INFERENCE UNKNOWN (NATIVE_CALL_FAILED).
+- **Code evidence:** Embedding initialization releases E4B Engine/Conversation to honour memory exclusivity. Embedding release does not restore E4B. Prior ensureActiveConversation required E4B refs to be non-null and did not probe an existing Native Conversation. sendLocalReasoningMessage and attachment reasoning both pass through this boundary.
+- **Implementation:** branch fix/e4b-session-recovery-after-embedding-20261212 adds a pre-inference Native Conversation health probe. If Embedding is resident, E4B Engine/Conversation is missing, or the token-count probe fails, it preserves completed transcript, releases stale E4B handles safely and reloads the fixed E4B asset through loadLocalModel using the existing preferred backend. No separate model or automatic replay is introduced.
+- **Regression:** LocalAiInferenceReadinessPolicyTest covers Embedding resident, missing Native references, failed probe and healthy-runtime no-op. Exact PR HEAD CI remains the acceptance gate.
+- **Preserved:** one-model-at-a-time memory contract, fixed E4B model/SHA, GPU/CPU backend preference, ai_access, pending-turn semantics, UNKNOWN execution status and the existing no-automatic-replay boundary.
+- **Find N2 acceptance:** run after an ACTIVE Embedding generation and after force-stop/relaunch. Verify E4B initialization precedes generation; capture trace stage results, backend, Native logs and peak memory. Device status remains MISSING until evidence is attached.

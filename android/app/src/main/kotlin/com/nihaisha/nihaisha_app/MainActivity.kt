@@ -1324,13 +1324,80 @@ class MainActivity : FlutterActivity() {
             .replace(Regex("^[ \t]*[-*+][ \t]+", RegexOption.MULTILINE), "• ")
     }
 
+    /**
+     * E4B and the fixed EmbeddingGemma runtime are mutually exclusive. A
+     * background index batch can therefore release E4B while the app is idle.
+     * Restore the configured E4B runtime before the next reasoning turn.
+     *
+     * getTokenCount() is used only as a lightweight Native Conversation probe;
+     * it never sends user text or starts inference. If it fails, rebuild from
+     * completed history via the existing preferred-backend load path. The
+     * in-flight request has not started yet, so no request replay is involved.
+     */
+    private fun ensureReasoningRuntimeReady() {
+        aiModelAccessGate.requireAccess()
+        val hasEmbeddingRuntime = localAiEmbeddingRuntime != null
+        val hasEngine = aiEngine != null
+        val conversation = aiConversation
+        var nativeSessionProbeSucceeded = false
+        var probeFailure: Throwable? = null
+
+        if (!hasEmbeddingRuntime && hasEngine && conversation != null) {
+            try {
+                conversation.getTokenCount()
+                nativeSessionProbeSucceeded = true
+            } catch (error: Exception) {
+                probeFailure = error
+            } catch (error: LinkageError) {
+                probeFailure = error
+            }
+        }
+
+        val reloadRequired = LocalAiInferenceReadinessPolicy.shouldReloadE4b(
+            hasEmbeddingRuntime = hasEmbeddingRuntime,
+            hasEngine = hasEngine,
+            hasConversation = conversation != null,
+            nativeSessionProbeSucceeded = nativeSessionProbeSucceeded
+        )
+        if (!reloadRequired) return
+
+        android.util.Log.i(
+            "LocalAiSessionRecovery",
+            when {
+                hasEmbeddingRuntime -> "E4B_RELOAD_REQUIRED_EMBEDDING_RUNTIME_RESIDENT"
+                !hasEngine || conversation == null -> "E4B_RELOAD_REQUIRED_NATIVE_REFERENCES_MISSING"
+                else -> "E4B_RELOAD_REQUIRED_NATIVE_SESSION_PROBE_FAILED"
+            }
+        )
+        probeFailure?.let { error ->
+            android.util.Log.w(
+                "LocalAiSessionRecovery",
+                "E4B_NATIVE_SESSION_PROBE_FAILED",
+                error
+            )
+        }
+
+        // Preserve only completed conversation history. If closing either
+        // stale handle fails, the process health gate is poisoned and no second
+        // Native Engine is initialized.
+        if (aiEngine != null || aiConversation != null) {
+            releaseRuntimePreservingConversationState()
+        }
+        val status = loadLocalModel()
+        check(status["ready"] == true) {
+            "AI_LOCAL_MODEL_NOT_READY"
+        }
+        android.util.Log.i(
+            "LocalAiSessionRecovery",
+            "E4B_NATIVE_SESSION_RESTORED backend=${status["backend"]}"
+        )
+    }
+
     private fun ensureActiveConversation(conversationId: Long) {
         require(conversationId > 0L) { "当前会话标识无效" }
         aiModelAccessGate.requireAccess()
         requireNoPendingReasoningTurn()
-        if (aiEngine == null || aiConversation == null) {
-            throw IllegalStateException("本地模型尚未加载或 Native 会话不可用")
-        }
+        ensureReasoningRuntimeReady()
         val hasActiveState =
             conversationHistory.hasSuccessfulTurn() || userReportedInputs.isNotEmpty()
         if (!LocalAiConversationSessionPolicy.shouldReset(
