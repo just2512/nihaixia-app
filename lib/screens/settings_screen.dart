@@ -137,8 +137,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ],
               ],
-              const Divider(height: AppSpacing.xl),
-              if (entitlementService != null) ...[
+              if (entitlementService != null && !hasAiAccess) ...[
                 const Divider(height: AppSpacing.xl),
                 _sectionTitle('专业版授权'),
                 LicenseActivationSettingsSection(
