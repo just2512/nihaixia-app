@@ -3357,7 +3357,7 @@ void main() {
     'records original Native PlatformException code and message in NATIVE_INFERENCE TRACE',
     (tester) async {
       const traceId = 'a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1';
-      const userText = '解释桂枝汤的配伍关系';
+      const userText = '你好';
       const nativeMessage =
           'LiteRT-LM native inference failed: GPU delegate execution error';
       final events = <AiTraceEvent>[];
