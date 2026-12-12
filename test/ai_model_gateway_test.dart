@@ -1213,7 +1213,7 @@ void main() {
   );
 
   test(
-    'rejects an primary multimodal ModelConfig edit during token preflight before dispatch',
+    'rejects a primary multimodal ModelConfig change during token preflight before dispatch',
     () async {
       await saveCloudAudioConfiguration();
       final adapter = _RecordingAudioAdapter();
@@ -1237,8 +1237,8 @@ void main() {
       await repository.saveModelConfig(
         AiModelConfig(
           modelConfigId: 'cloud-audio-1',
-          displayName: 'Cloud audio',
-          taskKind: AiTaskKind.audioUnderstanding,
+          displayName: 'Cloud multimodal primary model',
+          taskKind: AiTaskKind.textReasoning,
           runtimeKind: AiRuntimeKind.cloud,
           modelIdentifier: 'changed-audio-model-id',
           providerId: 'provider-1',
