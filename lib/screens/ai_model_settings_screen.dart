@@ -346,7 +346,8 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                     _header(context, '本地模型配置'),
                     if (widget._runtimeScope == AiRuntimeKind.local)
                       const LocalAiBackendSettingsTile(),
-                    if (localModels.isEmpty)
+                    if (localModels.isEmpty &&
+                        widget._runtimeScope != AiRuntimeKind.local)
                       const ListTile(
                         title: Text('尚未登记本地模型'),
                         subtitle: Text('本地模型资产由 Native 导入器校验后登记；不会从云端供应商列表推断。'),

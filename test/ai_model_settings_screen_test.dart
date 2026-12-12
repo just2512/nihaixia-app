@@ -185,6 +185,48 @@ void main() {
     }
   });
 
+  _boundedTestWidgets(
+      'fixed Local E4B settings do not show an unregistered-model placeholder',
+      (tester) async {
+    const localAiChannel = MethodChannel('com.nihaisha.app/local_ai');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(localAiChannel, (call) async {
+      if (call.method != 'getModelStatus') {
+        throw PlatformException(code: 'unexpected_method', message: call.method);
+      }
+      return <String, Object?>{
+        'installed': true,
+        'fileExists': true,
+        'hashVerified': true,
+        'ready': false,
+        'modelPath': '/app/files/ai_models/gemma-4-E4B-it.litertlm',
+        'sizeBytes': 3659530240,
+        'expectedSizeBytes': 3659530240,
+        'backend': 'not_loaded',
+        'preferredBackend': 'gpu',
+      };
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(localAiChannel, null));
+
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        runtimeScope: AiRuntimeKind.local,
+        repository: repository,
+        credentialVault: vault,
+        asyncExecutor: <T>(operation) =>
+            _queueScreenOperation<T>(tester, operation),
+      ),
+    ));
+    await _pumpUntilUiSettled(tester);
+
+    expect(find.text('本地模型配置'), findsOneWidget);
+    expect(find.text('尚未登记本地模型'), findsNothing);
+    expect(find.text('Gemma 4 E4B 已导入并通过文件校验。'), findsOneWidget);
+    expect(find.byKey(const ValueKey('load-e4b-model')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   _boundedTestWidgets('provider API key is stored in Vault, not Provider SQLite row',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
