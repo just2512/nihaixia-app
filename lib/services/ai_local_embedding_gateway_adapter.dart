@@ -404,9 +404,10 @@ class AiLocalEmbeddingGatewayAdapter implements AiModelTaskAdapter {
       'max_input_tokens': config.maxInputTokens!,
       'max_batch_items': config.maxBatchItems!,
     };
-    // Native owns the complete lease in one process-serial queue item:
-    // initialize -> infer -> release. Separate channel calls would allow an
-    // E4B or concurrent Embedding request to interleave between those phases.
+    // Native retains one fixed Embedding Engine across sequential batch calls.
+    // The index builder ends the session once after the complete generation
+    // build; E4B loading releases Embedding before E4B becomes resident. Every
+    // Native call is serialized by the shared process executor.
     final response = await _localAiService.embedLocalBatch({
       ...identity,
       'purpose': request.nativePurpose,

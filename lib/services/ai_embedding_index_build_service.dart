@@ -217,6 +217,7 @@ class AiEmbeddingIndexBuildService {
     AiEmbeddingIndexBatchExecutor? embedBatch,
     AiLocalEmbeddingIndexBatchExecutor? embedLocalBatch,
     required AiEmbeddingTokenCounter tokenCounter,
+    Future<void> Function()? releaseLocalRuntime,
     AiEmbeddingChunker chunker = const AiEmbeddingChunker(),
     DateTime Function()? clock,
   })  : _store = store,
@@ -224,6 +225,7 @@ class AiEmbeddingIndexBuildService {
         _embedBatch = embedBatch,
         _embedLocalBatch = embedLocalBatch,
         _tokenCounter = tokenCounter,
+        _releaseLocalRuntime = releaseLocalRuntime,
         _chunker = chunker,
         _clock = clock ?? DateTime.now;
 
@@ -261,6 +263,7 @@ class AiEmbeddingIndexBuildService {
     required AiTaskModelResolver taskModelResolver,
     required AiModelGateway gateway,
     required AiLocalEmbeddingTokenCounter tokenCounter,
+    Future<void> Function()? releaseLocalRuntime,
     AiEmbeddingChunker chunker = const AiEmbeddingChunker(),
     DateTime Function()? clock,
   }) {
@@ -281,6 +284,7 @@ class AiEmbeddingIndexBuildService {
         return response;
       },
       tokenCounter: AiLocalEmbeddingDocumentTokenCounter(tokenCounter),
+      releaseLocalRuntime: releaseLocalRuntime,
       chunker: chunker,
       clock: clock,
     );
@@ -293,6 +297,7 @@ class AiEmbeddingIndexBuildService {
   final AiEmbeddingIndexBatchExecutor? _embedBatch;
   final AiLocalEmbeddingIndexBatchExecutor? _embedLocalBatch;
   final AiEmbeddingTokenCounter _tokenCounter;
+  final Future<void> Function()? _releaseLocalRuntime;
   final AiEmbeddingChunker _chunker;
   final DateTime Function() _clock;
 
@@ -393,6 +398,16 @@ class AiEmbeddingIndexBuildService {
     bool selectionMatches(AiResolvedTaskModel latest) => isLocal
         ? localIdentity!.matches(latest)
         : cloudIdentity!.matches(latest);
+
+    // Native Embedding is build-session-scoped, not batch-scoped. Keep the
+    // pinned Engine resident across sequential batch=1 calls, then release it
+    // once before sealing/activation. A failed build also attempts cleanup.
+    var localRuntimeReleaseAttempted = false;
+    Future<void> releaseLocalRuntimeForBuild() async {
+      if (!isLocal || localRuntimeReleaseAttempted) return;
+      localRuntimeReleaseAttempted = true;
+      await _releaseLocalRuntime?.call();
+    }
 
     // Index construction and retrieval provenance mapping share the exact
     // tokenizer-aware chunker, so their source chunk identities stay aligned.
@@ -502,6 +517,10 @@ class AiEmbeddingIndexBuildService {
         offset = end;
       }
 
+      // All document vectors now exist in the staged generation. Release the
+      // Local Embedding Engine once, before manifest sealing and activation.
+      await releaseLocalRuntimeForBuild();
+
       report(
         AiEmbeddingIndexBuildPhase.sealing,
         completedBatches: batchCount,
@@ -559,6 +578,15 @@ class AiEmbeddingIndexBuildService {
         // The generation remains non-ACTIVE; recovery can inspect it later.
       }
       rethrow;
+    } finally {
+      if (isLocal && !localRuntimeReleaseAttempted) {
+        try {
+          await releaseLocalRuntimeForBuild();
+        } on Object {
+          // Preserve the primary build failure. Native marks a failed release
+          // as process-unavailable and rejects subsequent AI operations.
+        }
+      }
     }
   }
 

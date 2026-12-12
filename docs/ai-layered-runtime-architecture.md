@@ -821,3 +821,8 @@ The fixed Local E4B asset's import/verification and load controls are both owned
 - 新 generation ACTIVE 前的后续问题继续走 classic retrieval；ACTIVE 且 model fingerprint、dimension、normalization、tokenizer、chunking 与 source snapshot 均匹配后，后续问题才进入 Local query embedding/vector retrieval。
 - 对话界面只显示真实准备阶段、已完成/总 Embedding 批次、seal/activation 和失败状态；不估算未经设备测量的剩余时间。失败不得激活不完整 generation，旧 ACTIVE generation 保留。
 - 本节只定义执行时序与状态呈现，不新增模型、Reranker、用户设置、Provider、Cloud fallback、自动重试或用户可见模型导入入口。Find N2 性能与资源竞争必须由真实 TRACE 判定，CI 不得替代。
+
+
+### 10.11 Local Embedding Native runtime reuse
+
+For the fixed Local EmbeddingGemma 2 asset, maxBatchItems=1 remains unchanged. A Local index generation reuses the initialized Native Embedding Engine across sequential batch calls, with a single explicit release at build completion or failure. The shared process-serial executor remains the only owner of Native model work; E4B and Embedding must never be resident simultaneously. E4B loading releases Embedding first. A failed or interrupted generation cannot activate partial vectors or displace the prior ACTIVE generation. This lifecycle optimization is not evidence of Find N2 latency until the real device TRACE is captured.

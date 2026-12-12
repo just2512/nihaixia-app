@@ -228,10 +228,11 @@ class MainActivity : FlutterActivity() {
                     }
                     "embedLocalBatch" -> {
                         val arguments = call.arguments as? Map<*, *>
-                        // Initialization, inference and release are one queue item.
-                        // E4B/another Embedding request cannot interleave in this lease.
+                        // Reuse the pinned Embedding Engine across sequential batches.
+                        // The index builder releases it once the generation finishes;
+                        // every Native call remains serialized with E4B on this queue.
                         runAiTask(result, requiresAiAccess = true) {
-                            embedLocalBatchWithRuntimeLease(arguments)
+                            embedLocalBatchInRuntimeSession(arguments)
                         }
                     }
                     "releaseEmbeddingModel" -> runAiTask(result) {
@@ -1097,23 +1098,21 @@ class MainActivity : FlutterActivity() {
         return status
     }
 
-    private fun embedLocalBatchWithRuntimeLease(arguments: Map<*, *>?): Map<String, Any> {
+    private fun embedLocalBatchInRuntimeSession(arguments: Map<*, *>?): Map<String, Any> {
         val values = arguments
             ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_REQUEST_INVALID")
-        return LocalEmbeddingRuntimeLeasePolicy.execute(
-            initialize = {
-                val status = loadLocalEmbeddingModel(values)
-                require(
-                    status["loaded"] == true &&
-                        status["model_config_id"] == requiredEmbeddingString(values, "model_config_id") &&
-                        status["local_asset_id"] == requiredEmbeddingString(values, "local_asset_id") &&
-                        status["model_fingerprint"] ==
-                            requiredEmbeddingString(values, "model_fingerprint").lowercase()
-                ) { "AI_LOCAL_EMBEDDING_RUNTIME_NOT_READY" }
-            },
-            operation = { embedLocalBatch(values) },
-            release = { releaseLocalEmbeddingRuntime() }
-        )
+        val status = loadLocalEmbeddingModel(values)
+        require(
+            status["loaded"] == true &&
+                status["model_config_id"] == requiredEmbeddingString(values, "model_config_id") &&
+                status["local_asset_id"] == requiredEmbeddingString(values, "local_asset_id") &&
+                status["model_fingerprint"] ==
+                    requiredEmbeddingString(values, "model_fingerprint").lowercase()
+        ) { "AI_LOCAL_EMBEDDING_RUNTIME_NOT_READY" }
+        // loadLocalEmbeddingModel reuses an initialized Engine when the fixed
+        // model/asset identity matches and releases E4B before initializing it.
+        // The build service owns Embedding session teardown; do not close here.
+        return embedLocalBatch(values)
     }
 
     private fun embedLocalBatch(arguments: Map<*, *>?): Map<String, Any> {
