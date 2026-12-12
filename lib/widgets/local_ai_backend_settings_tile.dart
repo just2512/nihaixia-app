@@ -32,6 +32,7 @@ class _LocalAiBackendSettingsTileState
   bool _importingModel = false;
   bool _loadingModel = false;
   String? _error;
+  int _statusReadGeneration = 0;
 
   @override
   void initState() {
@@ -40,30 +41,31 @@ class _LocalAiBackendSettingsTileState
   }
 
   Future<void> _refreshStatus() async {
+    final generation = ++_statusReadGeneration;
     try {
-      // Native status is serialized with model inference/index work. Do not
-      // leave the only E4B import entry disabled indefinitely behind that queue.
+      // Native status is serialized with model inference/index work. It is
+      // informational and must not gate the user's explicit model import.
       final status = await _service.getStatus().timeout(_statusReadTimeout);
-      if (!mounted) return;
+      if (!mounted || generation != _statusReadGeneration) return;
       setState(() {
         _status = status;
         _loading = false;
         _error = null;
       });
     } on PlatformException catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _statusReadGeneration) return;
       setState(() {
         _loading = false;
         _error = error.message ?? '无法读取本地 AI 后端状态';
       });
     } on TimeoutException {
-      if (!mounted) return;
+      if (!mounted || generation != _statusReadGeneration) return;
       setState(() {
         _loading = false;
         _error = '本地模型状态读取超时；仍可直接尝试导入 Gemma 4 E4B。';
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || generation != _statusReadGeneration) return;
       setState(() {
         _loading = false;
         _error = '读取本地 AI 后端状态失败：$error';
@@ -72,10 +74,15 @@ class _LocalAiBackendSettingsTileState
   }
 
   Future<void> _importModel() async {
-    if (_loading || _saving || _importingModel || _loadingModel) {
+    if (_saving || _importingModel || _loadingModel) {
       return;
     }
+    // A pending getModelStatus call must not disable the only import action.
+    // Invalidate its eventual result so a late/stale status cannot overwrite
+    // the authoritative status returned by the Native import operation.
+    _statusReadGeneration++;
     setState(() {
+      _loading = false;
       _importingModel = true;
       _error = null;
     });
@@ -279,10 +286,7 @@ class _LocalAiBackendSettingsTileState
               alignment: Alignment.centerLeft,
               child: OutlinedButton.icon(
                 key: const ValueKey('import-e4b-model'),
-                onPressed: _loading ||
-                        _saving ||
-                        _importingModel ||
-                        _loadingModel
+                onPressed: _saving || _importingModel || _loadingModel
                     ? null
                     : _importModel,
                 icon: _importingModel
