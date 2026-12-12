@@ -212,6 +212,7 @@ Files:
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiBackendSelectionPolicyTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiConversationHistoryPolicyTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiImagePolicyTest.kt
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiMessageInputPolicyTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiModelImportRecoveryTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiModelIntegrityPolicyTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiPendingTurnHolderTest.kt
