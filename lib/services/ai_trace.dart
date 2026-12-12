@@ -109,26 +109,28 @@ class AiTraceEvent {
   final String? nativeErrorCode;
   final String? nativeErrorMessage;
 
-  Map<String, Object?> toJson() => <String, Object?>{
-        'schema_version': 1,
-        'trace_id': traceId,
-        'stage': stage.wireValue,
-        'status': status.wireValue,
-        'occurred_at': occurredAt.toUtc().toIso8601String(),
-        if (durationMs != null) 'duration_ms': durationMs,
-        if (conversationId != null) 'conversation_id': conversationId,
-        if (messageId != null) 'message_id': messageId,
-        if (route != null) 'route': route,
-        if (mode != null) 'mode': mode,
-        if (toolId != null) 'tool_id': toolId,
-        if (backend != null) 'backend': backend,
-        if (modelVersion != null) 'model_version': modelVersion,
-        if (sourceIds.isNotEmpty) 'source_ids': List<String>.unmodifiable(sourceIds),
-        if (errorCode != null) 'error_code': errorCode,
-        if (nativeErrorCode != null) 'native_error_code': nativeErrorCode,
-        if (_boundedNativeErrorMessage(nativeErrorMessage) case final message?)
-          'native_error_message': message,
-      };
+  Map<String, Object?> toJson() {
+    final nativeMessage = _boundedNativeErrorMessage(nativeErrorMessage);
+    return <String, Object?>{
+      'schema_version': 1,
+      'trace_id': traceId,
+      'stage': stage.wireValue,
+      'status': status.wireValue,
+      'occurred_at': occurredAt.toUtc().toIso8601String(),
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (conversationId != null) 'conversation_id': conversationId,
+      if (messageId != null) 'message_id': messageId,
+      if (route != null) 'route': route,
+      if (mode != null) 'mode': mode,
+      if (toolId != null) 'tool_id': toolId,
+      if (backend != null) 'backend': backend,
+      if (modelVersion != null) 'model_version': modelVersion,
+      if (sourceIds.isNotEmpty) 'source_ids': List<String>.unmodifiable(sourceIds),
+      if (errorCode != null) 'error_code': errorCode,
+      if (nativeErrorCode != null) 'native_error_code': nativeErrorCode,
+      if (nativeMessage != null) 'native_error_message': nativeMessage,
+    };
+  }
 }
 
 String? _boundedNativeErrorMessage(String? message) {
