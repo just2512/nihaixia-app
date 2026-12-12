@@ -115,7 +115,7 @@ void main() {
 
   Future<AiProviderConfig> configureImageTask({
     required bool allowImage,
-    required bool inheritTextModel,
+    required bool legacyImageSelection,
     int? contextWindow = 32768,
   }) async {
     final credentialRef =
@@ -130,13 +130,9 @@ void main() {
     await repository.saveProvider(provider);
 
     final selectedModel = AiModelConfig(
-      modelConfigId: inheritTextModel
-          ? 'cloud-image-inherited-text-model'
-          : 'cloud-image-explicit-model',
-      displayName: 'Cloud image runtime model',
-      taskKind: inheritTextModel
-          ? AiTaskKind.textReasoning
-          : AiTaskKind.imageUnderstanding,
+      modelConfigId: 'cloud-image-primary-text-model',
+      displayName: 'Cloud multimodal primary model',
+      taskKind: AiTaskKind.textReasoning,
       runtimeKind: AiRuntimeKind.cloud,
       modelIdentifier: 'provider-image-model-id',
       providerId: provider.providerId,
@@ -146,25 +142,34 @@ void main() {
     );
     await repository.saveModelConfig(selectedModel);
 
-    if (inheritTextModel) {
+    await repository.saveTaskSelection(
+      AiTaskModelSelection(
+        taskKind: AiTaskKind.textReasoning,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfigId: selectedModel.modelConfigId,
+      ),
+    );
+    if (legacyImageSelection) {
+      final legacyImageModel = AiModelConfig(
+        modelConfigId: 'cloud-image-legacy-per-task-model',
+        displayName: 'Legacy Cloud image model',
+        taskKind: AiTaskKind.imageUnderstanding,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'legacy-image-model-id',
+        providerId: provider.providerId,
+        apiProtocolId: AiOpenAiResponsesImageAdapter.protocolIdentifier,
+        contextWindowTokens: contextWindow,
+        maxOutputTokens: 1024,
+      );
+      await repository.saveModelConfig(legacyImageModel);
       await repository.saveTaskSelection(
         AiTaskModelSelection(
-          taskKind: AiTaskKind.textReasoning,
+          taskKind: AiTaskKind.imageUnderstanding,
           selectionMode: AiTaskModelSelectionMode.explicit,
-          modelConfigId: selectedModel.modelConfigId,
+          modelConfigId: legacyImageModel.modelConfigId,
         ),
       );
     }
-    await repository.saveTaskSelection(
-      AiTaskModelSelection(
-        taskKind: AiTaskKind.imageUnderstanding,
-        selectionMode: inheritTextModel
-            ? AiTaskModelSelectionMode.inheritTextReasoning
-            : AiTaskModelSelectionMode.explicit,
-        modelConfigId:
-            inheritTextModel ? null : selectedModel.modelConfigId,
-      ),
-    );
     await consentRepository.saveForProvider(
       provider,
       allowUserText: true,
@@ -202,7 +207,7 @@ void main() {
       };
 
   test('AI preference disabled rejects composition before Vault read', () async {
-    await configureImageTask(allowImage: true, inheritTextModel: false);
+    await configureImageTask(allowImage: true, legacyImageSelection: false);
     final credentialReadsBefore = credentialStorage.readCount;
     aiEnabled.value = false;
     await accessCoordinator.synchronize();
@@ -261,9 +266,9 @@ void main() {
     expect(credentialStorage.readCount, 0);
   });
 
-  test('explicit image model composes through exact preflight and Gateway',
+  test('one primary Cloud multimodal model composes image through exact preflight and Gateway',
       () async {
-    await configureImageTask(allowImage: true, inheritTextModel: false);
+    await configureImageTask(allowImage: true, legacyImageSelection: false);
     final paths = <String>[];
     final bodies = <Map<String, Object?>>[];
     final authorizationHeaders = <String?>[];
@@ -332,8 +337,8 @@ void main() {
     client.close();
   });
 
-  test('inherited text model remains the current Provider and model', () async {
-    await configureImageTask(allowImage: true, inheritTextModel: true);
+  test('image inherits the single primary Cloud Provider and model', () async {
+    await configureImageTask(allowImage: true, legacyImageSelection: true);
     final paths = <String>[];
     final bodies = <Map<String, Object?>>[];
     final client = MockClient((request) async {
@@ -380,7 +385,7 @@ void main() {
     () async {
       await configureImageTask(
         allowImage: true,
-        inheritTextModel: false,
+        legacyImageSelection: false,
         contextWindow: null,
       );
       final paths = <String>[];
@@ -424,7 +429,7 @@ void main() {
     'revoking image consent after preflight blocks generation request',
     () async {
       final provider =
-          await configureImageTask(allowImage: true, inheritTextModel: false);
+          await configureImageTask(allowImage: true, legacyImageSelection: false);
       final paths = <String>[];
       final client = MockClient((request) async {
         paths.add(request.url.path);
@@ -473,7 +478,7 @@ void main() {
     'narrowing image scope after token preflight blocks generation request',
     () async {
       final provider =
-          await configureImageTask(allowImage: true, inheritTextModel: false);
+          await configureImageTask(allowImage: true, legacyImageSelection: false);
       final paths = <String>[];
       final client = MockClient((request) async {
         paths.add(request.url.path);
@@ -525,7 +530,7 @@ void main() {
   );
 
   test('missing image scope blocks token preflight and generation', () async {
-    await configureImageTask(allowImage: false, inheritTextModel: false);
+    await configureImageTask(allowImage: false, legacyImageSelection: false);
     var networkCalls = 0;
     final client = MockClient((request) async {
       networkCalls++;
@@ -566,7 +571,7 @@ void main() {
   test(
     'AI master switch revoked during preflight blocks image generation',
     () async {
-      await configureImageTask(allowImage: true, inheritTextModel: false);
+      await configureImageTask(allowImage: true, legacyImageSelection: false);
       final paths = <String>[];
       final client = MockClient((request) async {
         paths.add(request.url.path);
@@ -614,7 +619,7 @@ void main() {
   test(
     'ai_access revoked during preflight blocks image generation',
     () async {
-      await configureImageTask(allowImage: true, inheritTextModel: false);
+      await configureImageTask(allowImage: true, legacyImageSelection: false);
       final paths = <String>[];
       final client = MockClient((request) async {
         paths.add(request.url.path);
@@ -666,7 +671,7 @@ void main() {
     'Provider endpoint changed during preflight blocks generation request',
     () async {
       final provider =
-          await configureImageTask(allowImage: true, inheritTextModel: false);
+          await configureImageTask(allowImage: true, legacyImageSelection: false);
       final paths = <String>[];
       final client = MockClient((request) async {
         paths.add(request.url.path);

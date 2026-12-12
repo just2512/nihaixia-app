@@ -3528,6 +3528,7 @@ void main() {
       expect(find.text('加载本地模型'), findsNothing);
       expect(find.text('加载 Gemma 4 E4B'), findsNothing);
       expect(find.text('选择并导入模型文件'), findsNothing);
+      expect(find.textContaining('请前往设置'), findsNothing);
       expect(tester.takeException(), isNull);
     });
   });
@@ -7758,7 +7759,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
   );
 
   testWidgets(
-    'explicit Cloud Reranker with missing access coordinator fails closed',
+    'ignores a legacy Cloud Reranker selection and keeps deterministic ranking',
     (tester) async {
       const providerId = 'screen-reranker-no-coordinator-provider';
       const modelConfigId = 'screen-reranker-no-coordinator-model';
@@ -7848,7 +7849,8 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
         LocalAiInterviewScreen.testDefaultRerankerTaskUnconfigured = false;
         await configureExplicitCloudSelection();
 
-        // No AiRuntimeAccessCoordinatorScope is installed by this test.
+        // The legacy selection remains in SQLite, but production must not
+        // construct a Cloud Reranker or require its runtime access coordinator.
         await tester.pumpWidget(
           MaterialApp(
             home: LocalAiInterviewScreen(
@@ -7869,19 +7871,15 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
         await tester.tap(find.byTooltip('发送'));
         await _pumpUntilFoundWithIo(
           tester,
-          find.textContaining('Reranker 排序未能完成'),
+          find.textContaining('已收到你的描述：桂枝汤的组成有哪些？'),
         );
 
         expect(
           service.sentTexts,
-          isEmpty,
-          reason: '显式 Cloud Reranker 缺少 Access Coordinator 时不得静默回退。',
+          contains('桂枝汤的组成有哪些？'),
+          reason: '旧数据库中的 Cloud Reranker 选择必须被忽略，知识排序继续使用 App 确定性逻辑。',
         );
-        expect(find.textContaining('Reranker 排序未能完成'), findsOneWidget);
-        expect(
-          find.textContaining('未自动切换到其他排序方式或模型'),
-          findsOneWidget,
-        );
+        expect(find.textContaining('Reranker 排序未能完成'), findsNothing);
         expect(tester.takeException(), isNull);
       } finally {
         LocalAiInterviewScreen.testDefaultRerankerTaskUnconfigured = true;

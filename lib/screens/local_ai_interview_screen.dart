@@ -19,7 +19,6 @@ import '../services/ai_trace_runtime.dart';
 import '../services/local_ai_attachment_store.dart';
 import '../services/assistant_knowledge_context.dart';
 import '../services/ai_cloud_embedding_app_retrieval.dart';
-import '../services/ai_embedding_index_build_service.dart';
 import '../services/ai_cloud_reranker_app_integration.dart';
 import '../services/ai_runtime_access_coordinator.dart';
 import '../services/ai_cloud_reasoning_app_runtime.dart';
@@ -472,10 +471,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   bool _cloudAudioTaskSelected = false;
   int _cloudMediaSelectionRevision = 0;
   AiCloudEmbeddingAppRetrieval? _cloudEmbeddingAppRetrieval;
-  AiEmbeddingIndexBuildProgress? _embeddingIndexBuildProgress;
   bool _embeddingAppInitializationPending = false;
   Future<void>? _embeddingAppInitialization;
-  AiCloudRerankerAppIntegration? _cloudRerankerAppIntegration;
   Future<void> _taskStateWrite = Future<void>.value();
   final Set<String> _persistedDiagnosisTaskIds = <String>{};
   LocalAiTranscriptRestoreResult? _pendingHistoryRestore;
@@ -1274,13 +1271,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       return;
     }
     _embeddingAppInitializationPending = false;
-    setState(() {
-      _embeddingIndexBuildProgress = const AiEmbeddingIndexBuildProgress(
-        phase: AiEmbeddingIndexBuildPhase.preparing,
-        sourceCount: 0,
-        completedBatches: 0,
-      );
-    });
     final future = _initializeEmbeddingIndexInBackground();
     _embeddingAppInitialization = future;
     unawaited(future.whenComplete(() {
@@ -1295,68 +1285,31 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     try {
       created = await AiCloudEmbeddingAppRetrieval.createIfConfigured(
         accessCoordinator: _aiRuntimeAccessCoordinator,
-        onIndexBuildProgress: (progress) {
-          if (!mounted) return;
-          setState(() {
-            _embeddingIndexBuildProgress =
-                progress.phase == AiEmbeddingIndexBuildPhase.completed
-                    ? null
-                    : progress;
-          });
-        },
       );
       if (!mounted) {
         created?.dispose();
         return;
       }
-      if (created == null) {
-        setState(() => _embeddingIndexBuildProgress = null);
-        return;
-      }
+      if (created == null) return;
       _cloudEmbeddingAppRetrieval = created;
       final indexReady = await created.prepareIndexForBackground();
       if (!mounted) {
         created.dispose();
         return;
       }
-      if (indexReady) {
-        setState(() => _embeddingIndexBuildProgress = null);
-      } else {
-        created.startPendingIndexBuild();
-      }
+      if (!indexReady) created.startPendingIndexBuild();
     } on Object {
-      if (!mounted) return;
-      setState(() {
-        _embeddingIndexBuildProgress = const AiEmbeddingIndexBuildProgress(
-          phase: AiEmbeddingIndexBuildPhase.failed,
-          sourceCount: 0,
-          completedBatches: 0,
-        );
-      });
+      // Index initialization is opportunistic and never blocks or interrupts
+      // the current conversation. A subsequent turn can retry the setup.
     }
   }
 
   Future<AiCloudRerankerAppIntegration?> _cloudRerankerForTurn() async {
-    final injected = widget.testCloudRerankerAppIntegration;
-    if (injected != null) return injected;
-    if (LocalAiInterviewScreen.testDefaultRerankerTaskUnconfigured == true) {
-      return null;
-    }
-    final existing = _cloudRerankerAppIntegration;
-    if (existing != null) return existing;
-
-    // Resolve persisted selection even when the scope is absent. An explicit
-    // Cloud selection must fail closed at the shared access boundary; only an
-    // absent or deterministic-unconfigured selection may keep legacy ranking.
-    final created = await AiCloudRerankerAppIntegration.createIfConfigured(
-      accessCoordinator: _aiRuntimeAccessCoordinator,
-    );
-    if (!mounted) {
-      created?.dispose();
-      return null;
-    }
-    if (created != null) _cloudRerankerAppIntegration = created;
-    return created;
+    // Production knowledge ranking is App-owned and deterministic. Ignore
+    // legacy persisted Cloud Reranker rows; no third model or remote rerank
+    // request is part of the fixed Local/Cloud model architecture.
+    // The injected integration remains a narrow test seam only.
+    return widget.testCloudRerankerAppIntegration;
   }
 
   Future<AssistantKnowledgeContextResult> _retrieveKnowledgeWithTrace(
@@ -1607,34 +1560,33 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       throw ArgumentError('AI_CLOUD_MEDIA_TASK_KIND_UNSUPPORTED');
     }
 
+    // Text, image and audio all use the single primary Cloud model. This
+    // preflight only decides whether to expose the Cloud media path; the
+    // invocation resolver revalidates provider, credential and protocol.
     final repository = AiModelConfigRepository();
-    final selection = await repository.getTaskSelection(taskKind);
-    if (selection == null) return false;
-
-    final AiModelConfig? model;
-    if (selection.selectionMode == AiTaskModelSelectionMode.explicit) {
-      final id = selection.modelConfigId;
-      if (id == null || id.trim().isEmpty) return true;
-      model = await repository.getModelConfig(id);
-    } else if (selection.selectionMode ==
-        AiTaskModelSelectionMode.inheritTextReasoning) {
-      final textSelection =
-          await repository.getTaskSelection(AiTaskKind.textReasoning);
-      if (textSelection == null ||
-          textSelection.selectionMode != AiTaskModelSelectionMode.explicit) {
-        return true;
-      }
-      final id = textSelection.modelConfigId;
-      if (id == null || id.trim().isEmpty) return true;
-      model = await repository.getModelConfig(id);
-    } else {
-      return true;
+    final textSelection =
+        await repository.getTaskSelection(AiTaskKind.textReasoning);
+    if (textSelection?.selectionMode != AiTaskModelSelectionMode.explicit) {
+      return false;
     }
-
-    // Missing/disabled referenced models fail closed through the selected
-    // Cloud AppRuntime resolver; they must not be mistaken for no selection.
-    if (model == null || !model.enabled) return true;
-    return model.runtimeKind == AiRuntimeKind.cloud;
+    final id = textSelection!.modelConfigId;
+    if (id == null || id.trim().isEmpty) return false;
+    final model = await repository.getModelConfig(id);
+    if (model == null ||
+        !model.enabled ||
+        model.runtimeKind != AiRuntimeKind.cloud ||
+        model.providerId == null ||
+        model.providerId!.trim().isEmpty) {
+      return false;
+    }
+    final provider = await repository.getProvider(model.providerId!);
+    // The currently registered Cloud Image/Audio adapters share the OpenAI
+    // Responses model contract. A text-only protocol must not be advertised
+    // as multimodal just because it is a Cloud TextReasoning model.
+    return provider != null &&
+        provider.enabled &&
+        provider.protocolAdapterId == 'openai-responses' &&
+        model.apiProtocolId == 'openai-responses-v1';
   }
 
   Future<void> _refreshCloudMediaTaskSelections() async {
@@ -11663,7 +11615,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     _aiRuntimeAccessCoordinator?.removeListener(_handleAiRuntimeAccessChanged);
     _cloudReasoningAppRuntime?.dispose();
     _cloudEmbeddingAppRetrieval?.dispose();
-    _cloudRerankerAppIntegration?.dispose();
     _inputController.dispose();
     if (_ownsScrollController) _scrollController.dispose();
     super.dispose();
@@ -11824,8 +11775,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             if (_confirmedDraft != null)
               _buildConfirmedDraftPanel(context),
             ..._messages.map((message) => _InterviewMessageBubble(message: message)),
-            if (_embeddingIndexBuildProgress != null)
-              _buildEmbeddingIndexProgress(context),
             if (_sending || _extracting)
               _InterviewMessageBubble(
                 message: _InterviewMessage(
@@ -12037,83 +11986,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           );
         },
       ),
-      ),
-    );
-  }
-
-  Widget _buildEmbeddingIndexProgress(BuildContext context) {
-    final progress = _embeddingIndexBuildProgress!;
-    final scheme = Theme.of(context).colorScheme;
-    final phase = progress.phase;
-    String message = '';
-    double? value;
-    switch (phase) {
-      case AiEmbeddingIndexBuildPhase.preparing:
-        message =
-            '正在准备本地知识库组件；首次使用需要自动下载约 165 MB，已有有效文件会直接复用。本次回答先使用现有经典检索。';
-        value = null;
-        break;
-      case AiEmbeddingIndexBuildPhase.chunking:
-        final total = progress.sourceCount;
-        final completed = progress.completedSources;
-        message =
-            '正在拆分知识来源并计算精确 Token：$completed/$total 个来源；当前对话不等待全库索引。';
-        value = total > 0
-            ? (completed / total).clamp(0.0, 1.0).toDouble()
-            : null;
-        break;
-      case AiEmbeddingIndexBuildPhase.embedding:
-        final total = progress.totalBatches ?? 0;
-        final completed = progress.completedBatches;
-        message = total > 0
-            ? '本地向量索引后台构建中：$completed/$total 批；当前回答不等待全库索引。'
-            : '本地向量索引后台构建中；当前回答不等待全库索引。';
-        value = total > 0
-            ? (completed / total).clamp(0.0, 1.0).toDouble()
-            : null;
-        break;
-      case AiEmbeddingIndexBuildPhase.sealing:
-        message = '正在校验并启用本地知识库索引；对话可以继续使用。';
-        value = null;
-        break;
-      case AiEmbeddingIndexBuildPhase.completed:
-        message = '本地知识库索引已就绪。';
-        value = 1;
-        break;
-      case AiEmbeddingIndexBuildPhase.failed:
-        message = '本地向量索引构建失败；当前回答仍使用现有经典检索，后续提问会重新尝试。';
-        value = null;
-        break;
-    }
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        AppSpacing.sm,
-        AppSpacing.lg,
-        0,
-      ),
-      padding: const EdgeInsets.all(AppSpacing.sm),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            message,
-            style: TextStyle(
-              color: scheme.onSurfaceVariant,
-              fontSize: AppType.caption,
-              height: 1.4,
-            ),
-          ),
-          if (phase != AiEmbeddingIndexBuildPhase.failed) ...[
-            const SizedBox(height: AppSpacing.xs),
-            LinearProgressIndicator(value: value, minHeight: 3),
-          ],
-        ],
       ),
     );
   }
@@ -12428,10 +12300,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     final message = ready
         ? 'Gemma 4 E4B 正在运行：$backendLabel。'
         : installed
-            ? 'Gemma 4 E4B 已导入；请前往设置 → AI 运行方式 → 本地 AI → 本地模型配置加载。'
+            ? 'Gemma 4 E4B 已导入，当前未运行。'
             : status?.fileExists == true
-                ? '检测到 E4B 文件异常；请前往本地模型配置重新导入。'
-                : '请前往设置 → AI 运行方式 → 本地 AI → 本地模型配置导入 Gemma 4 E4B。';
+                ? 'Gemma 4 E4B 文件校验异常。'
+                : 'Gemma 4 E4B 尚未导入。';
 
     return Container(
       width: double.infinity,

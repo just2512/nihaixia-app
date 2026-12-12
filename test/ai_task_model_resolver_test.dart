@@ -315,7 +315,137 @@ void main() {
     expect(reResolved.modelConfig?.modelConfigId, 'cloud-text-2');
   });
 
-  test('explicit Audio selection resolves its own Cloud model and credential', () async {
+  test('one Cloud multimodal model supplies Image and Audio without task selections', () async {
+    final credentialRef = await saveCredential();
+    await saveProvider(
+      credentialRef: credentialRef,
+      protocolAdapterId: 'openai-responses',
+    );
+    await repository.saveModelConfig(
+      AiModelConfig(
+        modelConfigId: 'cloud-text-1',
+        displayName: 'Cloud multimodal',
+        taskKind: AiTaskKind.textReasoning,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'multimodal-model-id',
+        providerId: 'provider-1',
+        apiProtocolId: 'openai-responses-v1',
+        contextWindowTokens: 32768,
+        maxOutputTokens: 4096,
+      ),
+    );
+    await repository.saveTaskSelection(
+      AiTaskModelSelection(
+        taskKind: AiTaskKind.textReasoning,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfigId: 'cloud-text-1',
+      ),
+    );
+
+    final image = await resolver.resolve(AiTaskKind.imageUnderstanding);
+    final audio = await resolver.resolve(AiTaskKind.audioUnderstanding);
+    for (final resolved in [image, audio]) {
+      expect(resolved.selectionMode,
+          AiTaskModelSelectionMode.inheritTextReasoning);
+      expect(resolved.modelConfig?.modelConfigId, 'cloud-text-1');
+      expect(resolved.modelConfig?.taskKind, AiTaskKind.textReasoning);
+      expect(resolved.provider?.protocolAdapterId, 'openai-responses');
+      expect(resolved.protocolId, 'openai-responses-v1');
+    }
+
+    // Historical per-modality configuration must not override the one
+    // selected Cloud multimodal model.
+    await repository.saveModelConfig(
+      AiModelConfig(
+        modelConfigId: 'legacy-cloud-image',
+        displayName: 'Legacy image model',
+        taskKind: AiTaskKind.imageUnderstanding,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'legacy-image-id',
+        providerId: 'provider-1',
+        apiProtocolId: 'openai-responses-v1',
+        maxOutputTokens: 2048,
+      ),
+    );
+    await repository.saveTaskSelection(
+      AiTaskModelSelection(
+        taskKind: AiTaskKind.imageUnderstanding,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfigId: 'legacy-cloud-image',
+      ),
+    );
+    final imageAfterLegacySelection =
+        await resolver.resolve(AiTaskKind.imageUnderstanding);
+    expect(imageAfterLegacySelection.modelConfig?.modelConfigId, 'cloud-text-1');
+    expect(imageAfterLegacySelection.selectionMode,
+        AiTaskModelSelectionMode.inheritTextReasoning);
+  });
+
+  test('Cloud Embedding and Reranker selections cannot replace App-owned retrieval', () async {
+    final credentialRef = await saveCredential();
+    await saveProvider(credentialRef: credentialRef);
+    await repository.saveModelConfig(
+      AiModelConfig(
+        modelConfigId: 'legacy-cloud-embedding',
+        displayName: 'Legacy Cloud Embedding',
+        taskKind: AiTaskKind.embedding,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'legacy-embedding-model',
+        providerId: 'provider-1',
+        apiProtocolId: 'legacy-embedding-v1',
+        maxInputTokens: 512,
+        embeddingDimension: 768,
+        embeddingNormalization: 'l2',
+        maxBatchItems: 1,
+      ),
+    );
+    await repository.saveTaskSelection(
+      AiTaskModelSelection(
+        taskKind: AiTaskKind.embedding,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfigId: 'legacy-cloud-embedding',
+      ),
+    );
+    await repository.saveModelConfig(
+      AiModelConfig(
+        modelConfigId: 'legacy-cloud-reranker',
+        displayName: 'Legacy Cloud Reranker',
+        taskKind: AiTaskKind.reranking,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'legacy-reranker-model',
+        providerId: 'provider-1',
+        apiProtocolId: 'ordered-candidate-ids-v1',
+        maxInputTokens: 512,
+        maxCandidates: 8,
+        maxCandidateTokens: 256,
+        outputProtocolId: 'ordered-candidate-ids-v1',
+      ),
+    );
+    await repository.saveTaskSelection(
+      AiTaskModelSelection(
+        taskKind: AiTaskKind.reranking,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfigId: 'legacy-cloud-reranker',
+      ),
+    );
+
+    final embedding = await resolver.resolve(AiTaskKind.embedding);
+    final reranking = await resolver.resolve(AiTaskKind.reranking);
+
+    expect(
+      embedding.selectionMode,
+      AiTaskModelSelectionMode.deterministicUnconfigured,
+    );
+    expect(embedding.modelConfig, isNull);
+    expect(
+      reranking.selectionMode,
+      AiTaskModelSelectionMode.deterministicUnconfigured,
+    );
+    expect(reranking.modelConfig, isNull);
+
+  });
+
+  test('legacy Audio model selection is ignored without a primary Text model', () async {
     final credentialRef = await saveCredential();
     await saveProvider(
       credentialRef: credentialRef,
@@ -342,17 +472,16 @@ void main() {
       ),
     );
 
-    final resolved = await resolver.resolve(AiTaskKind.audioUnderstanding);
-
-    expect(resolved.requestedTaskKind, AiTaskKind.audioUnderstanding);
-    expect(resolved.selectionMode, AiTaskModelSelectionMode.explicit);
-    expect(resolved.modelConfig?.taskKind, AiTaskKind.audioUnderstanding);
-    expect(resolved.modelConfig?.modelConfigId, 'cloud-audio-1');
-    expect(resolved.modelConfig?.modelIdentifier, 'audio-model-id');
-    expect(resolved.provider?.providerId, 'provider-1');
-    expect(resolved.credentialRef, credentialRef);
-    expect(resolved.adapterId, 'openai-responses');
-    expect(resolved.protocolId, 'openai-responses-v1');
+    await expectLater(
+      resolver.resolve(AiTaskKind.audioUnderstanding),
+      throwsA(
+        isA<AiTaskModelResolutionException>().having(
+          (error) => error.code,
+          'code',
+          'AI_MODEL_NOT_CONFIGURED',
+        ),
+      ),
+    );
   });
 
   test('inheritance without a current text model fails instead of guessing', () async {
@@ -526,7 +655,7 @@ void main() {
     );
   });
 
-  test('explicit selection pointing to a different task kind fails closed', () async {
+  test('legacy explicit Image model row cannot become a second primary model', () async {
     final credentialRef = await saveCredential();
     await saveProvider(credentialRef: credentialRef);
     await repository.saveModelConfig(cloudText());
@@ -547,7 +676,7 @@ void main() {
         isA<AiTaskModelResolutionException>().having(
           (error) => error.code,
           'code',
-          'AI_MODEL_TASK_KIND_MISMATCH',
+          'AI_MODEL_NOT_CONFIGURED',
         ),
       ),
     );

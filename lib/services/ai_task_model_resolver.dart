@@ -97,6 +97,59 @@ class AiTaskModelResolver {
     if (override != null && override.taskKind == taskKind) {
       return override;
     }
+
+    // Knowledge vectors are App-owned Local EmbeddingGemma 2; a legacy
+    // persisted Cloud Embedding/Reranker selection must never override that
+    // fixed path or replace the deterministic evidence ranker.
+    // Knowledge retrieval is App-owned: production injects its fixed Local
+    // EmbeddingGemma 2 selection through the override above. Never resolve a
+    // persisted Embedding or Reranker task row into another model/runtime.
+    if (taskKind == AiTaskKind.reranking) {
+      return null;
+    }
+    if (taskKind == AiTaskKind.embedding) {
+      final legacySelection =
+          await _repository.getTaskSelection(AiTaskKind.embedding);
+      if (legacySelection?.selectionMode !=
+          AiTaskModelSelectionMode.explicit) {
+        return null;
+      }
+      final modelId = legacySelection!.modelConfigId;
+      final model = modelId == null || modelId.trim().isEmpty
+          ? null
+          : await _repository.getModelConfig(modelId);
+      // Keep the established explicit Local asset path and its fail-closed
+      // validation. Ignore Cloud Embedding records; App production injects
+      // its pinned EmbeddingGemma 2 override before reaching this branch.
+      if (model != null && model.runtimeKind == AiRuntimeKind.cloud) {
+        return null;
+      }
+      return legacySelection;
+    }
+
+    // Text, image and audio share exactly one primary model in both runtimes.
+    // A stale per-modality row cannot become a second model. If there is no
+    // explicitly selected primary text model, media resolution stays absent.
+    if (taskKind == AiTaskKind.imageUnderstanding ||
+        taskKind == AiTaskKind.audioUnderstanding) {
+      final textSelection =
+          await _repository.getTaskSelection(AiTaskKind.textReasoning);
+      if (textSelection?.selectionMode ==
+          AiTaskModelSelectionMode.explicit) {
+        return AiTaskModelSelection(
+          taskKind: taskKind,
+          selectionMode: AiTaskModelSelectionMode.inheritTextReasoning,
+        );
+      }
+      // Preserve an explicit historical inherit marker only to fail closed
+      // when the primary model is missing; ignore stale per-modality model IDs.
+      final legacySelection = await _repository.getTaskSelection(taskKind);
+      return legacySelection?.selectionMode ==
+              AiTaskModelSelectionMode.inheritTextReasoning
+          ? legacySelection
+          : null;
+    }
+
     return _repository.getTaskSelection(taskKind);
   }
 
