@@ -1162,7 +1162,7 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                       decoration: const InputDecoration(labelText: '显示名称'),
                       validator: _required,
                     ),
-                    if (widget._runtimeScope != AiRuntimeKind.cloud)
+                    if (widget._runtimeScope == null)
                       DropdownButtonFormField<AiTaskKind>(
                         key: const ValueKey('model-task-kind'),
                         value: task,
