@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -20,6 +22,8 @@ class LocalAiBackendSettingsTile extends StatefulWidget {
 
 class _LocalAiBackendSettingsTileState
     extends State<LocalAiBackendSettingsTile> {
+  static const Duration _statusReadTimeout = Duration(seconds: 8);
+
   late final LocalAiService _service = widget.service ?? LocalAiService();
 
   LocalAiModelStatus? _status;
@@ -37,7 +41,9 @@ class _LocalAiBackendSettingsTileState
 
   Future<void> _refreshStatus() async {
     try {
-      final status = await _service.getStatus();
+      // Native status is serialized with model inference/index work. Do not
+      // leave the only E4B import entry disabled indefinitely behind that queue.
+      final status = await _service.getStatus().timeout(_statusReadTimeout);
       if (!mounted) return;
       setState(() {
         _status = status;
@@ -49,6 +55,12 @@ class _LocalAiBackendSettingsTileState
       setState(() {
         _loading = false;
         _error = error.message ?? '无法读取本地 AI 后端状态';
+      });
+    } on TimeoutException {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '本地模型状态读取超时；仍可直接尝试导入 Gemma 4 E4B。';
       });
     } catch (error) {
       if (!mounted) return;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -76,6 +78,50 @@ void main() {
         containsAllInOrder(['getModelStatus', 'importModel']));
     expect(find.text('Gemma 4 E4B 已导入并通过文件校验。'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'keeps E4B import available when Native model status remains queued',
+      (tester) async {
+    final calls = <MethodCall>[];
+    final pendingStatus = Completer<Map<String, Object?>?>();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'getModelStatus') return pendingStatus.future;
+      if (call.method == 'importModel') return modelStatus();
+      throw PlatformException(code: 'unexpected_method', message: call.method);
+    });
+
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: LocalAiBackendSettingsTile())),
+    );
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pump();
+
+    expect(
+      find.text('本地模型状态读取超时；仍可直接尝试导入 Gemma 4 E4B。'),
+      findsOneWidget,
+    );
+    final importButton = tester.widget<OutlinedButton>(
+      find.byKey(const ValueKey('import-e4b-model')),
+    );
+    expect(importButton.onPressed, isNotNull);
+
+    await tester.tap(find.byKey(const ValueKey('import-e4b-model')));
+    await tester.pumpAndSettle();
+
+    expect(
+      calls.map((call) => call.method),
+      containsAllInOrder(['getModelStatus', 'importModel']),
+    );
+    expect(find.text('Gemma 4 E4B 已导入并通过文件校验。'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // The timed-out native Future can finish later; it must not re-disable
+    // the import surface or overwrite the successful import state.
+    pendingStatus.complete(modelStatus(installed: false, fileExists: false));
+    await tester.pump();
+    expect(find.text('Gemma 4 E4B 已导入并通过文件校验。'), findsOneWidget);
   });
 
   testWidgets(
