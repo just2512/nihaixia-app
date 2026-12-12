@@ -1464,6 +1464,17 @@ class MainActivity : FlutterActivity() {
         recreateCurrentConversationFromHistory()
     }
 
+    /**
+     * Best-effort current KV-cache size used only to budget App-provided text.
+     * A failed probe falls back to the last observation and never blocks a turn.
+     */
+    private fun observedConversationTokensForBudget(): Int? =
+        try {
+            aiConversation?.getTokenCount()
+        } catch (_: Exception) {
+            conversationTokenObservation.tokenCount
+        }
+
     private fun sendLocalReasoningMessage(
         conversationId: Long,
         requestId: String,
@@ -1482,7 +1493,9 @@ class MainActivity : FlutterActivity() {
             userText = text,
             context = context,
             sessionStateContext = sessionStateContext,
-            reasoningContext = reasoningContext
+            reasoningContext = reasoningContext,
+            maxContextTokens = modelContextLimitObservation.maxContextTokens,
+            currentConversationTokens = observedConversationTokensForBudget()
         )
         // Generate the structured envelope without committing it to the completed
         // transcript. The old KV conversation is immediately replaced below.
@@ -1543,7 +1556,10 @@ class MainActivity : FlutterActivity() {
             userText = text,
             context = context,
             sessionStateContext = sessionStateContext,
-            reasoningContext = reasoningContext
+            reasoningContext = reasoningContext,
+            maxContextTokens = modelContextLimitObservation.maxContextTokens,
+            currentConversationTokens = observedConversationTokensForBudget(),
+            additionalReservedTokens = 512
         )
         val contents = when (attachmentType) {
             "image" -> {
