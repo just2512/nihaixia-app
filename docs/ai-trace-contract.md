@@ -71,7 +71,7 @@
 
 不适用的阶段写 `NOT_APPLICABLE`；尚未开始写 `NOT_STARTED`；明确完成写 `SUCCEEDED`；明确失败写 `FAILED`；超时、进程中断、Native Future 未完成或跨层 ID 不匹配写 `UNKNOWN`。不得把 UNKNOWN 映射为 FAILED 或 SUCCEEDED。
 
-事件字段沿用 `AiTraceEvent`：schema_version、trace_id、stage、status、occurred_at、duration_ms、conversation_id、message_id、route、mode、tool_id、backend、model_version、source_ids、error_code。error_code 必须是稳定枚举/allowlist，不能写入异常原文。
+事件字段沿用 `AiTraceEvent`：schema_version、trace_id、stage、status、occurred_at、duration_ms、conversation_id、message_id、route、mode、tool_id、backend、model_version、source_ids、error_code；仅 Native 推理异常的 Debug TRACE 可额外包含可选 `native_error_code` / `native_error_message`，遵守第 11 节限长与本地存储约束。error_code 必须是稳定枚举/allowlist，不能写入异常原文。
 
 ## 5. 隐私与存储
 
