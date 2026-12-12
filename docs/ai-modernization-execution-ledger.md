@@ -6299,3 +6299,14 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Production reranker callsite:** LocalAiInterviewScreen returns only its test-injected reranker seam; it no longer creates AiCloudRerankerAppIntegration from persisted task rows. A regression retains a legacy Cloud Reranker row and proves the turn still answers using deterministic App ranking. The chat E4B status indicator is read-only and contains no separate Settings navigation instruction.
 - **Unchanged:** Local E4B configuration, E4B runtime, native model exclusivity, database schema, entitlement checks, credential vault, provider consent, adapter request contracts and unsupported-protocol fail-closed behavior.
 
+## 226. 2026-12-12 Crash-resumable Local Embedding index
+
+- **Task:** LOCAL-EMBEDDING-INDEX-RESUME-20261212; Remote owns store/builder/retrieval, regression tests, docs and CI. Local owns Find N2 kill/relaunch/elapsed-time acceptance.
+- **Baseline:** master@f4c13eda7e65799f130d16ee00e83c0e3ea840d9; independent branch feat/resumable-local-embedding-index-20261212.
+- **Restart identity:** deterministic generation ID covers Local model config/fingerprint, dimension/normalization, tokenizer, full source snapshot hash, chunker version and index schema version.
+- **Upgrade compatibility:** retrieval discovers an unfinished BUILDING/VALIDATING generation by complete identity, including old timestamp-based generation IDs. If several match, the one with the most committed vectors is selected.
+- **Resume contract:** reads durable vectors from BUILDING/VALIDATING, verifies exact reconstructed source/chunk metadata and contiguous prefix, reuses only verified rows, and submits only missing chunks. A full VALIDATING generation goes directly to atomic activation without re-embedding. Corrupt/non-prefix records fail closed.
+- **Preserved:** SQLite vector/index schema, Float32 vectors, model bytes/SHA, tokenizer/512-token contract, 768-dimensional L2 vectors, maxBatchItems=1, Native E4B/Embedding mutual exclusion, checksum and prior ACTIVE generation.
+- **Tests:** close/reopen DB with one committed legacy timestamp batch and assert only remaining 3 chunks embed; close/reopen a fully VALIDATING generation and assert zero embedding calls before activation.
+- **Lifecycle limit:** the background Future stops if Android terminates the process. Committed transactions remain persisted and resume on next app entry; this does not claim OS background execution after force-stop and adds no WorkManager/notification/service dependency.
+
