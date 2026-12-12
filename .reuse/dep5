@@ -1337,3 +1337,13 @@ Files:
  docs/tasks/LICENSE-ISSUER-ENV-PASSPHRASE-20261210.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored task record for local-only environment-based offline issuer passphrase input; no key or passphrase material is stored.
+
+Files:
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiInferenceReadinessPolicy.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored E4B Native inference readiness policy / focused JVM regression; no third model or license grant change. Ownership evidence remains required.
+
+Files:
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiInferenceReadinessPolicyTest.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored E4B Native inference readiness policy / focused JVM regression; no third model or license grant change. Ownership evidence remains required.
