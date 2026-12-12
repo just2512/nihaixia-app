@@ -536,6 +536,10 @@ void main() {
     // Advance the route without waiting for that ticker to stop.
     await tester.pump(const Duration(milliseconds: 500));
     await tester.pump();
+    // The Native status query may remain queued behind a long-running AI task.
+    // Advance the bounded timeout so the route test leaves no pending fake timer.
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pump();
 
     expect(find.text('本地 AI 模型配置'), findsOneWidget);
     expect(find.text('本地模型配置'), findsWidgets);
