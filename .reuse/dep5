@@ -1358,3 +1358,13 @@ Files:
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiInferenceErrorMessagePolicyTest.kt
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored focused JVM regression for Native inference error-message preservation.
+
+Files:
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/StructuredReasoningResponsePromptPolicy.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored isolated system-prompt rule for the existing structured response contract; no schema or runtime capability expansion.
+
+Files:
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/StructuredReasoningResponsePromptPolicyTest.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Focused JVM regression for the existing E4B structured-response system prompt rule.
