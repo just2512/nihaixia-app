@@ -302,15 +302,20 @@ class _AdaptiveHomeNavigationState extends State<AdaptiveHomeNavigation> {
 
         // 收起态：菜单栏彻底消失，内容全屏；仅左边缘 1/3 处留微小展开按钮。
         if (_railCollapsed) {
-          return Stack(
-            children: [
-              Positioned.fill(child: _buildFullWindowScreens()),
-              Positioned(
-                left: 0,
-                top: screenSize.height * 0.33,
-                child: _buildExpandButton(),
-              ),
-            ],
+          // Keep a root Scaffold even when the rail is hidden. SettingsScreen
+          // intentionally disables its own resize while hosted in this tab;
+          // without this outer Scaffold the IME covers its focused token field.
+          return Scaffold(
+            body: Stack(
+              children: [
+                Positioned.fill(child: _buildFullWindowScreens()),
+                Positioned(
+                  left: 0,
+                  top: screenSize.height * 0.33,
+                  child: _buildExpandButton(),
+                ),
+              ],
+            ),
           );
         }
 
