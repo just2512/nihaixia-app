@@ -671,13 +671,67 @@ void main() {
     expect(await store.getGeneration('generation-duplicate-source'), isNull);
   });
 
+  test('releases the Local Embedding runtime after a failed batch', () async {
+    final localModel = _localResolved();
+    var batchCalls = 0;
+    var localRuntimeReleaseCalls = 0;
+    final builder = AiEmbeddingIndexBuildService(
+      store: store,
+      resolveEmbeddingModel: () async => localModel,
+      releaseLocalRuntime: () async {
+        localRuntimeReleaseCalls++;
+      },
+      embedLocalBatch: ({required request}) async {
+        batchCalls++;
+        if (batchCalls == 2) {
+          throw StateError('LOCAL_EMBEDDING_SECOND_BATCH_FAILED');
+        }
+        return _localResponse(request, resolved: localModel);
+      },
+      tokenCounter: _FixedTokenCounter(
+        tokenizerId: 'embeddinggemma_sentencepiece',
+        tokenizerRevision: '8c9f652b5233a80313d5c848f3656e492cf0397f',
+      ),
+      chunker: AiEmbeddingChunker(maxCodeUnits: 4),
+    );
+
+    await expectLater(
+      builder.build(
+        generationId: 'generation-local-failed',
+        sources: [
+          _source(sourceId: 'source-b'),
+          _source(sourceId: 'source-a'),
+        ],
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'LOCAL_EMBEDDING_SECOND_BATCH_FAILED',
+        ),
+      ),
+    );
+
+    expect(batchCalls, 2);
+    expect(localRuntimeReleaseCalls, 1);
+    expect(
+      (await store.getGeneration('generation-local-failed'))!.status,
+      AiEmbeddingIndexGenerationStatus.failed,
+    );
+    expect(await store.loadActiveSnapshot(), isNull);
+  });
+
   test('builds and activates Local Embedding generations through the existing index store', () async {
     final localModel = _localResolved();
     final localRequests = <AiLocalEmbeddingRequest>[];
     final progress = <AiEmbeddingIndexBuildProgress>[];
+    var localRuntimeReleaseCalls = 0;
     final builder = AiEmbeddingIndexBuildService(
       store: store,
       resolveEmbeddingModel: () async => localModel,
+      releaseLocalRuntime: () async {
+        localRuntimeReleaseCalls++;
+      },
       embedLocalBatch: ({required request}) async {
         localRequests.add(request);
         return _localResponse(request, resolved: localModel);
@@ -704,6 +758,9 @@ void main() {
     expect(result.generation.modelFingerprint, _localFingerprint);
     expect(result.generation.dimension, 2);
     expect(result.batchCount, 2);
+    // maxBatchItems remains one, but Native initialization/release occurs once
+    // for the complete generation rather than once for each chunk.
+    expect(localRuntimeReleaseCalls, 1);
     expect(
       progress.map((item) => item.phase),
       [

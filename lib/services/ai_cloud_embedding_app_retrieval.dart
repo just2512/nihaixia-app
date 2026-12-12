@@ -237,6 +237,7 @@ class AiCloudEmbeddingAppRetrieval {
       taskModelResolver: resolver,
       gateway: gateway,
       tokenCounter: localCounter,
+      releaseLocalRuntime: localAiService.releaseEmbeddingModel,
       chunker: chunker,
     );
 

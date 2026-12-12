@@ -786,3 +786,13 @@ E4B 与 EmbeddingGemma 2 是本地唯一模型资产。不得让用户选择本�
 6. **失败保持原子性。** 失败构建不得激活不完整 generation，旧 ACTIVE generation 保持可用；失败状态对用户可见，后续自然用户轮次重新核验前置条件。不得增加自动重试循环、备用模型、Cloud Embedding 替代或静默 fallback。
 
 该时序只消除全量向量化对本轮答复的同步阻塞；不缩减知识覆盖、不改变候选证据、来源追溯、确定性排序或现有安全门禁。Find N2 首问耗时、下载/复用、后台构建、后续向量检索和 Native 资源竞争仍须按唯一设备交接单提供真实 TRACE。
+ 
+
+## 22. 2026-12-12 Local Embedding runtime reuse across one index generation
+
+- The fixed Local Embedding model remains exclusive with the E4B Native runtime; do not increase the fixed maxBatchItems=1 limit or keep both models resident.
+- During one Local index-generation build, sequential batch calls reuse the already initialized Embedding Engine when model/asset identity is unchanged. The shared Native process executor continues to serialize every Embedding and E4B operation.
+- AiEmbeddingIndexBuildService owns the build-scoped lifecycle: it releases the Embedding Engine once after all document batches and before sealing/activation; when a batch or persistence step fails, cleanup still attempts release. The staged generation remains FAILED and the previous ACTIVE generation is untouched.
+- Loading E4B continues to release Embedding before E4B initialization. If E4B work interleaves with a background build, the existing serialized queue and identity checks govern model switching; the next Embedding batch reuses or reinitializes only the required single resident model.
+- This changes only Native initialization frequency within an uninterrupted build. It does not change model bytes/SHA, the 512-token contract, 768-dimensional L2 vectors, batch size, chunking, source coverage, index schema, retrieval/ranking, authorization, Cloud behavior, or UI.
+- Automated tests assert one build-session release after multiple Local batches and release after a failed batch. Find N2 measurements must still record cold initialization, warm batch latency, complete index time, E4B interruption/reload, peak memory, temperature/power, and release. CI cannot claim device performance PASS.

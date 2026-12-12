@@ -74,8 +74,10 @@ class LocalAiService {
         identity,
       );
 
-  /// Computes one bounded batch under a single Native-owned runtime lease.
-  /// Native serializes model initialization, inference and release as one task.
+  /// Computes one bounded batch using the Native Embedding runtime session.
+  /// The index builder retains the runtime across batches and explicitly releases
+  /// it once the generation build completes or fails; Native serializes all calls
+  /// with E4B on the same process executor.
   Future<Map<Object?, Object?>?> embedLocalBatch(
     Map<String, Object?> request,
   ) =>
@@ -84,7 +86,7 @@ class LocalAiService {
         request,
       );
 
-  /// Releases the temporary Local Embedding runtime lease.
+  /// Releases the current build-scoped Local Embedding runtime session.
   Future<void> releaseEmbeddingModel() =>
       _channel.invokeMethod<void>('releaseEmbeddingModel');
 

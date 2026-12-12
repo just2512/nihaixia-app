@@ -6275,3 +6275,14 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **完整性边界：** 不改固定模型 revision、164626432-byte 长度、SHA-256、LiteRT-LM/512-token 输入签名、应用私有目录、校验后原子安装、schema v10、授权或 Local/Cloud 行为。资产准备仍为单线程串行，不创建第三个模型或新 runtime。
 - **回归：** Native JVM 测试占住资产准备队列，并验证原推理队列中的任务能在资产准备结束前完成；精确 PR HEAD 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate 与 Fork License 仍须全部 SUCCESS。
 - **设备边界：** Find N2 必须实测首问完成后后台下载期间，后续 E4B turn 能继续响应；并核对下载/复用、索引构建/查询和 runtime 释放 TRACE。Android CI 不替代真实设备验收。
+
+
+## 224. 2026-12-12 Local Embedding runtime session reuse (Remote implementation)
+
+- **Task:** LOCAL-EMBEDDING-RUNTIME-SESSION-REUSE-20261212; Remote owns Dart/Native code, focused regressions, PR, docs, and CI. Local owns Find N2 measurements/TRACE.
+- **Baseline:** master@3cb7428cd02aef828ac0918b79d2f5380bba5e2b; independent branch perf/local-embedding-runtime-session-reuse-20261212.
+- **Root cause corrected:** the previous Native embedLocalBatch wrapper initialized the 164,626,432-byte EmbeddingGemma Engine, inferred one batch, and released it on every channel call. With the fixed maxBatchItems=1, full indexing repeatedly paid model initialization and XNNPack partitioning.
+- **Implementation:** loadLocalEmbeddingModel already reuses an initialized Engine when the pinned model/asset identity matches. Batch dispatch now uses that reuse path without per-call release. The existing index builder owns a single release callback: it releases once after all document batches and before generation sealing/activation, and attempts cleanup when any batch/persistence step fails. E4B loading still releases Embedding before E4B initialization; both continue through the same process-serial Native executor.
+- **Preserved contracts:** fixed EmbeddingGemma revision, byte length/SHA, tokenizer and 512-token limit, 768-dimension L2 output, maxBatchItems=1, source/chunk identity, generation checksum/atomic activation, ai_access, global AI switch, Local/Cloud routing and deterministic ranker. No new model, schema, task selection, model setting, cloud fallback, or UI surface.
+- **Regression coverage:** multiple Local batches require exactly one session release after the complete generation; a second-batch failure still releases the Native runtime and leaves the staged generation FAILED. Exact HEAD CI and PR required gates remain pending until the new commit is pushed.
+- **Device boundary:** Find N2 cold/warm initialization, full-index elapsed time, E4B interruption/reload, peak memory, temperature/power, later vector queries and release TRACE remain LOCAL ONLY / MISSING / UNKNOWN. No performance ratio or device PASS is inferred from CI.
