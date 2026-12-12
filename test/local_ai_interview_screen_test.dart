@@ -38,6 +38,7 @@ import 'package:nihaisha_app/services/local_ai_transcript_restore_policy.dart';
 import 'package:nihaisha_app/services/tcm_interview_conversation_controller.dart';
 import 'package:nihaisha_app/services/ai_trace.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_app_retrieval.dart';
+import 'package:nihaisha_app/services/ai_embedding_index_build_service.dart';
 import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
 import 'package:nihaisha_app/services/ai_cloud_reranker_app_integration.dart';
 import 'package:nihaisha_app/services/ai_cloud_reranker_adapter.dart';
@@ -8640,5 +8641,69 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('shows non-blocking knowledge index batch progress', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AiEmbeddingIndexProgressBanner(
+            progress: const AiEmbeddingIndexBuildProgress(
+              phase: AiEmbeddingIndexBuildPhase.embedding,
+              sourceCount: 12,
+              completedBatches: 3,
+              chunkCount: 96,
+              totalBatches: 8,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byKey(const ValueKey('embedding-index-progress')), findsOneWidget);
+    expect(find.text('正在构建本地知识索引 · 3/8 批'), findsOneWidget);
+    expect(find.textContaining('共 96 个片段。'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.textContaining('剩余时间'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('shows preparation and failure without blocking the conversation', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: AiEmbeddingIndexProgressBanner(
+            progress: AiEmbeddingIndexBuildProgress(
+              phase: AiEmbeddingIndexBuildPhase.preparing,
+              sourceCount: 0,
+              completedBatches: 0,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('正在准备本地知识索引'), findsOneWidget);
+    expect(find.text('当前对话不等待索引准备，仍可正常提问。'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: AiEmbeddingIndexProgressBanner(
+            progress: const AiEmbeddingIndexBuildProgress(
+              phase: AiEmbeddingIndexBuildPhase.failed,
+              sourceCount: 12,
+              completedBatches: 3,
+              chunkCount: 96,
+              totalBatches: 8,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('本地知识索引暂未完成'), findsOneWidget);
+    expect(find.textContaining('下次提问会重新检查'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
 }
