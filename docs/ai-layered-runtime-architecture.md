@@ -835,3 +835,8 @@ Text, ImageUnderstanding and AudioUnderstanding share one explicit primary TextR
 
 The Local knowledge index is a durable staged generation. Its ID is deterministic over fixed Local model/config fingerprint, dimension/normalization, tokenizer, source snapshot hash, chunker version and index schema version. Retrieval first searches for a matching BUILDING/VALIDATING generation, including legacy timestamp IDs, preferring the one with the most committed vectors. Store batches are transactional; the builder verifies persisted chunk metadata against the newly reconstructed exact manifest and resumes only a contiguous prefix. A complete VALIDATING generation skips inference and proceeds to the existing checksum/atomic activation. The previous ACTIVE generation is never replaced by partial data. An in-process build stops when Android terminates the app process; committed batches survive in SQLite and are resumed on the next app session. No new schema or OS background worker is added.
 
+
+
+### 10.14 E4B inference readiness after Embedding runtime release
+
+Before every Local E4B reasoning or structured attachment inference, the existing process-serial Native queue checks that Embedding is not resident, both E4B Engine and Conversation handles exist, and a lightweight Conversation token-count probe succeeds. Missing/stale E4B state is restored via conversation-preserving release plus the existing loadLocalModel path, which rechecks the fixed model file integrity and ai_access and honours the configured backend. E4B and Embedding remain mutually exclusive. Recovery occurs before the new request is sent; failed inference requests are never automatically replayed. Release failure poisons process health and blocks a second Engine.
