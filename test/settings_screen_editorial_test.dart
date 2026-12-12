@@ -517,6 +517,8 @@ void main() {
   testWidgets('本地模型入口只打开本地设置范围', (tester) async {
     await _pumpAuthorizedSettingsWithAiEnabled(tester);
     await _scrollToSettingsEntry(tester, '本地模型配置');
+    expect(find.text('导入与加载固定的 Gemma 4 E4B 本地模型'), findsOneWidget);
+    expect(find.textContaining('EmbeddingGemma'), findsNothing);
     await tester.tap(find.text('本地模型配置'));
     // Local E4B backend status has an indeterminate loading indicator.
     // Advance the route without waiting for that ticker to stop.

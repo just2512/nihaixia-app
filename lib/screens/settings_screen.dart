@@ -126,7 +126,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ListTile(
                     leading: const Icon(Icons.memory_outlined),
                     title: const Text('本地模型配置'),
-                    subtitle: const Text('管理 Gemma 4 E4B 与 EmbeddingGemma 2 本地模型文件'),
+                    subtitle: const Text('导入与加载固定的 Gemma 4 E4B 本地模型'),
                     trailing: const Icon(Icons.chevron_right),
                     contentPadding: EdgeInsets.zero,
                     onTap: () => _openAiModelSettings(AiRuntimeKind.local),
