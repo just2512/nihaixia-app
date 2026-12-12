@@ -1347,3 +1347,13 @@ Files:
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiInferenceReadinessPolicyTest.kt
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored E4B Native inference readiness policy / focused JVM regression; no third model or license grant change. Ownership evidence remains required.
+
+Files:
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiInferenceErrorMessagePolicy.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored focused Native inference error-message policy; no model, entitlement, or runtime behavior change.
+
+Files:
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiInferenceErrorMessagePolicyTest.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored focused JVM regression for Native inference error-message preservation.
