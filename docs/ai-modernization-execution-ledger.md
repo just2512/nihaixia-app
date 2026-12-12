@@ -6262,11 +6262,11 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **首问关键路径：** `_cloudEmbeddingRetrievalForTurn` 首次不会创建 App-managed Local Embedding runtime，直接使用现有 classic retrieval/evidence pipeline；本轮不等待 EmbeddingGemma 下载/校验、tokenizer 初始化、完整经典源目录读取或全库向量索引生成。E4B/Cloud 生成、会话持久化与 final-render 完成本轮后，才在后台创建固定 Local Embedding runtime，重新校验既有授权门禁、固定模型身份和源快照。
 - **经典检索行为：** 本轮 `embeddingBatch == null` 时继续走原 `AssistantKnowledgeContextBuilder.buildWithSourcesAsync`、既有经典检索和证据排序；未把空结果伪装成向量命中，也未改动已有知识证据规则。
 - **索引生命周期：** 已有 ACTIVE generation 的模型 ID/fingerprint/维度/归一化/tokenizer/chunking/source snapshot 均匹配时复用；否则在本轮回答之后排队，通过原 `AiEmbeddingIndexBuildService` 创建新 generation。构建期间后续问题仍走经典检索；完成身份与数据校验并原子激活后，后续问题才使用 Local query embedding + vector retrieval。失败不激活不完整 generation，原 ACTIVE generation 保留，失败可见，后续用户轮次重新校验前置条件。
-- **界面进度：** Assistant 现有对话流显示准备状态、Embedding completed/total batches、seal/activation、失败状态；不编造剩余时间。Find N2 实测前不登记耗时预测。
+- **界面进度（历史实现，已被后续产品决策取代）：** PR #847 曾将准备阶段、completed/total batches、seal/activation 和失败状态展示在对话流。该进度卡已由 PR #857 按“后台静默构建、不打扰用户”要求移除；当前 UI 不显示索引进度、准备提示、批次数、失败横幅或剩余时间。内部批次/代际状态仍由 SQLite 与 builder 自动化验收。
 - **固定模型与授权边界：** 仍然只有 E4B + §218 固定 EmbeddingGemma 2 Text 270M（512 token、768维、L2、batch=1）；Local 不增加 Reranker 模型，继续 `SourceAwareLegacyEvidenceRanker`。Embedding 下载、加载、tokenizer访问和推理仍受 Pro `ai_access` 与 AI 总开关保护。DB schema v10、Cloud Provider/Model/TaskSelection、Native Gateway 与原子代际存储合同均不改。
 - **本地模型文件/运行时：** EmbeddingGemma 不是编译进 APK 的第二个大模型；Native 在 App 私有目录 `files/ai_models/embeddinggemma-2-text-270m.litertlm` 通过固定不可变 revision URL 下载，先校验字节长度、SHA-256、LiteRT-LM magic 与模型元数据，已存在且验证匹配时复用。模型 Runtime 不是常驻内存：Native 每个 batch 将 initialize → infer → release 放在一个 process-serial lease 内，避免 E4B 与 Embedding 同时争用 RAM/Native queue。
-- **设备边界：** Find N2 的首问实测耗时、App-managed下载/复用、完整索引耗时与批次进度、后续向量查询以及 E4B 不被后台任务抢占的真实 TRACE 仍为 LOCAL ONLY / MISSING / UNKNOWN。Android CI 不替代设备验收；继续遵循 `docs/local-real-device-acceptance-handoff.md` §24 / §7.1，严禁卸载/清数据/手动放模型或 Token。
-- **范围：** 无新增模型、Reranker、数据库字段、设置项、用户模型选择、Provider、Cloud fallback、自动重试循环或新产品入口；仅调整首次问答与既有 Local Embedding 完整索引的执行时序，并显示真实构建阶段/批次进度。
+- **设备边界：** Find N2 的首问实测耗时、App-managed下载/复用、完整索引耗时/内部批次、后续向量查询以及 E4B 不被后台任务抢占的真实 TRACE 仍为 LOCAL ONLY / MISSING / UNKNOWN。Android CI 不替代设备验收；继续遵循 `docs/local-real-device-acceptance-handoff.md` §24 / §7.1，严禁卸载/清数据/手动放模型或 Token。
+- **范围：** 无新增模型、Reranker、数据库字段、设置项、用户模型选择、Provider、Cloud fallback、自动重试循环或新产品入口；仅调整首次问答与既有 Local Embedding 完整索引的执行时序。历史进度卡不再属于当前产品 UI。
 
 ## 223. 2026-12-11 App-managed Local Embedding asset provisioning queue isolation
 
@@ -6302,7 +6302,7 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 ## 226. 2026-12-12 Crash-resumable Local Embedding index
 
 - **Task:** LOCAL-EMBEDDING-INDEX-RESUME-20261212; Remote owns store/builder/retrieval, regression tests, docs and CI. Local owns Find N2 kill/relaunch/elapsed-time acceptance.
-- **Baseline:** master@f4c13eda7e65799f130d16ee00e83c0e3ea840d9; independent branch feat/resumable-local-embedding-index-20261212.
+- **Baseline:** master@e7a6e4f15edff833b9df27a3b50fb42923e95074; independent branch feat/resumable-local-embedding-index-20261212.
 - **Restart identity:** deterministic generation ID covers Local model config/fingerprint, dimension/normalization, tokenizer, full source snapshot hash, chunker version and index schema version.
 - **Upgrade compatibility:** retrieval discovers an unfinished BUILDING/VALIDATING generation by complete identity, including old timestamp-based generation IDs. If several match, the one with the most committed vectors is selected.
 - **Resume contract:** reads durable vectors from BUILDING/VALIDATING, verifies exact reconstructed source/chunk metadata and contiguous prefix, reuses only verified rows, and submits only missing chunks. A full VALIDATING generation goes directly to atomic activation without re-embedding. Corrupt/non-prefix records fail closed.
@@ -6310,3 +6310,12 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Tests:** close/reopen DB with one committed legacy timestamp batch and assert only remaining 3 chunks embed; close/reopen a fully VALIDATING generation and assert zero embedding calls before activation.
 - **Lifecycle limit:** the background Future stops if Android terminates the process. Committed transactions remain persisted and resume on next app entry; this does not claim OS background execution after force-stop and adds no WorkManager/notification/service dependency.
 
+
+
+## 227. 2026-12-12 Silent background index UX contract reconciliation
+
+- **Reason:** The implementation/UI consolidation merged after §21 / §10.10 / §18.8 had been written. Those older paragraphs still required a visible preparation/batch progress card, contradicting the user's later requirement that indexing remain silent and not disturb the assistant conversation.
+- **Current contract:** The first answer completes through existing classic retrieval before fixed Local Embedding provisioning/index work starts. Full-corpus indexing is not presented as an assistant progress card, banner, batch counter or remaining-time estimate. Later turns continue using classic retrieval while no exact matching ACTIVE generation exists.
+- **Internal acceptance:** Generation status and committed-vector count remain durable in SQLite. Builder/retrieval tests continue to assert phase/batch behavior, exact source/model identity, contiguous-prefix resume, atomic activation, preservation of the prior ACTIVE generation and fail-closed behavior; those internal checks are not user-facing UI.
+- **Process boundary:** Android process termination stops the in-memory background Future; already committed batches remain in SQLite. The next app session resumes after the next assistant turn has completed. This is not OS-scheduled work after force-stop and introduces no WorkManager/notification/foreground-service dependency.
+- **No scope expansion:** No new UI, model, worker, database schema, setting, notification or fallback is introduced. This entry only reconciles existing specification wording with the merged implementation.
