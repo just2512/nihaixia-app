@@ -114,12 +114,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _selectAiRuntime(selection.single);
                   },
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  _selectedAiRuntime == null
-                      ? '请选择本地 AI 或云端 AI，再显示对应的配置入口。'
-                      : '本地模型使用固定配置；云端模型和供应商仅在选择云端 AI 时单独管理。',
-                ),
                 const SizedBox(height: AppSpacing.md),
                 if (_selectedAiRuntime == _AiSettingsRuntime.local) ...[
                   _sectionTitle('本地 AI 配置'),
