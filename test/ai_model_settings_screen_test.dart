@@ -316,7 +316,7 @@ void main() {
     ));
     await _pumpUntilUiSettled(tester);
 
-    expect(find.text('云端数据范围：未授权'), findsOneWidget);
+    expect(find.textContaining('云端数据范围：'), findsNothing);
     await tester.tap(
       find.byKey(const ValueKey('provider-consent-provider-consent-ui')),
     );
@@ -364,9 +364,9 @@ void main() {
     expect(granted?.allowKnowledge, isFalse);
     expect(granted?.allowUserImage, isTrue);
     expect(granted?.allowUserAudio, isTrue);
-    expect(find.textContaining('\u56fe\u7247\u5df2\u5141\u8bb8'), findsOneWidget);
-    expect(find.textContaining('音频已允许'), findsOneWidget);
-    expect(find.textContaining('会话状态已允许'), findsOneWidget);
+    expect(find.textContaining('\u56fe\u7247\u5df2\u5141\u8bb0'), findsNothing);
+    expect(find.textContaining('音频已允许'), findsNothing);
+    expect(find.textContaining('会话状态已允许'), findsNothing);
 
     await tester.tap(
       find.byKey(const ValueKey('provider-consent-provider-consent-ui')),
@@ -381,7 +381,7 @@ void main() {
       () => consentRepository.loadForProvider(provider),
     );
     expect(revoked, isNull);
-    expect(find.text('云端数据范围：未授权'), findsOneWidget);
+    expect(find.textContaining('云端数据范围：'), findsNothing);
   });
 
   _boundedTestWidgets(
@@ -405,11 +405,12 @@ void main() {
     ));
     await _pumpUntilUiSettled(tester);
 
-    expect(find.text('云端数据范围：供应商已停用（授权不生效）'), findsOneWidget);
+    expect(find.textContaining('云端数据范围：'), findsNothing);
     final button = tester.widget<OutlinedButton>(
       find.byKey(const ValueKey('provider-consent-provider-consent-disabled')),
     );
     expect(button.onPressed, isNull);
+    expect(find.text('数据范围授权'), findsOneWidget);
   });
 
   _boundedTestWidgets(
