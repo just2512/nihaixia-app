@@ -12560,8 +12560,10 @@ class AiEmbeddingIndexProgressBanner extends StatelessWidget {
     final hasBatchProgress = progress.phase == AiEmbeddingIndexBuildPhase.embedding &&
         total != null &&
         total > 0;
-    final value = hasBatchProgress
-        ? (progress.completedBatches / total).clamp(0.0, 1.0)
+    final double? value = progress.phase == AiEmbeddingIndexBuildPhase.embedding &&
+            total != null &&
+            total > 0
+        ? (progress.completedBatches / total).clamp(0.0, 1.0).toDouble()
         : null;
 
     return Container(
