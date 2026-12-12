@@ -176,6 +176,20 @@ class _FixedEntitlementService extends EntitlementService {
 void main() {
 
   testWidgets(
+      'hides the Pro authorization section after active ai_access is confirmed',
+      (tester) async {
+    await _pumpAuthorizedSettingsWithAiEnabled(tester);
+    await _scrollToSettingsEntry(tester, '紫微斗数排盘');
+
+    expect(find.text('专业版授权'), findsNothing);
+    expect(find.text('研纪专业版'), findsNothing);
+    expect(find.text('生成设备激活申请'), findsNothing);
+    expect(find.text('授权令牌'), findsNothing);
+    expect(find.text('验证并安装授权'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
       'nested SettingsScreen delegates keyboard inset resize to outer scaffold',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
