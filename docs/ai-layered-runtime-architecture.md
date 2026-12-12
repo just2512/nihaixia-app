@@ -819,8 +819,8 @@ The fixed Local E4B asset's import/verification and load controls are both owned
 - E4B/Cloud 本轮生成、持久化与 final-render 完成后，App 才初始化 §10.8 固定 Local Embedding runtime，并重新检查既有 `ai_access` / AI 总开关。该动作不改变 Native 最终 fail-closed 边界。
 - 既有 active generation 身份与源快照完全匹配则复用；否则仅通过既有 `AiEmbeddingIndexBuildService` / `AiVectorIndexStore` 的 staged generation、manifest 校验和原子激活构建，不引入第二套索引机制或数据库 schema。
 - 新 generation ACTIVE 前的后续问题继续走 classic retrieval；ACTIVE 且 model fingerprint、dimension、normalization、tokenizer、chunking 与 source snapshot 均匹配后，后续问题才进入 Local query embedding/vector retrieval。
-- 对话界面只显示真实准备阶段、已完成/总 Embedding 批次、seal/activation 和失败状态；不估算未经设备测量的剩余时间。失败不得激活不完整 generation，旧 ACTIVE generation 保留。
-- 本节只定义执行时序与状态呈现，不新增模型、Reranker、用户设置、Provider、Cloud fallback、自动重试或用户可见模型导入入口。Find N2 性能与资源竞争必须由真实 TRACE 判定，CI 不得替代。
+- 对话界面不展示索引进度卡、准备状态、批次数、失败横幅或剩余时间；索引静默在后台执行，当前回合与后续问题继续使用既有 classic retrieval，直到完整 generation ACTIVE。
+- 失败不得激活不完整 generation，旧 ACTIVE generation 保留；后续自然用户轮次重新核验索引条件。本节只定义执行时序，不新增模型、Reranker、用户设置、Provider、Cloud fallback、自动重试或用户可见模型导入入口。Find N2 性能与资源竞争必须由真实 TRACE 判定，CI 不得替代。
 
 
 ### 10.11 Local Embedding Native runtime reuse

@@ -782,8 +782,8 @@ E4B 与 EmbeddingGemma 2 是本地唯一模型资产。不得让用户选择本�
 2. **回答结束后才初始化固定 Local Embedding。** 本轮回复结束后，App 才按 §19 的 Pro `ai_access` 和 AI 总开关门禁创建 Local Embedding runtime，校验/复用固定资产；缺失或损坏时通过既有 Native App-managed provisioning 下载。无授权不得下载、加载或推理，继续既有检索路径。
 3. **索引仍由现有 generation 流程负责。** 先比较 active generation 的 modelConfigId、model fingerprint、dimension、normalization、tokenizer identity/revision、chunkingVersion 和 sourceSnapshotHash。全部匹配则复用；缺失/过期时调用现有 `AiEmbeddingIndexBuildService` 与 `AiVectorIndexStore` 构建 staged generation、校验 manifest/checksum 并原子激活。不得创建第二套索引、schema 或 builder。
 4. **构建期间持续可回答。** 后续问题在新 generation 尚未 ACTIVE 时仍走现有 classic retrieval/evidence pipeline；只有严格匹配的 generation 完成原子激活后，后续问题才使用 Local Embedding query + vector retrieval。不能将未完成索引当作有效向量命中。
-5. **进度只报告真实阶段。** 显示准备阶段、Embedding 已完成/总批数、seal/activation、完成或失败。批次进度来自构建服务回调；未取得 Find N2 设备耗时前不显示推测剩余分钟。
-6. **失败保持原子性。** 失败构建不得激活不完整 generation，旧 ACTIVE generation 保持可用；失败状态对用户可见，后续自然用户轮次重新核验前置条件。不得增加自动重试循环、备用模型、Cloud Embedding 替代或静默 fallback。
+5. **界面保持安静。** 全量索引在后台构建，不在助手对话流或设置页显示进度卡、批次数、准备状态或剩余时间；不得让用户误以为 App 正在等待当前问题。内部构建阶段和批次由现有服务状态/自动化测试核验，不添加新 UI。
+6. **失败保持原子性。** 失败构建不得激活不完整 generation，旧 ACTIVE generation 保持可用；构建失败不打断当前回答，也不展示持续进度面板。后续自然用户轮次重新核验前置条件；不得增加自动重试循环、备用模型、Cloud Embedding 替代或静默 fallback。
 
 该时序只消除全量向量化对本轮答复的同步阻塞；不缩减知识覆盖、不改变候选证据、来源追溯、确定性排序或现有安全门禁。Find N2 首问耗时、下载/复用、后台构建、后续向量检索和 Native 资源竞争仍须按唯一设备交接单提供真实 TRACE。
  
