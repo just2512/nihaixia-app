@@ -840,3 +840,9 @@ The Local knowledge index is a durable staged generation. Its ID is deterministi
 ### 10.14 E4B inference readiness after Embedding runtime release
 
 Before every Local E4B reasoning or structured attachment inference, the existing process-serial Native queue checks that Embedding is not resident, both E4B Engine and Conversation handles exist, and a lightweight Conversation token-count probe succeeds. Missing/stale E4B state is restored via conversation-preserving release plus the existing loadLocalModel path, which rechecks the fixed model file integrity and ai_access and honours the configured backend. E4B and Embedding remain mutually exclusive. Recovery occurs before the new request is sent; failed inference requests are never automatically replayed. Release failure poisons process health and blocks a second Engine.
+
+### 10.15 ROUTE-to-RETRIEVAL dependency diagnostics
+
+After deterministic ROUTE selection, the assistant records start/completion/failure/timeout markers around the SessionStateSnapshot transcript read, TCM task-state read and optional contextual-entry resolution. Each dependency has an 8-second bound. Transcript timeout maps to the existing UNKNOWN snapshot; task-state timeout maps to the existing partial snapshot. The retrieval function records a knowledge-retrieval-entered marker and a completion/failure marker, separating a pre-retrieval stall from one inside retrieval. Events carry fixed step names, timing and stable error codes only, with no user content or credentials. This is diagnostic and bounded waiting only; routing, retrieval order, answer policy and index contracts are unchanged.
+
+

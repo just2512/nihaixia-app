@@ -76,6 +76,10 @@ class _MemoryConversationStore implements AssistantConversationStore {
   bool failNextMessageBatch = false;
   bool failNextSingleMessageSave = false;
   bool failNextTaskStateSave = false;
+  Future<List<Map<String, Object?>>> Function()?
+      sessionStateMessagesReadOverride;
+  Future<TcmInterviewTaskState?> Function()?
+      sessionStateTaskReadOverride;
   final Map<int, Map<String, Object?>> _conversations = {};
   final Map<int, List<Map<String, Object?>>> _messages = {};
   final Map<int, TcmInterviewTaskState> _taskStates = {};
@@ -212,6 +216,8 @@ class _MemoryConversationStore implements AssistantConversationStore {
         'Must be between 1 and ${AssistantConversationStore.maxSessionStateReadRows}',
       );
     }
+    final override = sessionStateMessagesReadOverride;
+    if (override != null) return override();
     final visibleRows = (_messages[conversationId] ?? const [])
         .where((row) => row['role'] == 'user' || row['role'] == 'assistant')
         .toList()
@@ -237,8 +243,11 @@ class _MemoryConversationStore implements AssistantConversationStore {
   @override
   Future<TcmInterviewTaskState?> getTcmInterviewTaskState({
     required int conversationId,
-  }) async =>
-      _taskStates[conversationId];
+  }) async {
+    final override = sessionStateTaskReadOverride;
+    if (override != null) return override();
+    return _taskStates[conversationId];
+  }
 
   @override
   Future<void> deleteAssistantConversations(List<int> conversationIds) async {
@@ -8380,4 +8389,151 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       }
     },
   );
+
+  testWidgets(
+    'session-state transcript timeout is traced and the answer continues',
+    (tester) async {
+      const traceId = 'abababababababababababababababab';
+      const query = '方剂桂枝汤的组成是什么？';
+      final events = <AiTraceEvent>[];
+      final recorder = AiTraceRecorder(
+        enabled: true,
+        writer: (event) async => events.add(event),
+        idFactory: () => traceId,
+        clock: () => DateTime(2026, 12, 12, 11),
+      );
+      final store = _MemoryConversationStore();
+      final blockedRead = Completer<List<Map<String, Object?>>>();
+      store.sessionStateMessagesReadOverride = () => blockedRead.future;
+      final service = _TextSendService();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            initialMode: AssistantMode.consultation,
+            conversationStore: store,
+            service: service,
+            traceRecorder: recorder,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, query);
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pump();
+      // Advance fake time to the bounded eight-second session-state read limit.
+      await tester.pump(const Duration(seconds: 8));
+      await tester.pumpAndSettle();
+
+      // Release the simulated store future after the timeout wrapper has moved
+      // on; its late completion must not change the UNKNOWN snapshot already used.
+      blockedRead.complete(const []);
+      expect(service.sentTexts, contains(query));
+      expect(find.textContaining('已收到你的描述：'), findsOneWidget);
+
+      final timeoutEvent = events.singleWhere(
+        (event) =>
+            event.traceId == traceId &&
+            event.route == 'route_dependency:session_state_transcript:timeout',
+      );
+      expect(timeoutEvent.stage, AiTraceStage.route);
+      expect(timeoutEvent.status, AiTraceStatus.failed);
+      expect(timeoutEvent.errorCode, 'AI_ROUTE_DEPENDENCY_TIMEOUT');
+      expect(
+        events.any(
+          (event) =>
+              event.traceId == traceId &&
+              event.route == 'knowledge_retrieval:entered',
+        ),
+        isTrue,
+        reason: '超时回退 UNKNOWN 快照后仍应进入既有检索流程',
+      );
+      expect(
+        events.any(
+          (event) =>
+              event.traceId == traceId &&
+              event.stage == AiTraceStage.retrieval,
+        ),
+        isTrue,
+      );
+      expect(
+        events.every(
+          (event) =>
+              event.route?.contains(query) != true &&
+              event.errorCode?.contains(query) != true,
+        ),
+        isTrue,
+        reason: '诊断 TRACE 不得写入用户原文',
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'session-state task timeout is traced as partial and the answer continues',
+    (tester) async {
+      const traceId = 'cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd';
+      const query = '方剂桂枝汤的组成是什么？';
+      final events = <AiTraceEvent>[];
+      final recorder = AiTraceRecorder(
+        enabled: true,
+        writer: (event) async => events.add(event),
+        idFactory: () => traceId,
+        clock: () => DateTime(2026, 12, 12, 11, 1),
+      );
+      final store = _MemoryConversationStore();
+      final blockedRead = Completer<TcmInterviewTaskState?>();
+      store.sessionStateTaskReadOverride = () => blockedRead.future;
+      final service = _TextSendService();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            initialMode: AssistantMode.consultation,
+            conversationStore: store,
+            service: service,
+            traceRecorder: recorder,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, query);
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 8));
+      await tester.pumpAndSettle();
+
+      blockedRead.complete(null);
+      expect(service.sentTexts, contains(query));
+      expect(find.textContaining('已收到你的描述：'), findsOneWidget);
+      final timeoutEvent = events.singleWhere(
+        (event) =>
+            event.traceId == traceId &&
+            event.route == 'route_dependency:session_state_task:timeout',
+      );
+      expect(timeoutEvent.stage, AiTraceStage.route);
+      expect(timeoutEvent.status, AiTraceStatus.failed);
+      expect(timeoutEvent.errorCode, 'AI_ROUTE_DEPENDENCY_TIMEOUT');
+      expect(
+        events.any(
+          (event) =>
+              event.traceId == traceId &&
+              event.route == 'knowledge_retrieval:entered',
+        ),
+        isTrue,
+      );
+      final snapshotEvent = events.firstWhere(
+        (event) =>
+            event.traceId == traceId &&
+            event.route == 'route_dependency:session_state_task:timeout',
+      );
+      expect(snapshotEvent.durationMs, greaterThanOrEqualTo(0));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
 }

@@ -6330,3 +6330,14 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Regression:** LocalAiInferenceReadinessPolicyTest covers Embedding resident, missing Native references, failed probe and healthy-runtime no-op. Exact PR HEAD CI remains the acceptance gate.
 - **Preserved:** one-model-at-a-time memory contract, fixed E4B model/SHA, GPU/CPU backend preference, ai_access, pending-turn semantics, UNKNOWN execution status and the existing no-automatic-replay boundary.
 - **Find N2 acceptance:** run after an ACTIVE Embedding generation and after force-stop/relaunch. Verify E4B initialization precedes generation; capture trace stage results, backend, Native logs and peak memory. Device status remains MISSING until evidence is attached.
+
+## 229. 2026-12-12 Find N2 ROUTE-to-RETRIEVAL stall diagnostics
+
+- **Tracking:** GitHub Issues are disabled in this repository (Create Issue returns HTTP 410); Remote tracking is in this ledger and PR #862.
+- **Device evidence:** Find N2 trace 7cc0aefbbe97f6cb825b76c805f2df4c records INPUT and ROUTE SUCCEEDED only; no RETRIEVAL stage follows and the existing ACTIVE vector count remains 6801.
+- **Candidate await:** _sendTextWithKnowledgeContext awaits the session-state snapshot before the retrieval method. Snapshot reads the bounded transcript and TCM task state from SQLite; neither previously had a timeout or per-step trace. Optional contextual-entry resolution also precedes retrieval.
+- **Implementation:** branch diag/route-retrieval-stall-20261212 records privacy-safe route dependency start/completed/failed/timeout markers, applies 8-second bounds to the two snapshot reads and contextual-entry resolution, and adds retrieval entry/completion/failure markers. Transcript timeout remains UNKNOWN; TCM task timeout remains partial. No user text, snapshot facts, attachment data or credentials are recorded.
+- **Regression:** two widget tests hold the transcript and TCM task-state futures open and prove bounded answer continuation, route timeout markers, retrieval entry and trace-content privacy.
+- **Device acceptance:** reproduce with the existing 6801-vector ACTIVE generation on Find N2 and identify which exact await reaches timeout/completion. Capture trace timeline and logcat. No root cause is claimed until that evidence is observed; no unrelated routing/index redesign is included.
+
+
