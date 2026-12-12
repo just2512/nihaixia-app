@@ -1,9 +1,9 @@
 # 研纪 OPPO Find N2 本地实机验收交接单
 
-> **文档版本：** 1.9  
+> **文档版本：** 2.0  
 > **编制日期：** 2026-12-11  
 > **执行地点：** 本地 Windows + OPPO Find N2（PUG110）  
-> **当前状态：** **PR #836/#837/#838/#840 REMOTE CODE: MERGED / master@47b53bfd PUSH CI: IN PROGRESS / PR #839 DOCS-ONLY GATE: PENDING / FIND N2 DEVICE: NOT RE-RUN**
+> **当前状态：** **REMOTE CODE: PR #855/#856/#857/#858/#859/#860/#861/#862/#863 MERGED / master@eec3f2a2 / latest Push Flutter + Android CI IN PROGRESS, Fork License SUCCESS / Find N2 device re-run REQUIRED**
 > **目标：** 汇总远端交付后的唯一设备验收入口。本文件是本地执行交接，不是修复任务，也不是实机通过报告。
 
 ---
@@ -15,8 +15,8 @@
 | 项目 | 当前核对值 | 执行要求 |
 |---|---|---|
 | 仓库 | **just2512/nihaixia-app** | 只从最新 master 构建 |
-| 构建基线 | **当前 AI/Native 运行时代码基线 `master@47b53bfd9e44e1d0ffc0f88b7dc713fd4b4d880d`（PR #840 CI 瘦身合并；PR #838 键盘回归、PR #837 E4B 状态恢复、PR #836 App-managed EmbeddingGemma 均已在祖先主线）** | PR #836 exact HEAD `006e08a0bc713c14379a1e8cc9497ad51d5dd64d`、PR #837 exact HEAD `e25a76526585d6c65b4c754b5cc84981c7612680`、PR #838 exact HEAD `733517374eafb89820aa07865a78c0aeaf6e91b4` 的五项 PR 门禁均 SUCCESS；PR #840 exact HEAD `78dfc614302495a43813e12bc1ee48081c34e1f8` 的 Branch validation、Flutter、Android arm64/JVM、PR required gate、Fork License 均 SUCCESS；#837 merge `4604d70d34de44cbcab234de2b56cc400493daf4`；#838 merge `93eae179010356a45b1f632dc0a4d1ef1cc4afea`；#840 merge `47b53bfd9e44e1d0ffc0f88b7dc713fd4b4d880d`。当前 master Push run `48676899943` 的 Flutter regression 与 Android arm64/JVM 在本文更新时 IN_PROGRESS；Push Fork License run `48676900064` SUCCESS。PR #839 正在重放到该基线，须以新 HEAD 的 docs-only Branch validation、版本契约测试、PR gate 和 Fork License 终态决定是否合并。设备构建前必须再次核对最新 master SHA 与 Push CI 终态，不得沿用历史 SHA |
-| 当前设备安装版本 | **2.0.0+8048** | 本轮最近一次设备实读：versionCode=8048，当前安装包为 Android Debug 签名，证书 SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`；仍须在本次覆盖前重新读取并核对 |
+| 构建基线 | **当前 AI/Native 运行时代码基线 `master@eec3f2a2e84d960867f12835de7f2bc7227be6bf`（包含 #855 Embedding runtime session 复用、#856 键盘 Insets、#857 单云端多模态模型、#858 断点续建、#859 E4B 导入状态恢复、#861 E4B inference readiness、#862 ROUTE→RETRIEVAL 有界诊断、#863 TRACE 签名一致性）** | PR #836 exact HEAD `006e08a0bc713c14379a1e8cc9497ad51d5dd64d`、PR #837 exact HEAD `e25a76526585d6c65b4c754b5cc84981c7612680`、PR #838 exact HEAD `733517374eafb89820aa07865a78c0aeaf6e91b4` 的五项 PR 门禁均 SUCCESS；PR #840 exact HEAD `78dfc614302495a43813e12bc1ee48081c34e1f8` 的 Branch validation、Flutter、Android arm64/JVM、PR required gate、Fork License 均 SUCCESS；#837 merge `4604d70d34de44cbcab234de2b56cc400493daf4`；#838 merge `93eae179010356a45b1f632dc0a4d1ef1cc4afea`；#840 merge `47b53bfd9e44e1d0ffc0f88b7dc713fd4b4d880d`。当前 master Push run `48676899943` 的 Flutter regression 与 Android arm64/JVM 在本文更新时 IN_PROGRESS；Push Fork License run `48676900064` SUCCESS。PR #839 正在重放到该基线，须以新 HEAD 的 docs-only Branch validation、版本契约测试、PR gate 和 Fork License 终态决定是否合并。设备构建前必须再次核对最新 master SHA 与 Push CI 终态，不得沿用历史 SHA |
+| 当前设备安装版本 | **2.0.0+8048** | 历史最近一次实读为 versionCode=8048、Android Debug signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`；该读数已过期，本次必须重新读取安装包 versionCode、APK signer、Token 与两份模型 SHA 后再决定是否覆盖 |
 | 下一次 Release 构建版本 | **2.0.0+8049** | `pubspec.yaml` 固定 versionCode=8049；安装前仍须从设备读取并确认当前版本低于 8049 |
 | Android applicationId | **com.nihaisha.nihaisha_app** | 不得修改 |
 | 产品显示名称 | **研纪** | 桌面、应用信息、最近任务和 App 内关于页均应一致 |
@@ -894,3 +894,40 @@ GPU 与 CPU 必须分开建会话、分别记录。每次记录用户选择 back
 - **授权前置阻塞：** 若无生产发行者可信 Key Ring 和合法、绑定 Find N2 的 `ai_access` Token，正向授权、E4B Native 推理、EmbeddingGemma 首次自动下载及 Cloud/Local 授权路径均记 BLOCKED / MISSING。不得导入测试 token、修改源码、调试开关或通过 ADB 手工放置 EmbeddingGemma 来绕过 App-managed provisioning。
 - **仅由设备执行者完成：** 原签名覆盖升级与数据保留、键盘避让/授权界面、多折叠姿态、E4B GPU/CPU 多轮/图片/音频/恢复、EmbeddingGemma 首次授权自动下载/文件校验/索引构建与查询、Cloud 文本生成下本地向量、撤权后不再 dispatch、AI 数据清理与进程恢复。CI 不替代任何一项真机证据。
 - **设备记录：** 以上场景的初始状态均维持 MISSING；若生产授权/签名材料缺失则相应正向场景为 BLOCKED。不得因代码、Widget、Android CI 或历史 §21–§23 Embedding engine TRACE 改写为设备 PASS。历史 TRACE 只对当时的 SHA 和已明确列出的 engine-level 范围有效，不证明当前 App-managed 下载/检索调用链。
+
+
+
+## 25. 2026-12-12 最新主线 Find N2 缺陷回归（必须按当前 SHA）
+
+- **唯一执行基线：** `master@eec3f2a2e84d960867f12835de7f2bc7227be6bf`。该 SHA 比用户本次提交的历史验收基线 `ab6402ac9d3c0ed44ec968b2d03135f6ca88ea99` 前进 43 个提交；本地执行前必须重新 `git fetch` 并确认当前 origin/master 与本 SHA 一致或更新，不得从旧 worktree 构建。
+- **最新代码改动与门禁：**
+  - #855：Local Embedding Native Engine 在一次索引 generation 内跨 batch 复用，generation 完成/失败后统一释放；固定 batch=1 不变。
+  - #858：BUILDING/VALIDATING generation 断点续建，恢复旧时间戳 generation；只复用经 source/chunk manifest 验证的连续持久化前缀。
+  - #861：每次 E4B 文本/图片/音频推理前做 Native Conversation 健康探测；Embedding 驻留、Engine/Conversation 缺失或 probe 失败时，按既有 backend preference 和 loadLocalModel 恢复。新请求发送之前恢复，不自动重放失败请求。
+  - #862：ROUTE 的 transcript / TCM task-state / contextual-entry 依赖均限制为 8 秒，并记录 privacy-safe start/completed/failed/timeout；知识检索入口另有 marker。
+  - 最新 master Push：Fork License `48927076889` SUCCESS；Flutter tests workflow `48927077041` 包含 Flutter 与 Android arm64/JVM jobs，执行时仍 IN_PROGRESS。设备构建前必须重新查询该 SHA 的终态，两项都为 SUCCESS；SKIPPED/CANCELLED/旧 SHA 不能当 PASS。
+- **当前产品行为：** 首次回答走现有 classic retrieval；本轮回答与最终呈现完成后，才启动固定 Local Embedding 资产准备和完整索引。无用户可见进度卡/剩余时间/后台通知。索引在 App 进程仍存活时作为静默后台 Future 执行；Android 进程终止会中止 Future，但 SQLite 已提交 batch 保留，下一次打开 App 并完成下一轮回答后按 generation identity 自动续建。不是 WorkManager/Foreground Service，不承诺 force-stop 后后台继续运行。
+- **固定模型合同：** E4B 负责 Local 文本/图片/音频；EmbeddingGemma 2 Text 270M 为 App-managed 固定资产（revision `8c9f652b5233a80313d5c848f3656e492cf0397f`、164,626,432 bytes、SHA-256 `2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb`、512 Token / 768 维 / L2 / batch=1）。它不是 APK 内嵌第二个大模型；只在需要索引/查询的 session 加载，并与 E4B 互斥。知识库排序不加载第三个 Reranker，继续 App-owned `AiHybridEvidenceRankingPolicy` / `SourceAwareLegacyEvidenceRanker`。Cloud 仅有一个 TextReasoning 主模型，图片/音频继承它；Embedding 仍走 Local。
+- **Find N2 回归 A — E4B 会话恢复（缺陷 1）：**
+  1. 先在已有有效 Pro `ai_access` 与 AI 总开关条件下，等待 Local Embedding generation 到 ACTIVE。
+  2. 确认 Embedding runtime 已释放后，立即连续发送一条 E4B 文本提问，再分别验证图片与音频附件推理。检查 trace 中 RETRIEVAL/CONTEXT_ASSEMBLY/MODEL_INPUT 后的 NATIVE_INFERENCE 与 RESULT_VALIDATION/PERSISTENCE。
+  3. logcat 检查 `LocalAiSessionRecovery` 的 `E4B_RELOAD_REQUIRED_*`、`E4B_NATIVE_SESSION_PROBE_FAILED`（仅当实际发生）、`E4B_NATIVE_SESSION_RESTORED backend=...`。若 runtime 原本健康，允许不出现 reload marker；不得为了制造 marker 手工卸载模型。
+  4. 另做一次正常 force-stop → relaunch，然后发送 E4B 文本问题。不得 `pm clear`、卸载应用或删除 Token/模型/数据库。确认无旧 pending turn 自动重放。
+- **Find N2 回归 B — Embedding session 复用与真实耗时（缺陷 2）：**
+  1. 从无匹配 ACTIVE generation 的受控状态开始，只能通过 App 正常入口触发，不得手工放入 Embedding 模型文件。
+  2. 记录首问 INPUT 到 FINAL_RENDER elapsed；确认该回答使用 classic retrieval 完成，索引准备/Embedding runtime 初始化在当前 turn 最终呈现后才开始。
+  3. 记录 generation ID、source snapshot、expected vector count、每批提交计数、BUILDING/VALIDATING/ACTIVE 时间；记录 Native 模型 initialize、`XNNPack weight cache loaded`、`Replacing N nodes`、release 事件和冷/热 batch 耗时。
+  4. 对一次未被 E4B 请求打断的连续索引 session，确认没有每个 chunk 重复初始化/释放；若 E4B 请求介入导致 runtime 切换，单独记录该次合法重新加载，不得混为每 chunk 回归。
+  5. 记录完整 generation 耗时、设备温度/峰值内存、6801（或本次实际 expected count）条向量最终 ACTIVE。不要预先承诺分钟数或 100× 提速；按实测对比历史 3.5 小时基线。
+- **Find N2 回归 C — 进程中断与断点续建：**
+  1. 先启动完整索引，借助设备现有 trace/只读 SQLite generation 计数确认至少一个 batch 已事务提交、generation 仍为 BUILDING。
+  2. 使用 `adb shell am force-stop com.nihaisha.nihaisha_app` 结束进程；禁止卸载、清数据、重置数据库。
+  3. 重新打开 App，完成一轮回答后让索引自动恢复。确认 generation ID 与原来一致、已提交前缀的向量数没有回退、仅缺失 chunk 再运行，最终 checksum/atomic activation 成功。
+  4. 同时确认旧 ACTIVE generation（如存在）在恢复完成前始终可用，损坏/非连续前缀不被激活。若无法在设备上安全读出 generation 计数，只记 MISSING，不复制/上传包含会话内容的完整数据库。
+- **Find N2 回归 D — ROUTE→RETRIEVAL（缺陷 3）：**
+  1. 使用已有 ACTIVE 6801-vector generation（或本次实际 ACTIVE count），发送普通知识问题。
+  2. 对同一 trace ID 检查 `route_dependency:session_state_transcript:start/completed|timeout`、`route_dependency:session_state_task:start/completed|timeout`、可选 `route_dependency:contextual_entry:start/completed|timeout`。
+  3. 确认随后出现 `knowledge_retrieval:entered`，并观察 RETRIEVAL stage 的 SUCCEEDED/FAILED。若先前卡在 ROUTE 的原因真实为某个 await，应由超时/完成 marker 直接指出，不能仅凭 CPU 占用推断。
+  4. 记录相同 trace ID 的事件顺序、durationMs、errorCode、logcat 与向量数前后变化。不得上传用户问题、病历、附件、Token、Provider 凭据或数据库内容。
+- **证据及判定：** 各项分别输出 PASS / REJECT / MISSING / UNKNOWN；真机操作未做、前置授权缺失或 trace 缺字段均不得写 PASS。CI PASS 不能代替设备 PASS。若出现 NATIVE_CALL_FAILED、会话 reload 失败、向量增量停滞、重复 XNNPack 初始化或 ROUTE 无 retrieval marker，停止扩大测试，保留当前日志并按真实证据定位。
+- **本地运行清理（强制）：** 每次执行开始先 `git fetch origin --prune`，只从最新 master 构建。结束时只清理由本次 run 创建的临时目录/文件；不得执行 `git clean -fdx` 或删除既有 evidence、数据库、模型和 Token。切回 master 后回溯所有已合入 origin/master 的本地分支，删除对应 clean worktree 和本地分支；未合入分支、dirty worktree 或用户文件不得强制删除，须单独报告。
