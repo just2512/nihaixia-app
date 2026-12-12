@@ -485,9 +485,6 @@ void main() {
       ),
     );
 
-    final resolved = await resolver.resolve(AiTaskKind.audioUnderstanding);
-
-    expect(resolved.requestedTaskKind, AiTaskKind.audioUnderstanding);
     await expectLater(
       resolver.resolve(AiTaskKind.audioUnderstanding),
       throwsA(
