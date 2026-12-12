@@ -646,7 +646,10 @@ void main() {
 
     // Only one primary multimodal model is active. Switching it does not
     // expose Text/Image/Audio task assignment controls.
-    await tester.tap(find.byType(PopupMenuButton<String>).last);
+    final alternateModelMenu = find.byKey(
+      const ValueKey('cloud-model-actions-runtime-choice-cloud-alternate'),
+    );
+    await tester.tap(alternateModelMenu);
     await tester.pumpAndSettle();
     expect(find.text('设为当前云端大模型'), findsOneWidget);
     await tester.tap(find.text('设为当前云端大模型'));
@@ -661,7 +664,7 @@ void main() {
     expect(find.textContaining('当前使用'), findsOneWidget);
 
     // Editing the Cloud model no longer asks the user to pick a task type.
-    await tester.tap(find.byType(PopupMenuButton<String>).last);
+    await tester.tap(alternateModelMenu);
     await tester.pumpAndSettle();
     await tester.tap(find.text('编辑').last);
     await tester.pumpAndSettle();
