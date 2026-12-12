@@ -93,6 +93,41 @@ void main() {
       expect(json.keys, isNot(contains('attachment_path')));
     });
 
+    test('Native failure details are separately allowlisted, normalized and bounded', () {
+      final event = AiTraceEvent(
+        traceId: 'trace',
+        stage: AiTraceStage.nativeInference,
+        status: AiTraceStatus.unknown,
+        occurredAt: DateTime.utc(2026, 12, 12),
+        errorCode: 'NATIVE_CALL_FAILED',
+        nativeErrorCode: 'LOCAL_AI_ERROR',
+        nativeErrorMessage: '  Native inference failed:\nGPU delegate error  ',
+      );
+
+      final json = event.toJson();
+      expect(json['error_code'], 'NATIVE_CALL_FAILED');
+      expect(json['native_error_code'], 'LOCAL_AI_ERROR');
+      expect(
+        json['native_error_message'],
+        'Native inference failed: GPU delegate error',
+      );
+      expect(json.keys, isNot(contains('user_text')));
+      expect(json.keys, isNot(contains('prompt')));
+      expect(json.keys, isNot(contains('response')));
+      expect(json.keys, isNot(contains('attachment_path')));
+      expect(json.keys, isNot(contains('conversation_content')));
+
+      final longMessage = AiTraceEvent(
+        traceId: 'trace',
+        stage: AiTraceStage.nativeInference,
+        status: AiTraceStatus.unknown,
+        occurredAt: DateTime.utc(2026, 12, 12),
+        nativeErrorCode: 'LOCAL_AI_ERROR',
+        nativeErrorMessage: 'x' * 700,
+      ).toJson()['native_error_message'] as String;
+      expect(longMessage, hasLength(512));
+    });
+
     test('trace schema exposes required stages and NOT_APPLICABLE status', () {
       expect(AiTraceStatus.notApplicable.wireValue, 'NOT_APPLICABLE');
       expect(AiTraceStage.input.wireValue, 'INPUT');
