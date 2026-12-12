@@ -17,8 +17,8 @@
     "modified": 165,
     "deleted": 15,
     "by_classification": {
-      "FORK_COMMERCIAL": 701,
-      "APACHE_2_0_AND_FORK_COMMERCIAL": 160,
+      "FORK_COMMERCIAL": 702,
+      "APACHE_2_0_AND_FORK_COMMERCIAL": 159,
       "KNOWLEDGE_BASE_EXCLUDED": 363,
       "THIRD_PARTY_EXCLUDED": 3
     }
@@ -3867,8 +3867,8 @@
     {
       "path": "docs/defect-register-20261212.md",
       "status": "added",
-      "classification": "APACHE_2_0_AND_FORK_COMMERCIAL",
-      "license": "Apache-2.0 AND LicenseRef-Nihaixia-Fork-Commercial",
+      "classification": "FORK_COMMERCIAL",
+      "license": "LicenseRef-Nihaixia-Fork-Commercial",
       "reason": "基于上游文件的品牌/工程修改；上游原始部分保留 Apache-2.0，Fork 原创修改部分适用商业许可。",
       "rights_status": "OWNERSHIP_EVIDENCE_REQUIRED"
     },
