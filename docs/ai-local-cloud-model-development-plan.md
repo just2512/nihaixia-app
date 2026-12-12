@@ -831,3 +831,15 @@ E4B 与 EmbeddingGemma 2 是本地唯一模型资产。不得让用户选择本�
 - **No replay:** the guard executes before the new request is sent. If a later generation call itself fails, existing pending-turn/UNKNOWN/no-automatic-replay semantics remain unchanged.
 - **Regression:** policy tests cover Embedding resident, missing Engine/Conversation, failed Native Conversation probe, and healthy E4B no-reload.
 - **Device acceptance remains required:** after completing an Embedding generation and after force-stop/relaunch, a new E4B text turn must complete; capture load/release/probe logs, active backend and trace stages. CI does not claim Find N2 PASS.
+
+## 26. 2026-12-12 Diagnose stalls between ROUTE and RETRIEVAL
+
+- **Find N2 evidence:** trace 7cc0aefbbe97f6cb825b76c805f2df4c recorded INPUT and ROUTE SUCCEEDED but no RETRIEVAL stage; the existing ACTIVE generation remained at 6801 vectors. This does not establish a retrieval/index defect.
+- **Candidate boundary confirmed in code:** after route selection, the normal text path first awaits the bounded SessionStateSnapshot transcript read and TCM task-state read; optional contextual-entry resolution follows; only then does it enter the retrieval method. The two SQLite reads previously had no timeout or step-level trace.
+- **Diagnostic markers:** record route dependency start/completed/failed/timeout for transcript read, TCM task-state read and contextual-entry resolution. Record knowledge retrieval entry before retrieval work and completion/failure after it returns.
+- **Timeout:** transcript, task-state and contextual-entry dependencies are bounded to 8 seconds. A transcript timeout retains the existing UNKNOWN snapshot behavior; a task-state timeout retains the existing partial snapshot behavior. No synthetic evidence or guessed task state is introduced.
+- **Privacy:** route markers carry only fixed step names, durations and stable error codes; they never contain user text, snapshot facts, attachment bytes or credentials.
+- **Scope:** no route-selection, retrieval-ranking, Embedding, Cloud/Local routing, database schema, answer policy, model, or UI change. If Find N2 shows a different await is responsible, make only that subsequently evidenced minimum correction.
+- **Acceptance:** use an already ACTIVE 6801-vector generation on Find N2; capture the exact route dependency start/end/timeout markers, retrieval entry/completion, logcat, and vector count before/after. CI does not replace this device trace.
+
+

@@ -1312,12 +1312,72 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     return widget.testCloudRerankerAppIntegration;
   }
 
+  static const Duration _routeDependencyTimeout =
+      Duration(seconds: 8);
+
+  /// Records which non-model dependency is holding the turn after ROUTE.
+  /// Events contain only step names, timings and stable error codes; never
+  /// user text, session facts, attachment content or provider credentials.
+  Future<T> _awaitRouteDependency<T>({
+    required AiTraceContext traceContext,
+    required String step,
+    required Future<T> Function() operation,
+  }) async {
+    final stopwatch = Stopwatch()..start();
+    await _traceRecorder.record(
+      traceContext,
+      stage: AiTraceStage.route,
+      status: AiTraceStatus.notStarted,
+      route: 'route_dependency:$step:start',
+    );
+    try {
+      final result = await operation().timeout(_routeDependencyTimeout);
+      stopwatch.stop();
+      await _traceRecorder.record(
+        traceContext,
+        stage: AiTraceStage.route,
+        status: AiTraceStatus.succeeded,
+        durationMs: stopwatch.elapsedMilliseconds,
+        route: 'route_dependency:$step:completed',
+      );
+      return result;
+    } on TimeoutException {
+      stopwatch.stop();
+      await _traceRecorder.record(
+        traceContext,
+        stage: AiTraceStage.route,
+        status: AiTraceStatus.failed,
+        durationMs: stopwatch.elapsedMilliseconds,
+        route: 'route_dependency:$step:timeout',
+        errorCode: 'AI_ROUTE_DEPENDENCY_TIMEOUT',
+      );
+      rethrow;
+    } on Object {
+      stopwatch.stop();
+      await _traceRecorder.record(
+        traceContext,
+        stage: AiTraceStage.route,
+        status: AiTraceStatus.failed,
+        durationMs: stopwatch.elapsedMilliseconds,
+        route: 'route_dependency:$step:failed',
+        errorCode: 'AI_ROUTE_DEPENDENCY_FAILED',
+      );
+      rethrow;
+    }
+  }
+
   Future<AssistantKnowledgeContextResult> _retrieveKnowledgeWithTrace(
     String query, {
     required AiTraceContext traceContext,
     String? embeddingQuery,
     bool includeMedicalCases = false,
   }) async {
+    await _traceRecorder.record(
+      traceContext,
+      stage: AiTraceStage.route,
+      status: AiTraceStatus.notStarted,
+      route: 'knowledge_retrieval:entered',
+    );
     final stopwatch = Stopwatch()..start();
     try {
       CandidateEvidenceBatch? embeddingBatch;
@@ -1352,6 +1412,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             durationMs: stopwatch.elapsedMilliseconds,
             errorCode: errorCode,
           );
+          await _traceRecorder.record(
+            traceContext,
+            stage: AiTraceStage.route,
+            status: AiTraceStatus.failed,
+            durationMs: stopwatch.elapsedMilliseconds,
+            route: 'knowledge_retrieval:failed',
+            errorCode: errorCode,
+          );
           return AssistantKnowledgeContextResult(
             text: '',
             status: AssistantKnowledgeRetrievalStatus.failed,
@@ -1369,6 +1437,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             durationMs: stopwatch.elapsedMilliseconds,
             errorCode: error.code,
           );
+          await _traceRecorder.record(
+            traceContext,
+            stage: AiTraceStage.route,
+            status: AiTraceStatus.failed,
+            durationMs: stopwatch.elapsedMilliseconds,
+            route: 'knowledge_retrieval:failed',
+            errorCode: error.code,
+          );
           return AssistantKnowledgeContextResult(
             text: '',
             status: AssistantKnowledgeRetrievalStatus.failed,
@@ -1381,6 +1457,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             stage: AiTraceStage.retrieval,
             status: AiTraceStatus.failed,
             durationMs: stopwatch.elapsedMilliseconds,
+            errorCode: 'AI_CLOUD_RERANKER_SETUP_FAILED',
+          );
+          await _traceRecorder.record(
+            traceContext,
+            stage: AiTraceStage.route,
+            status: AiTraceStatus.failed,
+            durationMs: stopwatch.elapsedMilliseconds,
+            route: 'knowledge_retrieval:failed',
             errorCode: 'AI_CLOUD_RERANKER_SETUP_FAILED',
           );
           return const AssistantKnowledgeContextResult(
@@ -1433,6 +1517,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 ? 'RETRIEVAL_PARTIAL'
                 : null,
       );
+      await _traceRecorder.record(
+        traceContext,
+        stage: AiTraceStage.route,
+        status: failed ? AiTraceStatus.failed : AiTraceStatus.succeeded,
+        durationMs: stopwatch.elapsedMilliseconds,
+        route: 'knowledge_retrieval:completed',
+        errorCode: failed ? 'RETRIEVAL_FAILED' : null,
+      );
       return result;
     } catch (_) {
       stopwatch.stop();
@@ -1443,17 +1535,31 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         durationMs: stopwatch.elapsedMilliseconds,
         errorCode: 'RETRIEVAL_FAILED',
       );
+      await _traceRecorder.record(
+        traceContext,
+        stage: AiTraceStage.route,
+        status: AiTraceStatus.failed,
+        durationMs: stopwatch.elapsedMilliseconds,
+        route: 'knowledge_retrieval:failed',
+        errorCode: 'RETRIEVAL_FAILED',
+      );
       rethrow;
     }
   }
 
-  Future<SessionStateSnapshot> _buildSessionStateSnapshot(int conversationId) async {
+  Future<SessionStateSnapshot> _buildSessionStateSnapshot(
+    int conversationId, {
+    required AiTraceContext traceContext,
+  }) async {
     SessionStateSnapshot snapshot;
     try {
-      final fetchedMessages =
-          await _conversationStore.getAssistantMessagesForSessionState(
-        conversationId: conversationId,
-        limit: SessionStateSnapshotBuilder.maxSessionMessages + 1,
+      final fetchedMessages = await _awaitRouteDependency(
+        traceContext: traceContext,
+        step: 'session_state_transcript',
+        operation: () => _conversationStore.getAssistantMessagesForSessionState(
+          conversationId: conversationId,
+          limit: SessionStateSnapshotBuilder.maxSessionMessages + 1,
+        ),
       );
       final olderMessagesOmitted = fetchedMessages.length >
           SessionStateSnapshotBuilder.maxSessionMessages;
@@ -1466,8 +1572,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       TcmInterviewTaskState? taskState;
       var taskStateReadFailed = false;
       try {
-        taskState = await _conversationStore.getTcmInterviewTaskState(
-          conversationId: conversationId,
+        taskState = await _awaitRouteDependency(
+          traceContext: traceContext,
+          step: 'session_state_task',
+          operation: () => _conversationStore.getTcmInterviewTaskState(
+            conversationId: conversationId,
+          ),
         );
       } catch (_) {
         taskStateReadFailed = true;
@@ -1818,14 +1928,20 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       );
     }
     final traceId = traceContext.traceId;
-    final sessionStateSnapshot =
-        await _buildSessionStateSnapshot(conversationId);
+    final sessionStateSnapshot = await _buildSessionStateSnapshot(
+      conversationId,
+      traceContext: traceContext,
+    );
     final sessionStateContext = SessionStateSnapshotPromptFormatter.format(
       sessionStateSnapshot,
       expectedSessionId: conversationId,
     );
     final contextualEntry = widget.resolveContextualKnowledgeEntry
-        ? await _resolveCurrentKnowledgeEntry()
+        ? await _awaitRouteDependency(
+            traceContext: traceContext,
+            step: 'contextual_entry',
+            operation: _resolveCurrentKnowledgeEntry,
+          )
         : null;
     Future<_AssistantTurnResponse> sendStructuredAnswer(
       AssistantKnowledgeContextResult knowledge, {
