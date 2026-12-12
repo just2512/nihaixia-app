@@ -68,6 +68,32 @@ class _CounterScreenState extends State<_CounterScreen> {
   }
 }
 
+class _KeyboardAwareSettingsScreen extends StatelessWidget {
+  const _KeyboardAwareSettingsScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      resizeToAvoidBottomInset: false,
+      body: LayoutBuilder(
+        builder: (context, constraints) => SizedBox(
+          key: const ValueKey('settings-keyboard-viewport'),
+          height: constraints.maxHeight,
+          child: const Align(
+            alignment: Alignment.bottomCenter,
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: TextField(
+                decoration: InputDecoration(labelText: '授权令牌'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 void main() {
   testWidgets(
     'Find N2 outer and inner window widths switch navigation without losing tab state',
@@ -526,5 +552,47 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'collapsed navigation keeps IME insets for settings token entry',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      // The collapsed handle exists only in the wide NavigationRail layout.
+      tester.view.physicalSize = const Size(775, 829);
+      tester.view.viewInsets = const FakeViewPadding();
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetViewInsets);
+
+      final screens = _screens();
+      screens[4] = const _KeyboardAwareSettingsScreen();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AdaptiveHomeNavigation(
+            currentIndex: 4,
+            onDestinationSelected: (_) {},
+            destinations: _destinations,
+            screens: screens,
+          ),
+        ),
+      );
+
+      await tester.tap(find.byTooltip('收起菜单栏'));
+      await tester.pumpAndSettle();
+
+      final viewport = find.byKey(
+        const ValueKey('settings-keyboard-viewport'),
+      );
+      final before = tester.getSize(viewport).height;
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      await tester.pump();
+
+      final after = tester.getSize(viewport).height;
+      expect(after, lessThan(before));
+      expect(find.text('授权令牌'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
 
 }
