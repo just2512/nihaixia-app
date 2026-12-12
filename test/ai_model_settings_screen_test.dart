@@ -364,7 +364,7 @@ void main() {
     expect(granted?.allowKnowledge, isFalse);
     expect(granted?.allowUserImage, isTrue);
     expect(granted?.allowUserAudio, isTrue);
-    expect(find.textContaining('\u56fe\u7247\u5df2\u5141\u8bb0'), findsNothing);
+    expect(find.textContaining('\u56fe\u7247\u5df2\u5141\u8bb8'), findsNothing);
     expect(find.textContaining('音频已允许'), findsNothing);
     expect(find.textContaining('会话状态已允许'), findsNothing);
 
