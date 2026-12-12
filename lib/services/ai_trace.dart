@@ -85,6 +85,8 @@ class AiTraceEvent {
     this.modelVersion,
     this.sourceIds = const <String>[],
     this.errorCode,
+    this.nativeErrorCode,
+    this.nativeErrorMessage,
   });
 
   final String traceId;
@@ -102,6 +104,11 @@ class AiTraceEvent {
   final List<String> sourceIds;
   final String? errorCode;
 
+  /// Original MethodChannel PlatformException metadata for a Native failure.
+  /// The message is local-only, whitespace-normalized and capped when serialized.
+  final String? nativeErrorCode;
+  final String? nativeErrorMessage;
+
   Map<String, Object?> toJson() => <String, Object?>{
         'schema_version': 1,
         'trace_id': traceId,
@@ -118,7 +125,23 @@ class AiTraceEvent {
         if (modelVersion != null) 'model_version': modelVersion,
         if (sourceIds.isNotEmpty) 'source_ids': List<String>.unmodifiable(sourceIds),
         if (errorCode != null) 'error_code': errorCode,
+        if (nativeErrorCode != null) 'native_error_code': nativeErrorCode,
+        if (_boundedNativeErrorMessage(nativeErrorMessage) case final message?)
+          'native_error_message': message,
       };
+}
+
+String? _boundedNativeErrorMessage(String? message) {
+  if (message == null) return null;
+  final normalized = message
+      .replaceAll(RegExp(r'[\u0000-\u001F\u007F]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  if (normalized.isEmpty) return null;
+  const maxCharacters = 512;
+  return normalized.length <= maxCharacters
+      ? normalized
+      : normalized.substring(0, maxCharacters);
 }
 
 typedef AiTraceEventWriter = Future<void> Function(AiTraceEvent event);
@@ -204,6 +227,8 @@ class AiTraceRecorder {
     String? modelVersion,
     List<String> sourceIds = const <String>[],
     String? errorCode,
+    String? nativeErrorCode,
+    String? nativeErrorMessage,
   }) async {
     final traceId = context.traceId;
     if (!_enabled || !context.enabled || traceId == null || traceId.isEmpty) {
@@ -225,6 +250,8 @@ class AiTraceRecorder {
         modelVersion: modelVersion,
         sourceIds: List<String>.unmodifiable(sourceIds),
         errorCode: errorCode,
+        nativeErrorCode: nativeErrorCode,
+        nativeErrorMessage: _boundedNativeErrorMessage(nativeErrorMessage),
       ));
     } catch (_) {
       // Clock/metadata failures must not escape into the AI business flow.
