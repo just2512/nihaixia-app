@@ -104,8 +104,27 @@ class AiTaskModelResolver {
     // Knowledge retrieval is App-owned: production injects its fixed Local
     // EmbeddingGemma 2 selection through the override above. Never resolve a
     // persisted Embedding or Reranker task row into another model/runtime.
-    if (taskKind == AiTaskKind.embedding || taskKind == AiTaskKind.reranking) {
+    if (taskKind == AiTaskKind.reranking) {
       return null;
+    }
+    if (taskKind == AiTaskKind.embedding) {
+      final legacySelection =
+          await _repository.getTaskSelection(AiTaskKind.embedding);
+      if (legacySelection?.selectionMode !=
+          AiTaskModelSelectionMode.explicit) {
+        return null;
+      }
+      final modelId = legacySelection!.modelConfigId;
+      final model = modelId == null || modelId.trim().isEmpty
+          ? null
+          : await _repository.getModelConfig(modelId);
+      // Keep the established explicit Local asset path and its fail-closed
+      // validation. Ignore Cloud Embedding records; App production injects
+      // its pinned EmbeddingGemma 2 override before reaching this branch.
+      if (model != null && model.runtimeKind == AiRuntimeKind.cloud) {
+        return null;
+      }
+      return legacySelection;
     }
 
     // Text, image and audio share exactly one primary model in both runtimes.
