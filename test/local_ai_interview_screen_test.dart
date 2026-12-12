@@ -527,11 +527,13 @@ class _TextSendService extends LocalAiService {
     ),
     this.baziSlotDraft,
     this.initialSymptomDraft,
+    this.nativeInferenceFailure,
   });
 
   final LocalAiIntentResolution intentResolution;
   final LocalAiBaziSlotDraft? baziSlotDraft;
   final LocalAiSymptomDraft? initialSymptomDraft;
+  final PlatformException? nativeInferenceFailure;
   final initialSymptomTexts = <String>[];
   final initialSymptomTraceIds = <String>[];
   final initialSymptomSchemas = <List<Map<String, Object?>> >[];
@@ -624,6 +626,8 @@ class _TextSendService extends LocalAiService {
     if (traceId != null) sentTraceIds.add(traceId);
     sentContexts.add(context);
     structuredReasoningContexts.add(reasoningContext);
+    final nativeFailure = nativeInferenceFailure;
+    if (nativeFailure != null) throw nativeFailure;
     _pendingReasoningReplies[requestId] = reply;
     return LocalAiReasoningPendingReply(
       requestId: requestId,
@@ -3346,6 +3350,64 @@ void main() {
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
         isEmpty,
       );
+    },
+  );
+
+  testWidgets(
+    'records original Native PlatformException code and message in NATIVE_INFERENCE TRACE',
+    (tester) async {
+      const traceId = 'a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1';
+      const userText = '解释桂枝汤的配伍关系';
+      const nativeMessage =
+          'LiteRT-LM native inference failed: GPU delegate execution error';
+      final events = <AiTraceEvent>[];
+      final recorder = AiTraceRecorder(
+        enabled: true,
+        writer: (event) async => events.add(event),
+        idFactory: () => traceId,
+        clock: () => DateTime(2026, 12, 12, 14),
+      );
+      final service = _TextSendService(
+        nativeInferenceFailure: PlatformException(
+          code: 'LOCAL_AI_ERROR',
+          message: nativeMessage,
+        ),
+      );
+      final store = _MemoryConversationStore();
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            conversationStore: store,
+            service: service,
+            traceRecorder: recorder,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), userText);
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+
+      final inference = events.singleWhere(
+        (event) =>
+            event.traceId == traceId &&
+            event.stage == AiTraceStage.nativeInference,
+      );
+      expect(inference.status, AiTraceStatus.unknown);
+      expect(inference.errorCode, 'NATIVE_CALL_FAILED');
+      expect(inference.nativeErrorCode, 'LOCAL_AI_ERROR');
+      expect(inference.nativeErrorMessage, nativeMessage);
+      expect(inference.toJson()['native_error_code'], 'LOCAL_AI_ERROR');
+      expect(inference.toJson()['native_error_message'], nativeMessage);
+      expect(inference.toJson().containsKey('user_text'), isFalse);
+      expect(inference.toJson().containsKey('prompt'), isFalse);
+      expect(inference.toJson().containsKey('response'), isFalse);
+      expect(events.every((event) => event.traceId == traceId), isTrue);
+      expect(service.sentTexts, contains(userText));
+      expect(tester.takeException(), isNull);
     },
   );
 
