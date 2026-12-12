@@ -125,6 +125,24 @@ void main() {
     );
   });
 
+  test('accepts an envelope wrapped in a Markdown code fence', () {
+    final fenced = '```json\n${jsonEncode(answerPayload())}\n```';
+    final result = decode(fenced);
+
+    expect(result.status, ReasoningResponseStatus.completed);
+    expect(result.isUsable, isTrue);
+  });
+
+  test('still rejects a fenced reply whose body is not valid JSON', () {
+    final result = decode('```json\n{not-json\n```');
+
+    expect(result.status, ReasoningResponseStatus.parseFailed);
+    expect(
+      result.diagnostics,
+      contains('REASONING_RESPONSE_INVALID_JSON'),
+    );
+  });
+
   test('rejects missing, unknown, and unsupported schema fields', () {
     final missing = answerPayload()..remove('segments');
     final unknown = answerPayload()..['authorized'] = true;

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../models/reasoning_response.dart';
 
 /// Fail-closed decoder for the v1 E4B response envelope.
@@ -46,10 +48,19 @@ class ReasoningResponseCodec {
       );
     }
 
+    // E4B occasionally wraps the envelope in a Markdown code fence even though
+    // the response contract forbids it. Strip only the fence; every structural
+    // check below still fails closed.
+    final jsonText = _stripSurroundingCodeFence(raw);
+
     Object? decoded;
     try {
-      decoded = jsonDecode(raw);
+      decoded = jsonDecode(jsonText);
     } on FormatException {
+      debugPrint(
+        '[ReasoningResponse] invalid json '
+        'len=${raw.length} shape=${_responseShape(raw)}',
+      );
       return _failure(
         ReasoningResponseStatus.parseFailed,
         'REASONING_RESPONSE_INVALID_JSON',
@@ -320,4 +331,26 @@ class ReasoningResponseCodec {
   }
 
   static bool _allUnique(List<String> values) => values.toSet().length == values.length;
+
+  /// Removes a surrounding Markdown code fence if the model added one.
+  /// Anything else is returned unchanged so the decoder stays fail-closed.
+  static String _stripSurroundingCodeFence(String raw) {
+    var text = raw.trim();
+    if (!text.startsWith('```')) return text;
+    final firstBreak = text.indexOf('\n');
+    if (firstBreak < 0) return text;
+    text = text.substring(firstBreak + 1);
+    final closing = text.lastIndexOf('```');
+    if (closing >= 0) text = text.substring(0, closing);
+    return text.trim();
+  }
+
+  /// Shape-only diagnostic. Never returns any part of the model text.
+  static String _responseShape(String raw) {
+    final trimmed = raw.trimLeft();
+    if (trimmed.isEmpty) return 'empty';
+    if (trimmed.startsWith('```')) return 'fence';
+    if (trimmed.startsWith('{')) return 'brace';
+    return 'other';
+  }
 }
