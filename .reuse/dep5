@@ -20,6 +20,7 @@ Files:
  android/key.properties.template
  assets/data/changelog.json
  docs/cross_platform_solution.md
+ docs/defect-register-20261212.md
  docs/diagnostic_engine_optimization_report.md
  docs/images/readme_banner.svg
  docs/images/readme_features.svg
