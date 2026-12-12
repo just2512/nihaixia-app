@@ -482,12 +482,24 @@ void main() {
     expect(find.text('云端 AI 配置'), findsNothing);
     expect(find.text('本地模型配置'), findsNothing);
     expect(find.text('云端供应商与模型'), findsNothing);
+    expect(
+      find.text('请选择本地 AI 或云端 AI，再显示对应的配置入口。'),
+      findsNothing,
+    );
+    expect(
+      find.text('本地模型使用固定配置；云端模型和供应商仅在选择云端 AI 时单独管理。'),
+      findsNothing,
+    );
 
     await tester.tap(find.text('本地 AI'));
     await tester.pump();
     expect(find.text('本地 AI 配置'), findsOneWidget);
     expect(find.text('本地模型配置'), findsWidgets);
     expect(find.text('云端 AI 配置'), findsNothing);
+    expect(
+      find.text('本地模型使用固定配置；云端模型和供应商仅在选择云端 AI 时单独管理。'),
+      findsNothing,
+    );
 
     final disclosureShown =
         await _selectCloudAiAndAcknowledge(tester);
