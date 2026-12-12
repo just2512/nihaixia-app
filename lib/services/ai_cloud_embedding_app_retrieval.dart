@@ -261,6 +261,7 @@ class AiCloudEmbeddingAppRetrieval {
       }
 
       List<AiEmbeddingSourceDocument> sources = const [];
+      String? resumableGenerationId;
       try {
         final latestResolved = await resolver.resolve(AiTaskKind.embedding);
         final latestIdentity =
@@ -271,11 +272,28 @@ class AiCloudEmbeddingAppRetrieval {
         }
         final sourceSnapshotHash =
             computeAiEmbeddingSourceSnapshotHash(sources);
-        final active = await vectorIndexStore.loadActiveSnapshot();
-        final generation = active?.generation;
         final expectedNormalization = latestIdentity.normalization == 'l2'
             ? AiEmbeddingNormalization.l2
             : AiEmbeddingNormalization.none;
+        final resumable = await vectorIndexStore.findResumableGeneration(
+          modelConfigId: latestIdentity.modelConfigId,
+          modelFingerprint: latestIdentity.modelFingerprint,
+          dimension: latestIdentity.dimension,
+          normalization: expectedNormalization.name,
+          tokenizerId: latestIdentity.tokenizerId,
+          tokenizerRevision: latestIdentity.tokenizerRevision,
+          chunkingVersion: chunker.chunkingVersion,
+          sourceSnapshotHash: sourceSnapshotHash,
+          indexSchemaVersion: AiEmbeddingIndexBuildService.indexSchemaVersion,
+        );
+        resumableGenerationId = resumable?.generationId ??
+            AiEmbeddingIndexBuildService.stableLocalGenerationId(
+              model: latestIdentity,
+              sourceSnapshotHash: sourceSnapshotHash,
+              chunkingVersion: chunker.chunkingVersion,
+            );
+        final active = await vectorIndexStore.loadActiveSnapshot();
+        final generation = active?.generation;
         final existingMatches = generation != null &&
             generation.status == AiEmbeddingIndexGenerationStatus.active &&
             generation.modelConfigId == latestIdentity.modelConfigId &&
@@ -308,8 +326,7 @@ class AiCloudEmbeddingAppRetrieval {
       app._pendingIndexBuildStarter = () async {
         try {
           await indexBuilder.build(
-            generationId:
-                'local-embedding-${DateTime.now().toUtc().microsecondsSinceEpoch}',
+            generationId: resumableGenerationId!,
             sources: sources,
             onProgress: reportIndexProgress,
           );

@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
 
 
 import '../models/ai_embedding_index_generation.dart';
@@ -292,6 +296,29 @@ class AiEmbeddingIndexBuildService {
 
   static const int indexSchemaVersion = 1;
 
+  /// Stable identity for one fixed Local model + source snapshot + chunker.
+  /// Reopening the app with the same inputs resolves to the same staged
+  /// generation, so previously committed batches can be reused.
+  static String stableLocalGenerationId({
+    required AiLocalEmbeddingIndexModelIdentity model,
+    required String sourceSnapshotHash,
+    required String chunkingVersion,
+  }) {
+    final identity = jsonEncode(<Object?>[
+      'local-embedding-generation-v1',
+      model.modelConfigId,
+      model.modelFingerprint,
+      model.dimension,
+      model.normalization,
+      model.tokenizerId,
+      model.tokenizerRevision,
+      sourceSnapshotHash,
+      chunkingVersion,
+      indexSchemaVersion,
+    ]);
+    return 'local-embedding-${sha256.convert(utf8.encode(identity))}';
+  }
+
   final AiVectorIndexStore _store;
   final AiEmbeddingIndexModelResolver _resolveEmbeddingModel;
   final AiEmbeddingIndexBatchExecutor? _embedBatch;
@@ -402,9 +429,10 @@ class AiEmbeddingIndexBuildService {
     // Native Embedding is build-session-scoped, not batch-scoped. Keep the
     // pinned Engine resident across sequential batch=1 calls, then release it
     // once before sealing/activation. A failed build also attempts cleanup.
+    var localRuntimeUsed = false;
     var localRuntimeReleaseAttempted = false;
     Future<void> releaseLocalRuntimeForBuild() async {
-      if (!isLocal || localRuntimeReleaseAttempted) return;
+      if (!isLocal || !localRuntimeUsed || localRuntimeReleaseAttempted) return;
       localRuntimeReleaseAttempted = true;
       await _releaseLocalRuntime?.call();
     }
@@ -460,61 +488,113 @@ class AiEmbeddingIndexBuildService {
       createdAt: _clock(),
     );
 
-    await _store.createGeneration(generation);
     final records = <AiEmbeddingVectorRecord>[];
     var batchCount = 0;
+    var resumeFromValidating = false;
     try {
-      for (var offset = 0; offset < chunks.length;) {
-        final proposedEnd = offset + maxBatchItems;
-        final end = proposedEnd > chunks.length ? chunks.length : proposedEnd;
-        final batchChunks = chunks.sublist(offset, end);
-        final batchTokenCounts = tokenCounts.sublist(offset, end);
-        final List<List<double>> batchVectors;
-        if (isLocal) {
-          final response = await _embedLocalBatch!(
-            request: AiLocalEmbeddingRequest(
-              purpose: AiLocalEmbeddingPurpose.document,
-              inputs: batchChunks
-                  .map((chunk) => AiLocalEmbeddingInput(text: chunk.content))
-                  .toList(growable: false),
-            ),
-          );
-          _validateLocalResponse(
-            response,
-            localIdentity!,
-            batchChunks.length,
-          );
-          batchVectors = response.vectors;
-        } else {
-          final response = await _embedBatch!(
-            request: AiCloudEmbeddingRequest(
-              inputs: batchChunks.map((chunk) => chunk.content).toList(),
-              tokenCounts: batchTokenCounts,
-              expectedModelIdentity: cloudIdentity,
-            ),
-            dataScope: AiCloudEmbeddingDataScope.knowledge,
-          );
-          _validateResponse(response, cloudIdentity!, batchChunks.length);
-          batchVectors = response.embeddings;
-        }
-
-        final batchRecords = <AiEmbeddingVectorRecord>[
-          for (var index = 0; index < batchChunks.length; index++)
-            batchChunks[index].toVectorRecord(batchVectors[index]),
-        ];
-        await _store.addVectors(
-          generationId: generationId,
-          vectors: batchRecords,
+      final existingGeneration = await _store.getGeneration(generationId);
+      if (existingGeneration == null) {
+        await _store.createGeneration(generation);
+      } else if (existingGeneration.status ==
+              AiEmbeddingIndexGenerationStatus.active) {
+        throw StateError('AI_EMBEDDING_GENERATION_ALREADY_ACTIVE');
+      } else if (existingGeneration.status ==
+              AiEmbeddingIndexGenerationStatus.failed ||
+          existingGeneration.status ==
+              AiEmbeddingIndexGenerationStatus.retired) {
+        await _store.deleteTerminalGeneration(generationId);
+        await _store.createGeneration(generation);
+      } else if (!_sameGenerationIdentity(existingGeneration, generation)) {
+        // The stable ID should make this impossible. Do not mix vector spaces:
+        // retire the stale staged rows and create a fresh generation identity.
+        await _store.markFailed(generationId);
+        await _store.deleteTerminalGeneration(generationId);
+        await _store.createGeneration(generation);
+      } else {
+        resumeFromValidating = existingGeneration.status ==
+            AiEmbeddingIndexGenerationStatus.validating;
+        final persistedVectors =
+            await _store.loadGenerationVectors(generationId);
+        final restored = _validateAndOrderResumedPrefix(
+          expectedChunks: bounded,
+          persistedVectors: persistedVectors,
+          expectedDimension: modelDimension,
         );
-        records.addAll(batchRecords);
-        batchCount++;
+        if (resumeFromValidating && restored.length != chunks.length) {
+          throw StateError('AI_EMBEDDING_VALIDATING_GENERATION_INCOMPLETE');
+        }
+        records.addAll(restored);
+        batchCount = (records.length + maxBatchItems - 1) ~/ maxBatchItems;
+      }
+
+      if (records.isNotEmpty) {
         report(
           AiEmbeddingIndexBuildPhase.embedding,
           completedBatches: batchCount,
           chunkCount: chunks.length,
           totalBatches: totalBatches,
         );
-        offset = end;
+      }
+
+      // BUILDING resumes from the exact verified committed prefix. Each
+      // addVectors call is an atomic SQLite batch, so no partial batch is reused.
+      // VALIDATING already has a sealed manifest and goes straight to activation.
+      if (!resumeFromValidating) {
+        var offset = records.length;
+        while (offset < chunks.length) {
+          final proposedEnd = offset + maxBatchItems;
+          final end =
+              proposedEnd > chunks.length ? chunks.length : proposedEnd;
+          final batchChunks = chunks.sublist(offset, end);
+          final batchTokenCounts = tokenCounts.sublist(offset, end);
+          final List<List<double>> batchVectors;
+          if (isLocal) {
+            localRuntimeUsed = true;
+            final response = await _embedLocalBatch!(
+              request: AiLocalEmbeddingRequest(
+                purpose: AiLocalEmbeddingPurpose.document,
+                inputs: batchChunks
+                    .map((chunk) => AiLocalEmbeddingInput(text: chunk.content))
+                    .toList(growable: false),
+              ),
+            );
+            _validateLocalResponse(
+              response,
+              localIdentity!,
+              batchChunks.length,
+            );
+            batchVectors = response.vectors;
+          } else {
+            final response = await _embedBatch!(
+              request: AiCloudEmbeddingRequest(
+                inputs: batchChunks.map((chunk) => chunk.content).toList(),
+                tokenCounts: batchTokenCounts,
+                expectedModelIdentity: cloudIdentity,
+              ),
+              dataScope: AiCloudEmbeddingDataScope.knowledge,
+            );
+            _validateResponse(response, cloudIdentity!, batchChunks.length);
+            batchVectors = response.embeddings;
+          }
+
+          final batchRecords = <AiEmbeddingVectorRecord>[
+            for (var index = 0; index < batchChunks.length; index++)
+              batchChunks[index].toVectorRecord(batchVectors[index]),
+          ];
+          await _store.addVectors(
+            generationId: generationId,
+            vectors: batchRecords,
+          );
+          records.addAll(batchRecords);
+          batchCount++;
+          report(
+            AiEmbeddingIndexBuildPhase.embedding,
+            completedBatches: batchCount,
+            chunkCount: chunks.length,
+            totalBatches: totalBatches,
+          );
+          offset = end;
+        }
       }
 
       // All document vectors now exist in the staged generation. Release the
@@ -532,15 +612,17 @@ class AiEmbeddingIndexBuildService {
         throw StateError('AI_EMBEDDING_BUILD_MODEL_SELECTION_CHANGED');
       }
 
-      final manifestChecksum = AiVectorIndexStore.computeManifestChecksum(
-        generation: generation,
-        vectors: records,
-      );
-      await _store.markValidating(
-        generationId,
-        expectedVectorCount: records.length,
-        expectedManifestChecksum: manifestChecksum,
-      );
+      if (!resumeFromValidating) {
+        final manifestChecksum = AiVectorIndexStore.computeManifestChecksum(
+          generation: generation,
+          vectors: records,
+        );
+        await _store.markValidating(
+          generationId,
+          expectedVectorCount: records.length,
+          expectedManifestChecksum: manifestChecksum,
+        );
+      }
 
       final latestBeforeActivation = await _resolveEmbeddingModel();
       if (!selectionMatches(latestBeforeActivation)) {
@@ -573,13 +655,18 @@ class AiEmbeddingIndexBuildService {
       // A failed staged generation is isolated from the prior ACTIVE one.
       // Preserve the original failure if cleanup itself cannot complete.
       try {
-        await _store.markFailed(generationId);
+        final staged = await _store.getGeneration(generationId);
+        if (staged != null &&
+            (staged.status == AiEmbeddingIndexGenerationStatus.building ||
+                staged.status == AiEmbeddingIndexGenerationStatus.validating)) {
+          await _store.markFailed(generationId);
+        }
       } on Object {
         // The generation remains non-ACTIVE; recovery can inspect it later.
       }
       rethrow;
     } finally {
-      if (isLocal && !localRuntimeReleaseAttempted) {
+      if (isLocal && localRuntimeUsed && !localRuntimeReleaseAttempted) {
         try {
           await releaseLocalRuntimeForBuild();
         } on Object {
@@ -588,6 +675,72 @@ class AiEmbeddingIndexBuildService {
         }
       }
     }
+  }
+
+  static bool _sameGenerationIdentity(
+    AiEmbeddingIndexGeneration existing,
+    AiEmbeddingIndexGeneration expected,
+  ) {
+    return existing.generationId == expected.generationId &&
+        existing.modelConfigId == expected.modelConfigId &&
+        existing.modelFingerprint == expected.modelFingerprint &&
+        existing.dimension == expected.dimension &&
+        existing.normalization == expected.normalization &&
+        existing.tokenizerId == expected.tokenizerId &&
+        existing.tokenizerRevision == expected.tokenizerRevision &&
+        existing.chunkingVersion == expected.chunkingVersion &&
+        existing.sourceSnapshotHash == expected.sourceSnapshotHash &&
+        existing.indexSchemaVersion == expected.indexSchemaVersion;
+  }
+
+  static List<AiEmbeddingVectorRecord> _validateAndOrderResumedPrefix({
+    required List<AiEmbeddingTokenBoundedChunk> expectedChunks,
+    required List<AiEmbeddingVectorRecord> persistedVectors,
+    required int expectedDimension,
+  }) {
+    if (persistedVectors.length > expectedChunks.length) {
+      throw StateError('AI_EMBEDDING_RESUME_VECTOR_COUNT_EXCEEDS_CHUNKS');
+    }
+    final byChunkId = <String, AiEmbeddingVectorRecord>{};
+    for (final record in persistedVectors) {
+      if (record.values.length != expectedDimension ||
+          byChunkId.containsKey(record.chunkId)) {
+        throw StateError('AI_EMBEDDING_RESUME_STORED_VECTOR_INVALID');
+      }
+      byChunkId[record.chunkId] = record;
+    }
+
+    final ordered = <AiEmbeddingVectorRecord>[];
+    for (var index = 0; index < persistedVectors.length; index++) {
+      final chunk = expectedChunks[index].chunk;
+      final stored = byChunkId.remove(chunk.chunkId);
+      if (stored == null) {
+        throw StateError('AI_EMBEDDING_RESUME_PREFIX_MISMATCH');
+      }
+      final expected = chunk.toVectorRecord(stored.values);
+      final metadataMatches =
+          stored.sourceId == expected.sourceId &&
+          stored.sourceVersion == expected.sourceVersion &&
+          stored.materialKind == expected.materialKind &&
+          stored.title == expected.title &&
+          stored.sourceKey == expected.sourceKey &&
+          stored.sourceLabel == expected.sourceLabel &&
+          stored.assetId == expected.assetId &&
+          stored.chapterPath == expected.chapterPath &&
+          stored.localBacklink == expected.localBacklink &&
+          stored.hasLocalBacklink == expected.hasLocalBacklink &&
+          stored.contentCompleteness == expected.contentCompleteness &&
+          stored.chunkId == expected.chunkId &&
+          stored.contentHash == expected.contentHash;
+      if (!metadataMatches) {
+        throw StateError('AI_EMBEDDING_RESUME_CHUNK_IDENTITY_MISMATCH');
+      }
+      ordered.add(stored);
+    }
+    if (byChunkId.isNotEmpty) {
+      throw StateError('AI_EMBEDDING_RESUME_NON_PREFIX_VECTORS');
+    }
+    return List<AiEmbeddingVectorRecord>.unmodifiable(ordered);
   }
 
   static void _validateLocalResponse(

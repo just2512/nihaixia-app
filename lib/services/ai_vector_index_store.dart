@@ -159,6 +159,62 @@ class AiVectorIndexStore {
     return _loadGeneration(db, generationId);
   }
 
+  /// Finds a durable unfinished generation by its complete vector-space identity.
+  ///
+  /// This also recovers timestamp-based BUILDING rows created by earlier app
+  /// versions, before the deterministic generation ID was introduced. When
+  /// more than one matching row exists, the one with the most committed vectors
+  /// wins; ties prefer the newest generation.
+  Future<AiEmbeddingIndexGeneration?> findResumableGeneration({
+    required String modelConfigId,
+    required String modelFingerprint,
+    required int dimension,
+    required String normalization,
+    required String tokenizerId,
+    required String tokenizerRevision,
+    required String chunkingVersion,
+    required String sourceSnapshotHash,
+    required int indexSchemaVersion,
+  }) async {
+    final db = await _databaseHelper.database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT generation.*, COUNT(vectors.chunk_id) AS committed_vector_count
+      FROM $_generationsTable AS generation
+      LEFT JOIN $_vectorsTable AS vectors
+        ON vectors.generation_id = generation.generation_id
+      WHERE generation.model_config_id = ?
+        AND generation.model_fingerprint = ?
+        AND generation.dimension = ?
+        AND generation.normalization = ?
+        AND generation.tokenizer_id = ?
+        AND generation.tokenizer_revision = ?
+        AND generation.chunking_version = ?
+        AND generation.source_snapshot_hash = ?
+        AND generation.index_schema_version = ?
+        AND generation.status IN (?, ?)
+      GROUP BY generation.generation_id
+      ORDER BY committed_vector_count DESC, generation.created_at DESC
+      LIMIT 1
+      ''',
+      [
+        modelConfigId,
+        modelFingerprint,
+        dimension,
+        normalization,
+        tokenizerId,
+        tokenizerRevision,
+        chunkingVersion,
+        sourceSnapshotHash,
+        indexSchemaVersion,
+        AiEmbeddingIndexGenerationStatus.building.name,
+        AiEmbeddingIndexGenerationStatus.validating.name,
+      ],
+    );
+    if (rows.isEmpty) return null;
+    return _generationFromRow(rows.single);
+  }
+
   Future<int> countVectors(String generationId) async {
     final db = await _databaseHelper.database;
     final rows = await db.rawQuery(
@@ -166,6 +222,33 @@ class AiVectorIndexStore {
       [generationId],
     );
     return rows.single['count'] as int;
+  }
+
+  /// Reads the committed prefix of a BUILDING/VALIDATING generation.
+  ///
+  /// Every call to [addVectors] commits a complete batch in one transaction.
+  /// After process death, those complete batches remain durable and can be
+  /// checked against the newly reconstructed chunk manifest before resuming.
+  Future<List<AiEmbeddingVectorRecord>> loadGenerationVectors(
+    String generationId,
+  ) async {
+    final db = await _databaseHelper.database;
+    return db.transaction((txn) async {
+      final generation = await _requireGeneration(txn, generationId);
+      if (generation.status != AiEmbeddingIndexGenerationStatus.building &&
+          generation.status != AiEmbeddingIndexGenerationStatus.validating) {
+        throw StateError('AI_EMBEDDING_GENERATION_NOT_RESUMABLE');
+      }
+      final rows = await txn.query(
+        _vectorsTable,
+        where: 'generation_id = ?',
+        whereArgs: [generationId],
+        orderBy: 'chunk_id',
+      );
+      return rows
+          .map((row) => _vectorFromRow(row, generation))
+          .toList(growable: false);
+    });
   }
 
   /// Writes a complete batch only while its generation is BUILDING.
