@@ -594,6 +594,7 @@ void main() {
     expect(find.text('EmbeddingGemma 文件导入'), findsNothing);
     expect(find.byKey(const ValueKey('import-local-embedding-model')), findsNothing);
     expect(find.byKey(const ValueKey('task-selection-embedding')), findsNothing);
+    expect(find.byKey(const ValueKey('model-task-kind')), findsNothing);
     expect(find.text('EmbeddingGemma 2 Text 270M'), findsNothing);
     expect(find.byKey(const ValueKey('task-selection-embedding')), findsNothing);
     expect(find.byKey(key), findsNothing);
