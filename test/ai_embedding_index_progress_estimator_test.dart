@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nihaixia_app/models/ai_model_config.dart';
 import 'package:nihaixia_app/services/ai_embedding_index_build_service.dart';
 import 'package:nihaixia_app/services/ai_embedding_index_progress_estimator.dart';
 
