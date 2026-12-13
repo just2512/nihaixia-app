@@ -130,22 +130,49 @@ class ReasoningResponseCodec {
     final unknowns = _stringList(payload['unknowns']);
     final conflicts = _stringList(payload['conflicts']);
     final omittedEvidenceIds = _stringList(payload['omittedEvidenceIds']);
-    final invalidField = switch (null) {
-      _ when responseKind == null => 'responseKind',
-      _ when declaredStatus == null => 'status',
-      _ when segments == null || segments.isEmpty => 'segments',
-      _ when referencedEvidenceIds == null => 'referencedEvidenceIds',
-      _ when unknowns == null => 'unknowns',
-      _ when conflicts == null => 'conflicts',
-      _ when omittedEvidenceIds == null => 'omittedEvidenceIds',
-      _ => null,
-    };
-    if (invalidField != null) {
-      // Record the schema field only. Never copy model-produced values or
-      // response text into diagnostics, traces, exceptions or logs.
+    // Keep these as individual guards so Dart promotes each nullable value
+    // after its corresponding check. Diagnostics contain only the field name,
+    // never a model-produced value or response text.
+    if (responseKind == null) {
       return _failure(
         ReasoningResponseStatus.parseFailed,
-        'REASONING_RESPONSE_FIELD_INVALID:$invalidField',
+        'REASONING_RESPONSE_FIELD_INVALID:responseKind',
+      );
+    }
+    if (declaredStatus == null) {
+      return _failure(
+        ReasoningResponseStatus.parseFailed,
+        'REASONING_RESPONSE_FIELD_INVALID:status',
+      );
+    }
+    if (segments == null || segments.isEmpty) {
+      return _failure(
+        ReasoningResponseStatus.parseFailed,
+        'REASONING_RESPONSE_FIELD_INVALID:segments',
+      );
+    }
+    if (referencedEvidenceIds == null) {
+      return _failure(
+        ReasoningResponseStatus.parseFailed,
+        'REASONING_RESPONSE_FIELD_INVALID:referencedEvidenceIds',
+      );
+    }
+    if (unknowns == null) {
+      return _failure(
+        ReasoningResponseStatus.parseFailed,
+        'REASONING_RESPONSE_FIELD_INVALID:unknowns',
+      );
+    }
+    if (conflicts == null) {
+      return _failure(
+        ReasoningResponseStatus.parseFailed,
+        'REASONING_RESPONSE_FIELD_INVALID:conflicts',
+      );
+    }
+    if (omittedEvidenceIds == null) {
+      return _failure(
+        ReasoningResponseStatus.parseFailed,
+        'REASONING_RESPONSE_FIELD_INVALID:omittedEvidenceIds',
       );
     }
 
