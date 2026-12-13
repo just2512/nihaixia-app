@@ -544,6 +544,12 @@ void main() {
       expect(contract['responseKinds'], contains('ACTION_PROPOSAL'));
       expect(contract['modelStatuses'], ['COMPLETED', 'INSUFFICIENT_EVIDENCE']);
       expect(contract['rules'], contains('ACTION_PROPOSAL is an untrusted proposal; it is not authorization or execution.'));
+      final fieldTypes = contract['fieldTypes'] as Map<String, dynamic>;
+      expect(fieldTypes['schemaVersion'], contains('integer'));
+      expect(fieldTypes['segments'], contains('non-empty JSON array'));
+      expect(fieldTypes['referencedEvidenceIds'], contains('rankedEvidence'));
+      expect(fieldTypes['omittedEvidenceIds'], contains('knownEvidenceIds'));
+      expect(fieldTypes['attachmentResult'], contains('image/audio'));
     });
 
     test('declares image attachment provenance and requires typed observations', () {

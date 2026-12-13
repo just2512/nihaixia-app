@@ -13,4 +13,20 @@ class StructuredReasoningResponsePromptPolicyTest {
         assertTrue(rule.contains("不得输出任何 JSON 之外的文字、解释、前后缀或 Markdown 代码围栏"))
         assertTrue(rule.contains("INSUFFICIENT_EVIDENCE"))
     }
+
+    @Test
+    fun explainsExactV1FieldTypesAndProvidesAValidMinimalEnvelope() {
+        val rule = StructuredReasoningResponsePromptPolicy.jsonOnlyContractRule
+
+        assertTrue(rule.contains("\"schemaVersion\": 1"))
+        assertTrue(rule.contains("\"requestId\": \"<复制本轮 requestId>\""))
+        assertTrue(rule.contains("\"segments\": [\"回答正文\"]"))
+        assertTrue(rule.contains("\"referencedEvidenceIds\": []"))
+        assertTrue(rule.contains("\"unknowns\": []"))
+        assertTrue(rule.contains("\"conflicts\": []"))
+        assertTrue(rule.contains("\"omittedEvidenceIds\": []"))
+        assertTrue(rule.contains("每项非空且同一数组内不得重复"))
+        assertTrue(rule.contains("actionProposal"))
+        assertTrue(rule.contains("attachmentResult"))
+    }
 }
