@@ -1457,3 +1457,17 @@ The policy and focused JVM regression ensure E4B readiness before inference when
 
 - Changed paths: 1224 (1059 added, 165 modified, 15 deleted).
 - Classification: 699 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+
+## 2026-12-13 — Native E4B JSON Schema constrained decoding
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| android/app/src/main/kotlin/com/nihaisha/nihaisha_app/StructuredReasoningResponseSchemaPolicy.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| android/app/src/test/kotlin/com/nihaisha/nihaisha_app/StructuredReasoningResponseSchemaPolicyTest.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The existing Native ReasoningResponse v1 envelope is constrained at generation time using the already-pinned LiteRT-LM JSON Schema API. Dart request/evidence/provenance validation remains unchanged; no model, dependency or user configuration is added.
+
+## Latest inventory totals — Native E4B JSON Schema constrained decoding
+
+- Changed paths: 1232 (1067 added, 165 modified, 15 deleted).
+- Classification: 707 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
