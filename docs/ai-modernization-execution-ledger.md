@@ -6402,3 +6402,10 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **PR #882 merge:** commit 84104c54197eee24ec8c8bb0b3cd81650a54d5da wraps only the About-page use of the existing launcher PNG with a ColorFilter matrix that removes the cold-white tile while preserving the existing red mark and antialiased edges.
 - **Preserved:** Android launcher/adaptive icon resources and background remain unchanged; no new image asset, package dependency, provider, setting or model is added. Widget and decoded-pixel regression verifies filtered canvas corners are transparent and red mark pixels remain.
 - **Device boundary:** tested 8050 APK predates #882; the corrected About-page logo remains MISSING on Find N2 until verified on the next approved no-loss 8051 build.
+
+## 238. 2026-12-13 D3 field-level rejection diagnostics
+
+- **Device evidence:** Find N2 2.0.0+8050 / master@fb37518dcf26ba2a7f4e0730daa2cd2ecda91bed returned parseable JSON twice but the existing V1 codec rejected it as REASONING_RESPONSE_FIELD_INVALID; trace 2d5fc2e1e9d967b818e162c3ccff8a47. The response body, prompt and field values are not stored here.
+- **Remote correction in PR #885:** split the existing aggregate check into seven equivalent fail-closed checks and return only the failing field name (responseKind, status, segments, referencedEvidenceIds, unknowns, conflicts, or omittedEvidenceIds). No model-provided value or conversation content is included in diagnostics.
+- **Preserved:** all required fields, enum/type rules, non-empty segment requirement, duplicate checks, ranked/known evidence binding, source provenance, action allowlists, UNKNOWN/no-replay and successful-history persistence behavior remain unchanged.
+- **Validation:** exact-HEAD checks must all pass after the ledger correction; current Find N2 result remains REJECT until a new 2.0.0+8051-or-later installed build returns a response accepted by the unchanged full decoder/adapter and displays/persists it normally.

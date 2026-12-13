@@ -561,7 +561,7 @@ void main() {
         knowledge: context,
       );
       expect(empty.isUsable, isFalse);
-      expect(empty.failureCode, 'REASONING_RESPONSE_FIELD_INVALID');
+      expect(empty.failureCode, 'REASONING_RESPONSE_FIELD_INVALID:segments');
 
       final duplicateEvidenceContext = knowledge(
         ranked: const [
