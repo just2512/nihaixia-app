@@ -21,6 +21,7 @@ import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.ModelInfo
+import com.google.ai.edge.litertlm.ResponseFormat
 import java.io.File
 import java.security.MessageDigest
 import org.json.JSONArray
@@ -1509,7 +1510,12 @@ class MainActivity : FlutterActivity() {
                 commitToHistory = false,
                 preserveRawReply = true
             ) { conversation ->
-                conversation.sendMessage(prepared.modelInput).toString()
+                conversation.sendMessage(
+                    prepared.modelInput,
+                    responseFormat = ResponseFormat.json(
+                        StructuredReasoningResponseSchemaPolicy.schemaFor(requestId)
+                    )
+                ).toString()
             }
         } catch (error: Exception) {
             conversationContainsEphemeralContext = true
@@ -1596,7 +1602,15 @@ class MainActivity : FlutterActivity() {
                 commitToHistory = false,
                 preserveRawReply = true
             ) { conversation ->
-                conversation.sendMessage(contents).toString()
+                conversation.sendMessage(
+                    contents,
+                    responseFormat = ResponseFormat.json(
+                        StructuredReasoningResponseSchemaPolicy.schemaFor(
+                            requestId = requestId,
+                            attachmentType = attachmentType
+                        )
+                    )
+                ).toString()
             }
         } catch (error: Exception) {
             conversationContainsEphemeralContext = true
@@ -1873,7 +1887,8 @@ class MainActivity : FlutterActivity() {
                         historySnapshot
                     )
                 ),
-                initialMessages = initialMessages
+                initialMessages = initialMessages,
+                enableResponseFormat = true
             )
         )
         // The replacement contains only the clean bounded transcript.
@@ -2416,7 +2431,10 @@ class MainActivity : FlutterActivity() {
                 createNext = {
                     if (restoredHistory == null) {
                         engine.createConversation(
-                            ConversationConfig(systemInstruction = Contents.of(systemInstruction))
+                            ConversationConfig(
+                                systemInstruction = Contents.of(systemInstruction),
+                                enableResponseFormat = true
+                            )
                         )
                     } else {
                         conversationHistory.restore(restoredHistory)

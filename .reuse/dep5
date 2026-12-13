@@ -1373,3 +1373,13 @@ Files:
  docs/defect-register-20261212.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Find N2 defect register and evidence index; contains no new runtime behavior.
+
+Files:
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/StructuredReasoningResponseSchemaPolicy.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Native JSON Schema constrained-decoding policy for the existing ReasoningResponse v1 contract using the pinned LiteRT-LM API. Ownership evidence remains required.
+
+Files:
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/StructuredReasoningResponseSchemaPolicyTest.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored focused JVM regression for the Native structured-response schema policy. Ownership evidence remains required.
