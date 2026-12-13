@@ -6388,3 +6388,17 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Change:** increment only the app build number from 2.0.0+8050 to 2.0.0+8051 in the single source pubspec.yaml and synchronize README/version policy/unique device handoff. Product versionName remains 2.0.0. No application feature, model, runtime, schema, signing identity, provider or user setting changes.
 - **Gate:** test/version_source_policy_contract_test.dart and tool/check_version_source.sh must pass. 2.0.0+8051 is PREPARATION / NOT RELEASED; it is not an APK build or release claim.
 - **Install preconditions:** current master Push Flutter and Android arm64/JVM plus Fork License must be SUCCESS; device versionCode/signer and existing local Debug keystore must be re-read; production Key Ring issuer must match the existing Token. Only then may the approved no-loss arm64 build be installed with adb install -r.
+## 236. 2026-12-13 D3 structured response contract follow-up
+
+- **Device evidence baseline:** Find N2 on 2.0.0+8050 / code master@fb37518 returned parseable JSON but rejected it with REASONING_RESPONSE_FIELD_INVALID twice; trace 2d5fc2e1e9d967b818e162c3ccff8a47. The device result remains REJECT until a new installed build passes the existing full decoder/adapter validation and persists/displays normally.
+- **PR #881 merge:** commit 0949e36b26d776bd557b0b99ec3b8fba10fa07fd specifies exact V1 field types/enums, valid minimal JSON envelope, string-array shapes, and evidence ID scope in both Native prompt and request-local response metadata. No response codec/adapter relaxation.
+- **PR #883 merge:** commit 886ed6336665de59ed73544557b160d205b15892 explicitly requires an evidence-backed ANSWER to cite at least one real rankedEvidence[].evidenceId when rankedEvidence is non-empty. Empty references are permitted only when no ranked evidence exists (or responseKind is not an evidence-backed ANSWER). The Native policy and Dart request formatter carry the same condition, with paired Kotlin/Flutter regressions.
+- **Validation:** PR #883 exact HEAD 412eaeb9e8ecf43292aff65e64899016864d071a passed Branch validation, Flutter regression, Android arm64/JVM, PR required gate and Fork License. Merge-commit Push CI must still be checked separately.
+- **Preserved:** ReasoningResponseCodec, ReasoningKnowledgeAnswerAdapter, evidence allowlists, citation verification, fail-closed rejection, UNKNOWN/no-replay, action proposal explicit confirmation, model/token budget, entitlement and database contracts are unchanged.
+- **Not claimed:** prompts constrain model behavior but cannot guarantee an E4B completion. D3 device re-test remains MISSING/REJECT until the exact 8051 build returns a response accepted by the existing full V1 validator. No retry or response-validation bypass is added.
+
+## 237. 2026-12-13 About page brand mark background removal
+
+- **PR #882 merge:** commit 84104c54197eee24ec8c8bb0b3cd81650a54d5da wraps only the About-page use of the existing launcher PNG with a ColorFilter matrix that removes the cold-white tile while preserving the existing red mark and antialiased edges.
+- **Preserved:** Android launcher/adaptive icon resources and background remain unchanged; no new image asset, package dependency, provider, setting or model is added. Widget and decoded-pixel regression verifies filtered canvas corners are transparent and red mark pixels remain.
+- **Device boundary:** tested 8050 APK predates #882; the corrected About-page logo remains MISSING on Find N2 until verified on the next approved no-loss 8051 build.

@@ -3,7 +3,7 @@
 > **文档版本：** 2.1  
 > **编制日期：** 2026-12-13  
 > **执行地点：** 本地 Windows + OPPO Find N2（PUG110）  
-> **当前状态：** **REMOTE CODE: #877–#882 MERGED / master@84104c54; PR #883 D3 evidence-citation contract IN PROGRESS / merge-commit Push Flutter + Android arm64/JVM IN PROGRESS, Fork License SUCCESS / Find N2 2.0.0+8050 device record received; next no-loss build 2.0.0+8051 REQUIRED**
+> **当前状态：** **REMOTE CODE: #877–#883 MERGED / master@886ed633; merge-commit Push Flutter + Android arm64/JVM must be rechecked, Fork License must be SUCCESS / Find N2 2.0.0+8050 device record received; next no-loss build 2.0.0+8051 REQUIRED**
 > **目标：** 汇总远端交付后的唯一设备验收入口。本文件是本地执行交接，不是修复任务，也不是实机通过报告。
 
 ---
@@ -15,7 +15,7 @@
 | 项目 | 当前核对值 | 执行要求 |
 |---|---|---|
 | 仓库 | **just2512/nihaixia-app** | 只从最新 master 构建 |
-| 构建基线 | **当前 AI/Native 运行时代码基线 master@84104c54197eee24ec8c8bb0b3cd81650a54d5da**（包含 #877 AI 页 Native readiness 自动刷新、#878 已授权界面隐藏、#879 E4B 导入按钮解阻、#880 索引构建状态接入、#881 结构化响应字段契约、#882 关于页 Logo 背景透明处理） | 本基线的 PR 精确 HEAD 均通过五项门禁；合并后 Push Flutter/Android 仍须按本 SHA 核实终态。PR #883 412eaeb9e8ecf43292aff65e64899016864d071a 当前仅补充答案证据引用提示，尚未合并；设备验收构建须等待该批次完成或明确记录当前主线范围，不得使用未合并 PR HEAD 构建 |
+| 构建基线 | **当前 AI/Native 运行时代码基线 master@886ed6336665de59ed73544557b160d205b15892**（包含 #877 readiness 自动刷新、#878 专业版授权区域隐藏、#879 E4B 导入解阻、#880 索引状态提示、#881 结构化字段契约、#882 关于页 Logo 透明背景、#883 rankedEvidence 条件引用契约） | 上述 PR 精确 HEAD 五项门禁均 SUCCESS 并已 squash 合并；构建前仍须检查本 SHA 合并后 Push Flutter/Android/Fork License 终态。设备禁止从 PR HEAD 或旧 SHA 构建 |
 | 当前设备安装版本 | **2.0.0+8050** | 用户提供的 Find N2 实测报告：APK SHA-256 2dbb5b508ab625f9e7f9c31c0976e1ce9db45f7ebd50b704791c6ddc1418285a，Debug signer SHA-256 c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d；本地构建前仍须重新只读核对设备实际 versionCode、signer、Token 与模型 SHA |
 | 下一次 Release 构建版本 | **2.0.0+8051** | 当前设备已安装 8050；必须使用更高 versionCode，禁止同号覆盖、降级、卸载或清数据 |
 | Android applicationId | **com.nihaisha.nihaisha_app** | 不得修改 |
