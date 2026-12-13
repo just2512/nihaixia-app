@@ -3,7 +3,7 @@
 > **文档版本：** 2.1  
 > **编制日期：** 2026-12-13  
 > **执行地点：** 本地 Windows + OPPO Find N2（PUG110）  
-> **当前状态：** **REMOTE CODE: #877–#883 MERGED / master@886ed633; merge-commit Push Flutter + Android arm64/JVM must be rechecked, Fork License must be SUCCESS / Find N2 2.0.0+8050 device record received; next no-loss build 2.0.0+8051 REQUIRED**
+> **当前状态：** **REMOTE CODE: #877–#886 MERGED / master@5dc74a933871eb135e262b78cbfc556396de37e2; merge-commit Push Flutter + Android arm64/JVM IN PROGRESS at handoff refresh, Fork License SUCCESS / Find N2 2.0.0+8050 device record received; next no-loss build 2.0.0+8051 REQUIRED; D3 REJECT on 8050, retest required**
 > **目标：** 汇总远端交付后的唯一设备验收入口。本文件是本地执行交接，不是修复任务，也不是实机通过报告。
 
 ---
@@ -15,7 +15,7 @@
 | 项目 | 当前核对值 | 执行要求 |
 |---|---|---|
 | 仓库 | **just2512/nihaixia-app** | 只从最新 master 构建 |
-| 构建基线 | **当前 AI/Native 运行时代码基线 master@886ed6336665de59ed73544557b160d205b15892**（包含 #877 readiness 自动刷新、#878 专业版授权区域隐藏、#879 E4B 导入解阻、#880 索引状态提示、#881 结构化字段契约、#882 关于页 Logo 透明背景、#883 rankedEvidence 条件引用契约） | 上述 PR 精确 HEAD 五项门禁均 SUCCESS 并已 squash 合并；构建前仍须检查本 SHA 合并后 Push Flutter/Android/Fork License 终态。设备禁止从 PR HEAD 或旧 SHA 构建 |
+| 构建基线 | **当前 AI/Native 运行时代码基线 master@5dc74a933871eb135e262b78cbfc556396de37e2**（包含 #877 readiness 自动刷新、#878 专业版授权区域隐藏、#879 E4B 导入解阻、#880 索引状态提示、#881 结构化字段契约、#882 关于页 Logo 透明背景、#883 rankedEvidence 条件引用契约、#886 Native JSON Schema 约束解码、#885 字段级拒绝诊断） | #885、#886 精确 HEAD 五项门禁均 SUCCESS 并已 squash 合并；当前 master merge-commit Push Flutter/Android arm64/JVM 在本节刷新时 IN PROGRESS、Fork License SUCCESS。安装前必须重新检查当前 master SHA 合并后 Push Flutter/Android SUCCESS；Push 上 SKIPPED 的 Branch validation 不作为 PASS。设备禁止从 PR HEAD 或旧 SHA 构建 |
 | 当前设备安装版本 | **2.0.0+8050** | 用户提供的 Find N2 实测报告：APK SHA-256 2dbb5b508ab625f9e7f9c31c0976e1ce9db45f7ebd50b704791c6ddc1418285a，Debug signer SHA-256 c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d；本地构建前仍须重新只读核对设备实际 versionCode、signer、Token 与模型 SHA |
 | 下一次 Release 构建版本 | **2.0.0+8051** | 当前设备已安装 8050；必须使用更高 versionCode，禁止同号覆盖、降级、卸载或清数据 |
 | Android applicationId | **com.nihaisha.nihaisha_app** | 不得修改 |
@@ -1003,3 +1003,14 @@ The Native message is locally stored only, control characters removed, whitespac
 - **下一次无损构建：** 设备已实测安装 2.0.0+8050，因此下一次必须使用 2.0.0+8051。只有最新 master Push Flutter、Android arm64/JVM、Fork License 均 SUCCESS，且设备 signer 与本机既有 Debug keystore、生产 Key Ring、当前设备 versionCode 预检均匹配时才构建/安装。禁止同号覆盖、降级、卸载、清数据、重导 Token/模型或删除 ACTIVE=6801。
 - **下一次验证顺序：** 先复测 D3（修复后的 JSON 字段类型与 ranked evidence 引用约束）；再验证 #882 关于页 Logo 透明化；然后在不删除 ACTIVE generation 的前提下等待自然 BUILDING 代际，验证 #880 批次状态显示、完整索引耗时和 force-stop 断点续建；云端验证只在现有 provider 凭据可用时执行，仍保持文档向量和查询向量使用本地 EmbeddingGemma 2。
 - **状态约束：** 用户报告的 PASS 以原报告证据为依据；未执行场景继续 MISSING/UNKNOWN，D3 保持 REJECT。不得将 PR/CI PASS 替代 Find N2 真机 PASS.
+
+## 29. 2026-12-13 D3 结构化输出修复与 8051 实机复测
+
+- **最新远端基线：** `master@5dc74a933871eb135e262b78cbfc556396de37e2`。#886 constrained JSON generation merge=`35616118a58316a78a1b1a60f0b63c959049cfea`；#885 field-level diagnostics merge=`5dc74a933871eb135e262b78cbfc556396de37e2`。两个 PR 精确 HEAD 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License 均 SUCCESS。
+- **当前主线 Push：** 本节更新时 Fork License SUCCESS，Flutter regression 与 Android arm64/JVM IN PROGRESS；设备构建前必须重新检查当前 master SHA 的三项终态均 SUCCESS。不得拿 PR CI 代替合并后 Push CI。
+- **D3 代码行为：** 主 AI 结构化文本/图片/音频请求现在通过 LiteRT-LM 0.18.0 `ResponseFormat.json` 约束现有 V1 envelope、requestId、字段类型/枚举和媒体附件结构；Dart `ReasoningResponseCodec` 与 adapter 继续负责语义、request/evidence/provenance、重复项和最终持久化校验。Native JSON Schema 不使用 LLGuidance 不支持的 `uniqueItems`。字段级诊断只输出失败字段名，不记录模型输出值或正文。
+- **MTP 边界：** 本 App 没有显式启用 speculative decoding/MTP，默认保持 OFF。不要为提速打开 MTP；LiteRT-LM 0.18.0 的 MTP 与 JSON Schema constrained decoding 存在上游兼容风险，必须等上游修复和设备验证后另行评估。
+- **D3 真机状态：** 当前唯一设备报告来自 8050 / `fb37518`，两次返回可解析 JSON 但被 V1 字段校验拒绝。这个结果仍是 REJECT；#885/#886 的 CI 不把它升级成 PASS。下一次安装 8051 后用合成学习问题分别验证文本、图片、音频；通过条件是 Native 推理成功、Dart 完整 codec/adapter 接受、UI 正常展示并成功写入历史，且没有自动重放。
+- **About Logo：** #882 的透明画布处理已包含在 8051 主线；验收时检查 About 页 Logo 的画布角落透明、红色标志与抗锯齿边缘保留。桌面 Launcher/adaptive icon 不在此次修改范围。
+- **安装约束：** 设备当前 versionCode=8050，下次只能无损升级到 8051。保留 applicationId、现有 signer `c49d…507d`、生产 Key Ring、708B 授权 Token、E4B、EmbeddingGemma 与 ACTIVE generation；禁止卸载、清数据、删除模型/Token 或删除 ACTIVE=6801。构建前重新读取真实设备版本、signer、Token/模型 SHA，且检查最新 master Push CI。
+- **其余设备状态不变：** D1/D2/D4/D7 的 PASS 只适用于用户提供的 8050 测试记录；D5 仍 UNKNOWN，D6 全量索引/强停续建仍 MISSING，令牌输入区键盘验证 UNKNOWN，Cloud text + Local Embedding 真机验证 MISSING。不得因 #880 的进度 UI 合入或 PR/CI 通过而上调设备状态。
