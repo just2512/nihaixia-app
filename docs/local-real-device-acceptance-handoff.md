@@ -1,9 +1,9 @@
 # 研纪 OPPO Find N2 本地实机验收交接单
 
 > **文档版本：** 2.1  
-> **编制日期：** 2026-12-12  
+> **编制日期：** 2026-12-13  
 > **执行地点：** 本地 Windows + OPPO Find N2（PUG110）  
-> **当前状态：** **REMOTE CODE: #869/#870/#875 MERGED / master@fbe9aca5 / post-merge Push Flutter + Android arm64/JVM IN PROGRESS, Fork License SUCCESS / Find N2 device re-run REQUIRED; latest device record 2.0.0+8049, current preflight MISSING**
+> **当前状态：** **REMOTE CODE: #877–#882 MERGED / master@84104c54; PR #883 D3 evidence-citation contract IN PROGRESS / merge-commit Push Flutter + Android arm64/JVM IN PROGRESS, Fork License SUCCESS / Find N2 2.0.0+8050 device record received; next no-loss build 2.0.0+8051 REQUIRED**
 > **目标：** 汇总远端交付后的唯一设备验收入口。本文件是本地执行交接，不是修复任务，也不是实机通过报告。
 
 ---
@@ -15,9 +15,9 @@
 | 项目 | 当前核对值 | 执行要求 |
 |---|---|---|
 | 仓库 | **just2512/nihaixia-app** | 只从最新 master 构建 |
-| 构建基线 | **当前 AI/Native 运行时代码基线 `master@fbe9aca5fb37d954e4601f8d81c35ba5d12cd17c`**（包含 #855 Embedding generation session 复用、#858 断点续建、#861 E4B Native session recovery、#862 ROUTE→RETRIEVAL 诊断、#865/#866 Native 错误细节、#869 4096-token 输入预算、#870 JSON Markdown fence 容忍、#875 授权瞬时失败恢复 / JSON-only prompt / AI 页状态重检及缺陷登记） | #875 exact HEAD `c349ec5a44452738cb571159d96c9b598693d914` 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License 五项均 SUCCESS 后已 squash merge，merge SHA=`fbe9aca5fb37d954e4601f8d81c35ba5d12cd17c`。合并后 Push run `48993674814` 的 Flutter regression 与 Android arm64/JVM 在本文更新时 IN_PROGRESS；Fork License run `48993674836` SUCCESS。设备构建前必须再次核对当前 master SHA 和该 SHA 的 Flutter/Android Push jobs 均 SUCCESS；Push 上 SKIPPED 的 Branch validation 不作为 PASS |
-| 当前设备安装版本 | **2.0.0+8049** | §26 已记录本轮实机无损升级后 versionCode=8049；Android Debug signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`。本轮安装前仍须重新读取设备 versionCode、APK signer、Token 与两份模型 SHA |
-| 下一次 Release 构建版本 | **2.0.0+8050** | 本次候选 `pubspec.yaml` 固定 versionCode=8050；安装前仍须从设备读取并确认当前版本低于 8050 |
+| 构建基线 | **当前 AI/Native 运行时代码基线 master@84104c54197eee24ec8c8bb0b3cd81650a54d5da**（包含 #877 AI 页 Native readiness 自动刷新、#878 已授权界面隐藏、#879 E4B 导入按钮解阻、#880 索引构建状态接入、#881 结构化响应字段契约、#882 关于页 Logo 背景透明处理） | 本基线的 PR 精确 HEAD 均通过五项门禁；合并后 Push Flutter/Android 仍须按本 SHA 核实终态。PR #883 412eaeb9e8ecf43292aff65e64899016864d071a 当前仅补充答案证据引用提示，尚未合并；设备验收构建须等待该批次完成或明确记录当前主线范围，不得使用未合并 PR HEAD 构建 |
+| 当前设备安装版本 | **2.0.0+8050** | 用户提供的 Find N2 实测报告：APK SHA-256 2dbb5b508ab625f9e7f9c31c0976e1ce9db45f7ebd50b704791c6ddc1418285a，Debug signer SHA-256 c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d；本地构建前仍须重新只读核对设备实际 versionCode、signer、Token 与模型 SHA |
+| 下一次非破坏性验收构建版本 | **2.0.0+8051** | 当前设备已安装 8050；必须使用更高 versionCode，禁止同号覆盖、降级、卸载或清数据 |
 | Android applicationId | **com.nihaisha.nihaisha_app** | 不得修改 |
 | 产品显示名称 | **研纪** | 桌面、应用信息、最近任务和 App 内关于页均应一致 |
 | 本地模型 | Gemma 4 E4B IT | 不打包进 APK，单独下载、校验和导入 |
@@ -906,7 +906,7 @@ GPU 与 CPU 必须分开建会话、分别记录。每次记录用户选择 back
   - #861：每次 E4B 文本/图片/音频推理前做 Native Conversation 健康探测；Embedding 驻留、Engine/Conversation 缺失或 probe 失败时，按既有 backend preference 和 loadLocalModel 恢复。新请求发送之前恢复，不自动重放失败请求。
   - #862：ROUTE 的 transcript / TCM task-state / contextual-entry 依赖均限制为 8 秒，并记录 privacy-safe start/completed/failed/timeout；知识检索入口另有 marker。
   - 最新 master Push：Fork License `48927076889` SUCCESS；Flutter tests workflow `48927077041` 包含 Flutter 与 Android arm64/JVM jobs，执行时仍 IN_PROGRESS。设备构建前必须重新查询该 SHA 的终态，两项都为 SUCCESS；SKIPPED/CANCELLED/旧 SHA 不能当 PASS。
-- **当前产品行为：** 首次回答走现有 classic retrieval；本轮回答与最终呈现完成后，才启动固定 Local Embedding 资产准备和完整索引。无用户可见进度卡/剩余时间/后台通知。索引在 App 进程仍存活时作为静默后台 Future 执行；Android 进程终止会中止 Future，但 SQLite 已提交 batch 保留，下一次打开 App 并完成下一轮回答后按 generation identity 自动续建。不是 WorkManager/Foreground Service，不承诺 force-stop 后后台继续运行。
+- **当前产品行为：** 首次回答走现有 classic retrieval；本轮回答与最终呈现完成后，才启动固定 Local Embedding 资产准备和完整索引。索引在 App 进程仍存活时作为后台 Future 执行；PR #880 已接入紧凑的阶段/批次状态提示，不阻塞首问，也不承诺未经测量的剩余时间，不新增系统通知；Android 进程终止会中止 Future，但 SQLite 已提交 batch 保留，下一次打开 App 并完成下一轮回答后按 generation identity 自动续建。不是 WorkManager/Foreground Service，不承诺 force-stop 后后台继续运行。
 - **固定模型合同：** E4B 负责 Local 文本/图片/音频；EmbeddingGemma 2 Text 270M 为 App-managed 固定资产（revision `8c9f652b5233a80313d5c848f3656e492cf0397f`、164,626,432 bytes、SHA-256 `2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb`、512 Token / 768 维 / L2 / batch=1）。它不是 APK 内嵌第二个大模型；只在需要索引/查询的 session 加载，并与 E4B 互斥。知识库排序不加载第三个 Reranker，继续 App-owned `AiHybridEvidenceRankingPolicy` / `SourceAwareLegacyEvidenceRanker`。Cloud 仅有一个 TextReasoning 主模型，图片/音频继承它；Embedding 仍走 Local。
 - **Find N2 回归 A — E4B 会话恢复（缺陷 1）：**
   1. 先在已有有效 Pro `ai_access` 与 AI 总开关条件下，等待 Local Embedding generation 到 ACTIVE。
@@ -979,3 +979,27 @@ The Native message is locally stored only, control characters removed, whitespac
 - **设备验收优先级：** D1 在正常退出/重进或系统进程回收后验证现有有效授权自动恢复且无重复激活；A E4B 文本只复现一次并关联 trace_id 的 `native_error_code/native_error_message` 与 logcat，再继续图片/音频和多轮；D 用同一 trace 核对 ROUTE 依赖、`knowledge_retrieval:entered` 与 RETRIEVAL。B/C 仅在自然形成可安全测试的 BUILDING generation、有已提交 SQLite batch 时测时长与 force-stop 续建；当前 ACTIVE=6801 不得删除以制造场景。没有真实设备证据一律 MISSING/UNKNOWN。
 - **固定模型合同不变：** E4B 为唯一本地生成模型，EmbeddingGemma 2 为 App-managed 本地固定向量模型（512 Token / 768 维 / L2 / batch=1），不存在本地 Reranker 模型；排序继续 `AiHybridEvidenceRankingPolicy` / `SourceAwareLegacyEvidenceRanker`。Cloud 只配置一个 TextReasoning 主模型，图片/音频继承它，知识库文档和查询向量仍由本地 EmbeddingGemma 产生。不得新增模型、TaskSelection、数据库 schema、后台 Worker 或设备 UI。
 - **判定边界：** 本节建立时，合并后 Push Flutter/Android 仍 IN_PROGRESS，因此本轮 APK 构建状态 MISSING；设备实时预检 MISSING；D1、A、B、C、D 的新版本真机复验均 MISSING。任何 CI PASS 不得上调为设备 PASS。每次本地执行按 §25 的清理规则处理本轮临时文件与已合并 clean 本地分支；保留 dirty/未合并 worktree 和用户文件。
+## 28. 2026-12-13 Find N2 2.0.0+8050 实机回归记录（来自本轮本地执行报告）
+
+- **被测代码基线：** master@fb37518dcf26ba2a7f4e0730daa2cd2ecda91bed；本次测试时 #880 索引状态 UI 尚未合入，因此 D6 结果不覆盖 #880 的代码行为。
+- **设备/安装：** OPPO Find N2；applicationId=com.nihaisha.nihaisha_app；versionName=2.0.0；versionCode=8050；APK SHA-256 2dbb5b508ab625f9e7f9c31c0976e1ce9db45f7ebd50b704791c6ddc1418285a；Android Debug signer SHA-256 c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d。用户报告覆盖安装成功且应用数据/Token/模型/ACTIVE generation 保留。
+- **构建自动化：** 本地报告 Flutter analyze PASS（520 条 non-fatal info）、Flutter tests PASS（约 2857 passed / 15 skipped）、Android arm64 build PASS；报告同时指向主线 Push Flutter run 48998954159 SUCCESS、Fork License run 48998954172 SUCCESS。该处记录为用户提供的构建证据；本地文件/设备行为未由 Remote 直接执行。
+- **实机结果矩阵：**
+
+| 项目 | 状态 | 证据/边界 |
+|---|---|---|
+| D1 授权退出/重进 | PASS | 5 个启动/导航周期；专业版授权保持有效；708B Token 未变化 |
+| D2 4096 Token 输入预算 | PASS（单轮） | trace 2d5fc2e1…：MODEL_INPUT 与 NATIVE_INFERENCE 均 SUCCEEDED，52.6s；仅本轮样本，不代表多轮长上下文穷尽 |
+| D3 结构化回答 | REJECT | 两次真实提问被 UI 拒绝；JSON 可解析但字段校验失败，REASONING_RESPONSE_FIELD_INVALID；trace 2d5fc2e1e9d967b818e162c3ccff8a47 |
+| D4 Native readiness | PASS | Settings 加载 E4B 后返回 AI 页，状态自动变更为正在运行 CPU，输入框可用 |
+| D5 CPU 性能 | UNKNOWN | 单轮 52.6s；温度、峰值内存和 XNNPack 初始化次数未采集 |
+| D6 完整索引/断点续建 | MISSING | ACTIVE=6801 保留；未触发全量重建或 force-stop 续建；本次 APK 不含 #880 |
+| D7 ROUTE→RETRIEVAL | PASS | 同一链路约 0.13s，RETRIEVAL、CONTEXT_ASSEMBLY、MODEL_INPUT 均 SUCCEEDED |
+| Keyboard | UNKNOWN | AI 输入框弹键盘无遮挡；有效授权下授权令牌入口隐藏，未复测令牌输入界面 |
+| Cloud text + Local Embedding | MISSING | 设备未配置 Cloud provider，未做云端推理下本地向量路径验证 |
+| About Logo 透明背景 | MISSING | 本次 APK 基线早于 #882；新主线代码已合并但尚未上机 |
+
+- **证据目录：** D:\app\output\find-n2\2026-12-13-fb37518\，用户报告列出的证据包括 APK、构建验证、设备验收、脱敏 trace 和截图。Remote 未读取该本地目录。
+- **下一次无损构建：** 设备已实测安装 2.0.0+8050，因此下一次必须使用 2.0.0+8051。只有最新 master Push Flutter、Android arm64/JVM、Fork License 均 SUCCESS，且设备 signer 与本机既有 Debug keystore、生产 Key Ring、当前设备 versionCode 预检均匹配时才构建/安装。禁止同号覆盖、降级、卸载、清数据、重导 Token/模型或删除 ACTIVE=6801。
+- **下一次验证顺序：** 先复测 D3（修复后的 JSON 字段类型与 ranked evidence 引用约束）；再验证 #882 关于页 Logo 透明化；然后在不删除 ACTIVE generation 的前提下等待自然 BUILDING 代际，验证 #880 批次状态显示、完整索引耗时和 force-stop 断点续建；云端验证只在现有 provider 凭据可用时执行，仍保持文档向量和查询向量使用本地 EmbeddingGemma 2。
+- **状态约束：** 用户报告的 PASS 以原报告证据为依据；未执行场景继续 MISSING/UNKNOWN，D3 保持 REJECT。不得将 PR/CI PASS 替代 Find N2 真机 PASS.
