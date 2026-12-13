@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/main.dart' show buildAppTheme;
@@ -18,7 +21,7 @@ void main() {
     );
   });
 
-  testWidgets('About page displays the actual launcher icon asset',
+  testWidgets('About page displays the standalone transparent brand mark',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -41,7 +44,49 @@ void main() {
     expect(icon.image, isA<AssetImage>());
     expect(
       (icon.image as AssetImage).assetName,
-      'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
+      'assets/images/yanji_logo_transparent.png',
     );
+  });
+
+  test('About logo PNG has a transparent canvas and preserves the brand mark',
+      () async {
+    final bytes = File('assets/images/yanji_logo_transparent.png').readAsBytesSync();
+    final codec = await ui.instantiateImageCodec(bytes);
+    try {
+      final frame = await codec.getNextFrame();
+      try {
+        final data = await frame.image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+        expect(data, isNotNull);
+        final rgba = data!.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        final width = frame.image.width;
+        final height = frame.image.height;
+        int alphaAt(int x, int y) => rgba[(y * width + x) * 4 + 3];
+
+        expect(alphaAt(0, 0), 0);
+        expect(alphaAt(width - 1, 0), 0);
+        expect(alphaAt(0, height - 1), 0);
+        expect(alphaAt(width - 1, height - 1), 0);
+
+        var hasBrandRed = false;
+        for (var i = 0; i < rgba.length; i += 4) {
+          if (rgba[i + 3] > 240 &&
+              rgba[i] > rgba[i + 1] + 80 &&
+              rgba[i] > rgba[i + 2] + 80) {
+            hasBrandRed = true;
+            break;
+          }
+        }
+        expect(hasBrandRed, isTrue);
+      } finally {
+        frame.image.dispose();
+      }
+    } finally {
+      codec.dispose();
+    }
   });
 }

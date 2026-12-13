@@ -261,7 +261,7 @@ Future<void> showAboutPage(BuildContext context) async {
               child: Column(
                 children: [
                   Image.asset(
-                    'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
+                    'assets/images/yanji_logo_transparent.png',
                     width: 64,
                     height: 64,
                     fit: BoxFit.contain,
