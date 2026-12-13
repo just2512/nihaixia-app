@@ -93,4 +93,22 @@ void main() {
     );
   });
 
+  test('README displays the Android versionCode from the single pubspec source', () {
+    final pubspec = File('$root/pubspec.yaml').readAsStringSync();
+    final readme = File('$root/README.md').readAsStringSync();
+    final pubBuildNumber = RegExp(
+      r'^version:\\s*\\d+\\.\\d+\\.\\d+\\+(\\d+)$',
+      multiLine: true,
+    ).firstMatch(pubspec)?.group(1);
+    final sourceLine = readme
+        .split('\\n')
+        .firstWhere((line) => line.contains('当前源码版本：'), orElse: () => '');
+    final displayedBuildNumber = RegExp(r'versionCode=(\\d+)')
+        .firstMatch(sourceLine)
+        ?.group(1);
+
+    expect(pubBuildNumber, isNotNull);
+    expect(displayedBuildNumber, pubBuildNumber);
+  });
+
 }
