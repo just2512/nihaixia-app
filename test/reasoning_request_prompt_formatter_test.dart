@@ -544,7 +544,12 @@ void main() {
       expect(contract['responseKinds'], contains('ACTION_PROPOSAL'));
       expect(contract['modelStatuses'], ['COMPLETED', 'INSUFFICIENT_EVIDENCE']);
       expect(contract['rules'], contains('ACTION_PROPOSAL is an untrusted proposal; it is not authorization or execution.'));
-      expect(contract['rules'], contains('reference at least one actual rankedEvidence[].evidenceId'));
+      expect(
+        contract['rules'],
+        contains(
+          'When responseKind is ANSWER and rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; an empty referencedEvidenceIds array is allowed only when no ranked evidence exists.',
+        ),
+      );
       final fieldTypes = contract['fieldTypes'] as Map<String, dynamic>;
       expect(fieldTypes['schemaVersion'], contains('integer'));
       expect(fieldTypes['segments'], contains('non-empty JSON array'));
