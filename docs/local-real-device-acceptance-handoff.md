@@ -17,7 +17,7 @@
 | 仓库 | **just2512/nihaixia-app** | 只从最新 master 构建 |
 | 构建基线 | **当前 AI/Native 运行时代码基线 master@84104c54197eee24ec8c8bb0b3cd81650a54d5da**（包含 #877 AI 页 Native readiness 自动刷新、#878 已授权界面隐藏、#879 E4B 导入按钮解阻、#880 索引构建状态接入、#881 结构化响应字段契约、#882 关于页 Logo 背景透明处理） | 本基线的 PR 精确 HEAD 均通过五项门禁；合并后 Push Flutter/Android 仍须按本 SHA 核实终态。PR #883 412eaeb9e8ecf43292aff65e64899016864d071a 当前仅补充答案证据引用提示，尚未合并；设备验收构建须等待该批次完成或明确记录当前主线范围，不得使用未合并 PR HEAD 构建 |
 | 当前设备安装版本 | **2.0.0+8050** | 用户提供的 Find N2 实测报告：APK SHA-256 2dbb5b508ab625f9e7f9c31c0976e1ce9db45f7ebd50b704791c6ddc1418285a，Debug signer SHA-256 c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d；本地构建前仍须重新只读核对设备实际 versionCode、signer、Token 与模型 SHA |
-| 下一次非破坏性验收构建版本 | **2.0.0+8051** | 当前设备已安装 8050；必须使用更高 versionCode，禁止同号覆盖、降级、卸载或清数据 |
+| 下一次 Release 构建版本 | **2.0.0+8051** | 当前设备已安装 8050；必须使用更高 versionCode，禁止同号覆盖、降级、卸载或清数据 |
 | Android applicationId | **com.nihaisha.nihaisha_app** | 不得修改 |
 | 产品显示名称 | **研纪** | 桌面、应用信息、最近任务和 App 内关于页均应一致 |
 | 本地模型 | Gemma 4 E4B IT | 不打包进 APK，单独下载、校验和导入 |
