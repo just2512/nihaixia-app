@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/assistant_conversation_store.dart';
@@ -261,6 +262,10 @@ class _MemoryConversationStore implements AssistantConversationStore {
 }
 
 _MemoryConversationStore _store = _MemoryConversationStore();
+
+Finder _assistantMarkdown(String data) => find.byWidgetPredicate(
+      (widget) => widget is MarkdownBody && widget.data == data,
+    );
 
 Future<TcmInterviewTaskState?> _waitForTcmInterviewTaskState(
   WidgetTester tester, {
@@ -1757,7 +1762,9 @@ void main() {
   testWidgets(
     'sends a text interview turn and renders the local reply',
     (tester) async {
-      final service = _TextSendService();
+      const markdownReply = '这是 **重点内容**。';
+      final service = _TextSendService()
+        ..responseTextOverride = markdownReply;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -1781,14 +1788,21 @@ void main() {
       );
       await tester.drag(find.byType(ListView), const Offset(0, -800));
       await tester.pumpAndSettle();
-      expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is SelectableText &&
-              widget.data == '已收到你的描述：我最近三天偶尔头痛，睡眠后会缓解。',
-        ),
-        findsOneWidget,
-      );
+      expect(_assistantMarkdown(markdownReply), findsOneWidget);
+      final markdownWidget =
+          tester.widget<MarkdownBody>(_assistantMarkdown(markdownReply));
+      expect(markdownWidget.selectable, isTrue);
+      final renderedSelectableText = tester
+          .widgetList<SelectableText>(
+            find.descendant(
+              of: _assistantMarkdown(markdownReply),
+              matching: find.byType(SelectableText),
+            ),
+          )
+          .map((widget) => widget.textSpan?.toPlainText() ?? widget.data ?? '')
+          .join();
+      expect(renderedSelectableText, contains('重点内容'));
+      expect(renderedSelectableText, isNot(contains('**')));
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
         isEmpty,
@@ -2622,11 +2636,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is SelectableText &&
-              widget.data == '已收到你的描述：$userText',
-        ),
+        _assistantMarkdown('已收到你的描述：$userText'),
         findsOneWidget,
       );
 
@@ -2641,19 +2651,11 @@ void main() {
         findsNothing,
       );
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is SelectableText &&
-              widget.data == '已收到你的描述：$userText',
-        ),
+        _assistantMarkdown('已收到你的描述：$userText'),
         findsNothing,
       );
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is SelectableText &&
-              widget.data == '我们重新开始。先说说这次最想了解的身体情况。',
-        ),
+        _assistantMarkdown('我们重新开始。先说说这次最想了解的身体情况。'),
         findsOneWidget,
       );
       expect(find.byTooltip('释放模型内存'), findsOneWidget);
@@ -2724,11 +2726,7 @@ void main() {
         findsNothing,
       );
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is SelectableText &&
-              widget.data == '模型已释放，设备内存已归还。再次使用时可重新加载。',
-        ),
+        _assistantMarkdown('模型已释放，设备内存已归还。再次使用时可重新加载。'),
         findsOneWidget,
       );
       expect(find.textContaining('Gemma 4 E4B 已导入'), findsOneWidget);
@@ -2963,9 +2961,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.byWidgetPredicate(
-            (widget) => widget is SelectableText && widget.data == replyText,
-          ),
+          _assistantMarkdown(replyText),
           findsOneWidget,
         );
         expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
@@ -2978,9 +2974,7 @@ void main() {
         expect(find.text('无法确认本地模型状态'), findsNothing);
         expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
         expect(
-          find.byWidgetPredicate(
-            (widget) => widget is SelectableText && widget.data == replyText,
-          ),
+          _assistantMarkdown(replyText),
           findsOneWidget,
         );
       },
@@ -3377,10 +3371,7 @@ void main() {
       await tester.drag(find.byType(ListView), const Offset(0, -800));
       await tester.pumpAndSettle();
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is SelectableText && widget.data == '重试成功：$userText',
-        ),
+        _assistantMarkdown('重试成功：$userText'),
         findsOneWidget,
       );
       expect(
@@ -3843,11 +3834,7 @@ void main() {
       '解释刚刚重新计算的新排盘结果。',
     );
     expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is SelectableText &&
-            widget.data == '旧快照专属历史回答，不应进入新会话。',
-      ),
+      _assistantMarkdown('旧快照专属历史回答，不应进入新会话。'),
       findsNothing,
     );
   });
