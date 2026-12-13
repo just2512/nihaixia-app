@@ -26,13 +26,15 @@ class StructuredReasoningResponseSchemaPolicyTest {
         )
         assertEquals("array", (properties["segments"] as Map<*, *>)["type"])
         assertEquals(1, (properties["segments"] as Map<*, *>)["minItems"])
+        // Uniqueness is checked by the unchanged Dart codec; do not emit
+        // uniqueItems because it is outside LLGuidance's supported schema subset.
         for (field in listOf(
             "referencedEvidenceIds",
             "unknowns",
             "conflicts",
             "omittedEvidenceIds"
         )) {
-            assertEquals(true, (properties[field] as Map<*, *>)["uniqueItems"])
+            assertNull((properties[field] as Map<*, *>)["uniqueItems"])
         }
         assertEquals(
             StructuredReasoningResponseSchemaPolicy.schemaFor("request-123")["required"],
@@ -100,7 +102,7 @@ class StructuredReasoningResponseSchemaPolicyTest {
             audioResult["required"]
         )
         val imageObservations = (imageResult["properties"] as Map<*, *>)["observations"] as Map<*, *>
-        assertEquals(true, imageObservations["uniqueItems"])
+        assertNull(imageObservations["uniqueItems"])
         assertEquals(
             500,
             ((imageObservations["items"] as Map<*, *>)["maxLength"])

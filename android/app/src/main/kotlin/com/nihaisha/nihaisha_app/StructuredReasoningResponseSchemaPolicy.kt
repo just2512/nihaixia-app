@@ -61,10 +61,10 @@ internal object StructuredReasoningResponseSchemaPolicy {
                 "enum" to modelStatuses
             ),
             "segments" to stringArray(minItems = 1),
-            "referencedEvidenceIds" to stringArray(uniqueItems = true),
-            "unknowns" to stringArray(uniqueItems = true),
-            "conflicts" to stringArray(uniqueItems = true),
-            "omittedEvidenceIds" to stringArray(uniqueItems = true),
+            "referencedEvidenceIds" to stringArray(),
+            "unknowns" to stringArray(),
+            "conflicts" to stringArray(),
+            "omittedEvidenceIds" to stringArray(),
             "actionProposal" to actionProposalSchema()
         )
 
@@ -82,9 +82,10 @@ internal object StructuredReasoningResponseSchemaPolicy {
         )
     }
 
+    // LLGuidance's JSON Schema subset does not provide uniqueItems.
+    // The existing Dart ReasoningResponseCodec remains the final uniqueness validator.
     private fun stringArray(
         minItems: Int? = null,
-        uniqueItems: Boolean = false,
         itemMaxLength: Int? = null
     ): Map<String, Any?> {
         val itemSchema = linkedMapOf<String, Any?>(
@@ -97,7 +98,6 @@ internal object StructuredReasoningResponseSchemaPolicy {
             "items" to itemSchema
         ).apply {
             if (minItems != null) put("minItems", minItems)
-            if (uniqueItems) put("uniqueItems", true)
         }
     }
 
@@ -121,7 +121,6 @@ internal object StructuredReasoningResponseSchemaPolicy {
                 "type" to mapOf("type" to "string", "enum" to listOf("image")),
                 "observations" to stringArray(
                     minItems = 1,
-                    uniqueItems = true,
                     itemMaxLength = 500
                 )
             )
