@@ -1,7 +1,5 @@
 package com.nihaisha.nihaisha_app
 
-import com.google.ai.edge.litertlm.ResponseFormat
-
 /**
  * JSON Schema constraints for the existing ReasoningResponse v1 envelope.
  *
@@ -34,11 +32,6 @@ internal object StructuredReasoningResponseSchemaPolicy {
         "COMPLETED",
         "INSUFFICIENT_EVIDENCE"
     )
-
-    fun responseFormat(
-        requestId: String,
-        attachmentType: String? = null
-    ): ResponseFormat = ResponseFormat.json(schemaFor(requestId, attachmentType))
 
     internal fun schemaFor(
         requestId: String,

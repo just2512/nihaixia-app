@@ -1512,7 +1512,9 @@ class MainActivity : FlutterActivity() {
             ) { conversation ->
                 conversation.sendMessage(
                     prepared.modelInput,
-                    responseFormat = StructuredReasoningResponseSchemaPolicy.responseFormat(requestId)
+                    responseFormat = ResponseFormat.json(
+                        StructuredReasoningResponseSchemaPolicy.schemaFor(requestId)
+                    )
                 ).toString()
             }
         } catch (error: Exception) {
@@ -1602,9 +1604,11 @@ class MainActivity : FlutterActivity() {
             ) { conversation ->
                 conversation.sendMessage(
                     contents,
-                    responseFormat = StructuredReasoningResponseSchemaPolicy.responseFormat(
-                        requestId = requestId,
-                        attachmentType = attachmentType
+                    responseFormat = ResponseFormat.json(
+                        StructuredReasoningResponseSchemaPolicy.schemaFor(
+                            requestId = requestId,
+                            attachmentType = attachmentType
+                        )
                     )
                 ).toString()
             }

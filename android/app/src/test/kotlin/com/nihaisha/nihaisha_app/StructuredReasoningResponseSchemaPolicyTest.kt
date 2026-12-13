@@ -1,6 +1,5 @@
 package com.nihaisha.nihaisha_app
 
-import com.google.ai.edge.litertlm.ResponseFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -111,12 +110,12 @@ class StructuredReasoningResponseSchemaPolicyTest {
     }
 
     @Test
-    fun producesThePinnedLiteRtLmResponseFormatAndRejectsUnsupportedInputs() {
-        assertNotNull(StructuredReasoningResponseSchemaPolicy.responseFormat("request-123"))
-        assertNotNull(StructuredReasoningResponseSchemaPolicy.responseFormat("request-123", "image"))
-        assertNotNull(StructuredReasoningResponseSchemaPolicy.responseFormat("request-123", "audio"))
+    fun validatesSchemaInputsBeforeMainActivityCreatesNativeResponseFormat() {
+        assertTrue(StructuredReasoningResponseSchemaPolicy.schemaFor("request-123").isNotEmpty())
+        assertTrue(StructuredReasoningResponseSchemaPolicy.schemaFor("request-123", "image").isNotEmpty())
+        assertTrue(StructuredReasoningResponseSchemaPolicy.schemaFor("request-123", "audio").isNotEmpty())
         try {
-            StructuredReasoningResponseSchemaPolicy.responseFormat("")
+            StructuredReasoningResponseSchemaPolicy.schemaFor("")
             throw AssertionError("An empty request ID must be rejected.")
         } catch (expected: IllegalArgumentException) {
             assertTrue(expected.message!!.contains("REQUEST_ID_EMPTY"))
