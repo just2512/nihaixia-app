@@ -527,8 +527,8 @@ Files:
  release/研纪_历史版本_v1.10.0+7_发布说明.md
  release/研纪_历史版本_v1.10.1_发布说明.md
  release_notes/v2.0.0.md
+ test/about_page_brand_mark_test.dart
  test/about_page_editorial_content_test.dart
- test/about_page_launcher_icon_test.dart
  test/acupoint_contextual_entry_test.dart
  test/acupoint_detail_layout_test.dart
  test/acupoint_index_cross_meridian_test.dart
@@ -798,6 +798,7 @@ Files:
  tool/prewarm_sqlite_android_assets.py
  tool/reindex_zhenjiu_index.py
  tool/test_prewarmsqlite_android_assets.py
+ assets/images/brand_mark.png
  企划书_研纪_v2.0.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-added implementation/brand/documentation/resources. Applies only to content whose copyright is owned by just2512 or for which sufficient sublicensing rights exist. Full terms: LICENSES/LicenseRef-Nihaixia-Fork-Commercial.md.
