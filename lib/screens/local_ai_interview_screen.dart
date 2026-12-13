@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 import '../utils/fold_aware_routes.dart';
 import '../widgets/adaptive_master_detail.dart';
 import 'package:flutter/services.dart';
@@ -12774,14 +12775,42 @@ class _InterviewMessageBubble extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                SelectableText(
-                  message.text,
-                  style: TextStyle(
-                    color: message.isUser ? scheme.onPrimaryContainer : scheme.onSurface,
-                    fontSize: AppType.body,
-                    height: 1.55,
+                if (message.isUser)
+                  SelectableText(
+                    message.text,
+                    style: TextStyle(
+                      color: scheme.onPrimaryContainer,
+                      fontSize: AppType.body,
+                      height: 1.55,
+                    ),
+                  )
+                else
+                  MarkdownBody(
+                    data: message.text,
+                    selectable: true,
+                    softLineBreak: true,
+                    styleSheet:
+                        MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
+                      p: TextStyle(
+                        color: scheme.onSurface,
+                        fontSize: AppType.body,
+                        height: 1.55,
+                      ),
+                      strong: TextStyle(
+                        color: scheme.onSurface,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      em: TextStyle(
+                        color: scheme.onSurface,
+                        fontStyle: FontStyle.italic,
+                      ),
+                      code: TextStyle(
+                        color: scheme.onSurface,
+                        fontFamily: 'monospace',
+                        fontSize: AppType.body,
+                      ),
+                    ),
                   ),
-                ),
                 if (retrievedSourceIds.isNotEmpty &&
                     message.onSourceTap != null) ...[
                   const SizedBox(height: AppSpacing.xs),
