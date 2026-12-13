@@ -97,13 +97,13 @@ void main() {
     final pubspec = File('$root/pubspec.yaml').readAsStringSync();
     final readme = File('$root/README.md').readAsStringSync();
     final pubBuildNumber = RegExp(
-      r'^version:\\s*\\d+\\.\\d+\\.\\d+\\+(\\d+)$',
+      r'^version:\s*\d+\.\d+\.\d+\+(\d+)$',
       multiLine: true,
     ).firstMatch(pubspec)?.group(1);
     final sourceLine = readme
-        .split('\\n')
+        .split('\n')
         .firstWhere((line) => line.contains('当前源码版本：'), orElse: () => '');
-    final displayedBuildNumber = RegExp(r'versionCode=(\\d+)')
+    final displayedBuildNumber = RegExp(r'versionCode=(\d+)')
         .firstMatch(sourceLine)
         ?.group(1);
 
