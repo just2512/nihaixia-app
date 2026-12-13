@@ -12,7 +12,8 @@ internal object StructuredReasoningResponsePromptPolicy {
            - segments 必须是至少含一个非空字符串的 JSON 数组。
            - referencedEvidenceIds、unknowns、conflicts、omittedEvidenceIds 必须全部是 JSON 字符串数组；无内容时使用 []，每项非空且同一数组内不得重复。
            - referencedEvidenceIds 只能引用 rankedEvidence 中的 evidenceId；omittedEvidenceIds 只能引用 knownEvidenceIds。
-           合法的最小 ANSWER 结构示例（requestId 必须替换为本轮顶层 requestId；证据数组按本轮元数据填写）：
+           - 当 responseKind=ANSWER 且 rankedEvidence 非空时，referencedEvidenceIds 至少包含一个真实 evidenceId；只有 rankedEvidence 为空时，ANSWER 才允许引用数组为空；不得虚构 ID。
+           合法的最小 ANSWER 结构示例（requestId 必须替换为本轮顶层 requestId；此示例的空引用数组只适用于 rankedEvidence 为空的请求；有证据时必须填入至少一个实际 ranked evidenceId）：
            {
              "schemaVersion": 1,
              "requestId": "<复制本轮 requestId>",

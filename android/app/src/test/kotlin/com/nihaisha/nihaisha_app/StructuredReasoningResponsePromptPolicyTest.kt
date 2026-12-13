@@ -26,6 +26,8 @@ class StructuredReasoningResponsePromptPolicyTest {
         assertTrue(rule.contains("\"conflicts\": []"))
         assertTrue(rule.contains("\"omittedEvidenceIds\": []"))
         assertTrue(rule.contains("每项非空且同一数组内不得重复"))
+        assertTrue(rule.contains("rankedEvidence 非空时，referencedEvidenceIds 至少包含一个真实 evidenceId"))
+        assertTrue(rule.contains("空引用数组只适用于 rankedEvidence 为空"))
         assertTrue(rule.contains("actionProposal"))
         assertTrue(rule.contains("attachmentResult"))
     }
