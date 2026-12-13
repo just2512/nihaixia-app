@@ -130,49 +130,17 @@ class ReasoningResponseCodec {
     final unknowns = _stringList(payload['unknowns']);
     final conflicts = _stringList(payload['conflicts']);
     final omittedEvidenceIds = _stringList(payload['omittedEvidenceIds']);
-    // Keep these as individual guards so Dart promotes each nullable value
-    // after its corresponding check. Diagnostics contain only the field name,
-    // never a model-produced value or response text.
-    if (responseKind == null) {
+    if (responseKind == null ||
+        declaredStatus == null ||
+        segments == null ||
+        segments.isEmpty ||
+        referencedEvidenceIds == null ||
+        unknowns == null ||
+        conflicts == null ||
+        omittedEvidenceIds == null) {
       return _failure(
         ReasoningResponseStatus.parseFailed,
-        'REASONING_RESPONSE_FIELD_INVALID:responseKind',
-      );
-    }
-    if (declaredStatus == null) {
-      return _failure(
-        ReasoningResponseStatus.parseFailed,
-        'REASONING_RESPONSE_FIELD_INVALID:status',
-      );
-    }
-    if (segments == null || segments.isEmpty) {
-      return _failure(
-        ReasoningResponseStatus.parseFailed,
-        'REASONING_RESPONSE_FIELD_INVALID:segments',
-      );
-    }
-    if (referencedEvidenceIds == null) {
-      return _failure(
-        ReasoningResponseStatus.parseFailed,
-        'REASONING_RESPONSE_FIELD_INVALID:referencedEvidenceIds',
-      );
-    }
-    if (unknowns == null) {
-      return _failure(
-        ReasoningResponseStatus.parseFailed,
-        'REASONING_RESPONSE_FIELD_INVALID:unknowns',
-      );
-    }
-    if (conflicts == null) {
-      return _failure(
-        ReasoningResponseStatus.parseFailed,
-        'REASONING_RESPONSE_FIELD_INVALID:conflicts',
-      );
-    }
-    if (omittedEvidenceIds == null) {
-      return _failure(
-        ReasoningResponseStatus.parseFailed,
-        'REASONING_RESPONSE_FIELD_INVALID:omittedEvidenceIds',
+        'REASONING_RESPONSE_FIELD_INVALID',
       );
     }
 

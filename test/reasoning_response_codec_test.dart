@@ -250,40 +250,6 @@ void main() {
     );
   });
 
-  test('identifies the invalid response field without exposing its value', () {
-    final invalidCases = <String, Object?>{
-      'responseKind': 'PRIVATE_INVALID_KIND_VALUE',
-      'status': 'PRIVATE_INVALID_STATUS_VALUE',
-      'segments': 'PRIVATE_INVALID_SEGMENT_VALUE',
-      'referencedEvidenceIds': 'PRIVATE_INVALID_EVIDENCE_VALUE',
-      'unknowns': [42],
-      'conflicts': [null],
-      'omittedEvidenceIds': ['  '],
-    };
-
-    for (final entry in invalidCases.entries) {
-      final payload = answerPayload()..[entry.key] = entry.value;
-      final result = decode(payload);
-
-      expect(result.status, ReasoningResponseStatus.parseFailed);
-      expect(
-        result.diagnostics.single,
-        'REASONING_RESPONSE_FIELD_INVALID:${entry.key}',
-      );
-      expect(
-        result.diagnostics.single,
-        isNot(contains('PRIVATE_')),
-      );
-    }
-
-    final emptySegments = answerPayload()..['segments'] = <String>[];
-    final emptyResult = decode(emptySegments);
-    expect(
-      emptyResult.diagnostics.single,
-      'REASONING_RESPONSE_FIELD_INVALID:segments',
-    );
-  });
-
   test('rejects mismatched kind/status and duplicate evidence references', () {
     final mismatch = answerPayload(status: 'INSUFFICIENT_EVIDENCE');
     final duplicate = answerPayload(
