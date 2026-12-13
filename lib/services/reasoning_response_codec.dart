@@ -130,17 +130,22 @@ class ReasoningResponseCodec {
     final unknowns = _stringList(payload['unknowns']);
     final conflicts = _stringList(payload['conflicts']);
     final omittedEvidenceIds = _stringList(payload['omittedEvidenceIds']);
-    if (responseKind == null ||
-        declaredStatus == null ||
-        segments == null ||
-        segments.isEmpty ||
-        referencedEvidenceIds == null ||
-        unknowns == null ||
-        conflicts == null ||
-        omittedEvidenceIds == null) {
+    final invalidField = switch (null) {
+      _ when responseKind == null => 'responseKind',
+      _ when declaredStatus == null => 'status',
+      _ when segments == null || segments.isEmpty => 'segments',
+      _ when referencedEvidenceIds == null => 'referencedEvidenceIds',
+      _ when unknowns == null => 'unknowns',
+      _ when conflicts == null => 'conflicts',
+      _ when omittedEvidenceIds == null => 'omittedEvidenceIds',
+      _ => null,
+    };
+    if (invalidField != null) {
+      // Record the schema field only. Never copy model-produced values or
+      // response text into diagnostics, traces, exceptions or logs.
       return _failure(
         ReasoningResponseStatus.parseFailed,
-        'REASONING_RESPONSE_FIELD_INVALID',
+        'REASONING_RESPONSE_FIELD_INVALID:$invalidField',
       );
     }
 
