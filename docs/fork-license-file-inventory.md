@@ -1453,15 +1453,7 @@ The offline issuer can consume the operator's local `YANJI_ISSUER_PASSPHRASE` en
 
 The policy and focused JVM regression ensure E4B readiness before inference when the mutually exclusive Embedding runtime has released it. No additional model or license grant is introduced.
 
-## 2026-12-13 — Transparent About-page brand mark asset
+## Latest inventory totals — master + E4B Native inference-readiness policy
 
-| Path | Status | Classification | SPDX | Rights |
-|---|---|---|---|---|
-| assets/images/yanji_logo_transparent.png | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
-
-The file is a transparent-canvas PNG rendition of the existing `docs/images/logo.svg` brand mark for the About page. It does not redesign the logo or change Android launcher icon resources/backgrounds. Ownership evidence remains required.
-
-## Latest inventory totals — master + transparent About-page brand mark
-
-- Changed paths: 1231 (1066 added, 165 modified, 15 deleted).
-- Classification: 706 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+- Changed paths: 1224 (1059 added, 165 modified, 15 deleted).
+- Classification: 699 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.

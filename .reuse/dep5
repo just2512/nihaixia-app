@@ -1373,8 +1373,3 @@ Files:
  docs/defect-register-20261212.md
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Find N2 defect register and evidence index; contains no new runtime behavior.
-
-Files:
- assets/images/yanji_logo_transparent.png
-License: LicenseRef-Nihaixia-Fork-Commercial
-Comment: Fork-created transparent-canvas PNG rendition of the existing Yanji brand mark from docs/images/logo.svg for the About page; no logo redesign or launcher-icon change. Ownership evidence remains required.
