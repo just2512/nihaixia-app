@@ -56,6 +56,19 @@ class ReasoningRequestPromptFormatter {
           'ANSWER', 'CLARIFICATION', 'ACTION_PROPOSAL', 'REFUSAL', 'INSUFFICIENT_EVIDENCE',
         ],
         'modelStatuses': const ['COMPLETED', 'INSUFFICIENT_EVIDENCE'],
+        'fieldTypes': const {
+          'schemaVersion': 'integer; exactly 1',
+          'requestId': 'non-empty string; copy the top-level requestId exactly',
+          'responseKind': 'one of ANSWER, CLARIFICATION, ACTION_PROPOSAL, REFUSAL, INSUFFICIENT_EVIDENCE',
+          'status': 'COMPLETED except INSUFFICIENT_EVIDENCE responses, whose status must also be INSUFFICIENT_EVIDENCE',
+          'segments': 'non-empty JSON array of non-empty strings',
+          'referencedEvidenceIds': 'JSON array of unique non-empty strings copied only from rankedEvidence[].evidenceId; [] when none',
+          'unknowns': 'JSON array of unique non-empty strings; [] when none',
+          'conflicts': 'JSON array of unique non-empty strings; [] when none',
+          'omittedEvidenceIds': 'JSON array of unique non-empty strings copied only from knownEvidenceIds; [] when none',
+          'actionProposal': 'required only for ACTION_PROPOSAL; exact object fields proposalId, capabilityId, arguments; every argument key/value is a non-empty string',
+          'attachmentResult': 'required only when this request has an attachment; use the exact image/audio response shape described by attachmentResultRules',
+        },
         'attachmentResultRules': request.attachmentType == ReasoningAttachmentType.image
             ? 'Required: image observations must contain directly visible details; do not infer a diagnosis.'
             : request.attachmentType == ReasoningAttachmentType.audio
