@@ -68,10 +68,10 @@ internal object StructuredReasoningResponseSchemaPolicy {
                 "enum" to modelStatuses
             ),
             "segments" to stringArray(minItems = 1),
-            "referencedEvidenceIds" to stringArray(),
-            "unknowns" to stringArray(),
-            "conflicts" to stringArray(),
-            "omittedEvidenceIds" to stringArray(),
+            "referencedEvidenceIds" to stringArray(uniqueItems = true),
+            "unknowns" to stringArray(uniqueItems = true),
+            "conflicts" to stringArray(uniqueItems = true),
+            "omittedEvidenceIds" to stringArray(uniqueItems = true),
             "actionProposal" to actionProposalSchema()
         )
 
@@ -89,16 +89,24 @@ internal object StructuredReasoningResponseSchemaPolicy {
         )
     }
 
-    private fun stringArray(minItems: Int? = null): Map<String, Any?> =
-        linkedMapOf<String, Any?>(
+    private fun stringArray(
+        minItems: Int? = null,
+        uniqueItems: Boolean = false,
+        itemMaxLength: Int? = null
+    ): Map<String, Any?> {
+        val itemSchema = linkedMapOf<String, Any?>(
+            "type" to "string",
+            "minLength" to 1
+        )
+        if (itemMaxLength != null) itemSchema["maxLength"] = itemMaxLength
+        return linkedMapOf<String, Any?>(
             "type" to "array",
-            "items" to mapOf(
-                "type" to "string",
-                "minLength" to 1
-            )
+            "items" to itemSchema
         ).apply {
             if (minItems != null) put("minItems", minItems)
+            if (uniqueItems) put("uniqueItems", true)
         }
+    }
 
     private fun actionProposalSchema(): Map<String, Any?> = mapOf(
         "type" to "object",
@@ -118,11 +126,15 @@ internal object StructuredReasoningResponseSchemaPolicy {
         val properties = when (type) {
             "image" -> mapOf(
                 "type" to mapOf("type" to "string", "enum" to listOf("image")),
-                "observations" to stringArray(minItems = 1)
+                "observations" to stringArray(
+                    minItems = 1,
+                    uniqueItems = true,
+                    itemMaxLength = 500
+                )
             )
             "audio" -> mapOf(
                 "type" to mapOf("type" to "string", "enum" to listOf("audio")),
-                "transcriptDraft" to nonEmptyStringSchema()
+                "transcriptDraft" to nonEmptyStringSchema(maxLength = 8000)
             )
             else -> error("STRUCTURED_RESPONSE_SCHEMA_ATTACHMENT_TYPE_UNSUPPORTED")
         }
@@ -139,8 +151,11 @@ internal object StructuredReasoningResponseSchemaPolicy {
         )
     }
 
-    private fun nonEmptyStringSchema(): Map<String, Any?> = mapOf(
-        "type" to "string",
-        "minLength" to 1
-    )
+    private fun nonEmptyStringSchema(maxLength: Int? = null): Map<String, Any?> =
+        linkedMapOf<String, Any?>(
+            "type" to "string",
+            "minLength" to 1
+        ).apply {
+            if (maxLength != null) put("maxLength", maxLength)
+        }
 }

@@ -27,6 +27,14 @@ class StructuredReasoningResponseSchemaPolicyTest {
         )
         assertEquals("array", (properties["segments"] as Map<*, *>)["type"])
         assertEquals(1, (properties["segments"] as Map<*, *>)["minItems"])
+        for (field in listOf(
+            "referencedEvidenceIds",
+            "unknowns",
+            "conflicts",
+            "omittedEvidenceIds"
+        )) {
+            assertEquals(true, (properties[field] as Map<*, *>)["uniqueItems"])
+        }
         assertEquals(
             StructuredReasoningResponseSchemaPolicy.schemaFor("request-123")["required"],
             schema["required"]
@@ -92,6 +100,14 @@ class StructuredReasoningResponseSchemaPolicyTest {
             listOf("type", "transcriptDraft"),
             audioResult["required"]
         )
+        val imageObservations = (imageResult["properties"] as Map<*, *>)["observations"] as Map<*, *>
+        assertEquals(true, imageObservations["uniqueItems"])
+        assertEquals(
+            500,
+            ((imageObservations["items"] as Map<*, *>)["maxLength"])
+        )
+        val audioTranscript = (audioResult["properties"] as Map<*, *>)["transcriptDraft"] as Map<*, *>
+        assertEquals(8000, audioTranscript["maxLength"])
     }
 
     @Test
