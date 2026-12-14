@@ -116,7 +116,10 @@ class LocalAiConversationHistoryPolicyTest {
         val retrievedContext = "RAG_PRIVATE_CONTEXT::经典原文摘录"
         val sessionMemory = "SESSION_MEMORY_PRIVATE::USER_CONFIRMED"
         val prepared = LocalAiMessageInputPolicy.prepare(
-            userText, retrievedContext, sessionMemory
+            userText = userText,
+            context = retrievedContext,
+            sessionStateContext = sessionMemory,
+            currentConversationTokens = 0
         )
 
         assertTrue(prepared.modelInput.contains(retrievedContext))
