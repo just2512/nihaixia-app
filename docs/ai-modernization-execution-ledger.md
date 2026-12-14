@@ -6450,3 +6450,12 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Preserved:** completed Native transcript and SQLite history are unchanged; no old turn is removed, truncated or replayed. The current user text, SessionState and structured protocol are not silently altered. No model, tokenizer, Provider, database schema, UI, retry loop or configuration is added.
 - **Regression:** `LocalAiConversationHistoryPolicyTest` covers UNKNOWN live count, fallback 4096 when ModelInfo is unknown but KV count observed, and a smaller 512-token model declaration. This is a prompt-input policy unit test; it does not establish the full E4B prompt fits on Find N2.
 - **Device boundary:** prior user-reported 8051 acceptance covers About Logo/background and data integrity, not long-history 4096-token budgeting. D3/long-context remains MISSING until Find N2 TRACE records live KV tokens and a structured text turn passes without Native INVALID_ARGUMENT. If actual model system/SessionState/protocol content itself exceeds the enforced ceiling, diagnose that exact input segment with device evidence before further changes; do not truncate completed history speculatively.
+
+
+## 243. 2026-12-14 PR #891 合入与 8052 本地设备验收放行
+
+- **当前主线：** PR #891 已 squash 合入，最终 master 为 `04b2ca662f2223238ea1a62f6db2fbfba618548b`。该提交将 Native 会话 Token 数 UNKNOWN 时的额外 RAG 注入改为本轮省略，并在 ModelInfo UNKNOWN、Native KV count 已知时使用 4096 hard-cap；小于 4096 的模型声明上限优先。
+- **PR 精确 HEAD 门禁：** #891 精确 HEAD 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License 均 SUCCESS。合入后 master Push workflow `49204956828` 的 Flutter regression 与 Android arm64/JVM 均 SUCCESS；Fork License workflow `49204956869` SUCCESS。Push 事件中 PR-only Branch validation / PR required gate 为 SKIPPED，不将其写成 PASS，也不影响已通过的 PR 门禁。
+- **设备构建边界：** 当前版本源为 `2.0.0+8052`，Find N2 最新用户报告的安装版本为 `2.0.0+8051`。8052 目前只是主线版本源，不是 CI 可安装包，也尚无本轮本地签名 APK；Android CI APK 仅用于 ABI/JVM 验证。只有本机现有 Debug signer、生产 Key Ring/现有 Token issuer、设备 applicationId 与 versionCode 预检均匹配，才可按唯一设备交接单执行原签名 `adb install -r`。
+- **本次未宣称设备通过：** D3 结构化文本/媒体回答与 Markdown 展示、4096 长上下文、EmbeddingGemma 首次/完整索引耗时与资源占用、BUILDING 中断后的续建、Cloud 单一生成模型 + Local EmbeddingGemma 均须在 8052 真机产生新的脱敏 TRACE / 设备记录；历史 8050/8051 结果与本次 CI 不得替代。
+- **范围：** 本节只登记已合入代码与 CI 证据、明确设备放行边界；不新增功能、模型、UI、配置、数据库字段、后台 Worker 或设备操作。Find N2 的唯一交接单仍由本地设备执行者更新；不得由 Remote 虚构或改写设备证据。
