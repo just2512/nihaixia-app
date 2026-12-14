@@ -2,7 +2,7 @@
 > **文档版本：** 2.3  
 > **编制日期：** 2026-12-14  
 > **执行地点：** 本地 Windows + OPPO Find N2（PGU110）  
-> **当前状态：** **REMOTE CODE: #893 MERGED as a72cac594c4877c12a5e8e0e9859a334a59f5f7d; #895 OPEN at exact HEAD 600517b47ea39613a32a57c85a44829bbdc4b67d (CI running); master@a72cac594c4877c12a5e8e0e9859a334a59f5f7d; Find N2 2.0.0+8052 no-loss upgrade PASS; audio REJECT pending 8053 device retest; index/continuation MISSING, D5 UNKNOWN, Cloud+Local Embedding MISSING; 8053 remains PREPARATION / NOT RELEASED until #895 gates + merge + final master Push CI PASS**
+> **当前状态：** **REMOTE CODE: #893 MERGED as a72cac594c4877c12a5e8e0e9859a334a59f5f7d; #895 OPEN (its current exact HEAD and CI are tracked on the PR); master@a72cac594c4877c12a5e8e0e9859a334a59f5f7d; Find N2 2.0.0+8052 no-loss upgrade PASS; audio REJECT pending 8053 device retest; index/continuation MISSING, D5 UNKNOWN, Cloud+Local Embedding MISSING; 8053 remains PREPARATION / NOT RELEASED until #895 gates + merge + final master Push CI PASS**
 > **目标：** 汇总远端交付后的唯一设备验收入口。本文件是本地执行交接，不是修复任务，也不是实机通过报告。
 
 ---
