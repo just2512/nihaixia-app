@@ -10,14 +10,15 @@ class LocalAiMessageInputPolicyTest {
     private val evidence = "方剂资料".repeat(2000)
 
     @Test
-    fun keepsLegacyCharacterBoundWhenBudgetIsUnknown() {
+    fun omitsRetrievedContextWhenNativeTokenObservationIsUnknown() {
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = "桂枝汤的组成",
             context = evidence
         )
 
-        assertTrue(prepared.modelInput.contains(evidence.take(7000)))
-        assertFalse(prepared.modelInput.contains(evidence.take(7000) + "方"))
+        assertEquals("桂枝汤的组成", prepared.historyUserText)
+        assertEquals("桂枝汤的组成", prepared.modelInput)
+        assertFalse(prepared.modelInput.contains("方剂资料"))
     }
 
     @Test

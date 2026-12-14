@@ -1,8 +1,8 @@
 
 > **文档版本：** 2.2  
 > **编制日期：** 2026-12-14  
-> **执行地点：** 本地 Windows + OPPO Find N2（PUG110）  
-> **当前状态：** **REMOTE CODE: #888 MERGED (`be81854f`) + #889 MERGED (`1a2056989a3d252654dad80d4614f0b39e82404f`); PR #889 exact synced HEAD `9718d341` Branch validation / Flutter regression / Android arm64-JVM / PR required gate / Fork License all SUCCESS; master Push CI after #889 merge must be rechecked / PR #890 8052 preparation synced to `1a205698` and latest PR CI rerunning / Find N2 2.0.0+8051 About Logo + page background no-loss device acceptance PASS; next no-loss build 2.0.0+8052 REQUIRED; D3 retest, index performance/resume and Cloud+Local Embedding remain MISSING**
+> **执行地点：** 本地 Windows + OPPO Find N2（PGU110）  
+> **当前状态：** **REMOTE CODE: #888 MERGED (`be81854f`) + #889 MERGED (`1a205698`) + #890 MERGED (`ad21f3aa`); master Push CI after #890 Flutter / Android arm64-JVM / Fork License all SUCCESS; PR #891 (Local E4B UNKNOWN-token budget guard) is being synchronized to the 8052 master and will rerun all gates; Find N2 2.0.0+8051 About Logo/background no-loss device acceptance PASS; next no-loss package 2.0.0+8052 only after #891 merge and final master Push CI PASS; D3/long-context, index performance/resume and media/Cloud+Local Embedding remain MISSING**
 > **目标：** 汇总远端交付后的唯一设备验收入口。本文件是本地执行交接，不是修复任务，也不是实机通过报告。
 
 ---
@@ -14,9 +14,9 @@
 | 项目 | 当前核对值 | 执行要求 |
 |---|---|---|
 | 仓库 | **just2512/nihaixia-app** | 只从最新 master 构建 |
-| 构建基线 | **master@1a2056989a3d252654dad80d4614f0b39e82404f**（#888 真 Alpha Logo + #889 Markdown 渲染/索引静默 UI 均已合并；#889 精确同步 HEAD `9718d341` 五项门禁均 SUCCESS） | 8052 必须从 #890 合并后的最新 master 构建；#889 merge-commit Push Flutter / Android arm64-JVM / Fork License 必须先在最终 master SHA 上确认 SUCCESS。不得从 PR HEAD、旧 SHA 或 CI ABI 验证 APK 构建安装包 |
+| 构建基线 | **master@ad21f3aaa7bdffe681e506cc5ec5ef7e79f9551e**（#888、#889、#890 均已合并；8052 版本源及设备交接已进入主线；#891 正在同步此基线修复 4096-token UNKNOWN 预算路径） | 最终设备包必须从 #891 合并后的最新 master 构建；须在最终 master SHA 上确认 Push Flutter、Android arm64/JVM、Fork License 均 SUCCESS。不得从 PR HEAD、旧 SHA 或 CI ABI 验证 APK 构建安装包 |
 | 当前设备安装版本 | **2.0.0+8051** | 用户提供的 Find N2 实测：设备 b2b45b8f / PGU110；安装包 SHA-256 `1975e99d3919e838792c41caca061e05cfa7f9df0be77600f803f16f7a999f9a`；signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`；#888 分支 APK 已从设备回拉逐字节比对。构建前仍须重新只读核验设备版本、signer、Token 与模型 SHA |
-| 下一次 Release 构建版本 | **2.0.0+8052** | 当前设备已安装 8051；#888 与 #889 已合入。必须等待 #890 版本准备 PR 合入，并确认该最终 master SHA 的 Push Flutter / Android arm64-JVM / Fork License 全部 SUCCESS，再以原 signer 构建 8052。禁止同号覆盖、降级、卸载或清数据 |
+| 下一次 Release 构建版本 | **2.0.0+8052** | 当前设备已安装 8051；#888/#889/#890 已合入，8052 源码准备完成；必须等 #891 合并且最终 master Push Flutter / Android arm64-JVM / Fork License 全部 SUCCESS，再用原 signer 本地构建 8052。禁止同号覆盖、降级、卸载或清数据 |
 | Android applicationId | **com.nihaisha.nihaisha_app** | 不得修改 |
 | 产品显示名称 | **研纪** | 桌面、应用信息、最近任务和 App 内关于页均应一致 |
 | 本地模型 | Gemma 4 E4B IT | 不打包进 APK，单独下载、校验和导入 |
@@ -1027,3 +1027,12 @@ The Native message is locally stored only, control characters removed, whitespac
 - **本地分支清理：** 本轮 `git branch --merged origin/master` 仅包含当前 master，无可删除的已合并本地分支；仍被 worktree 使用的分支保留，未删除脏工作区或远端分支。
 - **不升级状态的项目：** 本次仅验收 About Logo/背景、授权区域隐藏状态和数据无损。D3 结构化回复在 8051 上尚未重测；D5 性能、D6 自然 BUILDING/force-stop 续建、Cloud 生成 + Local Embedding 仍 MISSING/UNKNOWN。ACTIVE=6801 不得删除以制造场景。
 - **下一轮：** 先完成 PR #889 在同步后 HEAD 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License；合并后检查最终 master Push CI。随后使用 `2.0.0+8052` 原签名本地构建，设备重新核对 versionCode/signer，原位升级后优先复验 D3 的文本结构化响应、Markdown 展示和索引静默行为；图片/音频、索引性能/续建与 Cloud+Local Embedding 分别按真实设备证据记录，不以 CI 代替。
+
+
+## 31. 2026-12-14 8052 版本源合入与 4096-token 修复交接
+
+- **版本源集成：** PR #890 已 squash 合入 master，merge commit `ad21f3aaa7bdffe681e506cc5ec5ef7e79f9551e`；`pubspec.yaml`、README、版本规范、设备交接单和 AI 执行台账均为 `2.0.0+8052`。PR #890 exact HEAD 五项门禁全 SUCCESS，合并后的 master Push Flutter regression、Android arm64/JVM、Fork License 也全 SUCCESS。
+- **下一项代码修复：** PR #891 在同步 #890 新主线后，修复 Native 当前 KV token count UNKNOWN 时仍追加最长 7,000 字符检索正文的问题；同时保留所有历史消息，不缩短历史、不引入新模型/Tokenizer/配置。
+- **设备包边界：** 8052 还不是 APK，也没有安装。必须等 #891 合并并通过其最终 master Push CI 后再构建；正式包使用现有本地原签名材料，不使用 Actions ABI 验证 APK。
+- **保持数据：** Find N2 当前 8051 的用户实测 SHA/signer、专业版授权 Token、E4B、EmbeddingGemma 与 ACTIVE=6801 全部保留。下一轮只允许同签名、versionCode=8052 的 `adb install -r`，禁止卸载、清数据、删除 ACTIVE 或换签名。
+- **待验收：** D3 结构化文本/Markdown 真实设备答复、Native 实际 KV token count 与 4096 限额、索引耗时/温度/峰值内存、自然 BUILDING 中断/续建、图片音频以及 Cloud 生成 + Local Embedding仍为 MISSING/UNKNOWN；本次 About Logo/背景 PASS 不替代这些项目。

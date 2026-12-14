@@ -421,9 +421,12 @@ internal object LocalAiMessageInputPolicy {
 
     /**
      * Clips only the free-form retrieved evidence so the composed input fits the
-     * model context window. The user text and the structured protocol envelope
-     * are never cut. Without a declared limit this keeps the legacy 7000-character
-     * bound so existing call sites and tests stay unchanged.
+     * enforced Native context ceiling. The user text and structured protocol
+     * envelope are never cut. If the live Conversation token count is UNKNOWN,
+     * no safe remaining input budget can be established, so retrieved evidence
+     * is omitted for this turn rather than treating UNKNOWN as zero. When model
+     * metadata is UNKNOWN but the live count is observed, use the conservative
+     * 4096-token fallback, capped by LiteRT-LM's enforced ceiling.
      */
     fun boundedRetrievedContext(
         context: String,
@@ -436,14 +439,13 @@ internal object LocalAiMessageInputPolicy {
     ): String {
         val legacyBounded = context.take(legacyRetrievedContextCharacters)
         if (legacyBounded.isBlank()) return legacyBounded
-        if (maxContextTokens == null && currentConversationTokens == null) {
-            return legacyBounded
-        }
+        val observedConversationTokens = currentConversationTokens ?: return ""
         val limit = minOf(
             maxContextTokens ?: fallbackContextTokens,
             enforcedContextTokens
-        ).coerceAtLeast(1024)
-        val used = (currentConversationTokens ?: 0).coerceAtLeast(0)
+        )
+        if (limit <= 0) return ""
+        val used = observedConversationTokens.coerceAtLeast(0)
         val fixedCharacters =
             userText.length + sessionStateContext.length + reasoningContext.length
         val fixedTokens = (fixedCharacters / metadataCharactersPerToken).toInt()

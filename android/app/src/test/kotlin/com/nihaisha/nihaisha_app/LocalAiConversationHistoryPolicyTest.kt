@@ -116,7 +116,10 @@ class LocalAiConversationHistoryPolicyTest {
         val retrievedContext = "RAG_PRIVATE_CONTEXT::经典原文摘录"
         val sessionMemory = "SESSION_MEMORY_PRIVATE::USER_CONFIRMED"
         val prepared = LocalAiMessageInputPolicy.prepare(
-            userText, retrievedContext, sessionMemory
+            userText = userText,
+            context = retrievedContext,
+            sessionStateContext = sessionMemory,
+            currentConversationTokens = 0
         )
 
         assertTrue(prepared.modelInput.contains(retrievedContext))
@@ -569,6 +572,58 @@ class LocalAiConversationHistoryPolicyTest {
                 previousHistory = history
             )
         }
+    }
+
+
+    @Test
+    fun omitsRetrievedEvidenceWhenNativeConversationTokenCountIsUnknown() {
+        val bounded = LocalAiMessageInputPolicy.boundedRetrievedContext(
+            context = "本地证据".repeat(2_000),
+            userText = "解释这条内容",
+            sessionStateContext = "",
+            reasoningContext = "",
+            maxContextTokens = null,
+            currentConversationTokens = null
+        )
+
+        assertEquals("", bounded)
+    }
+
+    @Test
+    fun usesTheEnforced4096TokenFallbackWhenModelMetadataIsUnknown() {
+        val userText = "解释这条内容"
+        val bounded = LocalAiMessageInputPolicy.boundedRetrievedContext(
+            context = "本地证据".repeat(2_000),
+            userText = userText,
+            sessionStateContext = "",
+            reasoningContext = "",
+            maxContextTokens = null,
+            currentConversationTokens = 0
+        )
+        val fixedTokens = (userText.length / LocalAiMessageInputPolicy.metadataCharactersPerToken).toInt()
+        val expectedCharacters = (
+            (LocalAiMessageInputPolicy.fallbackContextTokens -
+                LocalAiMessageInputPolicy.outputReserveTokens -
+                fixedTokens) *
+                LocalAiMessageInputPolicy.assumedCharactersPerToken
+            ).toInt()
+
+        assertEquals(expectedCharacters, bounded.length)
+        assertTrue(bounded.length < LocalAiMessageInputPolicy.legacyRetrievedContextCharacters)
+    }
+
+    @Test
+    fun doesNotRaiseADeclaredContextWindowBelow1024Tokens() {
+        val bounded = LocalAiMessageInputPolicy.boundedRetrievedContext(
+            context = "本地证据".repeat(500),
+            userText = "问题",
+            sessionStateContext = "",
+            reasoningContext = "",
+            maxContextTokens = 512,
+            currentConversationTokens = 0
+        )
+
+        assertEquals("", bounded)
     }
 
 }

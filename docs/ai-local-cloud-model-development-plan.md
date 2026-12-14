@@ -851,3 +851,14 @@ E4B 与 EmbeddingGemma 2 是本地唯一模型资产。不得让用户选择本�
 - **Regression:** recorder tests assert stable code separation, normalization and the 512-character bound; assistant Widget test injects a MethodChannel-shaped PlatformException and asserts the same trace ID receives the Native code/message only on NATIVE_INFERENCE.
 - **No behavior change:** no Kotlin generation/session code, GPU/CPU backend, fallback/retry, request replay, authorization, Embedding/index, retrieval or model configuration is changed.
 - **Find N2 next action:** build this diagnostic-only commit with the existing matching signer and current production Key Ring. Reproduce the same E4B text request once with Debug TRACE explicitly enabled. Read `native_error_code` and `native_error_message` from local `files/ai_trace.jsonl`, match by trace_id, inspect logcat over the same time window, and classify the underlying fault before proposing a fix. Do not repeatedly retry the same failing request or clear the ACTIVE 6801 generation.
+
+
+## 28. 2026-12-14 Local E4B 4096-token fallback when budget observations are incomplete
+
+- LiteRT-LM's observed enforced Native input ceiling remains 4096 tokens. A model-file context declaration, when available, may lower but never raise this ceiling.
+- If the live Native Conversation token count is UNKNOWN, the App must not assume the existing KV cache contains zero tokens. The current turn omits only the additional retrieved-evidence text that would otherwise be appended to the request; it does not delete, truncate, or rewrite completed conversation history, SessionState, the user's original input, or persisted SQLite messages.
+- If the live Conversation token count is observed but ModelInfo context metadata is UNKNOWN, the existing conservative 4096-token fallback is applied before clipping the optional retrieved-evidence text.
+- A positive model-declared context window below 1024 is honored as declared; the App must not raise it to an artificial 1024-token floor. If the output reserve leaves no evidence budget, the retrieved-evidence addition is empty.
+- This is a fail-closed prompt-budget correction only. It adds no model, tokenizer, provider, setting, database schema, history migration, automatic retry, or UI surface. It does not claim the full prompt fits solely because retrieved evidence was bounded: fixed system instruction, SessionState and structured protocol still require actual Find N2 token TRACE to validate.
+- Regression tests cover: unknown live-token observation omits appended RAG evidence; unknown model metadata uses the 4096 enforced fallback when live KV count is observed; a model-declared window below 1024 is not enlarged.
+- Device acceptance remains MISSING until Find N2 captures the actual live `getTokenCount()` observation and validates Local E4B structured text input without `INVALID_ARGUMENT`. No CI-only result may be promoted to a device PASS.
