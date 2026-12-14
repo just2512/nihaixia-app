@@ -2,7 +2,7 @@
 > **文档版本：** 2.3  
 > **编制日期：** 2026-12-14  
 > **执行地点：** 本地 Windows + OPPO Find N2（PGU110）  
-> **当前状态：** **REMOTE CODE: #888–#894 MERGED; master@bebd74c8; PR #893 audio ASR prompt correction synchronized to latest master at c25a865c and CI rerunning; Find N2 2.0.0+8052 no-loss upgrade PASS; audio REJECT, index/continuation MISSING, D5 UNKNOWN, Cloud+Local Embedding MISSING; next no-loss package 2.0.0+8053 PREPARATION only after #893 exact-head CI + merge + final master Push CI PASS**
+> **当前状态：** **REMOTE CODE: #888–#892 AND #894 MERGED; #893 OPEN (exact HEAD CI running); master@bebd74c8; PR #893 audio ASR prompt correction synchronized to latest master at c25a865c and CI rerunning; Find N2 2.0.0+8052 no-loss upgrade PASS; audio REJECT, index/continuation MISSING, D5 UNKNOWN, Cloud+Local Embedding MISSING; next no-loss package 2.0.0+8053 PREPARATION only after #893 exact-head CI + merge + final master Push CI PASS**
 > **目标：** 汇总远端交付后的唯一设备验收入口。本文件是本地执行交接，不是修复任务，也不是实机通过报告。
 
 ---
