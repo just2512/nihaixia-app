@@ -6480,4 +6480,6 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **版本修改：** 仅递增唯一版本源 `pubspec.yaml` 从 `2.0.0+8052` 至 `2.0.0+8053`；同步 README、版本规范、唯一设备交接单、版本契约测试和本台账。versionName=2.0.0、applicationId、签名、模型、运行时、数据库、授权和 UI 均不变。
 - **原因：** 8052 已安装，Android 原位覆盖要求更高 versionCode；不能在同号 8052 上覆盖新的音频代码，也不能通过卸载/清数据回避系统限制。
 - **验收门槛：** `test/version_source_policy_contract_test.dart` 与 `tool/check_version_source.sh` 必须通过；PR 精确 HEAD 全部必要门禁 SUCCESS，合并后 master Push Flutter / Android arm64-JVM / Fork License SUCCESS。8053 仅是候选源码版本，不是 APK 或 Release。
-- **设备后续：** PR #893 音频修复合入后，以最新 master 原签名本地构建 8053，安装前复核设备版本、签名、Token、E4B、EmbeddingGemma 和 ACTIVE=6801；只允许 `adb install -r`。不得卸载、清数据、换 signer、重导模型或删除 ACTIVE。
+- **音频修复集成：** PR #893 精确 HEAD `c25a865c9300f7b44c469bc6664c9af8af71a708` 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License 五项均 SUCCESS；已 squash 合入为 `a72cac594c4877c12a5e8e0e9859a334a59f5f7d`，当前 master 已包含该修复。
+- **8053 版本分支同步：** PR #895 原版本分支已在远端同步到 #893 合并后的 master，集成提交为 `600517b47ea39613a32a57c85a44829bbdc4b67d`（master 为第一父提交、原版本分支为第二父提交；未强推）。比较结果仅有既定六个版本/交接文件差异，ahead 10 / behind 0。随后同步修正了设备交接单中已过期的 #893 状态和 master 基线；CI 必须以 PR #895 当前 HEAD 为准，不能沿用任何同步前 SHA 的门禁结果。
+- **设备后续：** PR #895 当前 HEAD 五项必要门禁全部 SUCCESS 并合并后，确认合并后最终 master Push Flutter、Android arm64/JVM、Fork License 全部 SUCCESS，再以最新 master 原 Debug signer/生产 Key Ring 本地构建 8053。安装前复核设备版本、签名、Token、E4B、EmbeddingGemma 和 ACTIVE=6801；只允许 `adb install -r`。不得卸载、清数据、换 signer、重导模型或删除 ACTIVE generation.
