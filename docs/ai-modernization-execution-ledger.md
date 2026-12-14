@@ -16,8 +16,8 @@
 | 本台账建立时 HEAD | `78f8f2bda9adb3adcb74ff46984c9a06284a2f58` | 约束文件更新提交 |
 | AI 五层运行时代码集成基线 | `805f006ed502c5cbf10dba4ad30428ee9761eb42` | PR #622 Core-1 SessionState SQLite 有界投影合并点；之后 PR #623/#624/#625/#627 均为文档任务，不改变此运行时代码锚点 |
 | 本轮 Integration 文档基线 | `c0dbf72cebc8345fc58163b9fe4cf30ee353820d` | PR #625 将专业版架构 v1.4 合入 master；同 SHA 的 Flutter tests run `46134367859` / regression job `140946259549` SUCCESS、Android arm64/JVM job `140948192923` SUCCESS、Fork License run `46134367761` / job `140946259607` SUCCESS；Push 事件 Branch validation job `140946261093` 与 PR required gate job `140949224193` 为 SKIPPED，不计 PASS。该文档基线相对 AI 运行时代码锚点 `805f006e` 只增加架构规范文档，不改变 Native/Dart 运行时代码。PR #627 在该完整主线基线上同步五层架构、AI 审计、授权协议及本台账；合并后主线 SHA/CI 由后续收尾记录更新。 |
-| 应用版本 | `2.0.0+8052` | 以 `pubspec.yaml` 为准；新版本主线与 CI 证据将在 §67 记录 |
-| README 版本说明 | `2.0.0+8052` | 与 `pubspec.yaml` / `docs/versioning-policy.md` 同步；由 `tool/check_version_source.sh` 持续检查 |
+| 应用版本 | `2.0.0+8053` | 以 `pubspec.yaml` 为准；新版本主线与 CI 证据将在 §67 记录 |
+| README 版本说明 | `2.0.0+8053` | 与 `pubspec.yaml` / `docs/versioning-policy.md` 同步；由 `tool/check_version_source.sh` 持续检查 |
 | AI 约束文件 | `docs/ai-capability-audit.md` | 本项目最高优先级 AI 改造约束 |
 | AI 能力盘点 | `docs/ai-capability-inventory.md` | 现状材料；其中部分内容早于最新审计，必须按新证据更新 |
 | 本地/云端模型完整开发方案 | `docs/ai-local-cloud-model-development-plan.md` | Provider、Model、Task 配置、Credential Vault、Gateway、本地/云端 Embedding/Reranker、索引、迁移、阶段和验收的强制实施标准 |
@@ -6472,3 +6472,12 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **数据边界：** Token 708 bytes、E4B 3,659,530,240 bytes、EmbeddingGemma 164,626,432 bytes、ACTIVE generation `local-embedding-1796989903301446` / 6801 vectors 未改变；本次没有删除或重建用户数据。
 - **Remote 后续：** 已开独立 PR #893 修正现有 ASR 提示和配套单测；仅修改请求指令，要求当前音频作为唯一转写来源、简体中文 ASR、数字规范及历史对话隔离。保留既有 16 kHz mono WAV、Native AudioFile、V1 结构验证、ai_access 和 no-replay。PR 合并后仍需 Find N2 复测，不能将当前 REJECT 预先改成 PASS。
 - **并行剩余项：** 模型下载当前只有 Hugging Face 固定 URL（30s connect / 180s read），没有 Range 续传、镜像或用户选择本地文件能力；Embedding 离线导入会增加新的用户入口，本轮未擅自实现。候选方案与风险在本轮回复中说明，实施须先取得用户对新增入口的明确授权。
+
+
+## 245. 2026-12-14 Find N2 8052 已安装后的 8053 无损复测版本准备
+
+- **设备基线：** 用户提供的 Find N2 8052 报告已登记 §244 / 交接单 §32；当前安装 versionCode=8052，APK SHA-256 `8a87b17c50a8e3a559a3b2c3a518619a5c868fbd0dea22297d6e41fabd37a641`，原 Debug signer `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`。
+- **版本修改：** 仅递增唯一版本源 `pubspec.yaml` 从 `2.0.0+8052` 至 `2.0.0+8053`；同步 README、版本规范、唯一设备交接单、版本契约测试和本台账。versionName=2.0.0、applicationId、签名、模型、运行时、数据库、授权和 UI 均不变。
+- **原因：** 8052 已安装，Android 原位覆盖要求更高 versionCode；不能在同号 8052 上覆盖新的音频代码，也不能通过卸载/清数据回避系统限制。
+- **验收门槛：** `test/version_source_policy_contract_test.dart` 与 `tool/check_version_source.sh` 必须通过；PR 精确 HEAD 全部必要门禁 SUCCESS，合并后 master Push Flutter / Android arm64-JVM / Fork License SUCCESS。8053 仅是候选源码版本，不是 APK 或 Release。
+- **设备后续：** PR #893 音频修复合入后，以最新 master 原签名本地构建 8053，安装前复核设备版本、签名、Token、E4B、EmbeddingGemma 和 ACTIVE=6801；只允许 `adb install -r`。不得卸载、清数据、换 signer、重导模型或删除 ACTIVE。
