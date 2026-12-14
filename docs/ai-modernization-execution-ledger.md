@@ -16,8 +16,8 @@
 | 本台账建立时 HEAD | `78f8f2bda9adb3adcb74ff46984c9a06284a2f58` | 约束文件更新提交 |
 | AI 五层运行时代码集成基线 | `805f006ed502c5cbf10dba4ad30428ee9761eb42` | PR #622 Core-1 SessionState SQLite 有界投影合并点；之后 PR #623/#624/#625/#627 均为文档任务，不改变此运行时代码锚点 |
 | 本轮 Integration 文档基线 | `c0dbf72cebc8345fc58163b9fe4cf30ee353820d` | PR #625 将专业版架构 v1.4 合入 master；同 SHA 的 Flutter tests run `46134367859` / regression job `140946259549` SUCCESS、Android arm64/JVM job `140948192923` SUCCESS、Fork License run `46134367761` / job `140946259607` SUCCESS；Push 事件 Branch validation job `140946261093` 与 PR required gate job `140949224193` 为 SKIPPED，不计 PASS。该文档基线相对 AI 运行时代码锚点 `805f006e` 只增加架构规范文档，不改变 Native/Dart 运行时代码。PR #627 在该完整主线基线上同步五层架构、AI 审计、授权协议及本台账；合并后主线 SHA/CI 由后续收尾记录更新。 |
-| 应用版本 | `2.0.0+8048` | 以 `pubspec.yaml` 为准；新版本主线与 CI 证据将在 §67 记录 |
-| README 版本说明 | `2.0.0+8048` | 与 `pubspec.yaml` / `docs/versioning-policy.md` 同步；由 `tool/check_version_source.sh` 持续检查 |
+| 应用版本 | `2.0.0+8052` | 以 `pubspec.yaml` 为准；新版本主线与 CI 证据将在 §67 记录 |
+| README 版本说明 | `2.0.0+8052` | 与 `pubspec.yaml` / `docs/versioning-policy.md` 同步；由 `tool/check_version_source.sh` 持续检查 |
 | AI 约束文件 | `docs/ai-capability-audit.md` | 本项目最高优先级 AI 改造约束 |
 | AI 能力盘点 | `docs/ai-capability-inventory.md` | 现状材料；其中部分内容早于最新审计，必须按新证据更新 |
 | 本地/云端模型完整开发方案 | `docs/ai-local-cloud-model-development-plan.md` | Provider、Model、Task 配置、Credential Vault、Gateway、本地/云端 Embedding/Reranker、索引、迁移、阶段和验收的强制实施标准 |
