@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/assistant_conversation_store.dart';
@@ -38,7 +39,6 @@ import 'package:nihaisha_app/services/local_ai_transcript_restore_policy.dart';
 import 'package:nihaisha_app/services/tcm_interview_conversation_controller.dart';
 import 'package:nihaisha_app/services/ai_trace.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_app_retrieval.dart';
-import 'package:nihaisha_app/services/ai_embedding_index_build_service.dart';
 import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
 import 'package:nihaisha_app/services/ai_cloud_reranker_app_integration.dart';
 import 'package:nihaisha_app/services/ai_cloud_reranker_adapter.dart';
@@ -261,6 +261,10 @@ class _MemoryConversationStore implements AssistantConversationStore {
 }
 
 _MemoryConversationStore _store = _MemoryConversationStore();
+
+Finder _assistantMarkdown(String data) => find.byWidgetPredicate(
+      (widget) => widget is MarkdownBody && widget.data == data,
+    );
 
 Future<TcmInterviewTaskState?> _waitForTcmInterviewTaskState(
   WidgetTester tester, {
@@ -1757,7 +1761,9 @@ void main() {
   testWidgets(
     'sends a text interview turn and renders the local reply',
     (tester) async {
-      final service = _TextSendService();
+      const markdownReply = '这是 **重点内容**。';
+      final service = _TextSendService()
+        ..responseTextOverride = markdownReply;
 
       await tester.pumpWidget(
         MaterialApp(
@@ -1781,14 +1787,21 @@ void main() {
       );
       await tester.drag(find.byType(ListView), const Offset(0, -800));
       await tester.pumpAndSettle();
-      expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is SelectableText &&
-              widget.data == '已收到你的描述：我最近三天偶尔头痛，睡眠后会缓解。',
-        ),
-        findsOneWidget,
-      );
+      expect(_assistantMarkdown(markdownReply), findsOneWidget);
+      final markdownWidget =
+          tester.widget<MarkdownBody>(_assistantMarkdown(markdownReply));
+      expect(markdownWidget.selectable, isTrue);
+      final renderedSelectableText = tester
+          .widgetList<SelectableText>(
+            find.descendant(
+              of: _assistantMarkdown(markdownReply),
+              matching: find.byType(SelectableText),
+            ),
+          )
+          .map((widget) => widget.textSpan?.toPlainText() ?? widget.data ?? '')
+          .join();
+      expect(renderedSelectableText, contains('重点内容'));
+      expect(renderedSelectableText, isNot(contains('**')));
       expect(
         tester.widget<TextField>(find.byType(TextField)).controller!.text,
         isEmpty,
@@ -2622,11 +2635,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is SelectableText &&
-              widget.data == '已收到你的描述：$userText',
-        ),
+        _assistantMarkdown('已收到你的描述：$userText'),
         findsOneWidget,
       );
 
@@ -2641,19 +2650,11 @@ void main() {
         findsNothing,
       );
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is SelectableText &&
-              widget.data == '已收到你的描述：$userText',
-        ),
+        _assistantMarkdown('已收到你的描述：$userText'),
         findsNothing,
       );
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is SelectableText &&
-              widget.data == '我们重新开始。先说说这次最想了解的身体情况。',
-        ),
+        _assistantMarkdown('我们重新开始。先说说这次最想了解的身体情况。'),
         findsOneWidget,
       );
       expect(find.byTooltip('释放模型内存'), findsOneWidget);
@@ -2724,11 +2725,7 @@ void main() {
         findsNothing,
       );
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is SelectableText &&
-              widget.data == '模型已释放，设备内存已归还。再次使用时可重新加载。',
-        ),
+        _assistantMarkdown('模型已释放，设备内存已归还。再次使用时可重新加载。'),
         findsOneWidget,
       );
       expect(find.textContaining('Gemma 4 E4B 已导入'), findsOneWidget);
@@ -2963,9 +2960,7 @@ void main() {
           findsOneWidget,
         );
         expect(
-          find.byWidgetPredicate(
-            (widget) => widget is SelectableText && widget.data == replyText,
-          ),
+          _assistantMarkdown(replyText),
           findsOneWidget,
         );
         expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
@@ -2978,9 +2973,7 @@ void main() {
         expect(find.text('无法确认本地模型状态'), findsNothing);
         expect(tester.widget<TextField>(find.byType(TextField)).enabled, isTrue);
         expect(
-          find.byWidgetPredicate(
-            (widget) => widget is SelectableText && widget.data == replyText,
-          ),
+          _assistantMarkdown(replyText),
           findsOneWidget,
         );
       },
@@ -3377,10 +3370,7 @@ void main() {
       await tester.drag(find.byType(ListView), const Offset(0, -800));
       await tester.pumpAndSettle();
       expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is SelectableText && widget.data == '重试成功：$userText',
-        ),
+        _assistantMarkdown('重试成功：$userText'),
         findsOneWidget,
       );
       expect(
@@ -3843,11 +3833,7 @@ void main() {
       '解释刚刚重新计算的新排盘结果。',
     );
     expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is SelectableText &&
-            widget.data == '旧快照专属历史回答，不应进入新会话。',
-      ),
+      _assistantMarkdown('旧快照专属历史回答，不应进入新会话。'),
       findsNothing,
     );
   });
@@ -8642,68 +8628,30 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     },
   );
 
-  testWidgets('shows non-blocking knowledge index batch progress', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: AiEmbeddingIndexProgressBanner(
-            progress: const AiEmbeddingIndexBuildProgress(
-              phase: AiEmbeddingIndexBuildPhase.embedding,
-              sourceCount: 12,
-              completedBatches: 3,
-              chunkCount: 96,
-              totalBatches: 8,
-            ),
+  testWidgets(
+    'keeps background knowledge index status out of the assistant UI',
+    (tester) async {
+      final service = _TextSendService();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            conversationStore: _store,
+            service: service,
           ),
         ),
-      ),
-    );
+      );
+      await tester.pumpAndSettle();
 
-    expect(find.byKey(const ValueKey('embedding-index-progress')), findsOneWidget);
-    expect(find.text('正在构建本地知识索引 · 3/8 批'), findsOneWidget);
-    expect(find.textContaining('共 96 个片段。'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
-    expect(find.textContaining('剩余时间'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+      await tester.enterText(find.byType(TextField), '请解释阴阳的基本关系。');
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
 
-  testWidgets('shows preparation and failure without blocking the conversation', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(
-          body: AiEmbeddingIndexProgressBanner(
-            progress: AiEmbeddingIndexBuildProgress(
-              phase: AiEmbeddingIndexBuildPhase.preparing,
-              sourceCount: 0,
-              completedBatches: 0,
-            ),
-          ),
-        ),
-      ),
-    );
-    expect(find.text('正在准备本地知识索引'), findsOneWidget);
-    expect(find.text('当前对话不等待索引准备，仍可正常提问。'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: AiEmbeddingIndexProgressBanner(
-            progress: const AiEmbeddingIndexBuildProgress(
-              phase: AiEmbeddingIndexBuildPhase.failed,
-              sourceCount: 12,
-              completedBatches: 3,
-              chunkCount: 96,
-              totalBatches: 8,
-            ),
-          ),
-        ),
-      ),
-    );
-    expect(find.text('本地知识索引暂未完成'), findsOneWidget);
-    expect(find.textContaining('下次提问会重新检查'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.textContaining('本地知识索引'), findsNothing);
+      expect(find.textContaining('剩余时间'), findsNothing);
+      expect(find.byKey(const ValueKey('embedding-index-progress')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
 }

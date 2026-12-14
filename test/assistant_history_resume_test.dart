@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/assistant_conversation_store.dart';
@@ -17,6 +18,12 @@ import 'package:nihaisha_app/models/assistant_tool_result.dart';
 import 'package:nihaisha_app/models/tool_execution_plan.dart';
 import 'package:nihaisha_app/data/saved_chart_repository.dart';
 import 'package:nihaisha_app/models/bookmark.dart';
+
+Finder _assistantMarkdownContaining(Iterable<String> fragments) =>
+    find.byWidgetPredicate(
+      (widget) => widget is MarkdownBody &&
+          fragments.every((fragment) => widget.data.contains(fragment)),
+    );
 
 const _readyStatus = LocalAiModelStatus(
   installed: true,
@@ -510,10 +517,8 @@ void main() {
     await _pumpFrames(tester);
 
     expect(find.text('重试五运六气推算'), findsOneWidget);
-    final visibleFailedResult = find.byWidgetPredicate(
-      (widget) => widget is SelectableText &&
-          (widget.data ?? '').contains('执行状态：FAILED') &&
-          (widget.data ?? '').contains('执行参数：date=2026-11-07'),
+    final visibleFailedResult = _assistantMarkdownContaining(
+      const ['执行状态：FAILED', '执行参数：date=2026-11-07'],
     );
     expect(visibleFailedResult, findsOneWidget);
     expect(service.restoredTranscript, contains('帮我推算五运六气'));

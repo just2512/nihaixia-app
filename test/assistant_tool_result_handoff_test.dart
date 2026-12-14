@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/engine/yijing_engine.dart';
 import 'package:nihaisha_app/data/assistant_conversation_store.dart';
@@ -20,6 +21,12 @@ import 'package:nihaisha_app/services/local_ai_transcript_restore_policy.dart';
 import 'package:nihaisha_app/services/bazi_tool_executor.dart';
 import 'package:nihaisha_app/services/ziwei_tool_executor.dart';
 import 'package:nihaisha_app/services/yuxiaji_omen_tool_executor.dart';
+
+Finder _assistantMarkdownContaining(Iterable<String> fragments) =>
+    find.byWidgetPredicate(
+      (widget) => widget is MarkdownBody &&
+          fragments.every((fragment) => widget.data.contains(fragment)),
+    );
 
 
 const _readyStatus = LocalAiModelStatus(
@@ -345,24 +352,19 @@ void main() {
     await tester.tap(find.text('返回旧页面文本'));
     await tester.pumpAndSettle();
 
-    final resultText = find.byWidgetPredicate(
-      (widget) => widget is SelectableText &&
-          (widget.data ?? '').contains('旧页面未结构化文本'),
+    final resultText = _assistantMarkdownContaining(
+      const ['旧页面未结构化文本'],
     );
     expect(resultText, findsOneWidget);
     expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is SelectableText &&
-            (widget.data ?? '').contains('执行状态：UNKNOWN'),
+      _assistantMarkdownContaining(
+        const ['执行状态：UNKNOWN'],
       ),
       findsOneWidget,
     );
     expect(
-      find.byWidgetPredicate(
-        (widget) =>
-            widget is SelectableText &&
-            (widget.data ?? '').contains('来源标识：MISSING'),
+      _assistantMarkdownContaining(
+        const ['来源标识：MISSING'],
       ),
       findsOneWidget,
     );
@@ -464,11 +466,8 @@ void main() {
     await tester.tap(find.text('将本次推算结果带回助手对话'));
     await tester.pumpAndSettle();
 
-    final returnedToolResult = find.byWidgetPredicate(
-      (widget) => widget is SelectableText &&
-          (widget.data ?? '').contains('五运六气推算') &&
-          (widget.data ?? '').contains('司天：') &&
-          (widget.data ?? '').contains('在泉：'),
+    final returnedToolResult = _assistantMarkdownContaining(
+      const ['五运六气推算', '司天：', '在泉：'],
     );
     expect(returnedToolResult, findsOneWidget);
     expect(service.restoredTranscript, contains('司天：'));
@@ -650,9 +649,8 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
-    final cancelledResult = find.byWidgetPredicate(
-      (widget) => widget is SelectableText &&
-          (widget.data ?? '').contains('执行状态：CANCELLED'),
+    final cancelledResult = _assistantMarkdownContaining(
+      const ['执行状态：CANCELLED'],
     );
     expect(cancelledResult, findsOneWidget);
     // Cancellation remains visible and persisted, but an unexecuted tool
