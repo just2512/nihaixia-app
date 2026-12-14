@@ -10,6 +10,19 @@
 >
 > **当前状态：** 方案已定义；云端及本地 Embedding/Reranker 运行时代码尚未因此开始或完成。所有实现状态按执行台账逐项记录。
 
+
+> **2026-12-14 当前有效产品合同（覆盖本文旧版通用设计中的冲突条款）**
+>
+> 本方案 v1.0 的初始模型选择表和配置草案早于用户最终确认的固定模型方案。为避免按旧草案重复建设，当前实施必须以下列已确认合同为准；与之冲突的旧段落仅保留为设计历史，不得作为新增功能依据：
+>
+> 1. **Local 生成：** Gemma 4 E4B 是唯一 Local 生成模型，承担文本、图片和音频理解；导入、校验和加载入口只在 Settings 的 Local model settings。AI 对话页只显示运行状态，不提供第二套导入/加载入口。
+> 2. **Local 向量：** EmbeddingGemma 2 Text 270M 是唯一固定、App-managed 的本地 Embedding。文档向量和查询向量均使用它，即使文本生成使用 Cloud 也不改变。用户不选择、不导入、不配置，也不填写 Token 上限；由 App 在现有 Pro `ai_access` 和 AI 总开关门禁下按需下载、校验、登记和调用。
+> 3. **Reranker：** 知识库检索不部署 Local 或 Cloud Reranker 模型；排序沿用 App 现有 `AiHybridEvidenceRankingPolicy` / `SourceAwareLegacyEvidenceRanker`。不得新增第三个模型、独立选择入口或模型下载。
+> 4. **Cloud 生成：** 用户只配置一个 Cloud TextReasoning 主模型；图片和音频继承该模型。Cloud 生成不得改变知识库向量固定走 Local EmbeddingGemma 的合同，也不得把 Local 固定配置照搬成 Cloud 任务选择 UI。
+> 5. **首次问答与索引：** 首问走现有 classic retrieval/evidence pipeline，不等待 EmbeddingGemma 下载、tokenizer 初始化或全量索引。该轮最终呈现完成后，才在后台静默准备并构建索引；已提交 SQLite batch 可在后续 App 会话中断点续建。不得增加系统后台 Worker 或常驻索引进度 UI。
+> 6. **运行时资源：** E4B 与 EmbeddingGemma 不同时驻留。Embedding 在一次未被 E4B 请求打断的索引 generation 内跨 batch 复用并统一释放；用户发起 E4B 请求时允许按既有 Native 串行队列切换运行时，后续索引 batch 可能需要重新初始化。这是单设备资源约束，不得以阻塞用户对话换取所谓连续索引。
+> 7. **证据权威：** 最新实施台账决定代码/CI 集成状态；Find N2 的真实运行、耗时、温度、内存、索引续建和多模态结论，只能由 `docs/local-real-device-acceptance-handoff.md` 中的实际设备记录给出。CI、Mock、静态接线均不能替代设备 PASS。
+
 ---
 
 ## 0. 本方案的约束效力
