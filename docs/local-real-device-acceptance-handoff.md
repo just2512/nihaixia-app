@@ -1036,3 +1036,25 @@ The Native message is locally stored only, control characters removed, whitespac
 - **设备包边界：** 8052 还不是 APK，也没有安装。必须等 #891 合并并通过其最终 master Push CI 后再构建；正式包使用现有本地原签名材料，不使用 Actions ABI 验证 APK。
 - **保持数据：** Find N2 当前 8051 的用户实测 SHA/signer、专业版授权 Token、E4B、EmbeddingGemma 与 ACTIVE=6801 全部保留。下一轮只允许同签名、versionCode=8052 的 `adb install -r`，禁止卸载、清数据、删除 ACTIVE 或换签名。
 - **待验收：** D3 结构化文本/Markdown 真实设备答复、Native 实际 KV token count 与 4096 限额、索引耗时/温度/峰值内存、自然 BUILDING 中断/续建、图片音频以及 Cloud 生成 + Local Embedding仍为 MISSING/UNKNOWN；本次 About Logo/背景 PASS 不替代这些项目。
+
+
+## 32. 2026-12-14 Find N2 2.0.0+8052 实机回归记录（用户提供的本地执行报告）
+
+- **证据来源与边界：** 本节依据用户提供的 Claude Code 设备验收报告回填；Remote 未直接连接 Find N2、未读取本机 APK/日志/截图文件。没有附带/读取到的原始设备文件不作独立复核声明。
+- **设备与包身份：** Find N2 / PGU110，设备标识 `b2b45b8f`；package `com.nihaisha.nihaisha_app`；`2.0.0+8052` / versionCode `8052`；APK SHA-256 `8a87b17c50a8e3c559a3b2c3a518619a5c868fbd0dea22297d6e41fabd37a641`；signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`。报告称为本地 WSL 构建、非 Actions ABI 包。
+- **无损升级：PASS（据报告）。** 8051 → 8052 仅使用 `adb install -r`，安装成功；从设备 `/data/app` 拉回的 base.apk 与本地 APK SHA 一致。未卸载、未清数据、未更换签名。
+- **D1 启动/授权：PASS（据报告）。** 多次冷启动未出现授权丢失或核验错误；现有专业版 Token 长度 708 bytes 且前后未变。
+- **D2 Token 限额：PASS（短上下文范围）。** 同会话 3 轮连续问答完成，无 `INVALID_ARGUMENT: Input token ids are too long`；Native KV token observation=0 / OBSERVED，ModelInfo max context=UNKNOWN，按既有 4096 hard-cap 兜底。未构造接近 4096 的长历史，且知识检索结果两轮均为 NO_RESULTS，因此不能把 7000 字符 RAG 裁剪场景升级为设备 PASS。
+- **D3 结构化文本回答：PASS（本次文本范围）。** 两轮结构化中文回答均通过现有 V1 Codec/Adapter 并正常写入历史；第二轮脱敏 TRACE `30d85c0fa19251e43f48566e7e87dd49` 共 16 个事件均 SUCCEEDED；NATIVE_INFERENCE 约 80.1 秒。每个 requestId 仅一组 PENDING + TERMINAL，没有自动重放。
+- **Markdown：PASS（据报告）。** 项目符号和粗体正常渲染，没有裸露 `**` 或代码围栏。
+- **D4 Settings → AI 状态同步：PASS（据报告）。** 设置页加载 E4B 后返回 AI 页面，显示实际 CPU 运行状态，输入框可用；没有第二个导入/加载入口。
+- **图片理解：PASS（单张合成图范围）。** E4B 正确描述合成测试图中的绿框、浅蓝底、黄圆及测试文字；测试图片已从设备删除。
+- **音频理解：REJECT。** 使用 App 麦克风录音路径测试；第 1 次出现 `REASONING_RESPONSE_INVALID_JSON`。第 2/3 次 transcript 与上一轮中医回答完全重合，未包含实际播放的“一二三四五 / 天气晴朗”语句。说明结构化响应被接收不代表音频被正确识别。当前不能确认根因是录音文件采集、Native AudioFile 输入还是模型受历史对话干扰；不得把该项降级为 UNKNOWN 或 PASS。
+- **D5 性能：UNKNOWN / 部分观测。** 单轮 E4B 推理约 76–95 秒；报告记录 PSS `2,662,408 KB`、RSS `2,792,700 KB`、电池温度 `28.8 °C`、设备热区 `35.5–37.0 °C`。缺少经校准的峰值采样、完整采样区间及索引期数据，不能据此得出峰值内存或索引性能结论。
+- **D6 索引构建/断点续建：MISSING。** 本轮没有自然出现新的 BUILDING generation，因而没有索引耗时、Chunk/Batch 统计、索引期温度或 Native Embedding 初始化次数，也没有在已提交批次后 force-stop 并恢复。未删除/重建既有 ACTIVE。
+- **首次索引耗时：MISSING。** 既有 ACTIVE generation 已存在，未触发完整首次构建；不能用“首问不卡住”替代全量索引耗时。
+- **Cloud 生成 + Local EmbeddingGemma：MISSING。** 设备无 Cloud Provider/凭据配置；未导入测试凭据、未绕过授权。固定 Local EmbeddingGemma 的 Cloud 生成场景未在本轮运行。
+- **运行时和数据保持：PASS（据只读设备报告）。** E4B 文件大小 `3,659,530,240 bytes`、EmbeddingGemma `164,626,432 bytes`，Token 708 bytes 均未变化；ACTIVE generation `local-embedding-1796989903301446` / `active` / 6801 vectors 全程未变化。无数据库清理、无模型重导入。
+- **清理：PASS（据报告）。** 本轮 job 临时目录、中间 JSON 和合成测试图源文件已删除；设备证据保留在 `D:\\app\\output\\find-n2\\2026-12-14-8052\\`。报告称本地合并分支列表仅 master；本轮临时 worktree 已删除，用户未合并/脏 worktree 未触碰。
+- **当前结论：** 8052 解决/验证了文本结构化回答、短对话 Token 处理、Settings→AI 同步、图片理解与 Markdown 展示；音频是本轮唯一明确 REJECT。索引性能/续建、接近 4096 的长上下文、Cloud+Local Embedding 仍为 MISSING/UNKNOWN。任何代码 PR、CI 或提示词修改均不能自动把音频实机状态改为 PASS。
+- **下一步：** Remote 修正现有 E4B ASR 指令，要求当前音频优先、简体中文逐字转写并隔离历史上下文（不改 Native WAV 路径、V1 校验或授权）；PR 合并后用明确可听见的测试语句再次执行同一设备录音路径。索引项目必须等待自然 BUILDING 条件，不得删掉现有 6801 ACTIVE 以人为制造测试数据。
