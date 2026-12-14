@@ -11,15 +11,6 @@ import '../services/native_files_stub.dart'
 import '../theme/app_colors.dart';
 import '../widgets/text_scale_slider.dart';
 
-/// Converts the existing opaque cold-white launcher canvas to transparency
-/// while retaining the original red brand mark and antialiased edge pixels.
-const List<double> aboutLogoBackgroundRemovalMatrix = <double>[
-  0, 0, 0, 0, 215,
-  0, 0, 0, 0, 16,
-  0, 0, 0, 0, 25,
-  0, -1.1590909090909092, 0, 0, 273.54545454545456,
-];
-
 // ==================== 设置对话框 ====================
 // 从 chat_screen.dart 抽离（P2-4）：外观/诊断/数据管理/关于/更新 设置弹窗。
 
@@ -269,17 +260,12 @@ Future<void> showAboutPage(BuildContext context) async {
             Center(
               child: Column(
                 children: [
-                  ColorFiltered(
-                    colorFilter: const ColorFilter.matrix(
-                      aboutLogoBackgroundRemovalMatrix,
-                    ),
-                    child: Image.asset(
-                      'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
-                      width: 64,
-                      height: 64,
-                      fit: BoxFit.contain,
-                      filterQuality: FilterQuality.high,
-                    ),
+                  Image.asset(
+                    'assets/images/brand_mark.png',
+                    width: 64,
+                    height: 64,
+                    fit: BoxFit.contain,
+                    filterQuality: FilterQuality.high,
                   ),
                   const SizedBox(height: 8),
                   const Text('研纪', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
