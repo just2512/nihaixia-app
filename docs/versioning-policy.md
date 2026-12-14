@@ -35,7 +35,7 @@ MAJOR.MINOR.PATCH+BUILD
 ## 3. Android 构建号与共享 applicationId
 
 1. pubspec.yaml 中的 +BUILD 映射到 Android versionCode；MAJOR.MINOR.PATCH 映射到 versionName。
-2. 本仓库当前应用版本为 2.0.0+8052。已核验上游 jangviktor-web/nihaixia-app 的历史 pubspec.yaml 仍为 1.11.34+8047。
+2. 本仓库当前应用版本为 2.0.0+8053。已核验上游 jangviktor-web/nihaixia-app 的历史 pubspec.yaml 仍为 1.11.34+8047。
 3. 本仓库和上游使用相同 Android applicationId：com.nihaisha.nihaisha_app。Find N2 已有实机记录确认当前安装版本为 2.0.0+8052，因此下一次非破坏性验收构建使用 2.0.0+8053，构建号严格高于已知最高值 8052。设备实际安装版本仍须在构建前只读复核。
 4. 该上限是已核验代码版本源及本轮 Find N2 实机报告的保守基线，不等同于对所有历史分发包的完整盘点。**Find N2 当前安装包的实际 versionCode 必须在本地重新读取**；若设备值不低于 8053，不得安装本版本，须先重新评估构建号。
 5. versionCode 更高只是安装升级的必要条件之一；覆盖安装还要求签名证书兼容。不得更换原签名密钥、applicationId、数据目录或数据库身份来绕过系统校验。
