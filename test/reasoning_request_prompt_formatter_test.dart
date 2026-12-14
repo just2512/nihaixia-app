@@ -578,6 +578,25 @@ void main() {
       expect(contract['attachmentResultRules'], contains('directly visible details'));
     });
 
+    test('audio ASR instructions transcribe only current audio in Chinese', () {
+      final instructions =
+          ReasoningRequestPromptFormatter.attachmentInstructionsFor(
+        ReasoningAttachmentType.audio,
+      );
+
+      expect(instructions, contains('语音识别（ASR）'));
+      expect(instructions, contains('简体中文文本'));
+      expect(instructions, contains('数字使用阿拉伯数字'));
+      expect(instructions, contains('本轮音频是转写的唯一内容来源'));
+      expect(instructions, contains('不得根据此前用户消息、assistant 回复'));
+      expect(instructions, contains('未识别到清晰语音'));
+      expect(instructions, contains('attachmentResult.transcriptDraft'));
+      expect(
+        ReasoningRequestPromptFormatter.attachmentInstructionsFor(null),
+        isEmpty,
+      );
+    });
+
     test('declares audio transcript as an unconfirmed draft', () {
       final value = request(
         attachmentType: ReasoningAttachmentType.audio,
