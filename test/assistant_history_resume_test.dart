@@ -4,12 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-Finder _assistantMarkdownContaining(Iterable<String> fragments) =>
-    find.byWidgetPredicate(
-      (widget) => widget is MarkdownBody &&
-          fragments.every((fragment) => widget.data.contains(fragment)),
-    );
 import 'package:nihaisha_app/data/assistant_conversation_store.dart';
 import 'package:nihaisha_app/engine/diagnostic_engine.dart';
 import 'package:nihaisha_app/models/diagnosis.dart';
@@ -24,6 +18,12 @@ import 'package:nihaisha_app/models/assistant_tool_result.dart';
 import 'package:nihaisha_app/models/tool_execution_plan.dart';
 import 'package:nihaisha_app/data/saved_chart_repository.dart';
 import 'package:nihaisha_app/models/bookmark.dart';
+
+Finder _assistantMarkdownContaining(Iterable<String> fragments) =>
+    find.byWidgetPredicate(
+      (widget) => widget is MarkdownBody &&
+          fragments.every((fragment) => widget.data.contains(fragment)),
+    );
 
 const _readyStatus = LocalAiModelStatus(
   installed: true,
