@@ -1,9 +1,9 @@
-# 研纪 OPPO Find N2 本地实机验收交接单
+| 下一次 Release 构建版本 | **2.0.0+8052** | 当前设备已安装 8051；必须等 #889 合入并对最终 master SHA 的 Push CI 验收通过，再以原 signer 构建 8052。禁止同号覆盖、降级、卸载或清数据 |
 
-> **文档版本：** 2.1  
-> **编制日期：** 2026-12-13  
+> **文档版本：** 2.2  
+> **编制日期：** 2026-12-14  
 > **执行地点：** 本地 Windows + OPPO Find N2（PUG110）  
-> **当前状态：** **REMOTE CODE: #877–#886 MERGED / master@5dc74a933871eb135e262b78cbfc556396de37e2; merge-commit Push Flutter + Android arm64/JVM IN PROGRESS at handoff refresh, Fork License SUCCESS / Find N2 2.0.0+8050 device record received; next no-loss build 2.0.0+8051 REQUIRED; D3 REJECT on 8050, retest required**
+> **当前状态：** **REMOTE CODE: #888 MERGED / master@be81854fb56b33ca359ca3fb11fef537187c3d01; PR #889 synchronized HEAD 9718d341bc822e7a7532e35f47822fedf3a34b2e with all CI rerunning / Find N2 2.0.0+8051 user-reported no-loss device acceptance PASS for #888 About Logo and page background; next no-loss build 2.0.0+8052 REQUIRED; D3 8051 retest, index performance/resume and Cloud+Local Embedding remain MISSING**
 > **目标：** 汇总远端交付后的唯一设备验收入口。本文件是本地执行交接，不是修复任务，也不是实机通过报告。
 
 ---
@@ -1014,3 +1014,17 @@ The Native message is locally stored only, control characters removed, whitespac
 - **About Logo：** #882 的透明画布处理已包含在 8051 主线；验收时检查 About 页 Logo 的画布角落透明、红色标志与抗锯齿边缘保留。桌面 Launcher/adaptive icon 不在此次修改范围。
 - **安装约束：** 设备当前 versionCode=8050，下次只能无损升级到 8051。保留 applicationId、现有 signer `c49d…507d`、生产 Key Ring、708B 授权 Token、E4B、EmbeddingGemma 与 ACTIVE generation；禁止卸载、清数据、删除模型/Token 或删除 ACTIVE=6801。构建前重新读取真实设备版本、signer、Token/模型 SHA，且检查最新 master Push CI。
 - **其余设备状态不变：** D1/D2/D4/D7 的 PASS 只适用于用户提供的 8050 测试记录；D5 仍 UNKNOWN，D6 全量索引/强停续建仍 MISSING，令牌输入区键盘验证 UNKNOWN，Cloud text + Local Embedding 真机验证 MISSING。不得因 #880 的进度 UI 合入或 PR/CI 通过而上调设备状态。
+
+
+## 30. 2026-12-14 Find N2 2.0.0+8051 About 页面无损验收记录
+
+- **设备：** Find N2 / PGU110；设备标识 `b2b45b8f`。本记录由用户提供的本地执行报告回填，Remote 未直接操作设备或读取本地截图文件。
+- **构建来源：** PR #888 分支 `fix/about-logo-transparent-8052`，精确 HEAD `21d3905e7065bfa0721fe113c957ad0fdfd2d6d6`；对应改动现已 squash 合入 master，合并提交 `be81854fb56b33ca359ca3fb11fef537187c3d01`。
+- **设备包：** `2.0.0+8051`，applicationId `com.nihaisha.nihaisha_app`，APK SHA-256 `1975e99d3919e838792c41caca061e05cfa7f9df0be77600f803f16f7a999f9a`；signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`。安装后从 `/data/app` 拉回 APK，与本地包 SHA 逐字节一致。
+- **无损门禁：** `adb install -r` PASS；未卸载、未清数据、未换签名；授权 Token 保持原样；ACTIVE generation `local-embedding-1796989903301446` / 6801 vectors 只读核验且未改变。
+- **视觉验收：** About Logo 浅色主题 PASS、深色主题 PASS；真实 Alpha 边角无白色方块，红色标志及抗锯齿边缘完整。About 页面浅色白底 PASS、深色深底 PASS，无整页红色背景。
+- **授权键盘：** NOT_APPLICABLE。设备已有有效专业版授权，Token 输入区域按既有规则隐藏；未撤销授权、未清数据以制造测试条件。
+- **设备截图：** `D:\app\output\find-n2\2026-12-13-logo-branch\about-light-8051.png`、`about-dark-8051.png`、`settings-auth-hidden-8051.png`。用户报告称临时目录及 job tmp 文件均已清理。
+- **本地分支清理：** 本轮 `git branch --merged origin/master` 仅包含当前 master，无可删除的已合并本地分支；仍被 worktree 使用的分支保留，未删除脏工作区或远端分支。
+- **不升级状态的项目：** 本次仅验收 About Logo/背景、授权区域隐藏状态和数据无损。D3 结构化回复在 8051 上尚未重测；D5 性能、D6 自然 BUILDING/force-stop 续建、Cloud 生成 + Local Embedding 仍 MISSING/UNKNOWN。ACTIVE=6801 不得删除以制造场景。
+- **下一轮：** 先完成 PR #889 在同步后 HEAD 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License；合并后检查最终 master Push CI。随后使用 `2.0.0+8052` 原签名本地构建，设备重新核对 versionCode/signer，原位升级后优先复验 D3 的文本结构化响应、Markdown 展示和索引静默行为；图片/音频、索引性能/续建与 Cloud+Local Embedding 分别按真实设备证据记录，不以 CI 代替。

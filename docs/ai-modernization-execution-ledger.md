@@ -6419,3 +6419,16 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Field diagnostics:** PR #885 now exposes only the failed field name for the seven existing structural checks; it never logs a model field value, prompt or response body. It is diagnostic, not a relaxation.
 - **Device boundary:** the only supplied Find N2 test is 2.0.0+8050 / `fb37518`, before #881–#886. D3 remains REJECT on that build. It remains MISSING/REJECT until a no-loss 2.0.0+8051 build runs text, image and audio structured turns and the unchanged full Dart codec/adapter accepts and persists/displays the result. CI success is not device acceptance.
 - **Next build:** device-reported installed versionCode is 8050; use 8051 from current `pubspec.yaml`, retain the existing signer/production Key Ring/Token/models/ACTIVE generation, and verify current master Push Flutter, Android arm64/JVM and Fork License all SUCCESS before `adb install -r`.
+
+
+## 240. 2026-12-14 Find N2 2.0.0+8051 About 页面无损验收与 8052 交接
+
+- **设备证据来源：** 用户提供的 Find N2 本地 Claude Code 实测报告；设备标识 `b2b45b8f`，型号 PGU110。Remote 未直接访问本地证据目录。
+- **构建来源：** PR #888 exact HEAD `21d3905e7065bfa0721fe113c957ad0fdfd2d6d6`；PR #888 已 squash merge 到 master，merge commit `be81854fb56b33ca359ca3fb11fef537187c3d01`。设备当前安装内容来源于该 #888 分支 APK。
+- **APK 身份：** package `com.nihaisha.nihaisha_app`；version `2.0.0+8051`；APK SHA-256 `1975e99d3919e838792c41caca061e05cfa7f9df0be77600f803f16f7a999f9a`；signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`。设备安装后从 `/data/app` 拉回包与本地 APK 完全一致。
+- **设备结果：** 原位 `adb install -r` PASS；About Logo 浅/深色主题均 PASS；About 页面背景浅/深色均 PASS；当前专业版授权有效、Token 输入区域隐藏，Token 键盘 NOT_APPLICABLE；未卸载、未清数据、未换 signer，既有 ACTIVE generation `local-embedding-1796989903301446` / 6801 vectors 未改变。
+- **证据文件：** `D:\app\output\find-n2\2026-12-13-logo-branch\about-light-8051.png`、`about-dark-8051.png`、`settings-auth-hidden-8051.png`。本地报告称临时文件已删除；已合并本地分支列表仅 master，无可删除项，worktree 使用的分支保留。
+- **PR #888 集成门禁：** 精确 HEAD 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate 和 Fork License 全部 SUCCESS；Find N2 的 #888 About 页面实测现已 PASS。仅记录本次真实覆盖的项目，不将 D3、媒体、索引性能、断点续建或 Cloud+Local Embedding升级为 PASS。
+- **下一版本约束：** 当前设备已安装 versionCode 8051，下一次 no-loss build 必须使用 `2.0.0+8052`；保持 applicationId、原 signer、Token、E4B、EmbeddingGemma 和 ACTIVE=6801。不得用 CI ABI 验证 APK 安装。
+- **并行集成状态：** PR #889 的 Markdown 渲染和静默索引 UI 修复在同步 #888 合并提交后的分支 HEAD `9718d341bc822e7a7532e35f47822fedf3a34b2e` 上重新触发 CI；本台账记录时 Flutter regression / Android arm64/JVM 与 Branch validation 正在运行，Fork License 已 SUCCESS。不得沿用旧 HEAD CI 替代同步 HEAD 验收。
+- **后续条件：** #889 最终 HEAD 五项门禁通过并合并后，验证合并后 master Push Flutter、Android arm64/JVM、Fork License 全部 SUCCESS；再以 8052 做下一次本地原签名无损构建。8051 设备报告未测试结构化 D3、首次索引性能/自然断点续建、图片音频和 Cloud 生成 + Local Embedding；仍按 MISSING/UNKNOWN 处理。
