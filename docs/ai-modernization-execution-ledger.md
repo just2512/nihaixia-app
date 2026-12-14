@@ -6459,3 +6459,16 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **设备构建边界：** 当前版本源为 `2.0.0+8052`，Find N2 最新用户报告的安装版本为 `2.0.0+8051`。8052 目前只是主线版本源，不是 CI 可安装包，也尚无本轮本地签名 APK；Android CI APK 仅用于 ABI/JVM 验证。只有本机现有 Debug signer、生产 Key Ring/现有 Token issuer、设备 applicationId 与 versionCode 预检均匹配，才可按唯一设备交接单执行原签名 `adb install -r`。
 - **本次未宣称设备通过：** D3 结构化文本/媒体回答与 Markdown 展示、4096 长上下文、EmbeddingGemma 首次/完整索引耗时与资源占用、BUILDING 中断后的续建、Cloud 单一生成模型 + Local EmbeddingGemma 均须在 8052 真机产生新的脱敏 TRACE / 设备记录；历史 8050/8051 结果与本次 CI 不得替代。
 - **范围：** 本节只登记已合入代码与 CI 证据、明确设备放行边界；不新增功能、模型、UI、配置、数据库字段、后台 Worker 或设备操作。Find N2 的唯一交接单仍由本地设备执行者更新；不得由 Remote 虚构或改写设备证据。
+
+
+## 244. 2026-12-14 Find N2 2.0.0+8052 实机结果回填与剩余缺陷
+
+- **来源：** 用户提供的本地 Claude Code 设备报告；Remote 未直接操作设备或读取本机证据文件。设备细节与状态同步登记至唯一交接单 §32。
+- **包身份/无损：** Find N2 PGU110，`2.0.0+8052` / versionCode 8052；APK SHA-256 `8a87b17c50a8e3c559a3b2c3a518619a5c868fbd0dea22297d6e41fabd37a641`；signer `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`；据报告 `adb install -r` 覆盖升级成功，未卸载/清数据。
+- **设备 PASS：** D1 启动/授权；短上下文 D2（三轮、没有 4096 INVALID_ARGUMENT；不代表近上限长上下文）；D3 两轮结构化文本回答均通过 V1 校验及持久化；Markdown；D4 Settings→AI 状态同步；一张合成图片理解；Token/两个模型文件/ACTIVE=6801 保持。
+- **设备 REJECT：** E4B 音频：首轮 `REASONING_RESPONSE_INVALID_JSON`；后两轮转写复述上一轮中医回答，未转写播放的“一二三四五 / 天气晴朗”。结构化协议允许响应返回不表示音频已被正确理解。
+- **设备 UNKNOWN：** D5 性能仅部分观测：推理 76–95 秒，PSS 2,662,408 KB、RSS 2,792,700 KB、电池 28.8°C、热区 35.5–37.0°C；无校准的内存峰值及完整温度/初始化计数。
+- **设备 MISSING：** D6 没有自然 BUILDING，故首次索引耗时、Native Embedding 初始化次数和断点续建均未测试；Cloud+Local Embedding 因没有 Provider/凭据配置未测试；近 4096 长上下文也未覆盖。
+- **数据边界：** Token 708 bytes、E4B 3,659,530,240 bytes、EmbeddingGemma 164,626,432 bytes、ACTIVE generation `local-embedding-1796989903301446` / 6801 vectors 未改变；本次没有删除或重建用户数据。
+- **Remote 后续：** 已开独立 PR #893 修正现有 ASR 提示和配套单测；仅修改请求指令，要求当前音频作为唯一转写来源、简体中文 ASR、数字规范及历史对话隔离。保留既有 16 kHz mono WAV、Native AudioFile、V1 结构验证、ai_access 和 no-replay。PR 合并后仍需 Find N2 复测，不能将当前 REJECT 预先改成 PASS。
+- **并行剩余项：** 模型下载当前只有 Hugging Face 固定 URL（30s connect / 180s read），没有 Range 续传、镜像或用户选择本地文件能力；Embedding 离线导入会增加新的用户入口，本轮未擅自实现。候选方案与风险在本轮回复中说明，实施须先取得用户对新增入口的明确授权。
