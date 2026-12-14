@@ -119,7 +119,23 @@ void main() {
         .readAsStringSync();
 
     final sourceVersion = RegExp(
-      r'^version:\\s*(\\S+)$',
+      r'^version:\s*(\S+),
+      multiLine: true,
+    ).firstMatch(pubspec)?.group(1);
+    final installedVersion = RegExp(
+      r'\| 当前设备安装版本 \| \*\*([^*]+)\*\* \|',
+    ).firstMatch(handoff)?.group(1);
+    final nextVersion = RegExp(
+      r'\| 下一次 Release 构建版本 \| \*\*([^*]+)\*\* \|',
+    ).firstMatch(handoff)?.group(1);
+
+    expect(installedVersion, '2.0.0+8051');
+    expect(nextVersion, '2.0.0+8052');
+    expect(sourceVersion, nextVersion);
+  });
+
+}
+,
       multiLine: true,
     ).firstMatch(pubspec)?.group(1);
     final installedVersion = RegExp(
