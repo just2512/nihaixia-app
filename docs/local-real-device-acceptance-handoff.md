@@ -132,7 +132,7 @@ Get-FileHash $apk -Algorithm SHA256
 安装前必须同时满足：
 
 1. 新旧 applicationId 完全一致，为 com.nihaisha.nihaisha_app。
-2. 新 versionCode 严格大于设备当前版本；本轮源码声明版本为 2.0.0+8050。设备最近一次实测记录为 8049（§26.1）；本轮构建前仍须通过只读预检重新读取设备 versionCode，只有低于 8050 才可覆盖升级。
+2. 新 versionCode 严格大于设备当前版本；本轮源码声明版本为 2.0.0+8052。设备当前实测安装版本为 2.0.0+8051（§30）；本轮构建前仍须通过只读预检重新读取设备 versionCode，只有低于 8052 才可覆盖升级。
 3. 新旧 signer certificate SHA-256 完全一致，或有 Android 平台认可的 signing lineage 证据。
 4. apksigner verify 成功，APK 含 arm64-v8a。
 5. 已记录本轮 git commit、APK SHA-256、证书 SHA-256、版本、包名和 ABI。
@@ -141,7 +141,7 @@ Get-FileHash $apk -Algorithm SHA256
 
 ### 3.2.1 当前已安装包为 Debug 签名时的无损覆盖路径
 
-§26.1 记录的最近一次实机无损升级版本为 versionCode=8049；本轮实际安装版本仍须在构建前重新读取。历史已知 Android Debug signer SHA-256：
+§30 记录的最新实机无损验收版本为 versionCode=8051；本轮实际安装版本仍须在构建前重新读取。历史已知 Android Debug signer SHA-256：
 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`。
 已知原 Release keystore（`D:\release-key.jks`）证书为 `ddbd2628…`，与当前安装包不同，**本轮禁止用 Release 签名 APK 覆盖当前 Debug 包**。
 
@@ -199,9 +199,9 @@ apkanalyzer manifest version-code $apk
 Get-FileHash $apk -Algorithm SHA256
 ```
 
-构建产物证书必须再次与设备 `c49d…` 一致，applicationId 必须为 `com.nihaisha.nihaisha_app`，versionCode 必须为 `8050`，ABI 必须包含 `arm64-v8a`。同时确认编译注入的 Key Ring 与当前激活 Token issuer 匹配。以上全部 PASS 后才可 `adb install -r $apk`。该路径不使用 Release signer，不启用 `localDebugUsesReleaseSigning`，不改变生产代码、授权门禁或数据库；它也不代表正式 Release 已可发布。
+构建产物证书必须再次与设备 `c49d…` 一致，applicationId 必须为 `com.nihaisha.nihaisha_app`，versionCode 必须为 `8052`，ABI 必须包含 `arm64-v8a`。同时确认编译注入的 Key Ring 与当前激活 Token issuer 匹配。以上全部 PASS 后才可 `adb install -r $apk`。该路径不使用 Release signer，不启用 `localDebugUsesReleaseSigning`，不改变生产代码、授权门禁或数据库；它也不代表正式 Release 已可发布。
 
-若标准 Debug keystore 或正式 Key Ring 不匹配/缺失，状态记 BLOCKED，保留当前安装及其 Token/模型/数据（最近一次记录为 8049，必须现场复核）；不得卸载、清数据、生成新签名或导入测试模型/Token。
+若标准 Debug keystore 或正式 Key Ring 不匹配/缺失，状态记 BLOCKED，保留当前安装及其 Token/模型/数据（最近一次记录为 8051，必须现场复核）；不得卸载、清数据、生成新签名或导入测试模型/Token。
 
 ### 3.3 覆盖安装
 
