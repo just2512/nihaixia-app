@@ -111,4 +111,27 @@ void main() {
     expect(displayedBuildNumber, pubBuildNumber);
   });
 
+
+
+  test('Find N2 8051 installation uses 8052 as the next no-loss candidate', () {
+    final pubspec = File('$root/pubspec.yaml').readAsStringSync();
+    final handoff = File('$root/docs/local-real-device-acceptance-handoff.md')
+        .readAsStringSync();
+
+    final sourceVersion = RegExp(
+      r'^version:\\s*(\\S+)$',
+      multiLine: true,
+    ).firstMatch(pubspec)?.group(1);
+    final installedVersion = RegExp(
+      r'\\| 当前设备安装版本 \\| \\*\\*([^*]+)\\*\\* \\|',
+    ).firstMatch(handoff)?.group(1);
+    final nextVersion = RegExp(
+      r'\\| 下一次 Release 构建版本 \\| \\*\\*([^*]+)\\*\\* \\|',
+    ).firstMatch(handoff)?.group(1);
+
+    expect(installedVersion, '2.0.0+8051');
+    expect(nextVersion, '2.0.0+8052');
+    expect(sourceVersion, nextVersion);
+  });
+
 }
