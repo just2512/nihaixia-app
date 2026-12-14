@@ -14,7 +14,7 @@
 | 项目 | 当前核对值 | 执行要求 |
 |---|---|---|
 | 仓库 | **just2512/nihaixia-app** | 只从最新 master 构建 |
-| 构建基线 | **当前 AI/Native 运行时代码基线 master@5dc74a933871eb135e262b78cbfc556396de37e2**（包含 #877 readiness 自动刷新、#878 专业版授权区域隐藏、#879 E4B 导入解阻、#880 索引状态提示、#881 结构化字段契约、#882 关于页 Logo 透明背景、#883 rankedEvidence 条件引用契约、#886 Native JSON Schema 约束解码、#885 字段级拒绝诊断） | #885、#886 精确 HEAD 五项门禁均 SUCCESS 并已 squash 合并；当前 master merge-commit Push Flutter/Android arm64/JVM 在本节刷新时 IN PROGRESS、Fork License SUCCESS。安装前必须重新检查当前 master SHA 合并后 Push Flutter/Android SUCCESS；Push 上 SKIPPED 的 Branch validation 不作为 PASS。设备禁止从 PR HEAD 或旧 SHA 构建 |
+| 构建基线 | **master@be81854fb56b33ca359ca3fb11fef537187c3d01**（PR #888 已合并，真实 Alpha Logo 资源与 About 图片调用已进入主线；PR #889 的 Markdown 渲染和索引静默 UI 在同步后的 `9718d341bc822e7a7532e35f47822fedf3a34b2e` 上等待最终 CI/集成） | 下一次设备包必须从 #889 合并后的最新 master 构建；不可从旧 master 或尚未验收的 PR HEAD 构建。#888 的 Find N2 About Logo/背景设备验收已 PASS；#889 通过 CI 与合并后仍需在 8052 做应用层回归 |
 | 当前设备安装版本 | **2.0.0+8051** | 用户提供的 Find N2 实测：设备 b2b45b8f / PGU110；安装包 SHA-256 `1975e99d3919e838792c41caca061e05cfa7f9df0be77600f803f16f7a999f9a`；signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`；#888 分支 APK 已从设备回拉逐字节比对。构建前仍须重新只读核验设备版本、signer、Token 与模型 SHA |
 | 下一次 Release 构建版本 | **2.0.0+8052** | 当前设备已安装 8051；必须等 #889 合入并对最终 master SHA 的 Push CI 验收通过，再以原 signer 构建 8052。禁止同号覆盖、降级、卸载或清数据 |
 | Android applicationId | **com.nihaisha.nihaisha_app** | 不得修改 |
