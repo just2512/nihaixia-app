@@ -16,7 +16,7 @@
 | 仓库 | **just2512/nihaixia-app** | 只从最新 master 构建 |
 | 构建基线 | **master@1a2056989a3d252654dad80d4614f0b39e82404f**（#888 真 Alpha Logo + #889 Markdown 渲染/索引静默 UI 均已合并；#889 精确同步 HEAD `9718d341` 五项门禁均 SUCCESS） | 8052 必须从 #890 合并后的最新 master 构建；#889 merge-commit Push Flutter / Android arm64-JVM / Fork License 必须先在最终 master SHA 上确认 SUCCESS。不得从 PR HEAD、旧 SHA 或 CI ABI 验证 APK 构建安装包 |
 | 当前设备安装版本 | **2.0.0+8051** | 用户提供的 Find N2 实测：设备 b2b45b8f / PGU110；安装包 SHA-256 `1975e99d3919e838792c41caca061e05cfa7f9df0be77600f803f16f7a999f9a`；signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`；#888 分支 APK 已从设备回拉逐字节比对。构建前仍须重新只读核验设备版本、signer、Token 与模型 SHA |
-| 下一次 Release 构建版本 | **2.0.0+8052** | 当前设备已安装 8051；必须等 #889 合入并对最终 master SHA 的 Push CI 验收通过，再以原 signer 构建 8052。禁止同号覆盖、降级、卸载或清数据 |
+| 下一次 Release 构建版本 | **2.0.0+8052** | 当前设备已安装 8051；#888 与 #889 已合入。必须等待 #890 版本准备 PR 合入，并确认该最终 master SHA 的 Push Flutter / Android arm64-JVM / Fork License 全部 SUCCESS，再以原 signer 构建 8052。禁止同号覆盖、降级、卸载或清数据 |
 | Android applicationId | **com.nihaisha.nihaisha_app** | 不得修改 |
 | 产品显示名称 | **研纪** | 桌面、应用信息、最近任务和 App 内关于页均应一致 |
 | 本地模型 | Gemma 4 E4B IT | 不打包进 APK，单独下载、校验和导入 |
