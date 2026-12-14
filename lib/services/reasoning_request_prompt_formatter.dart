@@ -14,6 +14,23 @@ class ReasoningRequestPromptFormatter {
   /// UTF-16 code-unit bound for supplemental metadata only; not a model-token budget.
   static const int maxSupplementalContextCharacters = 24000;
 
+  /// Task instructions for the already-supported multimodal attachment path.
+  /// Keep audio transcription grounded only in the current audio payload; the
+  /// conversation transcript is context, never a substitute for heard speech.
+  static String attachmentInstructionsFor(ReasoningAttachmentType? type) =>
+      switch (type) {
+        ReasoningAttachmentType.image =>
+          '本轮提供的是照片。attachmentResult.observations 只写图像中直接可观察到的舌体形态、舌色、舌苔分布和图像质量；不得由照片作现代医学诊断、中医证型辨证或推荐方剂、药物、剂量。',
+        ReasoningAttachmentType.audio =>
+          '语音识别（ASR）：请将本轮附带音频中的实际语音转写为简体中文文本。'
+          '逐句按音频中的真实顺序转写，保留说话人的原始措辞；数字使用阿拉伯数字；无法辨认的片段标记为“听不清”。'
+          '本轮音频是转写的唯一内容来源。不得根据此前用户消息、assistant 回复、知识库资料或上下文推测、补齐或复述音频内容。'
+          '如果没有可辨认的人声，在 transcriptDraft 中如实写“未识别到清晰语音”，不得编造转写。'
+          '将完整转写只写入 attachmentResult.transcriptDraft；该草稿未经用户核对，不是用户确认事实。'
+          'segments 只放转写之外的解释；不作现代医学诊断、六经辨证结论或方药剂量建议。',
+        null => '',
+      };
+
   static String formatSupplementalContext(ReasoningRequest request) {
     // SessionStateSnapshot content already travels through the dedicated
     // Native session_state_context field, where MainActivity validates the
