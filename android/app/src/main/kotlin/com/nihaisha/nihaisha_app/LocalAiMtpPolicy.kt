@@ -6,13 +6,17 @@ import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 /**
  * Lossless multi-token prediction for the fixed Gemma 4 E4B runtime.
  *
- * LiteRT-LM's acceptance lenience must remain zero: any positive value changes
- * the output distribution and is therefore not permitted by this app's quality
- * contract.
+ * Keep the policy values independent of LiteRT-LM classes so the policy test
+ * can execute on the repository's JDK 17 JVM test runtime. The external runtime
+ * config is constructed only when MainActivity creates an E4B Engine.
  */
 internal object LocalAiMtpPolicy {
-    val engineConfig = SpeculativeDecodingConfig(
-        mode = SpeculativeDecodingMode.ON,
-        lenience = 0.0f
-    )
+    const val enabled: Boolean = true
+    const val acceptanceLenience: Float = 0.0f
+
+    fun createEngineConfig(): SpeculativeDecodingConfig =
+        SpeculativeDecodingConfig(
+            mode = if (enabled) SpeculativeDecodingMode.ON else SpeculativeDecodingMode.OFF,
+            lenience = acceptanceLenience
+        )
 }
