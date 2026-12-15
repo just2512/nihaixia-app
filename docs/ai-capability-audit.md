@@ -547,3 +547,12 @@ Reranker 只处理本轮已召回且有界的 CandidateEvidence；输出必须�
 5. 自动化门禁验证内部阶段回调、批次统计、先答后构建调用次序、失败不激活及旧 ACTIVE 保留；Find N2 必须单独提供首问端到端 TRACE、App-managed 下载/复用、后台索引实际耗时、后续向量检索和 Native runtime 资源/队列证据。Flutter/Android CI 不得升级设备项为 PASS。
 
 验收重点是移除全库向量化对首问的同步阻塞，而不是减少资料覆盖、放弃来源追溯或更换模型。Local 仍固定 E4B + EmbeddingGemma 2，不增加第三个 Reranker；Cloud generation 不改变 App 知识库向量固定走 Local Embedding 的合同。
+
+
+### 18.9 2026-12-15 固定 E4B MTP 性能优化与质量门槛
+
+1. E4B 唯一 Native Engine 的文本生成路径使用 LiteRT-LM 0.20.1 MTP；固定 `ON`，并且 `lenience=0.0f`。正值会改变采样分布，禁止以牺牲输出质量换速度。
+2. MTP 仅属于 Gemma 4 E4B 推理，不属于 EmbeddingGemma 2；不增加 drafter 模型文件、Reranker、Provider、TaskSelection 或用户可编辑设置。
+3. MTP 配置必须在既有 Native MainActivity Engine 创建边界生效。辅助 policy 仅能持有固定配置参数，不能创建 Engine/Conversation 或绕过 `AiModelAccessGate`。
+4. 结构化 JSON、ReasoningResponse V1、Evidence ID、来源溯源和 no-replay 验收保持原样；MTP 不构成修改或跳过现有响应验证的理由。
+5. Find N2 必须分别记录 prefill、decode、Native 总耗时、PSS/RSS 峰值、多轮稳定性和温度。CI 不能证明真实设备加速；设备证据缺失时整体仍为 `LOCAL ONLY / UNKNOWN`。
