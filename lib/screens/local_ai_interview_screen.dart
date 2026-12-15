@@ -11804,7 +11804,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _cloudTextSelected && _assistantMode == AssistantMode.tools;
     final cloudMediaAttachmentReady =
         (_imagePath != null && _cloudImageRuntimeReady) ||
-            (_audioPath != null && _cloudAudioRuntimeReady);
+            (!_voiceInputDisabled && _audioPath != null && _cloudAudioRuntimeReady);
     final cloudTextHasAttachment = _cloudTextSelected &&
         (_imagePath != null || _audioPath != null) &&
         !cloudMediaAttachmentReady;
@@ -12052,7 +12052,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                             maxLines: 4,
                             enabled: (textReady ||
                                     (_imagePath != null && _cloudImageRuntimeReady) ||
-                                    (_audioPath != null && _cloudAudioRuntimeReady)) &&
+                                    (!_voiceInputDisabled && _audioPath != null && _cloudAudioRuntimeReady)) &&
                                 !cloudTextCannotSendTools &&
                                 !cloudTextHasAttachment &&
                                 !_attachmentBusy &&
