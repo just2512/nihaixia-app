@@ -1242,7 +1242,7 @@ class MainActivity : FlutterActivity() {
                     backend = Backend.CPU(),
                     visionBackend = Backend.CPU(),
                     audioBackend = Backend.CPU(),
-                    speculativeDecodingConfig = LocalAiMtpPolicy.engineConfig,
+                    speculativeDecodingConfig = LocalAiMtpPolicy.createEngineConfig(),
                     cacheDir = cachePath
                 )
             )
@@ -1262,7 +1262,7 @@ class MainActivity : FlutterActivity() {
                         backend = Backend.GPU(),
                         visionBackend = Backend.GPU(),
                         audioBackend = Backend.CPU(),
-                    speculativeDecodingConfig = LocalAiMtpPolicy.engineConfig,
+                    speculativeDecodingConfig = LocalAiMtpPolicy.createEngineConfig(),
                         // Gemma 4 E4B on Adreno has a reported FP16
                         // activation corruption path; FLOAT32 is the upstream-reported
                         // workaround. The runtime quality gate below remains the fail-closed
@@ -1286,7 +1286,7 @@ class MainActivity : FlutterActivity() {
                         backend = Backend.CPU(),
                         visionBackend = Backend.CPU(),
                         audioBackend = Backend.CPU(),
-                    speculativeDecodingConfig = LocalAiMtpPolicy.engineConfig,
+                    speculativeDecodingConfig = LocalAiMtpPolicy.createEngineConfig(),
                         cacheDir = cachePath
                     )
                 )
@@ -1944,7 +1944,7 @@ class MainActivity : FlutterActivity() {
                 backend = Backend.CPU(),
                 visionBackend = Backend.CPU(),
                 audioBackend = Backend.CPU(),
-                    speculativeDecodingConfig = LocalAiMtpPolicy.engineConfig,
+                    speculativeDecodingConfig = LocalAiMtpPolicy.createEngineConfig(),
                 cacheDir = cachePath
             )
         )
