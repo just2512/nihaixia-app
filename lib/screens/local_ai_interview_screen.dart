@@ -27,13 +27,10 @@ import '../services/ai_cloud_reasoning_invocation_service.dart';
 import '../services/ai_cloud_image_app_runtime.dart';
 import '../services/ai_cloud_audio_app_runtime.dart';
 import '../services/ai_cloud_image_invocation_service.dart' show AiCloudImageInvocationException;
-import '../services/ai_cloud_audio_invocation_service.dart' show AiCloudAudioInvocationException;
 import '../models/ai_cloud_image_request.dart';
 import '../models/ai_cloud_audio_request.dart';
 import '../services/ai_openai_responses_image_adapter.dart' show AiCloudImageResponse;
-import '../services/ai_openai_responses_audio_adapter.dart' show AiCloudAudioResponse;
 import '../services/ai_openai_responses_image_adapter.dart' show AiOpenAiResponsesImageException;
-import '../services/ai_openai_responses_audio_adapter.dart' show AiOpenAiResponsesAudioException;
 import '../models/ai_evidence.dart';
 import '../services/ai_context_resolver.dart';
 import '../services/reasoning_knowledge_answer_adapter.dart';
@@ -310,8 +307,6 @@ class LocalAiInterviewScreen extends StatefulWidget {
   final AiCloudImageAttachmentTestDispatcher? testCloudImageAttachmentDispatcher;
 
   @visibleForTesting
-  final AiCloudAudioAttachmentTestDispatcher? testCloudAudioAttachmentDispatcher;
-
   /// Physical-panel anchor inherited from the control that opened this route.
   final Offset? preferredAnchorPoint;
 
@@ -324,9 +319,6 @@ typedef AiCloudMediaTaskSelectionTestResolver =
 
 typedef AiCloudImageAttachmentTestDispatcher =
     Future<AiCloudImageResponse> Function(AiCloudImageRequest request);
-
-typedef AiCloudAudioAttachmentTestDispatcher =
-    Future<AiCloudAudioResponse> Function(AiCloudAudioRequest request);
 
 const _assistantWelcomeMessage =
     '你可以直接描述身体情况、询问中医知识，或提出工具任务。助手会先识别任务类型；意图不清时会先向你确认。';
@@ -408,7 +400,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   AiCloudReasoningAppRuntime? _cloudReasoningAppRuntime;
   bool _cloudTextSelected = false;
   bool _cloudImageTaskSelected = false;
-  bool _cloudAudioTaskSelected = false;
   int _cloudMediaSelectionRevision = 0;
   AiCloudEmbeddingAppRetrieval? _cloudEmbeddingAppRetrieval;
   bool _embeddingAppInitializationPending = false;
@@ -456,11 +447,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       (_aiRuntimeAccessCoordinator?.canUseCloudAi == true ||
           widget.testCloudImageAttachmentDispatcher != null);
 
-  bool get _cloudAudioRuntimeReady =>
-      _cloudAudioTaskSelected &&
-      (_aiRuntimeAccessCoordinator?.canUseCloudAi == true ||
-          widget.testCloudAudioAttachmentDispatcher != null);
-
   bool get _textRuntimeReady => _cloudTextSelected
       ? widget.testCloudTextSelection == true ||
           _aiRuntimeAccessCoordinator?.canUseCloudAi == true
@@ -504,9 +490,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     if (error is AiCloudImageAppRuntimeException) return error.code;
     if (error is AiCloudImageInvocationException) return error.code;
     if (error is AiOpenAiResponsesImageException) return error.code;
-    if (error is AiCloudAudioAppRuntimeException) return error.code;
-    if (error is AiCloudAudioInvocationException) return error.code;
-    if (error is AiOpenAiResponsesAudioException) return error.code;
     return null;
   }
 
@@ -517,8 +500,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         error is AiCloudReasoningInvocationException ||
         error is AiCloudImageAppRuntimeException ||
         error is AiCloudImageInvocationException ||
-        error is AiCloudAudioAppRuntimeException ||
-        error is AiCloudAudioInvocationException ||
         error is StateError ||
         error is ArgumentError) {
       return false;
@@ -533,13 +514,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }.contains(error.code);
     }
     if (error is AiOpenAiResponsesImageException) {
-      return const {
-        'AI_HTTP_TIMEOUT',
-        'AI_HTTP_NETWORK_FAILED',
-        'AI_HTTP_REQUEST_FAILED',
-      }.contains(error.code);
-    }
-    if (error is AiOpenAiResponsesAudioException) {
       return const {
         'AI_HTTP_TIMEOUT',
         'AI_HTTP_NETWORK_FAILED',
@@ -1446,13 +1420,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     if (testResolver != null) return testResolver(taskKind);
     final testDefault = LocalAiInterviewScreen.testDefaultCloudMediaTaskSelection;
     if (testDefault != null) return testDefault;
-    if (taskKind != AiTaskKind.imageUnderstanding &&
-        taskKind != AiTaskKind.audioUnderstanding) {
+    if (taskKind != AiTaskKind.imageUnderstanding) {
       throw ArgumentError('AI_CLOUD_MEDIA_TASK_KIND_UNSUPPORTED');
     }
 
-    // Text, image and audio all use the single primary Cloud model. This
-    // preflight only decides whether to expose the Cloud media path; the
+    // Image attachments inherit the single primary Cloud model; the
     // invocation resolver revalidates provider, credential and protocol.
     final repository = AiModelConfigRepository();
     final textSelection =
@@ -1483,14 +1455,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   Future<void> _refreshCloudMediaTaskSelections() async {
     final revision = ++_cloudMediaSelectionRevision;
     try {
-      final selections = await Future.wait<bool>([
-        _hasCloudMediaTaskSelection(AiTaskKind.imageUnderstanding),
-        _hasCloudMediaTaskSelection(AiTaskKind.audioUnderstanding),
-      ]);
+      final selected = await _hasCloudMediaTaskSelection(
+        AiTaskKind.imageUnderstanding,
+      );
       if (!mounted || revision != _cloudMediaSelectionRevision) return;
       setState(() {
-        _cloudImageTaskSelected = selections[0];
-        _cloudAudioTaskSelected = selections[1];
+        _cloudImageTaskSelected = selected;
       });
     } catch (_) {
       // A media configuration read failure must not block ordinary Text/Local
@@ -1498,7 +1468,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       if (!mounted || revision != _cloudMediaSelectionRevision) return;
       setState(() {
         _cloudImageTaskSelected = false;
-        _cloudAudioTaskSelected = false;
       });
     }
   }
