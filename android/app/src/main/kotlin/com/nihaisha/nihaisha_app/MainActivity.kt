@@ -449,8 +449,12 @@ class MainActivity : FlutterActivity() {
                         val sessionStateConversationId = LocalAiConversationIdPolicy.parse(
                             call.argument<Any>("session_state_conversation_id")
                         )
-                        if (attachmentType != "image" && attachmentType != "audio") {
-                            result.error("INVALID_ATTACHMENT_TYPE", "只支持 image 或 audio 附件", null)
+                        if (!LocalAiAttachmentPolicy.supportsAttachmentType(attachmentType)) {
+                            result.error(
+                                "AI_AUDIO_INPUT_DISABLED",
+                                "语音问答已关闭，请直接输入文字。",
+                                null
+                            )
                             return@handler
                         }
                         if (path.isEmpty()) {
@@ -1581,20 +1585,9 @@ class MainActivity : FlutterActivity() {
                     Content.Text(prepared.modelInput)
                 )
             }
-            "audio" -> {
-                val audio = requireCachedInput(path, "录音")
-                LocalAiWavPolicy.validationError(audio)?.let { error ->
-                    throw IllegalArgumentException(error)
-                }
-                Contents.of(
-                    Content.AudioFile(audio.absolutePath),
-                    Content.Text(prepared.modelInput)
-                )
-            }
             else -> throw IllegalArgumentException("INVALID_ATTACHMENT_TYPE")
         }
-        val attachmentLabel = if (attachmentType == "image") "照片" else "录音"
-        val historyUserText = "【此前发送过" + attachmentLabel + "附件】\n" + text
+        val historyUserText = "【此前发送过照片附件】\n" + text
         conversationContainsEphemeralContext = true
         val rawReply = try {
             sendWithFirstTurnGpuFallback(
@@ -1684,18 +1677,11 @@ class MainActivity : FlutterActivity() {
             )
         }
         val photoAttachmentMarker = "【此前发送过照片附件】"
-        val audioAttachmentMarker = "【此前发送过录音附件】"
         when {
             pending.userText.startsWith(photoAttachmentMarker) -> {
                 val originalText = pending.userText.substringAfter('\n', "").trim()
                 if (originalText.isNotEmpty() && !originalText.startsWith("【App附件任务")) {
                     recordUserInput("用户随照片输入的文字", originalText)
-                }
-            }
-            pending.userText.startsWith(audioAttachmentMarker) -> {
-                val originalText = pending.userText.substringAfter('\n', "").trim()
-                if (originalText.isNotEmpty() && !originalText.startsWith("【App附件任务")) {
-                    recordUserInput("用户随录音输入的文字", originalText)
                 }
             }
             else -> recordUserInput("用户文字自述", pending.userText)
