@@ -11,6 +11,9 @@ import java.io.File
 internal object LocalAiAttachmentPolicy {
     const val MAX_FILE_SIZE_BYTES: Long = 15L * 1024L * 1024L
 
+    fun supportsAttachmentType(attachmentType: String): Boolean =
+        attachmentType == "image"
+
     fun validationError(
         filePath: String,
         cacheRootPath: String,
