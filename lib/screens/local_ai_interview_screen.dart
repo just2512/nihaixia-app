@@ -475,6 +475,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   bool _cloudTextSelected = false;
   bool _cloudImageTaskSelected = false;
   bool _cloudAudioTaskSelected = false;
+  // Voice Q&A is disabled by product decision; text and image input remain available.
+  final bool _voiceInputDisabled = true;
   int _cloudMediaSelectionRevision = 0;
   AiCloudEmbeddingAppRetrieval? _cloudEmbeddingAppRetrieval;
   bool _embeddingAppInitializationPending = false;
@@ -1719,14 +1721,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   Future<void> _refreshCloudMediaTaskSelections() async {
     final revision = ++_cloudMediaSelectionRevision;
     try {
-      final selections = await Future.wait<bool>([
-        _hasCloudMediaTaskSelection(AiTaskKind.imageUnderstanding),
-        _hasCloudMediaTaskSelection(AiTaskKind.audioUnderstanding),
-      ]);
+      final imageSelected =
+          await _hasCloudMediaTaskSelection(AiTaskKind.imageUnderstanding);
       if (!mounted || revision != _cloudMediaSelectionRevision) return;
       setState(() {
-        _cloudImageTaskSelected = selections[0];
-        _cloudAudioTaskSelected = selections[1];
+        _cloudImageTaskSelected = imageSelected;
+        _cloudAudioTaskSelected = false;
       });
     } catch (_) {
       // A media configuration read failure must not block ordinary Text/Local
@@ -11973,7 +11973,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                           ],
                         ),
                       ),
-                    if (_audioPath != null)
+                    if (!_voiceInputDisabled && _audioPath != null)
                       Container(
                         width: double.infinity,
                         margin: const EdgeInsets.only(bottom: AppSpacing.sm),
@@ -11997,7 +11997,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                           ],
                         ),
                       ),
-                    if (_recording)
+                    if (!_voiceInputDisabled && _recording)
                       const Padding(
                         padding: EdgeInsets.only(bottom: AppSpacing.xs),
                         child: Row(
@@ -12027,6 +12027,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                               : null,
                           icon: const Icon(Icons.camera_alt_outlined),
                         ),
+                        if (!_voiceInputDisabled)
                         IconButton(
                           tooltip: _recording ? '停止录音' : '录制语音（最长 30 秒）',
                           onPressed: (ready || _cloudAudioRuntimeReady) &&
@@ -12285,13 +12286,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         ),
       );
     }
-    if (_cloudImageTaskSelected || _cloudAudioTaskSelected) {
-      final cloudMediaReady =
-          _cloudImageRuntimeReady || _cloudAudioRuntimeReady;
-      final taskNames = <String>[
-        if (_cloudImageTaskSelected) 'Cloud Image',
-        if (_cloudAudioTaskSelected) 'Cloud Audio',
-      ].join(' / ');
+    if (_cloudImageTaskSelected) {
+      final cloudMediaReady = _cloudImageRuntimeReady;
+      const taskNames = 'Cloud Image';
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(
