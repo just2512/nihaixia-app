@@ -9078,7 +9078,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           errorCode: 'ATTACHMENT_BLOCKED_DURING_STRUCTURED_INTERVIEW',
         );
         setState(() {
-          _error = '请先完成当前结构化问诊步骤，再发送照片或录音；附件不会被转换成规则答案。';
+          _error = '请先完成当前结构化问诊步骤，再发送照片；附件不会被转换成规则答案。';
         });
         await _traceRecorder.record(
           traceContext,
@@ -10847,7 +10847,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         mode: effectiveMode.name,
       );
     } else if (_assistantMode == AssistantMode.automatic) {
-      // 照片/语音附件默认进入问诊域；不凭附件类型猜测排盘或学习任务。
+      // 照片附件默认进入问诊域；不凭附件类型猜测排盘或学习任务。
       _pendingToolSelection = false;
       effectiveMode = AssistantMode.consultation;
     }
@@ -11335,7 +11335,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      '以下内容仅根据你提供的文字和待核对语音识别草稿整理，不包含舌象照片观察。请逐项核对；未提及的信息不会自动补全。',
+                      '以下内容仅根据你提供的文字整理，不包含舌象照片观察。请逐项核对；未提及的信息不会自动补全。',
                       style: TextStyle(fontSize: AppType.caption, height: 1.45),
                     ),
                     if (draft.sourceTruncated) ...[
@@ -12251,7 +12251,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     cloudMediaReady
-                        ? '图片或录音附件将通过已选 Cloud Runtime 处理；授权、凭据、同意与 Token 门禁仍逐次校验。普通文本不会自动转到云端。'
+                        ? '图片附件将通过已选 Cloud Runtime 处理；授权、凭据、同意与 Token 门禁仍逐次校验。普通文本不会自动转到云端。'
                         : '云端附件不可用：请检查专业版 ai_access 授权与“使用 AI”总开关；不会改走本地模型。',
                     style: TextStyle(
                       fontSize: AppType.caption,
