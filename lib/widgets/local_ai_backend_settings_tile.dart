@@ -362,7 +362,7 @@ class _LocalAiBackendSettingsTileState
           ],
           const SizedBox(height: 4),
           Text(
-            'GPU 模式沿用现有图形后端配置（语音仍使用 App 当前 CPU 音频后端）；CPU 模式将语言、视觉和音频后端设为 CPU。实际运行状态以 Native 返回值为准。',
+            'GPU 模式使用现有图形后端配置；CPU 模式将文本与图片推理交由 CPU。实际运行状态以 Native 返回值为准。',
             style: theme.textTheme.bodySmall,
           ),
         ],
