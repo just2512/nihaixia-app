@@ -14,7 +14,9 @@ void main() {
     final actionAdapter = File('lib/services/reasoning_action_proposal_adapter.dart').readAsStringSync();
 
     expect(screen, contains('ReasoningAttachmentType? attachmentType'));
-    expect(screen, contains('attachmentType: audioPath != null'));
+    expect(screen, contains('if (attachmentType == ReasoningAttachmentType.audio)'));
+    expect(screen, contains("throw StateError('AI_AUDIO_INPUT_DISABLED')"));
+    expect(service, contains("if (attachmentType != 'image')"));
     expect(screen, contains('_service.sendReasoningAttachmentMessage('));
     expect(screen, contains('_service.sendReasoningAttachmentMessageWithTrace('));
     expect(screen, isNot(contains('_service.send' + 'Image(')));
@@ -61,6 +63,7 @@ void main() {
     expect(handlerEnd, greaterThan(handlerStart));
     final handler = native.substring(handlerStart, handlerEnd);
     expect(handler, contains('runAiTask(result, requiresAiAccess = true)'));
+    expect(handler, contains('LocalAiAttachmentPolicy.supportsAttachmentType(attachmentType)'));
     expect(handler, contains('sendLocalReasoningAttachmentMessage('));
 
     final nativeMethodStart = native.indexOf('private fun sendLocalReasoningAttachmentMessage(');
@@ -71,7 +74,7 @@ void main() {
       nativeMethodEnd < 0 ? native.length : nativeMethodEnd,
     );
     expect(nativeMethod, contains('Content.ImageFile('));
-    expect(nativeMethod, contains('Content.AudioFile('));
+    expect(nativeMethod, isNot(contains('Content.AudioFile(')));
     expect(nativeMethod, contains('commitToHistory = false'));
     expect(nativeMethod, contains('preserveRawReply = true'));
     expect(nativeMethod, contains('createPendingTurn('));
