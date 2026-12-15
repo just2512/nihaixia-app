@@ -460,6 +460,27 @@ void main() {
       active.generationId,
     );
   });
+
+  test('resumable discovery requires the exact model fingerprint', () async {
+    final generation = _buildingGeneration();
+    await store.createGeneration(generation);
+
+    Future<AiEmbeddingIndexGeneration?> find(String fingerprint) =>
+        store.findResumableGeneration(
+          modelConfigId: 'embedding-model-1',
+          modelFingerprint: fingerprint,
+          dimension: 2,
+          normalization: 'l2',
+          tokenizerId: 'sentencepiece',
+          tokenizerRevision: 'rev-2026-12',
+          chunkingVersion: 'core2-paragraph-v1',
+          sourceSnapshotHash: List<String>.filled(64, 'a').join(),
+          indexSchemaVersion: 1,
+        );
+
+    expect(await find('sha256-model-fingerprint'), isNotNull);
+    expect(await find(List<String>.filled(64, 'f').join()), isNull);
+  });
 }
 
 Future<void> _markValidating(
