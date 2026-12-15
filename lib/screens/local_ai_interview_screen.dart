@@ -9021,9 +9021,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     if (_modelControlBusy || _contextualInitializationPending) return;
     final text = _inputController.text.trim();
     final imagePath = _imagePath;
-    final audioPath = _audioPath;
-    if (audioPath != null || _recording || _recordingBusy) {
-      unawaited(_deleteCachedAttachments([audioPath]));
+    final legacyAudioPath = _audioPath;
+    if (legacyAudioPath != null || _recording || _recordingBusy) {
+      unawaited(_deleteCachedAttachments([legacyAudioPath]));
       if (mounted) {
         setState(() {
           _audioPath = null;
@@ -9034,6 +9034,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
       return;
     }
+    const String? audioPath = null;
     final cloudMediaAttachmentReady =
         imagePath != null && _cloudImageRuntimeReady;
     if (_sending ||
@@ -9047,11 +9048,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
     final traceContext = _traceRecorder.start(
       stage: AiTraceStage.input,
-      route: audioPath != null
-          ? 'audio'
-          : imagePath != null
-              ? 'image'
-              : 'text',
+      route: imagePath != null ? 'image' : 'text',
       mode: _tcmInterviewController?.canAnswer == true
           ? AssistantMode.consultation.name
           : _assistantMode.name,
@@ -9173,12 +9170,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     var cloudMediaTaskSelected = false;
-    if (imagePath != null || audioPath != null) {
+    if (imagePath != null) {
       try {
         cloudMediaTaskSelected = await _hasCloudMediaTaskSelection(
-          audioPath != null
-              ? AiTaskKind.audioUnderstanding
-              : AiTaskKind.imageUnderstanding,
+          AiTaskKind.imageUnderstanding,
         );
       } catch (error) {
         if (mounted) setState(() => _error = '云端附件任务配置读取失败：$error');
@@ -9186,7 +9181,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           traceContext,
           stage: AiTraceStage.route,
           status: AiTraceStatus.failed,
-          route: audioPath != null ? 'cloud_audio_understanding' : 'cloud_image_understanding',
+          route: 'cloud_image_understanding',
           errorCode: 'AI_CLOUD_MEDIA_SELECTION_READ_FAILED',
         );
         return;
@@ -10874,11 +10869,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       return;
     }
 
-    final userLabel = text.isNotEmpty
-        ? text
-        : imagePath != null
-            ? '已附加一张舌象照片'
-            : '已录制一段语音';
+    final userLabel = text.isNotEmpty ? text : '已附加一张舌象照片';
     setState(() {
       _lastEffectiveMode = effectiveMode;
       _messages.add(_InterviewMessage(text: userLabel, isUser: true));
@@ -10892,8 +10883,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     var persistenceStarted = false;
     var persistenceRecorded = false;
     final cloudTextTurn = _cloudTextSelected && !cloudMediaTaskSelected;
-    final cloudMediaTurn = cloudMediaTaskSelected &&
-        (imagePath != null || audioPath != null);
+    final cloudMediaTurn = cloudMediaTaskSelected && imagePath != null;
     final cloudRemoteTurn = cloudTextTurn || cloudMediaTurn;
     var cloudInferenceReturned = false;
     try {
@@ -10902,12 +10892,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         conversationId: conversationId,
         mode: effectiveMode,
         traceContext: traceContext,
-        attachmentPath: audioPath ?? imagePath,
-        attachmentType: audioPath != null
-            ? ReasoningAttachmentType.audio
-            : imagePath != null
-                ? ReasoningAttachmentType.image
-                : null,
+        attachmentPath: imagePath,
+        attachmentType: imagePath != null
+            ? ReasoningAttachmentType.image
+            : null,
         cloudMediaTaskSelected: cloudMediaTaskSelected,
       );
       final reply = turnResponse.text;
@@ -10951,7 +10939,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           assistantText: reply,
           mode: effectiveMode,
           traceId: traceId,
-          attachmentType: audioPath != null ? '录音' : imagePath != null ? '照片' : null,
+          attachmentType: imagePath != null ? '照片' : null,
           sourceIds: turnResponse.sourceIds,
           knowledgeStatus: turnResponse.knowledgeStatus,
           reasoningRequestId: turnResponse.reasoningRequestId,
@@ -11805,10 +11793,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     final cloudTextCannotSendTools =
         _cloudTextSelected && _assistantMode == AssistantMode.tools;
     final cloudMediaAttachmentReady =
-        (_imagePath != null && _cloudImageRuntimeReady) ||
-            (_audioPath != null && _cloudAudioRuntimeReady);
+        _imagePath != null && _cloudImageRuntimeReady;
     final cloudTextHasAttachment = _cloudTextSelected &&
-        (_imagePath != null || _audioPath != null) &&
+        _imagePath != null &&
         !cloudMediaAttachmentReady;
     final showTcmLearningDisclaimer =
         _assistantMode == AssistantMode.consultation ||
