@@ -12,7 +12,6 @@ import 'package:share_plus/share_plus.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:record/record.dart';
 import '../services/local_ai_service.dart';
 import '../services/local_ai_transcript_restore_policy.dart';
 import '../services/ai_trace.dart';
@@ -26,15 +25,10 @@ import '../services/ai_cloud_reasoning_app_runtime.dart';
 import '../services/ai_cloud_reasoning_dispatcher.dart';
 import '../services/ai_cloud_reasoning_invocation_service.dart';
 import '../services/ai_cloud_image_app_runtime.dart';
-import '../services/ai_cloud_audio_app_runtime.dart';
 import '../services/ai_cloud_image_invocation_service.dart' show AiCloudImageInvocationException;
-import '../services/ai_cloud_audio_invocation_service.dart' show AiCloudAudioInvocationException;
 import '../models/ai_cloud_image_request.dart';
-import '../models/ai_cloud_audio_request.dart';
 import '../services/ai_openai_responses_image_adapter.dart' show AiCloudImageResponse;
-import '../services/ai_openai_responses_audio_adapter.dart' show AiCloudAudioResponse;
 import '../services/ai_openai_responses_image_adapter.dart' show AiOpenAiResponsesImageException;
-import '../services/ai_openai_responses_audio_adapter.dart' show AiOpenAiResponsesAudioException;
 import '../models/ai_evidence.dart';
 import '../services/ai_context_resolver.dart';
 import '../services/reasoning_knowledge_answer_adapter.dart';
@@ -117,52 +111,10 @@ bool _needsTcmKnowledgeForTool(AssistantMode mode, String toolId) =>
 String _tcmToolKnowledgeQuery(String userText, AssistantToolDefinition tool) =>
     '${userText.trim()} ${tool.title}';
 
-abstract interface class LocalAiAudioRecorder {
-  Future<bool> hasPermission();
-  Future<void> start(RecordConfig config, {required String path});
-  Future<String?> stop();
-  Future<void> dispose();
-}
-
-/// File-system boundary for validating a completed recording before it can
-/// be attached to a consultation message.
-abstract interface class LocalAiRecordingFileInspector {
-  /// Returns null when the path does not resolve to an existing file.
-  Future<int?> sizeBytes(String path);
-}
-
-/// Path-based adapter for deterministic camera and Android lost-result tests.
 abstract interface class LocalAiImagePicker {
   Future<String?> pickCameraImagePath();
   Future<String?> pickGalleryImagePath();
   Future<String?> retrieveLostImagePath();
-}
-
-class _IoLocalAiRecordingFileInspector
-    implements LocalAiRecordingFileInspector {
-  @override
-  Future<int?> sizeBytes(String path) async {
-    final file = File(path);
-    if (!await file.exists()) return null;
-    return file.length();
-  }
-}
-
-class _PluginLocalAiAudioRecorder implements LocalAiAudioRecorder {
-  final AudioRecorder _recorder = AudioRecorder();
-
-  @override
-  Future<bool> hasPermission() => _recorder.hasPermission();
-
-  @override
-  Future<void> start(RecordConfig config, {required String path}) =>
-      _recorder.start(config, path: path);
-
-  @override
-  Future<String?> stop() => _recorder.stop();
-
-  @override
-  Future<void> dispose() => _recorder.dispose();
 }
 
 class _PluginLocalAiImagePicker implements LocalAiImagePicker {
@@ -230,8 +182,6 @@ class LocalAiInterviewScreen extends StatefulWidget {
     super.key,
     this.service,
     this.isActive = true,
-    this.audioRecorder,
-    this.recordingFileInspector,
     this.imagePicker,
     this.attachmentStore,
     this.conversationStore,
@@ -256,7 +206,6 @@ class LocalAiInterviewScreen extends StatefulWidget {
     this.testCloudTextReasoningDispatcher,
     this.testCloudMediaTaskSelection,
     this.testCloudImageAttachmentDispatcher,
-    this.testCloudAudioAttachmentDispatcher,
     this.initialUserMessage,
     this.autoSendInitialMessage = false,
     this.resolveContextualKnowledgeEntry = false,
@@ -272,12 +221,6 @@ class LocalAiInterviewScreen extends StatefulWidget {
   /// Whether the root navigation currently exposes this retained screen.
   /// Returning to the AI tab rechecks Native readiness without reloading E4B.
   final bool isActive;
-
-  /// Optional recorder adapter for deterministic recording lifecycle tests.
-  final LocalAiAudioRecorder? audioRecorder;
-
-  /// Optional file inspector to isolate recording lifecycle tests from disk IO.
-  final LocalAiRecordingFileInspector? recordingFileInspector;
 
   /// Optional camera/recovery adapter for deterministic attachment lifecycle tests.
   final LocalAiImagePicker? imagePicker;
@@ -366,9 +309,6 @@ class LocalAiInterviewScreen extends StatefulWidget {
   @visibleForTesting
   final AiCloudImageAttachmentTestDispatcher? testCloudImageAttachmentDispatcher;
 
-  @visibleForTesting
-  final AiCloudAudioAttachmentTestDispatcher? testCloudAudioAttachmentDispatcher;
-
   /// Physical-panel anchor inherited from the control that opened this route.
   final Offset? preferredAnchorPoint;
 
@@ -381,9 +321,6 @@ typedef AiCloudMediaTaskSelectionTestResolver =
 
 typedef AiCloudImageAttachmentTestDispatcher =
     Future<AiCloudImageResponse> Function(AiCloudImageRequest request);
-
-typedef AiCloudAudioAttachmentTestDispatcher =
-    Future<AiCloudAudioResponse> Function(AiCloudAudioRequest request);
 
 const _assistantWelcomeMessage =
     '你可以直接描述身体情况、询问中医知识，或提出工具任务。助手会先识别任务类型；意图不清时会先向你确认。';
@@ -431,19 +368,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   late final LocalAiService _service;
   late final LocalAiImagePicker _imagePicker;
   late final LocalAiAttachmentStore _attachmentStore;
-  late final LocalAiAudioRecorder _audioRecorder;
-  late final LocalAiRecordingFileInspector _recordingFileInspector;
-  Timer? _recordingTimer;
   String? _imagePath;
-  String? _audioPath;
-  bool _recording = false;
-  bool _recordingBusy = false;
   // Lost-camera-result recovery runs during initialization. Keep all
   // attachment-sensitive actions locked until it has completed.
   bool _attachmentBusy = true;
-  bool _recorderMayBeActive = false;
-  String? _activeRecordingPath;
-  Future<void> _recorderOperation = Future<void>.value();
   final TextEditingController _inputController = TextEditingController();
   late final ScrollController _scrollController =
       widget.sheetScrollController ?? ScrollController();
@@ -474,7 +402,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   AiCloudReasoningAppRuntime? _cloudReasoningAppRuntime;
   bool _cloudTextSelected = false;
   bool _cloudImageTaskSelected = false;
-  bool _cloudAudioTaskSelected = false;
   int _cloudMediaSelectionRevision = 0;
   AiCloudEmbeddingAppRetrieval? _cloudEmbeddingAppRetrieval;
   bool _embeddingAppInitializationPending = false;
@@ -522,11 +449,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       (_aiRuntimeAccessCoordinator?.canUseCloudAi == true ||
           widget.testCloudImageAttachmentDispatcher != null);
 
-  bool get _cloudAudioRuntimeReady =>
-      _cloudAudioTaskSelected &&
-      (_aiRuntimeAccessCoordinator?.canUseCloudAi == true ||
-          widget.testCloudAudioAttachmentDispatcher != null);
-
   bool get _textRuntimeReady => _cloudTextSelected
       ? widget.testCloudTextSelection == true ||
           _aiRuntimeAccessCoordinator?.canUseCloudAi == true
@@ -570,9 +492,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     if (error is AiCloudImageAppRuntimeException) return error.code;
     if (error is AiCloudImageInvocationException) return error.code;
     if (error is AiOpenAiResponsesImageException) return error.code;
-    if (error is AiCloudAudioAppRuntimeException) return error.code;
-    if (error is AiCloudAudioInvocationException) return error.code;
-    if (error is AiOpenAiResponsesAudioException) return error.code;
     return null;
   }
 
@@ -583,8 +502,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         error is AiCloudReasoningInvocationException ||
         error is AiCloudImageAppRuntimeException ||
         error is AiCloudImageInvocationException ||
-        error is AiCloudAudioAppRuntimeException ||
-        error is AiCloudAudioInvocationException ||
         error is StateError ||
         error is ArgumentError) {
       return false;
@@ -599,13 +516,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }.contains(error.code);
     }
     if (error is AiOpenAiResponsesImageException) {
-      return const {
-        'AI_HTTP_TIMEOUT',
-        'AI_HTTP_NETWORK_FAILED',
-        'AI_HTTP_REQUEST_FAILED',
-      }.contains(error.code);
-    }
-    if (error is AiOpenAiResponsesAudioException) {
       return const {
         'AI_HTTP_TIMEOUT',
         'AI_HTTP_NETWORK_FAILED',
@@ -642,9 +552,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     _service = widget.service ?? LocalAiService();
     _imagePicker = widget.imagePicker ?? _PluginLocalAiImagePicker();
     _attachmentStore = widget.attachmentStore ?? LocalAiAttachmentStore();
-    _audioRecorder = widget.audioRecorder ?? _PluginLocalAiAudioRecorder();
-    _recordingFileInspector =
-        widget.recordingFileInspector ?? _IoLocalAiRecordingFileInspector();
     final initialPrompt = widget.initialPrompt?.trim();
     if (initialPrompt != null && initialPrompt.isNotEmpty) {
       _inputController.text = initialPrompt;
@@ -710,7 +617,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       final status = await _service.getStatus();
       final shouldClearStaleConversation = _statusUnknown && !status.ready;
       if (shouldClearStaleConversation) {
-        await _deleteCachedAttachments([_imagePath, _audioPath]);
+        await _deleteCachedAttachments([_imagePath]);
       }
       if (!mounted) return;
       if (shouldClearStaleConversation) {
@@ -749,8 +656,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             ));
           _confirmedDraft = null;
           _imagePath = null;
-          _audioPath = null;
-        }
+                  }
         _error = null;
       });
       if (status.ready && _pendingHistoryRestore != null) {
@@ -930,8 +836,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       final previousPath = _imagePath;
       setState(() {
         _imagePath = ownedPath;
-        _audioPath = null;
-        _error = null;
+                _error = null;
       });
       if (previousPath != null && previousPath != ownedPath) {
         unawaited(_deleteCachedAttachments([previousPath]));
@@ -949,10 +854,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     if (_attachmentBusy ||
         _modelControlBusy ||
         _sending ||
-        _extracting ||
-        _recording ||
-        _recordingBusy ||
-        _audioPath != null) {
+        _extracting) {
       return;
     }
     final fromGallery = await _showTonguePhotoSourceSheet();
@@ -1026,8 +928,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       final previousPath = _imagePath;
       setState(() {
         _imagePath = ownedPath;
-        _audioPath = null;
-        _error = null;
+                _error = null;
       });
       if (previousPath != null && previousPath != ownedPath) {
         unawaited(_deleteCachedAttachments([previousPath]));
@@ -1048,181 +949,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       if (mounted) setState(() => _attachmentBusy = false);
     }
   }
-  Future<void> _startRecording() {
-    if (_attachmentBusy ||
-        _modelControlBusy ||
-        _extracting ||
-        _sending ||
-        _imagePath != null ||
-        _audioPath != null ||
-        _recording ||
-        _recordingBusy ||
-        _recorderMayBeActive) {
-      return Future<void>.value();
-    }
-    setState(() => _recordingBusy = true);
-    final operation = _startRecordingInternal();
-    _recorderOperation = operation;
-    return operation;
-  }
-
-  Future<void> _startRecordingInternal() async {
-    try {
-      if (!await _audioRecorder.hasPermission()) {
-        if (!mounted) return;
-        setState(() {
-          _recordingBusy = false;
-          _error = '需要麦克风权限才能录制语音。';
-        });
-        return;
-      }
-      final path = await _attachmentStore.createRecordingPath(
-        extension: '.wav',
-      );
-      _activeRecordingPath = path;
-      await _audioRecorder.start(
-        const RecordConfig(
-          encoder: AudioEncoder.wav,
-          sampleRate: 16000,
-          numChannels: 1,
-        ),
-        path: path,
-      );
-      _recorderMayBeActive = true;
-      if (!mounted) {
-        final stoppedPath = await _audioRecorder.stop();
-        _recorderMayBeActive = false;
-        _activeRecordingPath = null;
-        await _deleteCachedAttachments([stoppedPath, path]);
-        return;
-      }
-      setState(() {
-        _recording = true;
-        _recordingBusy = false;
-        _audioPath = null;
-        _error = null;
-      });
-      _recordingTimer?.cancel();
-      _recordingTimer = Timer(
-        const Duration(seconds: 30),
-        _stopRecording,
-      );
-    } on PlatformException catch (error) {
-      final failedPath = _activeRecordingPath;
-      _activeRecordingPath = null;
-      await _deleteCachedAttachments([failedPath]);
-      if (!mounted) return;
-      setState(() {
-        _recordingBusy = false;
-        _error = error.message ?? '无法开始录音';
-      });
-    } catch (error) {
-      final failedPath = _activeRecordingPath;
-      _activeRecordingPath = null;
-      await _deleteCachedAttachments([failedPath]);
-      if (!mounted) return;
-      setState(() {
-        _recordingBusy = false;
-        _error = '录音启动失败：$error';
-      });
-    }
-  }
-
-  Future<void> _stopRecording() {
-    if (!_recording || _recordingBusy) return Future<void>.value();
-    _recordingTimer?.cancel();
-    _recordingTimer = null;
-    setState(() {
-      _recording = false;
-      _recordingBusy = true;
-    });
-    final operation = _stopRecordingInternal();
-    _recorderOperation = operation;
-    return operation;
-  }
-
-  Future<void> _stopRecordingInternal() async {
-    String? expectedPath;
-    String? stoppedPath;
-    try {
-      expectedPath = _activeRecordingPath;
-      stoppedPath = await _audioRecorder.stop();
-      _recorderMayBeActive = false;
-      _activeRecordingPath = null;
-      if (!mounted) {
-        await _deleteCachedAttachments([stoppedPath, expectedPath]);
-        return;
-      }
-      final fileSize = stoppedPath == null
-          ? null
-          : await _recordingFileInspector.sizeBytes(stoppedPath);
-      if (fileSize == null || fileSize <= 0) {
-        await _deleteCachedAttachments([stoppedPath, expectedPath]);
-        if (!mounted) return;
-        setState(() {
-          _recordingBusy = false;
-          _error = '没有生成有效录音，请重试。';
-        });
-        return;
-      }
-      if (fileSize > 15 * 1024 * 1024) {
-        await _deleteCachedAttachments([stoppedPath]);
-        if (!mounted) return;
-        setState(() {
-          _recordingBusy = false;
-          _error = '录音文件超过 15 MB，请缩短语音后重录。';
-        });
-        return;
-      }
-      setState(() {
-        _recordingBusy = false;
-        _audioPath = stoppedPath;
-        _error = null;
-      });
-    } on PlatformException catch (error) {
-      _handleRecordingStopError(
-        error.message ?? error.code,
-        expectedPath: expectedPath,
-        stoppedPath: stoppedPath,
-      );
-    } catch (error) {
-      _handleRecordingStopError(
-        error.toString(),
-        expectedPath: expectedPath,
-        stoppedPath: stoppedPath,
-      );
-    }
-  }
-
-  void _handleRecordingStopError(
-    String details, {
-    required String? expectedPath,
-    required String? stoppedPath,
-  }) {
-    final recorderStillActive = _recorderMayBeActive;
-    if (!recorderStillActive) {
-      // Recorder.stop() already succeeded; this is a post-stop file error.
-      // Do not show a stop-retry control for a recorder that is no longer active.
-      unawaited(_deleteCachedAttachments([stoppedPath, expectedPath]));
-    }
-    if (!mounted) return;
-    setState(() {
-      _recording = recorderStillActive;
-      _recordingBusy = false;
-      _error = recorderStillActive
-          ? '录音停止失败，录音可能仍在继续。请再次点击“停止录音”重试。（$details）'
-          : '录音已停止，但读取录音文件失败，未添加为附件。请重新录制。（$details）';
-    });
-  }
   void _discardAttachment() {
     if (_attachmentBusy || _modelControlBusy || _sending) return;
-    final paths = <String?>[_imagePath, _audioPath];
+    final path = _imagePath;
     setState(() {
       _imagePath = null;
-      _audioPath = null;
       _error = null;
     });
-    unawaited(_deleteCachedAttachments(paths));
+    unawaited(_deleteCachedAttachments([path]));
   }
 
   Future<LocalAiModelStatus?> _readNativeStatus() async {
@@ -1682,14 +1416,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     if (testResolver != null) return testResolver(taskKind);
     final testDefault = LocalAiInterviewScreen.testDefaultCloudMediaTaskSelection;
     if (testDefault != null) return testDefault;
-    if (taskKind != AiTaskKind.imageUnderstanding &&
-        taskKind != AiTaskKind.audioUnderstanding) {
+    if (taskKind != AiTaskKind.imageUnderstanding) {
       throw ArgumentError('AI_CLOUD_MEDIA_TASK_KIND_UNSUPPORTED');
     }
 
-    // Text, image and audio all use the single primary Cloud model. This
-    // preflight only decides whether to expose the Cloud media path; the
-    // invocation resolver revalidates provider, credential and protocol.
+    // Cloud image input inherits the single primary Cloud text model.
+    // The assistant no longer exposes an audio-input route.
     final repository = AiModelConfigRepository();
     final textSelection =
         await repository.getTaskSelection(AiTaskKind.textReasoning);
@@ -1707,9 +1439,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       return false;
     }
     final provider = await repository.getProvider(model.providerId!);
-    // The currently registered Cloud Image/Audio adapters share the OpenAI
-    // Responses model contract. A text-only protocol must not be advertised
-    // as multimodal just because it is a Cloud TextReasoning model.
+    // Only the registered Cloud Image adapter can expose image attachments.
     return provider != null &&
         provider.enabled &&
         provider.protocolAdapterId == 'openai-responses' &&
@@ -1719,23 +1449,16 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   Future<void> _refreshCloudMediaTaskSelections() async {
     final revision = ++_cloudMediaSelectionRevision;
     try {
-      final selections = await Future.wait<bool>([
-        _hasCloudMediaTaskSelection(AiTaskKind.imageUnderstanding),
-        _hasCloudMediaTaskSelection(AiTaskKind.audioUnderstanding),
-      ]);
+      final selected = await _hasCloudMediaTaskSelection(
+        AiTaskKind.imageUnderstanding,
+      );
       if (!mounted || revision != _cloudMediaSelectionRevision) return;
-      setState(() {
-        _cloudImageTaskSelected = selections[0];
-        _cloudAudioTaskSelected = selections[1];
-      });
+      setState(() => _cloudImageTaskSelected = selected);
     } catch (_) {
       // A media configuration read failure must not block ordinary Text/Local
       // readiness. The send path re-reads the selected task and fails closed.
       if (!mounted || revision != _cloudMediaSelectionRevision) return;
-      setState(() {
-        _cloudImageTaskSelected = false;
-        _cloudAudioTaskSelected = false;
-      });
+      setState(() => _cloudImageTaskSelected = false);
     }
   }
 
@@ -1772,6 +1495,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     required AssistantMode mode,
     required AiTraceContext traceContext,
   }) async {
+    // The assistant supports image attachments only; audio is explicitly disabled.
+    if (attachmentType != ReasoningAttachmentType.image) {
+      throw StateError('AI_AUDIO_INPUT_DISABLED');
+    }
     final requestId = _newReasoningRequestId(traceContext.traceId);
     final reasoningLedger = AssistantReasoningTurnLedger(_conversationStore);
     final startStatus = await reasoningLedger.begin(
@@ -1786,78 +1513,41 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
     var cloudRequestMayBePending = false;
     try {
-      // Reject the unsupported Audio text+attachment combination before any
-      // filesystem read or provider-bound work. The Audio DTO is WAV-only.
-      if (attachmentType == ReasoningAttachmentType.audio &&
-          text.trim().isNotEmpty) {
-        throw ArgumentError('AI_CLOUD_AUDIO_TEXT_WITH_ATTACHMENT_UNSUPPORTED');
-      }
       final bytes = await File(attachmentPath).readAsBytes();
-      final AiCloudImageRequest? imageRequest;
-      final AiCloudAudioRequest? audioRequest;
-      if (attachmentType == ReasoningAttachmentType.image) {
-        final mimeType = _cloudImageMimeType(bytes);
-        if (mimeType == null) throw ArgumentError('AI_CLOUD_IMAGE_FORMAT_UNSUPPORTED');
-        imageRequest = AiCloudImageRequest(
-          prompt: requestUserText,
-          imageBytes: bytes,
-          mimeType: mimeType,
-        );
-        audioRequest = null;
-      } else {
-        imageRequest = null;
-        audioRequest = AiCloudAudioRequest(audioBytes: bytes);
+      final mimeType = _cloudImageMimeType(bytes);
+      if (mimeType == null) {
+        throw ArgumentError('AI_CLOUD_IMAGE_FORMAT_UNSUPPORTED');
       }
+      final imageRequest = AiCloudImageRequest(
+        prompt: requestUserText,
+        imageBytes: bytes,
+        mimeType: mimeType,
+      );
       String content;
-      final imageTestDispatcher = widget.testCloudImageAttachmentDispatcher;
-      final audioTestDispatcher = widget.testCloudAudioAttachmentDispatcher;
-      if (imageRequest != null) {
-        final dispatcher = imageTestDispatcher;
-        if (dispatcher != null) {
-          cloudRequestMayBePending = true;
-          content = (await dispatcher(imageRequest)).content;
-        } else {
-          final coordinator = _aiRuntimeAccessCoordinator;
-          if (coordinator == null) {
-            throw const AiCloudImageAppRuntimeException(
-              'AI_CLOUD_ACCESS_COORDINATOR_UNAVAILABLE',
-            );
-          }
-          final runtime = await AiCloudImageAppRuntime.create(
-            accessCoordinator: coordinator,
-          );
-          try {
-            cloudRequestMayBePending = true;
-            content = (await runtime.dispatchImage(imageRequest)).content;
-          } finally {
-            runtime.dispose();
-          }
-        }
+      final dispatcher = widget.testCloudImageAttachmentDispatcher;
+      if (dispatcher != null) {
+        cloudRequestMayBePending = true;
+        content = (await dispatcher(imageRequest)).content;
       } else {
-        final request = audioRequest!;
-        final dispatcher = audioTestDispatcher;
-        if (dispatcher != null) {
-          cloudRequestMayBePending = true;
-          content = (await dispatcher(request)).content;
-        } else {
-          final coordinator = _aiRuntimeAccessCoordinator;
-          if (coordinator == null) {
-            throw const AiCloudAudioAppRuntimeException(
-              'AI_CLOUD_ACCESS_COORDINATOR_UNAVAILABLE',
-            );
-          }
-          final runtime = await AiCloudAudioAppRuntime.create(
-            accessCoordinator: coordinator,
+        final coordinator = _aiRuntimeAccessCoordinator;
+        if (coordinator == null) {
+          throw const AiCloudImageAppRuntimeException(
+            'AI_CLOUD_ACCESS_COORDINATOR_UNAVAILABLE',
           );
-          try {
-            cloudRequestMayBePending = true;
-            content = (await runtime.dispatchAudio(request)).content;
-          } finally {
-            runtime.dispose();
-          }
+        }
+        final runtime = await AiCloudImageAppRuntime.create(
+          accessCoordinator: coordinator,
+        );
+        try {
+          cloudRequestMayBePending = true;
+          content = (await runtime.dispatchImage(imageRequest)).content;
+        } finally {
+          runtime.dispose();
         }
       }
-      if (content.trim().isEmpty) throw StateError('AI_CLOUD_MEDIA_EMPTY_OUTPUT');
+      if (content.trim().isEmpty) {
+        throw StateError('AI_CLOUD_MEDIA_EMPTY_OUTPUT');
+      }
       await reasoningLedger.recordTerminal(
         conversationId: conversationId,
         requestId: requestId,
@@ -1868,9 +1558,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         traceContext,
         stage: AiTraceStage.dispatch,
         status: AiTraceStatus.succeeded,
-        route: attachmentType == ReasoningAttachmentType.image
-            ? 'cloud_image_understanding'
-            : 'cloud_audio_understanding',
+        route: 'cloud_image_understanding',
         mode: mode.name,
       );
       return _AssistantTurnResponse(
@@ -1878,9 +1566,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         nativeInferenceStatus: AiTraceStatus.notStarted,
         protocolValidated: true,
         reasoningRequestId: requestId,
-        knowledgeStatus: attachmentType == ReasoningAttachmentType.image
-            ? 'CLOUD_IMAGE_UNDERSTANDING'
-            : 'CLOUD_AUDIO_TRANSCRIPTION',
+        knowledgeStatus: 'CLOUD_IMAGE_UNDERSTANDING',
       );
     } catch (error) {
       final ambiguous = cloudRequestMayBePending &&
@@ -1893,22 +1579,24 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               ? AssistantReasoningTurnStatus.unknown
               : AssistantReasoningTurnStatus.rejected,
           failureCode: _cloudReasoningFailureCode(error) ??
-              (ambiguous ? 'AI_CLOUD_MEDIA_COMPLETION_UNKNOWN' : 'AI_CLOUD_MEDIA_REJECTED'),
+              (ambiguous
+                  ? 'AI_CLOUD_MEDIA_COMPLETION_UNKNOWN'
+                  : 'AI_CLOUD_MEDIA_REJECTED'),
         );
       } catch (_) {}
       await _traceRecorder.record(
         traceContext,
         stage: AiTraceStage.dispatch,
         status: ambiguous ? AiTraceStatus.unknown : AiTraceStatus.failed,
-        route: attachmentType == ReasoningAttachmentType.image
-            ? 'cloud_image_understanding'
-            : 'cloud_audio_understanding',
+        route: 'cloud_image_understanding',
         mode: mode.name,
-        errorCode: _cloudReasoningFailureCode(error) ?? 'AI_CLOUD_MEDIA_DISPATCH_FAILED',
+        errorCode:
+            _cloudReasoningFailureCode(error) ?? 'AI_CLOUD_MEDIA_DISPATCH_FAILED',
       );
       rethrow;
     }
   }
+
   Future<_AssistantTurnResponse> _sendTextWithKnowledgeContext(
     String text, {
     required int conversationId,
@@ -1919,6 +1607,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     ReasoningAttachmentType? attachmentType,
     bool cloudMediaTaskSelected = false,
   }) async {
+    if (attachmentType == ReasoningAttachmentType.audio) {
+      throw StateError('AI_AUDIO_INPUT_DISABLED');
+    }
     if (_cloudTextSelected && attachmentType != null && !cloudMediaTaskSelected) {
       throw const AiCloudReasoningAppRuntimeException(
         'AI_CLOUD_TEXT_ATTACHMENT_UNSUPPORTED',
@@ -1929,9 +1620,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
     final attachmentPromptGenerated = attachmentType != null && text.trim().isEmpty;
     final requestUserText = attachmentPromptGenerated
-        ? attachmentType == ReasoningAttachmentType.image
-            ? '【App附件任务（用户未提供文字）】请描述照片中可直接观察到的信息。'
-            : '【App附件任务（用户未提供文字）】请逐句转写录音内容。'
+        ? '【App附件任务（用户未提供文字）】请描述照片中可直接观察到的信息。'
         : text.trim();
     if (cloudMediaTaskSelected && attachmentPath != null && attachmentType != null) {
       return _dispatchCloudMediaAttachment(
@@ -2328,7 +2017,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         ReasoningAttachmentType.image =>
           '当前有照片附件。只描述可直接观察到的舌体形态、舌色、舌苔分布和图像质量；不得从照片推断疾病或证型，不推荐方药或剂量。\n',
         ReasoningAttachmentType.audio =>
-          '当前有录音附件。必须逐句转写到 attachmentResult.transcriptDraft，保留原话并将听不清处标记为“听不清”；草稿未核对前不是用户事实。\n',
+          throw StateError('AI_AUDIO_INPUT_DISABLED'),
         null => '',
       };
       final roleContext = '当前角色：工具助手。\n'
@@ -9030,26 +8719,18 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     if (_modelControlBusy || _contextualInitializationPending) return;
     final text = _inputController.text.trim();
     final imagePath = _imagePath;
-    final audioPath = _audioPath;
     final cloudMediaAttachmentReady =
-        (imagePath != null && _cloudImageRuntimeReady) ||
-            (audioPath != null && _cloudAudioRuntimeReady);
+        imagePath != null && _cloudImageRuntimeReady;
     if (_sending ||
-        _recording ||
-        _recordingBusy ||
         (_statusUnknown && !cloudMediaAttachmentReady) ||
         (!_textRuntimeReady && !cloudMediaAttachmentReady) ||
-        (text.isEmpty && imagePath == null && audioPath == null)) {
+        (text.isEmpty && imagePath == null)) {
       return;
     }
 
     final traceContext = _traceRecorder.start(
       stage: AiTraceStage.input,
-      route: audioPath != null
-          ? 'audio'
-          : imagePath != null
-              ? 'image'
-              : 'text',
+      route: imagePath != null ? 'image' : 'text',
       mode: _tcmInterviewController?.canAnswer == true
           ? AssistantMode.consultation.name
           : _assistantMode.name,
@@ -9070,7 +8751,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
     final activeTcmTask = _tcmInterviewController;
     if (activeTcmTask?.canAnswer == true) {
-      if (imagePath != null || audioPath != null) {
+      if (imagePath != null) {
         await _traceRecorder.record(
           traceContext,
           stage: AiTraceStage.route,
@@ -9080,7 +8761,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           errorCode: 'ATTACHMENT_BLOCKED_DURING_STRUCTURED_INTERVIEW',
         );
         setState(() {
-          _error = '请先完成当前结构化问诊步骤，再发送照片或录音；附件不会被转换成规则答案。';
+          _error = '请先完成当前结构化问诊步骤，再发送照片；附件不会被转换成规则答案。';
         });
         await _traceRecorder.record(
           traceContext,
@@ -9171,12 +8852,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     var cloudMediaTaskSelected = false;
-    if (imagePath != null || audioPath != null) {
+    if (imagePath != null) {
       try {
         cloudMediaTaskSelected = await _hasCloudMediaTaskSelection(
-          audioPath != null
-              ? AiTaskKind.audioUnderstanding
-              : AiTaskKind.imageUnderstanding,
+          AiTaskKind.imageUnderstanding,
         );
       } catch (error) {
         if (mounted) setState(() => _error = '云端附件任务配置读取失败：$error');
@@ -9184,7 +8863,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           traceContext,
           stage: AiTraceStage.route,
           status: AiTraceStatus.failed,
-          route: audioPath != null ? 'cloud_audio_understanding' : 'cloud_image_understanding',
+          route: 'cloud_image_understanding',
           errorCode: 'AI_CLOUD_MEDIA_SELECTION_READ_FAILED',
         );
         return;
@@ -9192,7 +8871,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingSavedCharts = _pendingSavedChartsArguments;
-    if (pendingSavedCharts != null && (imagePath != null || audioPath != null)) {
+    if (pendingSavedCharts != null && (imagePath != null)) {
       setState(() {
         _error = '命盘库选择和排盘类型确认只接受文字。请用文字补充，或发送“取消命盘查询”结束本次操作。';
       });
@@ -9293,7 +8972,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingShoushengDebt = _pendingShoushengDebtArguments;
-    if (pendingShoushengDebt != null && (imagePath != null || audioPath != null)) {
+    if (pendingShoushengDebt != null && (imagePath != null)) {
       setState(() {
         _error = '受生债查询需要文字出生资料和明确的查询体系。请用文字补充，或发送“取消受生债查询”结束本次操作。';
       });
@@ -9405,7 +9084,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingDream = _pendingDreamArguments;
-    if (pendingDream != null && (imagePath != null || audioPath != null)) {
+    if (pendingDream != null && (imagePath != null)) {
       setState(() {
         _error = '周公解梦需要文字描述梦境情节；请用文字补充，或发送“取消解梦”结束本次操作。';
       });
@@ -9510,7 +9189,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
     final pendingHuangdiSiji = _pendingHuangdiSijiArguments;
     if (pendingHuangdiSiji != null &&
-        (imagePath != null || audioPath != null)) {
+        (imagePath != null)) {
       setState(() {
         _error = '黄帝四季歌需要文字出生资料。请补充公历出生日期和当地钟表时间，或发送“取消四季歌”结束本次操作。';
       });
@@ -9622,7 +9301,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingChenggu = _pendingChengguArguments;
-    if (pendingChenggu != null && (imagePath != null || audioPath != null)) {
+    if (pendingChenggu != null && (imagePath != null)) {
       setState(() {
         _error = '称骨需要文字出生资料。请补充公历出生日期和当地钟表时间，或发送“取消称骨”结束本次操作。';
       });
@@ -9723,7 +9402,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingMeihua = _pendingMeihuaArguments;
-    if (pendingMeihua != null && (imagePath != null || audioPath != null)) {
+    if (pendingMeihua != null && (imagePath != null)) {
       setState(() {
         _error = '梅花起卦参数请用文字补充。数字起卦需提供两个正整数；时间或随机起卦请说明对应方式。也可以发送“取消起卦”结束本次操作。';
       });
@@ -9856,7 +9535,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingGuansha = _pendingGuanshaArguments;
-    if (pendingGuansha != null && (imagePath != null || audioPath != null)) {
+    if (pendingGuansha != null && (imagePath != null)) {
       setState(() {
         _error = '小儿关煞参数需要文字资料。请用文字补齐公历出生日期、出生时间、性别和可唯一识别的出生地点，或发送“取消关煞”结束本次测算。';
       });
@@ -9968,7 +9647,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingZiwei = _pendingZiweiArguments;
-    if (pendingZiwei != null && (imagePath != null || audioPath != null)) {
+    if (pendingZiwei != null && (imagePath != null)) {
       setState(() {
         _error = '紫微排盘需要文本出生资料。请用文字补齐公历出生日期、出生时间、性别和出生地点，或发送“取消紫微”结束本次排盘。';
       });
@@ -10073,7 +9752,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingBazi = _pendingBaziArguments;
-    if (pendingBazi != null && (imagePath != null || audioPath != null)) {
+    if (pendingBazi != null && (imagePath != null)) {
       setState(() {
         _error = '八字排盘需要文本出生资料。请先用文字补齐出生日期、时间、性别和出生地点，或发送“取消”结束本次排盘。';
       });
@@ -10174,7 +9853,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
     final pendingXiaoliuren = _pendingXiaoliurenArguments;
     if (pendingXiaoliuren != null &&
-        (imagePath != null || audioPath != null)) {
+        (imagePath != null)) {
       setState(() {
         _error = '小六壬起课需要文字资料。请用文字补齐公历日期、时辰和起课口径，或发送“取消小六壬”结束本次起课。';
       });
@@ -10286,7 +9965,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
     final pendingZiWu = _pendingZiWuArguments;
     if (pendingZiWu != null &&
-        (imagePath != null || audioPath != null)) {
+        (imagePath != null)) {
       setState(() {
         _error = '子午流注计算需要明确的公历日期和本地时刻，请用文字补充；也可以发送“取消子午流注”结束本次操作。';
       });
@@ -10395,7 +10074,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
     final pendingDosage = _pendingDosageArguments;
     if (pendingDosage != null &&
-        (imagePath != null || audioPath != null)) {
+        (imagePath != null)) {
       setState(() {
         _error = '经方换算只需要文字数值、单位和必要的度量标准；请用文字补充，或发送“取消剂量换算”结束本次操作。';
       });
@@ -10502,7 +10181,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingYiJing = _pendingYiJingArguments;
-    if (pendingYiJing != null && (imagePath != null || audioPath != null)) {
+    if (pendingYiJing != null && (imagePath != null)) {
       setState(() {
         _error = '易经起卦参数请用文字补充；铜钱摇卦由 App 自动投掷，无需上传结果。也可以发送“取消易经起卦”结束本次操作。';
       });
@@ -10613,7 +10292,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     var effectiveMode = _assistantMode;
     if (text.isNotEmpty &&
         imagePath == null &&
-        audioPath == null &&
         !widget.contextualExplanationOnly) {
       ToolExecutionPlan? pendingExecutionPlan;
       var decision = AssistantConversationOrchestrator.resolve(
@@ -10852,7 +10530,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         mode: effectiveMode.name,
       );
     } else if (_assistantMode == AssistantMode.automatic) {
-      // 照片/语音附件默认进入问诊域；不凭附件类型猜测排盘或学习任务。
+      // 照片附件默认进入问诊域；不凭附件类型猜测排盘或学习任务。
       _pendingToolSelection = false;
       effectiveMode = AssistantMode.consultation;
     }
@@ -10872,11 +10550,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       return;
     }
 
-    final userLabel = text.isNotEmpty
-        ? text
-        : imagePath != null
-            ? '已附加一张舌象照片'
-            : '已录制一段语音';
+    final userLabel = text.isNotEmpty ? text : '已附加一张舌象照片';
     setState(() {
       _lastEffectiveMode = effectiveMode;
       _messages.add(_InterviewMessage(text: userLabel, isUser: true));
@@ -10890,8 +10564,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     var persistenceStarted = false;
     var persistenceRecorded = false;
     final cloudTextTurn = _cloudTextSelected && !cloudMediaTaskSelected;
-    final cloudMediaTurn = cloudMediaTaskSelected &&
-        (imagePath != null || audioPath != null);
+    final cloudMediaTurn = cloudMediaTaskSelected && imagePath != null;
     final cloudRemoteTurn = cloudTextTurn || cloudMediaTurn;
     var cloudInferenceReturned = false;
     try {
@@ -10900,12 +10573,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         conversationId: conversationId,
         mode: effectiveMode,
         traceContext: traceContext,
-        attachmentPath: audioPath ?? imagePath,
-        attachmentType: audioPath != null
-            ? ReasoningAttachmentType.audio
-            : imagePath != null
-                ? ReasoningAttachmentType.image
-                : null,
+        attachmentPath: imagePath,
+        attachmentType: imagePath != null
+            ? ReasoningAttachmentType.image
+            : null,
         cloudMediaTaskSelected: cloudMediaTaskSelected,
       );
       final reply = turnResponse.text;
@@ -10949,7 +10620,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           assistantText: reply,
           mode: effectiveMode,
           traceId: traceId,
-          attachmentType: audioPath != null ? '录音' : imagePath != null ? '照片' : null,
+          attachmentType: imagePath != null ? '照片' : null,
           sourceIds: turnResponse.sourceIds,
           knowledgeStatus: turnResponse.knowledgeStatus,
           reasoningRequestId: turnResponse.reasoningRequestId,
@@ -10975,7 +10646,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         );
       }
       persistenceRecorded = true;
-      await _deleteCachedAttachments([imagePath, audioPath]);
+      await _deleteCachedAttachments([imagePath]);
       final refreshedStatus = cloudRemoteTurn ? _status : await _readNativeStatus();
       if (!mounted) {
         await _traceRecorder.record(
@@ -11021,8 +10692,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         }
         _sending = false;
         _imagePath = null;
-        _audioPath = null;
-        _error = !cloudRemoteTurn && refreshedStatus == null
+                _error = !cloudRemoteTurn && refreshedStatus == null
             ? '\u672c\u5730\u6a21\u578b\u72b6\u6001\u6682\u4e0d\u53ef\u7528\u3002'
             : turnResponse.protocolValidated
                 ? null
@@ -11095,7 +10765,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
       final refreshedStatus = cloudRemoteTurn ? _status : await _readNativeStatus();
       if (!mounted) {
-        await _deleteCachedAttachments([imagePath, audioPath]);
+        await _deleteCachedAttachments([imagePath]);
         await _traceRecorder.record(
           traceContext,
           stage: AiTraceStage.finalRender,
@@ -11200,7 +10870,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
       final refreshedStatus = cloudRemoteTurn ? _status : await _readNativeStatus();
       if (!mounted) {
-        await _deleteCachedAttachments([imagePath, audioPath]);
+        await _deleteCachedAttachments([imagePath]);
         await _traceRecorder.record(
           traceContext,
           stage: AiTraceStage.finalRender,
@@ -11347,7 +11017,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      '以下内容仅根据你提供的文字和待核对语音识别草稿整理，不包含舌象照片观察。请逐项核对；未提及的信息不会自动补全。',
+                      '以下内容仅根据你提供的文字整理，不包含舌象照片观察。请逐项核对；未提及的信息不会自动补全。',
                       style: TextStyle(fontSize: AppType.caption, height: 1.45),
                     ),
                     if (draft.sourceTruncated) ...[
@@ -11544,15 +11214,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _modelControlBusy ||
         _sending ||
         _extracting ||
-        _recordingBusy ||
-        _recording ||
         _statusUnknown ||
         _status?.ready != true) {
       return;
     }
     setState(() => _modelControlBusy = true);
     try {
-      final paths = <String?>[_imagePath, _audioPath];
+      final paths = <String?>[_imagePath];
       final status = await _service.releaseModel();
       await _deleteCachedAttachments(paths);
       if (!mounted) return;
@@ -11566,8 +11234,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           ));
         _confirmedDraft = null;
         _imagePath = null;
-        _audioPath = null;
-        _error = null;
+                _error = null;
       });
     } on PlatformException catch (error) {
       await _handleModelControlFailure(
@@ -11600,7 +11267,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
     final nativeRuntimeUnavailable = !refreshedStatus.ready;
     if (nativeRuntimeUnavailable) {
-      await _deleteCachedAttachments([_imagePath, _audioPath]);
+      await _deleteCachedAttachments([_imagePath]);
     }
     if (!mounted) return;
     setState(() {
@@ -11612,8 +11279,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           ..add(_InterviewMessage(text: unavailableMessage, isUser: false));
         _confirmedDraft = null;
         _imagePath = null;
-        _audioPath = null;
-      }
+              }
       _error = errorMessage;
     });
   }
@@ -11622,8 +11288,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _modelControlBusy ||
         _sending ||
         _extracting ||
-        _recordingBusy ||
-        _recording ||
         _statusUnknown ||
         _status?.ready != true) {
       return;
@@ -11631,7 +11295,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     setState(() => _modelControlBusy = true);
     int? uncommittedConversationId;
     try {
-      final paths = <String?>[_imagePath, _audioPath];
+      final paths = <String?>[_imagePath];
       final nextConversationId = await _createNewConversation();
       if (nextConversationId == null || nextConversationId <= 0) {
         throw StateError('无法创建新的持久化会话；原会话未重置。');
@@ -11671,8 +11335,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           ));
         _confirmedDraft = null;
         _imagePath = null;
-        _audioPath = null;
-        _error = null;
+                _error = null;
       });
     } on PlatformException catch (error) {
       await _handleModelControlFailure(
@@ -11710,40 +11373,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     });
   }
 
-  Future<void> _disposeRecorder(Iterable<String?> pendingAttachments) async {
-    final paths = <String?>[
-      ...pendingAttachments,
-      _activeRecordingPath,
-    ];
-    try {
-      await _recorderOperation;
-    } catch (_) {
-      // Continue teardown even if the pending start/stop failed.
-    }
-    if (_recording || _recorderMayBeActive) {
-      try {
-        paths.add(await _audioRecorder.stop());
-        _recorderMayBeActive = false;
-      } catch (_) {
-        // Dispose still releases any remaining native recorder resources.
-      }
-    }
-    try {
-      await _audioRecorder.dispose();
-    } catch (_) {
-      // Do not leak an asynchronous exception during widget teardown.
-    }
-    _activeRecordingPath = null;
-    await _deleteCachedAttachments(paths);
-  }
-
   @override
   void dispose() {
-    _recordingTimer?.cancel();
-    final pendingAttachments = _sending
-        ? const <String?>[]
-        : <String?>[_imagePath, _audioPath];
-    unawaited(_disposeRecorder(pendingAttachments));
     _aiRuntimeAccessCoordinator?.removeListener(_handleAiRuntimeAccessChanged);
     _cloudReasoningAppRuntime?.dispose();
     _cloudEmbeddingAppRetrieval?.dispose();
@@ -11803,10 +11434,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     final cloudTextCannotSendTools =
         _cloudTextSelected && _assistantMode == AssistantMode.tools;
     final cloudMediaAttachmentReady =
-        (_imagePath != null && _cloudImageRuntimeReady) ||
-            (_audioPath != null && _cloudAudioRuntimeReady);
+        _imagePath != null && _cloudImageRuntimeReady;
     final cloudTextHasAttachment = _cloudTextSelected &&
-        (_imagePath != null || _audioPath != null) &&
+        _imagePath != null &&
         !cloudMediaAttachmentReady;
     final showTcmLearningDisclaimer =
         _assistantMode == AssistantMode.consultation ||
@@ -11837,18 +11467,18 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             ),
           IconButton(
             tooltip: '历史对话',
-            onPressed: _attachmentBusy || _modelControlBusy || _sending || _extracting || _recordingBusy || _recording ? null : _openHistory,
+            onPressed: _attachmentBusy || _modelControlBusy || _sending || _extracting ? null : _openHistory,
             icon: const Icon(Icons.history),
           ),
           if (ready) ...[
             IconButton(
               tooltip: '重新开始对话',
-              onPressed: _attachmentBusy || _modelControlBusy || _sending || _extracting || _recordingBusy || _recording ? null : _resetConversation,
+              onPressed: _attachmentBusy || _modelControlBusy || _sending || _extracting ? null : _resetConversation,
               icon: const Icon(Icons.refresh),
             ),
             IconButton(
               tooltip: '释放模型内存',
-              onPressed: _attachmentBusy || _modelControlBusy || _sending || _extracting || _recordingBusy || _recording ? null : _releaseModel,
+              onPressed: _attachmentBusy || _modelControlBusy || _sending || _extracting ? null : _releaseModel,
               icon: const Icon(Icons.memory_outlined),
             ),
           ],
@@ -11973,41 +11603,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                           ],
                         ),
                       ),
-                    if (_audioPath != null)
-                      Container(
-                        width: double.infinity,
-                        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.graphic_eq, size: 20),
-                            const SizedBox(width: AppSpacing.sm),
-                            const Expanded(
-                              child: Text('语音已录制（最长 30 秒），发送前可移除。', style: TextStyle(fontSize: AppType.caption)),
-                            ),
-                            IconButton(
-                              tooltip: '移除录音',
-                              onPressed: _attachmentBusy || _modelControlBusy || _sending ? null : _discardAttachment,
-                              icon: const Icon(Icons.close),
-                            ),
-                          ],
-                        ),
-                      ),
-                    if (_recording)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: AppSpacing.xs),
-                        child: Row(
-                          children: [
-                            Icon(Icons.fiber_manual_record, color: Colors.red, size: 14),
-                            SizedBox(width: AppSpacing.xs),
-                            Text('正在录音，最长 30 秒…', style: TextStyle(fontSize: AppType.caption)),
-                          ],
-                        ),
-                      ),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
@@ -12019,30 +11614,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                                   !_modelControlBusy &&
                                   !_sending &&
                                   !_extracting &&
-                                  !_recording &&
-                                  !_recordingBusy &&
-                                  _confirmedDraft == null &&
-                                  _audioPath == null
+                                  _confirmedDraft == null
                               ? _pickTonguePhoto
                               : null,
                           icon: const Icon(Icons.camera_alt_outlined),
-                        ),
-                        IconButton(
-                          tooltip: _recording ? '停止录音' : '录制语音（最长 30 秒）',
-                          onPressed: (ready || _cloudAudioRuntimeReady) &&
-                                  (!_cloudTextSelected || _cloudAudioRuntimeReady) &&
-                                  !_attachmentBusy &&
-                                  !_modelControlBusy &&
-                                  !_sending &&
-                                  !_extracting &&
-                                  !_recordingBusy &&
-                                  (!_recorderMayBeActive || _recording) &&
-                                  _confirmedDraft == null &&
-                                  _imagePath == null &&
-                                  _audioPath == null
-                              ? (_recording ? _stopRecording : _startRecording)
-                              : null,
-                          icon: Icon(_recording ? Icons.stop_circle_outlined : Icons.mic_none),
                         ),
                         Expanded(
                           child: TextField(
@@ -12050,16 +11625,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                             minLines: 1,
                             maxLines: 4,
                             enabled: (textReady ||
-                                    (_imagePath != null && _cloudImageRuntimeReady) ||
-                                    (_audioPath != null && _cloudAudioRuntimeReady)) &&
+                                    (_imagePath != null && _cloudImageRuntimeReady)) &&
                                 !cloudTextCannotSendTools &&
                                 !cloudTextHasAttachment &&
                                 !_attachmentBusy &&
                                 !_modelControlBusy &&
                                 !_sending &&
                                 !_extracting &&
-                                !_recording &&
-                                !_recordingBusy &&
                                 _confirmedDraft == null,
                             onChanged: (_) => setState(() {}),
                             textInputAction: TextInputAction.newline,
@@ -12094,13 +11666,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                                   !_modelControlBusy &&
                                   !_sending &&
                                   !_extracting &&
-                                  !_recording &&
-                                  !_recordingBusy &&
                                   _confirmedDraft == null &&
                                   (_inputController.text.trim().isNotEmpty ||
                                       cloudMediaAttachmentReady ||
-                                      (!_cloudTextSelected &&
-                                          (_imagePath != null || _audioPath != null)))
+                                      (!_cloudTextSelected && _imagePath != null))
                               ? _send
                               : null,
                           icon: const Icon(Icons.arrow_upward),
@@ -12285,13 +11854,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         ),
       );
     }
-    if (_cloudImageTaskSelected || _cloudAudioTaskSelected) {
-      final cloudMediaReady =
-          _cloudImageRuntimeReady || _cloudAudioRuntimeReady;
-      final taskNames = <String>[
-        if (_cloudImageTaskSelected) 'Cloud Image',
-        if (_cloudAudioTaskSelected) 'Cloud Audio',
-      ].join(' / ');
+    if (_cloudImageTaskSelected) {
+      final cloudMediaReady = _cloudImageRuntimeReady;
+      const taskNames = 'Cloud Image';
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(
@@ -12326,7 +11891,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     cloudMediaReady
-                        ? '图片或录音附件将通过已选 Cloud Runtime 处理；授权、凭据、同意与 Token 门禁仍逐次校验。普通文本不会自动转到云端。'
+                        ? '图片附件将通过已选 Cloud Runtime 处理；授权、凭据、同意与 Token 门禁仍逐次校验。普通文本不会自动转到云端。'
                         : '云端附件不可用：请检查专业版 ai_access 授权与“使用 AI”总开关；不会改走本地模型。',
                     style: TextStyle(
                       fontSize: AppType.caption,

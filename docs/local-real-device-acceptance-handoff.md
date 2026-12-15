@@ -1,8 +1,8 @@
 
-> **文档版本：** 2.4  
-> **编制日期：** 2026-12-14  
+> **文档版本：** 2.5  
+> **编制日期：** 2026-12-15  
 > **执行地点：** 本地 Windows + OPPO Find N2（PGU110）  
-> **当前状态：** **REMOTE CODE: #893 MERGED as a72cac594c4877c12a5e8e0e9859a334a59f5f7d; #895 MERGED as 7f35eb34c59ac8a3670e76790a363054345338a5; latest master includes the audio fix and 2.0.0+8053 version preparation; post-merge master Push Flutter / Android arm64-JVM CI is running and Fork License is SUCCESS; Find N2 2.0.0+8052 no-loss upgrade PASS; audio REJECT pending 8053 device retest; index/continuation MISSING, D5 UNKNOWN, Cloud+Local Embedding MISSING; 8053 remains PREPARATION / NOT RELEASED until current master Push CI is fully SUCCESS and device preflight passes**
+> **当前状态：** **REMOTE CODE: #893/#895/#896 MERGED; master@2cce23f4e7d176d63da3bc7247cabf5a6f17c859 at last verified baseline; Find N2 2.0.0+8053 no-loss install and data preservation PASS; voice answer accuracy REJECT; user decision: Assistant chat is text-only, recording/microphone/Cloud Audio input disabled, image input retained; next no-loss build 2.0.0+8054 PREPARATION; latency ~75s remains to be measured by stage/backend TRACE; index continuation D6 MISSING, D5 UNKNOWN, Cloud+Local Embedding MISSING**
 > **目标：** 汇总远端交付后的唯一设备验收入口。本文件是本地执行交接，不是修复任务，也不是实机通过报告。
 
 ---
@@ -14,9 +14,9 @@
 | 项目 | 当前核对值 | 执行要求 |
 |---|---|---|
 | 仓库 | **just2512/nihaixia-app** | 只从最新 master 构建 |
-| 构建基线 | **PR #893 与 #895 均已合并；#895 合并提交 `7f35eb34c59ac8a3670e76790a363054345338a5`** | 构建前重新读取最新 `origin/master` SHA；只从该 SHA 构建。该 SHA 对应的 Push Flutter、Android arm64/JVM、Fork License 必须全部 SUCCESS。不得从 PR HEAD、旧 SHA 或 CI ABI 验证 APK 构建安装包 |
-| 当前设备安装版本 | **2.0.0+8052** | 用户提供的 Find N2 实测：设备 b2b45b8f / PGU110；APK SHA-256 `8a87b17c50a8e3a559a3b2c3a518619a5c868fbd0dea22297d6e41fabd37a641`；signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`；8052 为本地 WSL 构建且安装后设备回拉 SHA 一致。构建前仍须重新只读核验设备版本、signer、Token 与模型 SHA |
-| 下一次 Release 构建版本 | **2.0.0+8053** | 当前设备已安装 8052；下一版本只递增 build number。#893 已合并；必须等 #895 合并且最终 master Push Flutter / Android arm64-JVM / Fork License 全部 SUCCESS，再用设备现有 Debug signer 本地构建 8053。禁止同号覆盖、降级、卸载或清数据 |
+| 构建基线 | **PR #893、#895、#896 已合并；文字输入修复 PR 尚待合并** | 构建前重新读取最新 `origin/master` SHA；只从该 SHA 构建。文字输入修复 PR 合并后，该 SHA 对应 Push Flutter、Android arm64/JVM、Fork License 必须全部 SUCCESS。不得从 PR HEAD、旧 SHA 或 CI ABI 验证 APK 构建安装包 |
+| 当前设备安装版本 | **2.0.0+8053** | 用户提供的 Find N2 实测：设备 b2b45b8f / PGU110；APK SHA-256 `00a6388690485c6105cbbfcc2df7013b2479e110a9c4d301a9aa38851a852c74`；signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`；8053 本地构建和安装后设备回拉 SHA 逐字节一致。构建前仍须重新只读核验设备版本、signer、Token 与模型 SHA |
+| 下一次 Release 构建版本 | **2.0.0+8054** | 当前设备已安装 8053；只递增 build number。文字输入修复 PR 合并且最终 master Push Flutter / Android arm64-JVM / Fork License 全部 SUCCESS 后，使用设备现有 Debug signer 本地构建 8054。禁止同号覆盖、降级、卸载或清数据 |
 | Android applicationId | **com.nihaisha.nihaisha_app** | 不得修改 |
 | 产品显示名称 | **研纪** | 桌面、应用信息、最近任务和 App 内关于页均应一致 |
 | 本地模型 | Gemma 4 E4B IT | 不打包进 APK，单独下载、校验和导入 |
@@ -132,7 +132,7 @@ Get-FileHash $apk -Algorithm SHA256
 安装前必须同时满足：
 
 1. 新旧 applicationId 完全一致，为 com.nihaisha.nihaisha_app。
-2. 新 versionCode 严格大于设备当前版本；本轮源码声明版本为 2.0.0+8053。设备当前实测安装版本为 2.0.0+8052（§32）；本轮构建前仍须通过只读预检重新读取设备 versionCode，只有低于 8053 才可覆盖升级。
+2. 新 versionCode 严格大于设备当前版本；本轮源码声明版本为 2.0.0+8054。设备当前实测安装版本为 2.0.0+8053（§34）；本轮构建前仍须通过只读预检重新读取设备 versionCode，只有低于 8054 才可覆盖升级。
 3. 新旧 signer certificate SHA-256 完全一致，或有 Android 平台认可的 signing lineage 证据。
 4. apksigner verify 成功，APK 含 arm64-v8a。
 5. 已记录本轮 git commit、APK SHA-256、证书 SHA-256、版本、包名和 ABI。
@@ -141,7 +141,7 @@ Get-FileHash $apk -Algorithm SHA256
 
 ### 3.2.1 当前已安装包为 Debug 签名时的无损覆盖路径
 
-§32 记录的最新实机无损验收版本为 versionCode=8052；本轮实际安装版本仍须在构建前重新读取。历史已知 Android Debug signer SHA-256：
+§34 记录的最新实机无损验收版本为 versionCode=8053；本轮实际安装版本仍须在构建前重新读取。历史已知 Android Debug signer SHA-256：
 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`。
 已知原 Release keystore（`D:\release-key.jks`）证书为 `ddbd2628…`，与当前安装包不同，**本轮禁止用 Release 签名 APK 覆盖当前 Debug 包**。
 
@@ -199,9 +199,9 @@ apkanalyzer manifest version-code $apk
 Get-FileHash $apk -Algorithm SHA256
 ```
 
-构建产物证书必须再次与设备 `c49d…` 一致，applicationId 必须为 `com.nihaisha.nihaisha_app`，versionCode 必须为 `8053`，ABI 必须包含 `arm64-v8a`。同时确认编译注入的 Key Ring 与当前激活 Token issuer 匹配。以上全部 PASS 后才可 `adb install -r $apk`。该路径不使用 Release signer，不启用 `localDebugUsesReleaseSigning`，不改变生产代码、授权门禁或数据库；它也不代表正式 Release 已可发布。
+构建产物证书必须再次与设备 `c49d…` 一致，applicationId 必须为 `com.nihaisha.nihaisha_app`，versionCode 必须为 `8054`，ABI 必须包含 `arm64-v8a`。同时确认编译注入的 Key Ring 与当前激活 Token issuer 匹配。以上全部 PASS 后才可 `adb install -r $apk`。该路径不使用 Release signer，不启用 `localDebugUsesReleaseSigning`，不改变生产代码、授权门禁或数据库；它也不代表正式 Release 已可发布。
 
-若标准 Debug keystore 或正式 Key Ring 不匹配/缺失，状态记 BLOCKED，保留当前安装及其 Token/模型/数据（最近一次记录为 8052，必须现场复核）；不得卸载、清数据、生成新签名或导入测试模型/Token。
+若标准 Debug keystore 或正式 Key Ring 不匹配/缺失，状态记 BLOCKED，保留当前安装及其 Token/模型/数据（最近一次记录为 8053，必须现场复核）；不得卸载、清数据、生成新签名或导入测试模型/Token。
 
 ### 3.3 覆盖安装
 
@@ -1068,3 +1068,23 @@ The Native message is locally stored only, control characters removed, whitespac
 - **本地构建与覆盖：** 从最新 master fetch --prune 后构建，使用本机既有 Debug keystore 与匹配的生产 Key Ring。构建前只读核验设备 versionCode=8052、applicationId、signer、Token/模型 SHA；构建后核验 8053 APK 的 SHA、签名和 arm64-v8a；只执行 `adb install -r`。禁止卸载、清数据、重新导入模型或 Token、删除 ACTIVE generation。
 - **音频复测：** 用扬声器播放并录制“ 一二三四五，今天天气晴朗 ”，检查录音路径的 PCM WAV 采样率/声道/位深/数据大小，并确认 `attachmentResult.transcriptDraft` 与音源内容一致。不能只看 V1 JSON 合法；必须通过完整 Codec/Adapter、正常展示和历史持久化。若仍复读历史文本，保留一次性本地脱敏诊断证据，进一步区分录音采集、Native AudioFile 输入和 E4B 音频理解，禁止先放宽结构化校验。
 - **其他缺口：** D5 峰值内存/温度校准、D6 自然 BUILDING/断点续建、长上下文近 4096、Cloud 生成 + Local Embedding 仍须单独复测，不能因音频项通过而升级。
+
+
+## 34. 2026-12-15 Find N2 2.0.0+8053 实机结果与 Assistant 语音输入决策
+
+- **设备与包身份：** Find N2 / PGU110；`2.0.0+8053` / versionCode 8053；package `com.nihaisha.nihaisha_app`；APK SHA-256 `00a6388690485c6105cbbfcc2df7013b2479e110a9c4d301a9aa38851a852c74`；signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`；仅 arm64-v8a；`apksigner verify` PASS。
+- **无损升级与数据保全：PASS（据用户本地报告）。** 8052→8053 `adb install -r` 成功；设备回拉 base.apk 与本地 APK 逐字节一致。Token 708 B、E4B 3,659,530,240 B、EmbeddingGemma 164,626,432 B、ACTIVE generation `local-embedding-1796989903301446` / 6801 vectors 未变。会话 65→67、消息 64→78，仅包含测试新增。
+- **音频结果：REJECT。** 首次转写插入音源没有的“你好”，segments 又复述同一转写；同会话第二次音频复读上一轮文本，被 `REPEATED_OUTPUT_LOOP` 正确拒绝。实际录音已拾取音源，排除早前 PC 虚拟声卡造成的假阴性；当前语音识别质量/交互不符合用户要求。
+- **用户决策：** Assistant 对话统一使用文字输入，关闭对话页麦克风/录音/音频附件输入和 Cloud Audio 对话派发。保留文字输入、原有图片附件、历史记录/读取兼容、E4B/Embedding 固定模型及其它非 Assistant 音频能力。不得继续调试 ASR 来恢复语音问答，不删除数据库历史记录或全局音频资源。
+- **性能状态：UNKNOWN。** 用户报告约 75 秒/轮；本轮设备运行状态报告为 CPU，但缺少 preferredBackend、GPU 初始化 fallback reason、ROUTE/RETRIEVAL/MODEL_INPUT/NATIVE_INFERENCE 分阶段耗时及首 Token/完整输出耗时。先由本地只读 TRACE 查明 CPU 是用户偏好还是 GPU fallback，使用同一文字请求对现有 GPU/CPU 路径作等价测量；不得降低输出质量、模型、证据量或结构化校验。
+- **D5/D6 和 Cloud：** D5 MISSING/UNKNOWN（无校准峰值内存/完整热量轨迹）；D6 MISSING（未自然出现 BUILDING，无新索引完成/断点续建证据）；Cloud 生成 + Local Embedding 仍 MISSING。既有索引构建设计是在回复完成后启动，不能直接归因当前轮 75 秒等待。
+- **清理：PASS（据用户报告）。** `git branch --merged origin/master` 仅 master，无已合并分支需要删除；本轮临时 worktree、任务临时目录、测试音频/XML 已清理；TRACE 已关闭；PC 音频端点还原。铃声通道调试期可能曾提升到 16/16，原值未记录，不能声称精确恢复。
+
+
+## 35. 2026-12-15 8054 Assistant 文字输入修复无损验收交接
+
+- **下一包：** `2.0.0+8054`，只递增 versionCode；versionName、applicationId、signer、数据库 schema、Token、E4B、EmbeddingGemma 和 ACTIVE generation 不变。PREPARATION / NOT RELEASED。
+- **代码范围：** Assistant 输入只保留文字与既有图片；删除 Assistant 录音器、麦克风入口、录音状态/临时文件与 Cloud Audio dispatch。保留旧音频数据/DTO/Codec 读取兼容，不删除其它页面或媒体功能。
+- **验收：** 精确 PR HEAD 五项门禁全部 SUCCESS，合并后最终 master Push Flutter / Android arm64-JVM / Fork License 全部 SUCCESS。8054 安装前后核对 Token、模型 SHA/mtime、ACTIVE=6801；只允许原 signer `adb install -r`。
+- **交互测试：** Assistant 对话页无麦克风/录音提示；文字问答正常并通过现有 V1 Codec/Adapter 和历史持久化；原有图片输入路径仍可用；历史记录打开/恢复正常；确认不会创建录音文件，不会调用 Cloud Audio 任务，不会在旧附件路径执行音频 Native 推理。
+- **性能测试：** 使用现有 Debug TRACE 对同一文字请求记录 ROUTE、RETRIEVAL、MODEL_INPUT、NATIVE_INFERENCE 的阶段耗时、backend、preferredBackend、backendFallbackReason、Native token count 和首/末输出时间。对当前已支持的 GPU/CPU 进行等价 A/B，保存结果并恢复设备原偏好。不得清除 ACTIVE 或用更小模型/降低输出/减少证据进行对比。

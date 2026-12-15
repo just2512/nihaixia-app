@@ -16,8 +16,8 @@
 | 本台账建立时 HEAD | `78f8f2bda9adb3adcb74ff46984c9a06284a2f58` | 约束文件更新提交 |
 | AI 五层运行时代码集成基线 | `805f006ed502c5cbf10dba4ad30428ee9761eb42` | PR #622 Core-1 SessionState SQLite 有界投影合并点；之后 PR #623/#624/#625/#627 均为文档任务，不改变此运行时代码锚点 |
 | 本轮 Integration 文档基线 | `c0dbf72cebc8345fc58163b9fe4cf30ee353820d` | PR #625 将专业版架构 v1.4 合入 master；同 SHA 的 Flutter tests run `46134367859` / regression job `140946259549` SUCCESS、Android arm64/JVM job `140948192923` SUCCESS、Fork License run `46134367761` / job `140946259607` SUCCESS；Push 事件 Branch validation job `140946261093` 与 PR required gate job `140949224193` 为 SKIPPED，不计 PASS。该文档基线相对 AI 运行时代码锚点 `805f006e` 只增加架构规范文档，不改变 Native/Dart 运行时代码。PR #627 在该完整主线基线上同步五层架构、AI 审计、授权协议及本台账；合并后主线 SHA/CI 由后续收尾记录更新。 |
-| 应用版本 | `2.0.0+8053` | 以 `pubspec.yaml` 为准；新版本主线与 CI 证据将在 §67 记录 |
-| README 版本说明 | `2.0.0+8053` | 与 `pubspec.yaml` / `docs/versioning-policy.md` 同步；由 `tool/check_version_source.sh` 持续检查 |
+| 应用版本 | `2.0.0+8054` | 以 `pubspec.yaml` 为准；新版本主线与 CI 证据将在 §67 记录 |
+| README 版本说明 | `2.0.0+8054` | 与 `pubspec.yaml` / `docs/versioning-policy.md` 同步；由 `tool/check_version_source.sh` 持续检查 |
 | AI 约束文件 | `docs/ai-capability-audit.md` | 本项目最高优先级 AI 改造约束 |
 | AI 能力盘点 | `docs/ai-capability-inventory.md` | 现状材料；其中部分内容早于最新审计，必须按新证据更新 |
 | 本地/云端模型完整开发方案 | `docs/ai-local-cloud-model-development-plan.md` | Provider、Model、Task 配置、Credential Vault、Gateway、本地/云端 Embedding/Reranker、索引、迁移、阶段和验收的强制实施标准 |
@@ -6485,12 +6485,39 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **设备后续：** PR #895 当前 HEAD 五项必要门禁全部 SUCCESS 并合并后，确认合并后最终 master Push Flutter、Android arm64/JVM、Fork License 全部 SUCCESS，再以最新 master 原 Debug signer/生产 Key Ring 本地构建 8053。安装前复核设备版本、签名、Token、E4B、EmbeddingGemma 和 ACTIVE=6801；只允许 `adb install -r`。不得卸载、清数据、换 signer、重导模型或删除 ACTIVE generation.
 
 
-## 246. 2026-12-15 固定 E4B MTP 无损解码优化（PR #898）
+## 246. 2026-12-15 Find N2 8053 实机验收与 Assistant 文字输入决策
 
-- **基线/范围：** PR #898 在 master `2cce23f4e7d176d63da3bc7247cabf5a6f17c859` 上升级 Android LiteRT-LM 到 0.20.1，为固定 Gemma 4 E4B Engine 的 CPU/GPU/既有 fallback 全部设置 MTP；不修改 E4B/Embedding 模型文件、数据库、授权、用户设置或云端路径。
+- **设备来源：** 用户提供 Find N2 PGU110 实测报告。`2.0.0+8053` / versionCode 8053，applicationId `com.nihaisha.nihaisha_app`，signer `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`；APK SHA-256 `00a6388690485c6105cbbfcc2df7013b2479e110a9c4d301a9aa38851a852c74`，大小 136,615,502 B，arm64-v8a only，apksigner verify PASS。
+- **覆盖升级/数据：PASS（据报告）。** `adb install -r` 成功，设备实读 8053，回拉 base.apk 与本地 APK 逐字节一致。Token 708 B、E4B 3,659,530,240 B、EmbeddingGemma 164,626,432 B、ACTIVE `local-embedding-1796989903301446` / 6801 vectors 未改变；会话 65→67、消息 64→78 仅为本轮测试新增。
+- **音频：REJECT。** 实际音源已进入录音。首次 transcriptDraft 插入音源不存在的“你好”；segments 重复同一转写；同会话下一条音频复读上一轮内容，被 `REPEATED_OUTPUT_LOOP` fail-closed 拒绝。结构化 V1 通过不能证明 ASR 正确。
+- **用户决定：** 关闭 Assistant 语音问答，统一文字输入。新工作分支 `fix/assistant-text-only-input-20261215` 移除 Assistant 对话页录音控件、录音器实例、麦克风权限请求、录音状态/临时文件和 Cloud Audio dispatch；文字与既有图片附件保留。旧音频数据/DTO/历史读取兼容不删除；不触碰其它页面/媒体能力、模型资产或数据库 schema。
+- **验收：** Widget 测试覆盖 Assistant composer 无录音控件、文字输入仍启用、发送有效；图片路径仍有既有回归；Cloud Audio Task 不再从 Assistant 启动，内部遗留 audio attachment fail-closed。最终以精确 PR HEAD CI + 8054 Find N2 真机复测为准。
+- **清理：** 据用户报告，本地已合并分支列表仅 master，无待删分支；本轮临时 worktree/测试音频/XML/任务目录已清理，TRACE 已关闭。铃声通道调试期可能到 16/16，原值未知，不声称已精确恢复。
+
+
+## 247. 2026-12-15 Find N2 8053 已安装后的 8054 无损验收准备
+
+- **版本：** 唯一版本源 `pubspec.yaml` 从 `2.0.0+8053` 提升为 `2.0.0+8054`，同步 README、版本规范和既有版本源契约测试。versionName、applicationId、signer、数据库 schema、Token、E4B、EmbeddingGemma、授权与 ACTIVE generation 均不变。8054 仅为 PREPARATION / NOT RELEASED。
+- **范围：** 8054 验收仅验证 Assistant 文字输入、原有图片输入、文本回答 V1 协议/展示/持久化、历史兼容和数据无损；语音问答已按用户决定关闭，不再列为需要恢复/调优的功能。
+- **放行：** 当前文字输入修复 PR 精确 HEAD 五项门禁全部 SUCCESS 并合并；最终 master Push Flutter、Android arm64/JVM、Fork License 全部 SUCCESS；本机只读核验设备 versionCode 8053、原 Debug signer、生产 Key Ring、Token 和模型身份后，才允许本地构建并 `adb install -r` 8054。
+- **禁止：** 不卸载、不清数据、不换 signer、不重导 Token/模型、不删除 ACTIVE=6801，不安装 Actions ABI 验证 APK。
+
+
+## 248. 2026-12-15 Assistant 约 75 秒响应时间证据缺口与处理
+
+- **现有证据：** 8052 报告 E4B `NATIVE_INFERENCE` 约 80.1 秒，D5 报告推理约 76–95 秒；8053 报告 Assistant 实际运行后端 CPU。未报告保存的 `preferredBackend`、GPU fallback reason 和完整阶段耗时。
+- **索引边界：** 现有完整模型方案 §21 要求本轮答复结束后才启动 Embedding 下载/索引构建；故不能仅以索引历史耗时解释当前回合约 75 秒等待。
+- **下一动作：** 本地只读采集同一 trace 的 INPUT / ROUTE / RETRIEVAL / MODEL_INPUT / NATIVE_INFERENCE / FINAL_RENDER 耗时、Native backend、preferredBackend、backendFallbackReason、KV token observation；使用同一文字、同一上下文在现有 GPU/CPU 设置间可逆 A/B，并恢复原偏好。没有采样的指标保持 UNKNOWN。
+- **性能边界：** 保留 E4B、FLOAT32 GPU 正确性保护、当前输出/上下文/证据、V1 结构化校验、重复输出门禁、no-replay 与历史兼容。不得缩小模型、减少输出、删证据或放宽校验来制造表面提速。若需要 CPU thread / LiteRT-LM / MTP 代码优化，先验证锁定 API、JSON constrained decoding 兼容和设备质量，再建立独立实现批次。
+
+## 249. 2026-12-15 固定 E4B MTP 无损解码优化（PR #898）
+
+- **基线/范围：** PR #898 原在 master `2cce23f4e7d176d63da3bc7247cabf5a6f17c859` 上升级 Android LiteRT-LM 到 0.20.1，为固定 Gemma 4 E4B Engine 的 CPU/GPU/GPU fallback/CPU 恢复路径全部设置 MTP；不修改 E4B/Embedding 模型文件、数据库、授权、用户设置或云端路径。分支已合入 `origin/master@cb18d2af1229bef819146404526777632868437e`。
 - **固定质量参数：** `SpeculativeDecodingMode.ON` 且 `lenience=0.0f`。任何正值都会改变输出采样分布，禁止为了速度增加接受宽容度。EmbeddingGemma 2 不启用 MTP。
+- **版本核实：** `0.20.2` 只有 GitHub tag，无 Android AAR（Google Maven metadata 最新为 0.20.1，Central 404）；构建锁定 `litertlm-android:0.20.1` 是唯一可解析的 0.20.x 选择。AAR 反编译确认 `EngineConfig(..., speculativeDecodingConfig)` 与 `SpeculativeDecodingConfig(mode, lenience)` 签名存在。
 - **架构：** MainActivity 仍是唯一 E4B Engine/Conversation 所有者；LocalAiMtpPolicy 只返回固定配置，不调用推理接口。JDK 17 JVM 测试只验证纯标量 `enabled` / `acceptanceLenience`，LiteRT-LM 配置对象仅在真实 Engine 创建时构造，避免 CI 单测直接加载新版 runtime 类。
+- **配置生效语义：** v0.20.1 `Engine.kt` 将 `engineConfig.speculativeDecodingConfig` 直接传入 `nativeCreateEngine`；Conversation 层未设置该字段时为 null，不覆盖 Engine 级配置。因此全部既有 Conversation 共享同一 MTP 设置。
 - **首次门禁失败及修复：** 原 JVM 测试直接读取 LiteRT-LM 0.20.1 Config 对象，触发 `UnsupportedClassVersionError`；Dart 架构审计未将配置专用 helper 纳入窄白名单。修复为延迟构造 EngineConfig，并在审计中对白名单 helper 保持 no Engine/Conversation/sendMessage 约束。
-- **兼容性依据：** LiteRT-LM v0.19.0 release notes 声明 accelerated logit masking 支持 MTP-enabled constrained decoding；Android 0.20.1 是当前所用依赖。项目原先针对 0.18.0 的 MTP OFF 限制由该版本升级和配置兼容依据覆盖，但仍以当前精确 HEAD CI 及 Find N2 实测作为放行条件。
+- **兼容性依据：** LiteRT-LM v0.19.0 release notes 声明 accelerated logit masking 支持 MTP-enabled constrained decoding；Android 0.20.1 是当前所用依赖。`ResponseFormat.json` 调用点、V1 Codec/Adapter 与 fail-closed 校验未改动。项目原先针对 0.18.0 的 MTP OFF 限制由该版本升级和配置兼容依据覆盖，但仍以当前精确 HEAD CI 及 Find N2 实测作为放行条件。
 - **未宣称：** MTP 仅降低 decode 成本，不保证总响应时间同比缩短。Find N2 的实际加速、PSS/RSS、热稳定性、结构化输出与引用正确性仍为 `MISSING / UNKNOWN`，不得宣称 75 秒问题已解决。
 - **设备门槛：** 8054 或后续版本按原签名 `adb install -r` 后，采集首 token/TTFT、prefill、decode、总 Native inference、峰值 PSS/RSS、电池与热区温度，并验证多轮 V1 结构化文本正确持久化；不删除 Token、E4B、EmbeddingGemma 或 ACTIVE generation 6801。

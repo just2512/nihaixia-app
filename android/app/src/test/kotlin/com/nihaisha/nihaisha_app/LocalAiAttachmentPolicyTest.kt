@@ -3,9 +3,18 @@ package com.nihaisha.nihaisha_app
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalAiAttachmentPolicyTest {
+    @Test
+    fun assistantAcceptsImageAttachmentsOnly() {
+        assertTrue(LocalAiAttachmentPolicy.supportsAttachmentType("image"))
+        assertFalse(LocalAiAttachmentPolicy.supportsAttachmentType("audio"))
+        assertFalse(LocalAiAttachmentPolicy.supportsAttachmentType("video"))
+    }
+
     private val cacheRoot = File.separator + "app" + File.separator + "cache"
     private val validPath = cacheRoot + File.separator + "local-ai" + File.separator + "input.wav"
 

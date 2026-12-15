@@ -331,11 +331,11 @@ class LocalAiService {
     String? sessionStateContext,
     int? sessionStateConversationId,
   }) async {
-    if (attachmentType != 'image' && attachmentType != 'audio') {
+    if (attachmentType != 'image') {
       throw ArgumentError.value(
         attachmentType,
         'attachmentType',
-        '只支持 image 或 audio',
+        '语音问答已关闭；附件请求只支持图片，问题请使用文字输入。',
       );
     }
     final normalizedPath = path.trim();
