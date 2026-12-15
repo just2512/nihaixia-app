@@ -202,7 +202,6 @@ class LocalAiInterviewScreen extends StatefulWidget {
     this.testCloudTextReasoningDispatcher,
     this.testCloudMediaTaskSelection,
     this.testCloudImageAttachmentDispatcher,
-    this.testCloudAudioAttachmentDispatcher,
     this.initialUserMessage,
     this.autoSendInitialMessage = false,
     this.resolveContextualKnowledgeEntry = false,
@@ -852,8 +851,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     if (_attachmentBusy ||
         _modelControlBusy ||
         _sending ||
-        _extracting ||
-        _audioPath != null) {
+        _extracting) {
       return;
     }
     final fromGallery = await _showTonguePhotoSourceSheet();
@@ -11436,10 +11434,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     final cloudTextCannotSendTools =
         _cloudTextSelected && _assistantMode == AssistantMode.tools;
     final cloudMediaAttachmentReady =
-        (_imagePath != null && _cloudImageRuntimeReady) ||
-            (_audioPath != null && _cloudAudioRuntimeReady);
+        _imagePath != null && _cloudImageRuntimeReady;
     final cloudTextHasAttachment = _cloudTextSelected &&
-        (_imagePath != null || _audioPath != null) &&
+        _imagePath != null &&
         !cloudMediaAttachmentReady;
     final showTcmLearningDisclaimer =
         _assistantMode == AssistantMode.consultation ||
