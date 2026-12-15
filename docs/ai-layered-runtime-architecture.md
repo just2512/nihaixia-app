@@ -848,3 +848,12 @@ After deterministic ROUTE selection, the assistant records start/completion/fail
 ### 10.16 Native inference exception metadata in opt-in TRACE
 
 For a Local assistant turn that fails at the Dart MethodChannel boundary with `PlatformException`, the NATIVE_INFERENCE event may retain the original Native `code` and normalized `message` in separate optional fields. The stable `error_code` remains `NATIVE_CALL_FAILED`, and execution status remains UNKNOWN. The message is control-character/whitespace normalized and capped at 512 characters. Capture occurs only when the existing Debug-only recorder is explicitly enabled; storage remains local, bounded and never auto-uploaded. This adds observability only: inference, memory exclusivity, authorization, backend selection, fallback, retries, indexing and retrieval semantics are unchanged.
+
+
+### 10.17 2026-12-15 Fixed E4B MTP stays inside the Native reasoning boundary
+
+- The single Native `MainActivity` remains the only owner of E4B `Engine` / `Conversation` creation and inference. `LocalAiMtpPolicy` is configuration-only; it cannot create an Engine, Conversation, send a message, or own a second runtime.
+- Every fixed E4B Engine configuration (CPU, GPU and existing fallback) uses LiteRT-LM 0.20.1 speculative decoding MTP `ON` with `lenience=0.0f`. This does not apply to the fixed EmbeddingGemma 2 runtime.
+- `lenience=0` preserves the original sampling distribution. Any positive lenience is prohibited because it accepts draft tokens that may differ from the verifier distribution.
+- Existing `ResponseFormat.json`, ReasoningResponse V1 codec/adapter, evidence allowlists, citation/provenance checks, UNKNOWN/no-replay and authorization gate remain unchanged. MTP must not bypass or relax any response gate.
+- This is an internal decode optimization, not a user-facing model/backend choice. Device timing, memory, temperature and multi-turn quality remain LOCAL ONLY until Find N2 trace evidence is recorded.
