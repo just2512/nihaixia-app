@@ -73,7 +73,7 @@
 
 | 领域 | 当前可复用代码/事实 | 当前不能宣称的能力 |
 |---|---|---|
-| 本地生成模型 | LocalAiService；Android MainActivity Native Engine；LiteRT-LM 0.18.0；Gemma 4 E4B 固定模型文件、SHA-256 导入校验和 GPU/CPU 偏好 | E4B 已支持通用 Embedding/Reranker；本地模型运行时可直接装载任意文件 |
+| 本地生成模型 | LocalAiService；Android MainActivity Native Engine；LiteRT-LM 0.20.1；Gemma 4 E4B 固定模型文件、SHA-256 导入校验和 GPU/CPU 偏好；E4B 固定启用 MTP、lenience=0.0 | E4B 不因此承担 Embedding/Reranker；本地模型运行时不可任意装载用户模型 |
 | 模型设置 | SettingsScreen、SettingsRepository、LocalAiBackendSettingsTile；现有设置保存到 nihaisha.db 的 user_settings 键值表 | 已有 Provider 管理、模型注册表、任务模型选择或云端凭证库 |
 | 授权 | EntitlementService、EntitlementSnapshot、AiModelAccessPlatform、Android AiModelAccessGate | 云端 HTTP 已被统一 Gateway 门禁保护；用户 AI 总开关已接入所有本地/云端任务 |
 | 知识召回 | AssistantKnowledgeContextBuilder、CandidateEvidence、MultiSourceEvidencePipeline | 已有向量索引、Embedding 模型调用或增量索引生成 |
@@ -875,3 +875,15 @@ E4B 与 EmbeddingGemma 2 是本地唯一模型资产。不得让用户选择本�
 - This is a fail-closed prompt-budget correction only. It adds no model, tokenizer, provider, setting, database schema, history migration, automatic retry, or UI surface. It does not claim the full prompt fits solely because retrieved evidence was bounded: fixed system instruction, SessionState and structured protocol still require actual Find N2 token TRACE to validate.
 - Regression tests cover: unknown live-token observation omits appended RAG evidence; unknown model metadata uses the 4096 enforced fallback when live KV count is observed; a model-declared window below 1024 is not enlarged.
 - Device acceptance remains MISSING until Find N2 captures the actual live `getTokenCount()` observation and validates Local E4B structured text input without `INVALID_ARGUMENT`. No CI-only result may be promoted to a device PASS.
+
+
+## 29. 2026-12-15 固定 Gemma 4 E4B 的无损 MTP 解码
+
+- **范围：** 仅对 App 固定的 Gemma 4 E4B Native Engine 启用 LiteRT-LM Multi-Token Prediction（MTP）。EmbeddingGemma 2 不启用；不增加模型文件、模型选择项、用户设置或新的推理路径。
+- **版本：** Android 锁定依赖从 LiteRT-LM 0.18.0 升到 0.20.1。MTP 的受约束解码兼容性以 LiteRT-LM v0.19+ 的 accelerated logit masking 支持为准；GPU constrained decoding 的 release note 明确声明支持 MTP。当前 E4B Structured JSON 请求合同保持不变。
+- **质量边界：** `SpeculativeDecodingMode.ON`；`lenience=0.0f` 固定，不允许正值。LiteRT-LM 对 `c=0` 的定义为输出 token 仍服从原模型采样分布；任何 `c>0` 会改变采样分布，违反本项目不降质量要求。不得为了速度提高 lenience。
+- **覆盖范围：** CPU、GPU 及既有 GPU fallback 创建的每一个 E4B Engine 都应用同一固定配置；不得影响 Embedding runtime。配置只在 MainActivity 创建 Engine 时构造，测试策略使用纯标量，避免让 JDK 17 单测直接加载 LiteRT-LM 新版本类型。
+- **性能目标：** MTP 是 decode 加速，不承诺减少 prefill 时间或把整轮 75 秒延迟按同等比例缩短。设备 TRACE 必须分别记录 prompt/prefill、decode、总 Native inference、首次与后续轮次耗时，不能只看总耗时。
+- **设备安全：** Find N2 当前 CPU 推理 PSS/RSS 已有高位历史记录。8054 必须实测 MTP 开启后的峰值 PSS/RSS、可用内存、热区/电池温度、多轮输出结构/引用校验及崩溃情况。若资源回归或结构化输出通过率下降，保持失败状态并回退 MTP 配置，不得放宽响应校验。
+- **回滚：** MTP 是 EngineConfig 开关，可在不迁移用户数据、不修改模型资产/数据库的情况下关闭；LiteRT-LM 版本是否回退必须单独通过 CI 和模型兼容性验证，不以直接降依赖代替验收。
+- **验收状态：** 当前代码配置和 JVM/Flutter CI 只证明固定设置及编译合同。Find N2 MTP 实际加速、内存和热稳定性在设备 TRACE 完成前均为 `MISSING / UNKNOWN`，不得宣称 75 秒问题已解决。
