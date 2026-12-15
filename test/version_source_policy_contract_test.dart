@@ -112,7 +112,7 @@ void main() {
   });
 
 
-  test('Find N2 8052 installation uses 8053 as the next no-loss candidate', () {
+  test('Find N2 8053 installation uses 8054 as the next no-loss candidate', () {
     final pubspec = File('$root/pubspec.yaml').readAsStringSync();
     final handoff = File('$root/docs/local-real-device-acceptance-handoff.md')
         .readAsStringSync();
@@ -128,8 +128,8 @@ void main() {
       r'\| 下一次 Release 构建版本 \| \*\*([^*]+)\*\* \|',
     ).firstMatch(handoff)?.group(1);
 
-    expect(installedVersion, '2.0.0+8052');
-    expect(nextVersion, '2.0.0+8053');
+    expect(installedVersion, '2.0.0+8053');
+    expect(nextVersion, '2.0.0+8054');
     expect(sourceVersion, nextVersion);
   });
 
