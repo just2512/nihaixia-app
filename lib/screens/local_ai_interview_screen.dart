@@ -12,7 +12,6 @@ import 'package:share_plus/share_plus.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:record/record.dart';
 import '../services/local_ai_service.dart';
 import '../services/local_ai_transcript_restore_policy.dart';
 import '../services/ai_trace.dart';
@@ -117,54 +116,6 @@ bool _needsTcmKnowledgeForTool(AssistantMode mode, String toolId) =>
 String _tcmToolKnowledgeQuery(String userText, AssistantToolDefinition tool) =>
     '${userText.trim()} ${tool.title}';
 
-abstract interface class LocalAiAudioRecorder {
-  Future<bool> hasPermission();
-  Future<void> start(RecordConfig config, {required String path});
-  Future<String?> stop();
-  Future<void> dispose();
-}
-
-/// File-system boundary for validating a completed recording before it can
-/// be attached to a consultation message.
-abstract interface class LocalAiRecordingFileInspector {
-  /// Returns null when the path does not resolve to an existing file.
-  Future<int?> sizeBytes(String path);
-}
-
-/// Path-based adapter for deterministic camera and Android lost-result tests.
-abstract interface class LocalAiImagePicker {
-  Future<String?> pickCameraImagePath();
-  Future<String?> pickGalleryImagePath();
-  Future<String?> retrieveLostImagePath();
-}
-
-class _IoLocalAiRecordingFileInspector
-    implements LocalAiRecordingFileInspector {
-  @override
-  Future<int?> sizeBytes(String path) async {
-    final file = File(path);
-    if (!await file.exists()) return null;
-    return file.length();
-  }
-}
-
-class _PluginLocalAiAudioRecorder implements LocalAiAudioRecorder {
-  final AudioRecorder _recorder = AudioRecorder();
-
-  @override
-  Future<bool> hasPermission() => _recorder.hasPermission();
-
-  @override
-  Future<void> start(RecordConfig config, {required String path}) =>
-      _recorder.start(config, path: path);
-
-  @override
-  Future<String?> stop() => _recorder.stop();
-
-  @override
-  Future<void> dispose() => _recorder.dispose();
-}
-
 class _PluginLocalAiImagePicker implements LocalAiImagePicker {
   final ImagePicker _picker = ImagePicker();
 
@@ -230,8 +181,6 @@ class LocalAiInterviewScreen extends StatefulWidget {
     super.key,
     this.service,
     this.isActive = true,
-    this.audioRecorder,
-    this.recordingFileInspector,
     this.imagePicker,
     this.attachmentStore,
     this.conversationStore,
@@ -272,12 +221,6 @@ class LocalAiInterviewScreen extends StatefulWidget {
   /// Whether the root navigation currently exposes this retained screen.
   /// Returning to the AI tab rechecks Native readiness without reloading E4B.
   final bool isActive;
-
-  /// Optional recorder adapter for deterministic recording lifecycle tests.
-  final LocalAiAudioRecorder? audioRecorder;
-
-  /// Optional file inspector to isolate recording lifecycle tests from disk IO.
-  final LocalAiRecordingFileInspector? recordingFileInspector;
 
   /// Optional camera/recovery adapter for deterministic attachment lifecycle tests.
   final LocalAiImagePicker? imagePicker;
@@ -431,19 +374,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   late final LocalAiService _service;
   late final LocalAiImagePicker _imagePicker;
   late final LocalAiAttachmentStore _attachmentStore;
-  late final LocalAiAudioRecorder _audioRecorder;
-  late final LocalAiRecordingFileInspector _recordingFileInspector;
-  Timer? _recordingTimer;
   String? _imagePath;
-  String? _audioPath;
-  bool _recording = false;
-  bool _recordingBusy = false;
   // Lost-camera-result recovery runs during initialization. Keep all
   // attachment-sensitive actions locked until it has completed.
   bool _attachmentBusy = true;
-  bool _recorderMayBeActive = false;
-  String? _activeRecordingPath;
-  Future<void> _recorderOperation = Future<void>.value();
   final TextEditingController _inputController = TextEditingController();
   late final ScrollController _scrollController =
       widget.sheetScrollController ?? ScrollController();
@@ -642,9 +576,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     _service = widget.service ?? LocalAiService();
     _imagePicker = widget.imagePicker ?? _PluginLocalAiImagePicker();
     _attachmentStore = widget.attachmentStore ?? LocalAiAttachmentStore();
-    _audioRecorder = widget.audioRecorder ?? _PluginLocalAiAudioRecorder();
-    _recordingFileInspector =
-        widget.recordingFileInspector ?? _IoLocalAiRecordingFileInspector();
     final initialPrompt = widget.initialPrompt?.trim();
     if (initialPrompt != null && initialPrompt.isNotEmpty) {
       _inputController.text = initialPrompt;
@@ -1048,181 +979,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       if (mounted) setState(() => _attachmentBusy = false);
     }
   }
-  Future<void> _startRecording() {
-    if (_attachmentBusy ||
-        _modelControlBusy ||
-        _extracting ||
-        _sending ||
-        _imagePath != null ||
-        _audioPath != null ||
-        _recording ||
-        _recordingBusy ||
-        _recorderMayBeActive) {
-      return Future<void>.value();
-    }
-    setState(() => _recordingBusy = true);
-    final operation = _startRecordingInternal();
-    _recorderOperation = operation;
-    return operation;
-  }
-
-  Future<void> _startRecordingInternal() async {
-    try {
-      if (!await _audioRecorder.hasPermission()) {
-        if (!mounted) return;
-        setState(() {
-          _recordingBusy = false;
-          _error = '需要麦克风权限才能录制语音。';
-        });
-        return;
-      }
-      final path = await _attachmentStore.createRecordingPath(
-        extension: '.wav',
-      );
-      _activeRecordingPath = path;
-      await _audioRecorder.start(
-        const RecordConfig(
-          encoder: AudioEncoder.wav,
-          sampleRate: 16000,
-          numChannels: 1,
-        ),
-        path: path,
-      );
-      _recorderMayBeActive = true;
-      if (!mounted) {
-        final stoppedPath = await _audioRecorder.stop();
-        _recorderMayBeActive = false;
-        _activeRecordingPath = null;
-        await _deleteCachedAttachments([stoppedPath, path]);
-        return;
-      }
-      setState(() {
-        _recording = true;
-        _recordingBusy = false;
-        _audioPath = null;
-        _error = null;
-      });
-      _recordingTimer?.cancel();
-      _recordingTimer = Timer(
-        const Duration(seconds: 30),
-        _stopRecording,
-      );
-    } on PlatformException catch (error) {
-      final failedPath = _activeRecordingPath;
-      _activeRecordingPath = null;
-      await _deleteCachedAttachments([failedPath]);
-      if (!mounted) return;
-      setState(() {
-        _recordingBusy = false;
-        _error = error.message ?? '无法开始录音';
-      });
-    } catch (error) {
-      final failedPath = _activeRecordingPath;
-      _activeRecordingPath = null;
-      await _deleteCachedAttachments([failedPath]);
-      if (!mounted) return;
-      setState(() {
-        _recordingBusy = false;
-        _error = '录音启动失败：$error';
-      });
-    }
-  }
-
-  Future<void> _stopRecording() {
-    if (!_recording || _recordingBusy) return Future<void>.value();
-    _recordingTimer?.cancel();
-    _recordingTimer = null;
-    setState(() {
-      _recording = false;
-      _recordingBusy = true;
-    });
-    final operation = _stopRecordingInternal();
-    _recorderOperation = operation;
-    return operation;
-  }
-
-  Future<void> _stopRecordingInternal() async {
-    String? expectedPath;
-    String? stoppedPath;
-    try {
-      expectedPath = _activeRecordingPath;
-      stoppedPath = await _audioRecorder.stop();
-      _recorderMayBeActive = false;
-      _activeRecordingPath = null;
-      if (!mounted) {
-        await _deleteCachedAttachments([stoppedPath, expectedPath]);
-        return;
-      }
-      final fileSize = stoppedPath == null
-          ? null
-          : await _recordingFileInspector.sizeBytes(stoppedPath);
-      if (fileSize == null || fileSize <= 0) {
-        await _deleteCachedAttachments([stoppedPath, expectedPath]);
-        if (!mounted) return;
-        setState(() {
-          _recordingBusy = false;
-          _error = '没有生成有效录音，请重试。';
-        });
-        return;
-      }
-      if (fileSize > 15 * 1024 * 1024) {
-        await _deleteCachedAttachments([stoppedPath]);
-        if (!mounted) return;
-        setState(() {
-          _recordingBusy = false;
-          _error = '录音文件超过 15 MB，请缩短语音后重录。';
-        });
-        return;
-      }
-      setState(() {
-        _recordingBusy = false;
-        _audioPath = stoppedPath;
-        _error = null;
-      });
-    } on PlatformException catch (error) {
-      _handleRecordingStopError(
-        error.message ?? error.code,
-        expectedPath: expectedPath,
-        stoppedPath: stoppedPath,
-      );
-    } catch (error) {
-      _handleRecordingStopError(
-        error.toString(),
-        expectedPath: expectedPath,
-        stoppedPath: stoppedPath,
-      );
-    }
-  }
-
-  void _handleRecordingStopError(
-    String details, {
-    required String? expectedPath,
-    required String? stoppedPath,
-  }) {
-    final recorderStillActive = _recorderMayBeActive;
-    if (!recorderStillActive) {
-      // Recorder.stop() already succeeded; this is a post-stop file error.
-      // Do not show a stop-retry control for a recorder that is no longer active.
-      unawaited(_deleteCachedAttachments([stoppedPath, expectedPath]));
-    }
-    if (!mounted) return;
-    setState(() {
-      _recording = recorderStillActive;
-      _recordingBusy = false;
-      _error = recorderStillActive
-          ? '录音停止失败，录音可能仍在继续。请再次点击“停止录音”重试。（$details）'
-          : '录音已停止，但读取录音文件失败，未添加为附件。请重新录制。（$details）';
-    });
-  }
   void _discardAttachment() {
     if (_attachmentBusy || _modelControlBusy || _sending) return;
-    final paths = <String?>[_imagePath, _audioPath];
+    final imagePath = _imagePath;
     setState(() {
       _imagePath = null;
-      _audioPath = null;
       _error = null;
     });
-    unawaited(_deleteCachedAttachments(paths));
+    unawaited(_deleteCachedAttachments([imagePath]));
   }
 
   Future<LocalAiModelStatus?> _readNativeStatus() async {
@@ -11710,40 +11474,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     });
   }
 
-  Future<void> _disposeRecorder(Iterable<String?> pendingAttachments) async {
-    final paths = <String?>[
-      ...pendingAttachments,
-      _activeRecordingPath,
-    ];
-    try {
-      await _recorderOperation;
-    } catch (_) {
-      // Continue teardown even if the pending start/stop failed.
-    }
-    if (_recording || _recorderMayBeActive) {
-      try {
-        paths.add(await _audioRecorder.stop());
-        _recorderMayBeActive = false;
-      } catch (_) {
-        // Dispose still releases any remaining native recorder resources.
-      }
-    }
-    try {
-      await _audioRecorder.dispose();
-    } catch (_) {
-      // Do not leak an asynchronous exception during widget teardown.
-    }
-    _activeRecordingPath = null;
-    await _deleteCachedAttachments(paths);
-  }
-
   @override
   void dispose() {
-    _recordingTimer?.cancel();
-    final pendingAttachments = _sending
-        ? const <String?>[]
-        : <String?>[_imagePath, _audioPath];
-    unawaited(_disposeRecorder(pendingAttachments));
+    if (!_sending && _imagePath != null) {
+      unawaited(_deleteCachedAttachments([_imagePath]));
+    }
     _aiRuntimeAccessCoordinator?.removeListener(_handleAiRuntimeAccessChanged);
     _cloudReasoningAppRuntime?.dispose();
     _cloudEmbeddingAppRetrieval?.dispose();
