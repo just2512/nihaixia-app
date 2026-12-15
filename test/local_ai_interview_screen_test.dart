@@ -1526,42 +1526,6 @@ void main() {
   );
 
   testWidgets(
-    'assistant chat exposes text input but no voice recording controls',
-    (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          home: LocalAiInterviewScreen(
-            conversationStore: _store,
-            service: _TextSendService(),
-          ),
-        ),
-      );
-      await _pumpUntilFoundWithIo(tester, find.byType(TextField));
-
-      expect(find.byTooltip('录制语音（最长 30 秒）'), findsNothing);
-      expect(find.byTooltip('停止录音'), findsNothing);
-      expect(find.text('正在录音，最长 30 秒…'), findsNothing);
-      expect(find.textContaining('语音已录制'), findsNothing);
-      expect(tester.widget<TextField>(find.byType(TextField).first).enabled, isTrue);
-
-      await tester.enterText(find.byType(TextField).first, '请用文字回答这个问题');
-      await tester.pump();
-      expect(
-        tester
-            .widget<IconButton>(
-              find.ancestor(
-                of: find.byTooltip('发送'),
-                matching: find.byType(IconButton),
-              ),
-            )
-            .onPressed,
-        isNotNull,
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
-
-  testWidgets(
     'App knowledge-base EmbeddingGemma receives only the current user turn, not earlier conversation history',
     (tester) async {
       const previousTurn = '之前我们聊过天气和行程';
@@ -1644,6 +1608,11 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+
+      expect(find.byTooltip('录制语音（最长 30 秒）'), findsNothing);
+      expect(find.byTooltip('停止录音'), findsNothing);
+      expect(find.text('正在录音，最长 30 秒…'), findsNothing);
+      expect(find.textContaining('语音已录制'), findsNothing);
 
       await tester.enterText(
         find.byType(TextField),
