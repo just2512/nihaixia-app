@@ -18,9 +18,7 @@ import 'package:nihaisha_app/models/ai_evidence.dart';
 import 'package:nihaisha_app/models/ai_local_model_asset.dart';
 import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_cloud_image_request.dart';
-import 'package:nihaisha_app/models/ai_cloud_audio_request.dart';
 import 'package:nihaisha_app/services/ai_openai_responses_image_adapter.dart' show AiCloudImageResponse;
-import 'package:nihaisha_app/services/ai_openai_responses_audio_adapter.dart' show AiCloudAudioResponse;
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/models/reasoning_response.dart';
@@ -306,61 +304,6 @@ class _NoopLocalAiAudioRecorder implements LocalAiAudioRecorder {
 
   @override
   Future<void> dispose() async {}
-}
-
-class _FailOnceStopRecorder implements LocalAiAudioRecorder {
-  _FailOnceStopRecorder({this.failFirstStop = true});
-
-  final bool failFirstStop;
-  int stopCalls = 0;
-  String? _path;
-
-  @override
-  Future<bool> hasPermission() async => true;
-
-  @override
-  Future<void> start(RecordConfig config, {required String path}) async {
-    _path = path;
-  }
-
-  @override
-  Future<String?> stop() async {
-    stopCalls += 1;
-    if (failFirstStop && stopCalls == 1) {
-      throw PlatformException(
-        code: 'STOP_FAILED',
-        message: '模拟录音停止失败',
-      );
-    }
-    return _path;
-  }
-
-  @override
-  Future<void> dispose() async {}
-}
-
-class _ThrowingRecordingFileInspector
-    implements LocalAiRecordingFileInspector {
-  @override
-  Future<int?> sizeBytes(String path) async {
-    throw StateError('模拟停止后文件读取失败');
-  }
-}
-
-class _ValidRecordingFileInspector
-    implements LocalAiRecordingFileInspector {
-  @override
-  Future<int?> sizeBytes(String path) async => 4;
-}
-
-class _FakeRecordingAttachmentStore extends LocalAiAttachmentStore {
-  _FakeRecordingAttachmentStore(this.path);
-
-  final String path;
-
-  @override
-  Future<String> createRecordingPath({String extension = '.wav'}) async =>
-      path;
 }
 
 Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
