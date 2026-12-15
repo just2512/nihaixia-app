@@ -1650,4 +1650,30 @@ void main() {
 
   });
 
+  group('LocalAiService assistant voice-input disable policy', () {
+    test('rejects audio attachment before invoking Native', () async {
+      var nativeCalls = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        nativeCalls += 1;
+        throw StateError('Native must not receive audio attachments');
+      });
+
+      await expectLater(
+        LocalAiService().sendReasoningAttachmentMessageWithTrace(
+          '请转写这段语音',
+          attachmentType: 'audio',
+          path: '/app/cache/local-ai/test.wav',
+          conversationId: 17,
+          requestId: '0123456789abcdef0123456789abcdef',
+          context: '',
+          reasoningContext: '',
+          traceId: 'abcdefabcdefabcdefabcdefabcdefab',
+        ),
+        throwsArgumentError,
+      );
+
+      expect(nativeCalls, 0);
+    });
+  });
+
 }
