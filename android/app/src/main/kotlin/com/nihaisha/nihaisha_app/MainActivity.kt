@@ -1572,32 +1572,18 @@ class MainActivity : FlutterActivity() {
             currentConversationTokens = observedConversationTokensForBudget(),
             additionalReservedTokens = 512
         )
-        val contents = when (attachmentType) {
-            "image" -> {
-                val image = requireCachedInput(path, "照片")
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(image.absolutePath, bounds)
-                LocalAiImagePolicy.validationError(bounds.outWidth, bounds.outHeight)?.let { error ->
-                    throw IllegalArgumentException(error)
-                }
-                Contents.of(
-                    Content.ImageFile(image.absolutePath),
-                    Content.Text(prepared.modelInput)
-                )
-            }
-            "audio" -> {
-                val audio = requireCachedInput(path, "录音")
-                LocalAiWavPolicy.validationError(audio)?.let { error ->
-                    throw IllegalArgumentException(error)
-                }
-                Contents.of(
-                    Content.AudioFile(audio.absolutePath),
-                    Content.Text(prepared.modelInput)
-                )
-            }
-            else -> throw IllegalArgumentException("INVALID_ATTACHMENT_TYPE")
+        require(attachmentType == "image") { "AI_AUDIO_INPUT_DISABLED" }
+        val image = requireCachedInput(path, "照片")
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(image.absolutePath, bounds)
+        LocalAiImagePolicy.validationError(bounds.outWidth, bounds.outHeight)?.let { error ->
+            throw IllegalArgumentException(error)
         }
-        val attachmentLabel = if (attachmentType == "image") "照片" else "录音"
+        val contents = Contents.of(
+            Content.ImageFile(image.absolutePath),
+            Content.Text(prepared.modelInput)
+        )
+        val attachmentLabel = "照片"
         val historyUserText = "【此前发送过" + attachmentLabel + "附件】\n" + text
         conversationContainsEphemeralContext = true
         val rawReply = try {
