@@ -9034,7 +9034,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
       return;
     }
-    const String? audioPath = null;
     final cloudMediaAttachmentReady =
         imagePath != null && _cloudImageRuntimeReady;
     if (_sending ||
@@ -9042,7 +9041,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _recordingBusy ||
         (_statusUnknown && !cloudMediaAttachmentReady) ||
         (!_textRuntimeReady && !cloudMediaAttachmentReady) ||
-        (text.isEmpty && imagePath == null && audioPath == null)) {
+        (text.isEmpty && imagePath == null)) {
       return;
     }
 
@@ -9069,7 +9068,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
     final activeTcmTask = _tcmInterviewController;
     if (activeTcmTask?.canAnswer == true) {
-      if (imagePath != null || audioPath != null) {
+      if (imagePath != null) {
         await _traceRecorder.record(
           traceContext,
           stage: AiTraceStage.route,
@@ -9189,7 +9188,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingSavedCharts = _pendingSavedChartsArguments;
-    if (pendingSavedCharts != null && (imagePath != null || audioPath != null)) {
+    if (pendingSavedCharts != null && (imagePath != null)) {
       setState(() {
         _error = '命盘库选择和排盘类型确认只接受文字。请用文字补充，或发送“取消命盘查询”结束本次操作。';
       });
@@ -9290,7 +9289,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingShoushengDebt = _pendingShoushengDebtArguments;
-    if (pendingShoushengDebt != null && (imagePath != null || audioPath != null)) {
+    if (pendingShoushengDebt != null && (imagePath != null)) {
       setState(() {
         _error = '受生债查询需要文字出生资料和明确的查询体系。请用文字补充，或发送“取消受生债查询”结束本次操作。';
       });
@@ -9402,7 +9401,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingDream = _pendingDreamArguments;
-    if (pendingDream != null && (imagePath != null || audioPath != null)) {
+    if (pendingDream != null && (imagePath != null)) {
       setState(() {
         _error = '周公解梦需要文字描述梦境情节；请用文字补充，或发送“取消解梦”结束本次操作。';
       });
@@ -9507,7 +9506,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
     final pendingHuangdiSiji = _pendingHuangdiSijiArguments;
     if (pendingHuangdiSiji != null &&
-        (imagePath != null || audioPath != null)) {
+        (imagePath != null)) {
       setState(() {
         _error = '黄帝四季歌需要文字出生资料。请补充公历出生日期和当地钟表时间，或发送“取消四季歌”结束本次操作。';
       });
@@ -9619,7 +9618,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingChenggu = _pendingChengguArguments;
-    if (pendingChenggu != null && (imagePath != null || audioPath != null)) {
+    if (pendingChenggu != null && (imagePath != null)) {
       setState(() {
         _error = '称骨需要文字出生资料。请补充公历出生日期和当地钟表时间，或发送“取消称骨”结束本次操作。';
       });
@@ -9720,7 +9719,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingMeihua = _pendingMeihuaArguments;
-    if (pendingMeihua != null && (imagePath != null || audioPath != null)) {
+    if (pendingMeihua != null && (imagePath != null)) {
       setState(() {
         _error = '梅花起卦参数请用文字补充。数字起卦需提供两个正整数；时间或随机起卦请说明对应方式。也可以发送“取消起卦”结束本次操作。';
       });
@@ -9853,7 +9852,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingGuansha = _pendingGuanshaArguments;
-    if (pendingGuansha != null && (imagePath != null || audioPath != null)) {
+    if (pendingGuansha != null && (imagePath != null)) {
       setState(() {
         _error = '小儿关煞参数需要文字资料。请用文字补齐公历出生日期、出生时间、性别和可唯一识别的出生地点，或发送“取消关煞”结束本次测算。';
       });
@@ -9965,7 +9964,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingZiwei = _pendingZiweiArguments;
-    if (pendingZiwei != null && (imagePath != null || audioPath != null)) {
+    if (pendingZiwei != null && (imagePath != null)) {
       setState(() {
         _error = '紫微排盘需要文本出生资料。请用文字补齐公历出生日期、出生时间、性别和出生地点，或发送“取消紫微”结束本次排盘。';
       });
@@ -10070,7 +10069,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingBazi = _pendingBaziArguments;
-    if (pendingBazi != null && (imagePath != null || audioPath != null)) {
+    if (pendingBazi != null && (imagePath != null)) {
       setState(() {
         _error = '八字排盘需要文本出生资料。请先用文字补齐出生日期、时间、性别和出生地点，或发送“取消”结束本次排盘。';
       });
@@ -10171,7 +10170,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
     final pendingXiaoliuren = _pendingXiaoliurenArguments;
     if (pendingXiaoliuren != null &&
-        (imagePath != null || audioPath != null)) {
+        (imagePath != null)) {
       setState(() {
         _error = '小六壬起课需要文字资料。请用文字补齐公历日期、时辰和起课口径，或发送“取消小六壬”结束本次起课。';
       });
@@ -10283,7 +10282,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
     final pendingZiWu = _pendingZiWuArguments;
     if (pendingZiWu != null &&
-        (imagePath != null || audioPath != null)) {
+        (imagePath != null)) {
       setState(() {
         _error = '子午流注计算需要明确的公历日期和本地时刻，请用文字补充；也可以发送“取消子午流注”结束本次操作。';
       });
@@ -10392,7 +10391,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
     final pendingDosage = _pendingDosageArguments;
     if (pendingDosage != null &&
-        (imagePath != null || audioPath != null)) {
+        (imagePath != null)) {
       setState(() {
         _error = '经方换算只需要文字数值、单位和必要的度量标准；请用文字补充，或发送“取消剂量换算”结束本次操作。';
       });
@@ -10499,7 +10498,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
 
     final pendingYiJing = _pendingYiJingArguments;
-    if (pendingYiJing != null && (imagePath != null || audioPath != null)) {
+    if (pendingYiJing != null && (imagePath != null)) {
       setState(() {
         _error = '易经起卦参数请用文字补充；铜钱摇卦由 App 自动投掷，无需上传结果。也可以发送“取消易经起卦”结束本次操作。';
       });
@@ -10610,7 +10609,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     var effectiveMode = _assistantMode;
     if (text.isNotEmpty &&
         imagePath == null &&
-        audioPath == null &&
         !widget.contextualExplanationOnly) {
       ToolExecutionPlan? pendingExecutionPlan;
       var decision = AssistantConversationOrchestrator.resolve(
@@ -10965,7 +10963,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         );
       }
       persistenceRecorded = true;
-      await _deleteCachedAttachments([imagePath, audioPath]);
+      await _deleteCachedAttachments([imagePath]);
       final refreshedStatus = cloudRemoteTurn ? _status : await _readNativeStatus();
       if (!mounted) {
         await _traceRecorder.record(
@@ -11085,7 +11083,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
       final refreshedStatus = cloudRemoteTurn ? _status : await _readNativeStatus();
       if (!mounted) {
-        await _deleteCachedAttachments([imagePath, audioPath]);
+        await _deleteCachedAttachments([imagePath]);
         await _traceRecorder.record(
           traceContext,
           stage: AiTraceStage.finalRender,
@@ -11190,7 +11188,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
       final refreshedStatus = cloudRemoteTurn ? _status : await _readNativeStatus();
       if (!mounted) {
-        await _deleteCachedAttachments([imagePath, audioPath]);
+        await _deleteCachedAttachments([imagePath]);
         await _traceRecorder.record(
           traceContext,
           stage: AiTraceStage.finalRender,
