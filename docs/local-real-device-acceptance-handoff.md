@@ -1,8 +1,8 @@
 
-> **文档版本：** 2.3  
+> **文档版本：** 2.4  
 > **编制日期：** 2026-12-14  
 > **执行地点：** 本地 Windows + OPPO Find N2（PGU110）  
-> **当前状态：** **REMOTE CODE: #893 MERGED as a72cac594c4877c12a5e8e0e9859a334a59f5f7d; #895 OPEN (its current exact HEAD and CI are tracked on the PR); master@a72cac594c4877c12a5e8e0e9859a334a59f5f7d; Find N2 2.0.0+8052 no-loss upgrade PASS; audio REJECT pending 8053 device retest; index/continuation MISSING, D5 UNKNOWN, Cloud+Local Embedding MISSING; 8053 remains PREPARATION / NOT RELEASED until #895 gates + merge + final master Push CI PASS**
+> **当前状态：** **REMOTE CODE: #893 MERGED as a72cac594c4877c12a5e8e0e9859a334a59f5f7d; #895 MERGED as 7f35eb34c59ac8a3670e76790a363054345338a5; latest master includes the audio fix and 2.0.0+8053 version preparation; post-merge master Push Flutter / Android arm64-JVM CI is running and Fork License is SUCCESS; Find N2 2.0.0+8052 no-loss upgrade PASS; audio REJECT pending 8053 device retest; index/continuation MISSING, D5 UNKNOWN, Cloud+Local Embedding MISSING; 8053 remains PREPARATION / NOT RELEASED until current master Push CI is fully SUCCESS and device preflight passes**
 > **目标：** 汇总远端交付后的唯一设备验收入口。本文件是本地执行交接，不是修复任务，也不是实机通过报告。
 
 ---
@@ -14,7 +14,7 @@
 | 项目 | 当前核对值 | 执行要求 |
 |---|---|---|
 | 仓库 | **just2512/nihaixia-app** | 只从最新 master 构建 |
-| 构建基线 | **master@a72cac594c4877c12a5e8e0e9859a334a59f5f7d**（PR #893 已合并；8052 真机报告已登记；#895 正在准备 8053） | 8053 必须等 #895 合并后从最终最新 master 构建；须在最终 master SHA 上确认 Push Flutter、Android arm64/JVM、Fork License 均 SUCCESS。不得从 PR HEAD、旧 SHA 或 CI ABI 验证 APK 构建安装包 |
+| 构建基线 | **PR #893 与 #895 均已合并；#895 合并提交 `7f35eb34c59ac8a3670e76790a363054345338a5`** | 构建前重新读取最新 `origin/master` SHA；只从该 SHA 构建。该 SHA 对应的 Push Flutter、Android arm64/JVM、Fork License 必须全部 SUCCESS。不得从 PR HEAD、旧 SHA 或 CI ABI 验证 APK 构建安装包 |
 | 当前设备安装版本 | **2.0.0+8052** | 用户提供的 Find N2 实测：设备 b2b45b8f / PGU110；APK SHA-256 `8a87b17c50a8e3a559a3b2c3a518619a5c868fbd0dea22297d6e41fabd37a641`；signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`；8052 为本地 WSL 构建且安装后设备回拉 SHA 一致。构建前仍须重新只读核验设备版本、signer、Token 与模型 SHA |
 | 下一次 Release 构建版本 | **2.0.0+8053** | 当前设备已安装 8052；下一版本只递增 build number。#893 已合并；必须等 #895 合并且最终 master Push Flutter / Android arm64-JVM / Fork License 全部 SUCCESS，再用设备现有 Debug signer 本地构建 8053。禁止同号覆盖、降级、卸载或清数据 |
 | Android applicationId | **com.nihaisha.nihaisha_app** | 不得修改 |
@@ -1064,7 +1064,7 @@ The Native message is locally stored only, control characters removed, whitespac
 
 - **当前安装基线：** Find N2 / PGU110 已安装 `2.0.0+8052`，APK SHA-256 `8a87b17c50a8e3a559a3b2c3a518619a5c868fbd0dea22297d6e41fabd37a641`，signer SHA-256 `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`。Token、E4B、EmbeddingGemma、ACTIVE=6801 均须保持。
 - **下一包：** `2.0.0+8053`，versionName 仍是 2.0.0；只递增 versionCode，不改变 applicationId、签名、数据库 schema 或产品功能。该版本为 PREPARATION / NOT RELEASED。
-- **远端先决条件：** PR #893 已于 `a72cac594c4877c12a5e8e0e9859a334a59f5f7d` 合并。版本准备 PR #895 已同步到 `600517b47ea39613a32a57c85a44829bbdc4b67d`（master 为第一父提交、原版本分支为第二父提交，无强推；相对 master ahead 10 / behind 0，仅 6 个既定版本文件变化）。只有 #895 精确 HEAD 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License 全部 SUCCESS 且合并后，才可继续 8053 构建；最终 master Push Flutter、Android arm64/JVM、Fork License 也必须 SUCCESS。
+- **远端先决条件：** PR #893 已于 `a72cac594c4877c12a5e8e0e9859a334a59f5f7d` 合并；PR #895 已于 `7f35eb34c59ac8a3670e76790a363054345338a5` 合并。#895 精确 HEAD `7ff08d6e09b09a939c9a2b8bb2870fed2e336cd6` 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License 五项全部 SUCCESS。设备构建仍须重新读取当前最新 master SHA，并确认该 SHA 的 Push Flutter、Android arm64/JVM、Fork License 全部 SUCCESS。
 - **本地构建与覆盖：** 从最新 master fetch --prune 后构建，使用本机既有 Debug keystore 与匹配的生产 Key Ring。构建前只读核验设备 versionCode=8052、applicationId、signer、Token/模型 SHA；构建后核验 8053 APK 的 SHA、签名和 arm64-v8a；只执行 `adb install -r`。禁止卸载、清数据、重新导入模型或 Token、删除 ACTIVE generation。
 - **音频复测：** 用扬声器播放并录制“ 一二三四五，今天天气晴朗 ”，检查录音路径的 PCM WAV 采样率/声道/位深/数据大小，并确认 `attachmentResult.transcriptDraft` 与音源内容一致。不能只看 V1 JSON 合法；必须通过完整 Codec/Adapter、正常展示和历史持久化。若仍复读历史文本，保留一次性本地脱敏诊断证据，进一步区分录音采集、Native AudioFile 输入和 E4B 音频理解，禁止先放宽结构化校验。
 - **其他缺口：** D5 峰值内存/温度校准、D6 自然 BUILDING/断点续建、长上下文近 4096、Cloud 生成 + Local Embedding 仍须单独复测，不能因音频项通过而升级。
