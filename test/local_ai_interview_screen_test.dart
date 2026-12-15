@@ -1599,95 +1599,41 @@ void main() {
   );
 
   testWidgets(
-    're-enables stop after a recorder stop failure and accepts a successful retry',
+    'assistant chat exposes text input but no voice recording controls',
     (tester) async {
-      final service = _TextSendService();
-      final recorder = _FailOnceStopRecorder();
-      messenger.setMockMethodCallHandler(
-        const MethodChannel('plugins.flutter.io/path_provider'),
-        (call) async {
-          if (call.method == 'getTemporaryDirectory') return '/tmp';
-          throw MissingPluginException('Unexpected path provider call: ${call.method}');
-        },
-      );
-
       await tester.pumpWidget(
         MaterialApp(
-          home: LocalAiInterviewScreen(conversationStore: _store,
-            service: service,
-            audioRecorder: recorder,
-            recordingFileInspector: _ValidRecordingFileInspector(),
-            attachmentStore: _FakeRecordingAttachmentStore('/tmp/local_ai_test.wav'),
-          ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.byTooltip('录制语音（最长 30 秒）'));
-      await _pumpUntilFound(tester, find.byTooltip('停止录音'));
-      expect(recorder._path, isNotNull);
-
-      await tester.tap(find.byTooltip('停止录音'));
-      await _pumpUntilFound(
-        tester,
-        find.textContaining('录音停止失败，录音可能仍在继续'),
-      );
-
-      expect(recorder.stopCalls, 1);
-      expect(find.byTooltip('停止录音'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('停止录音'));
-      await _pumpUntilFound(
-        tester,
-        find.text('语音已录制（最长 30 秒），发送前可移除。'),
-      );
-
-      expect(recorder.stopCalls, 2);
-      expect(find.textContaining('录音停止失败'), findsNothing);
-
-    },
-  );
-
-  testWidgets(
-    'reports a stopped recorder when post-stop file inspection fails',
-    (tester) async {
-      final recorder = _FailOnceStopRecorder(failFirstStop: false);
-      messenger.setMockMethodCallHandler(
-        const MethodChannel('plugins.flutter.io/path_provider'),
-        (call) async {
-          if (call.method == 'getTemporaryDirectory') return '/tmp';
-          throw MissingPluginException('Unexpected path provider call: ${call.method}');
-        },
-      );
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: LocalAiInterviewScreen(conversationStore: _store,
+          home: LocalAiInterviewScreen(
+            conversationStore: _store,
             service: _TextSendService(),
-            audioRecorder: recorder,
-            recordingFileInspector: _ThrowingRecordingFileInspector(),
-            attachmentStore: _FakeRecordingAttachmentStore(
-              '/tmp/local_ai_inspection_failure.wav',
-            ),
           ),
         ),
       );
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('录制语音（最长 30 秒）'));
-      await _pumpUntilFound(tester, find.byTooltip('停止录音'));
-      await tester.tap(find.byTooltip('停止录音'));
-      await _pumpUntilFound(
-        tester,
-        find.textContaining('录音已停止，但读取录音文件失败'),
-      );
+      await _pumpUntilFoundWithIo(tester, find.byType(TextField));
 
-      expect(recorder.stopCalls, 1);
-      expect(find.textContaining('录音已停止，但读取录音文件失败'), findsOneWidget);
-      expect(find.byTooltip('录制语音（最长 30 秒）'), findsOneWidget);
+      expect(find.byTooltip('录制语音（最长 30 秒）'), findsNothing);
       expect(find.byTooltip('停止录音'), findsNothing);
-      expect(find.text('语音已录制（最长 30 秒），发送前可移除。'), findsNothing);
+      expect(find.text('正在录音，最长 30 秒…'), findsNothing);
+      expect(find.textContaining('语音已录制'), findsNothing);
+      expect(tester.widget<TextField>(find.byType(TextField).first).enabled, isTrue);
+
+      await tester.enterText(find.byType(TextField).first, '请用文字回答这个问题');
+      await tester.pump();
+      expect(
+        tester
+            .widget<IconButton>(
+              find.ancestor(
+                of: find.byTooltip('发送'),
+                matching: find.byType(IconButton),
+              ),
+            )
+            .onPressed,
+        isNotNull,
+      );
+      expect(tester.takeException(), isNull);
     },
   );
+
   testWidgets(
     'App knowledge-base EmbeddingGemma receives only the current user turn, not earlier conversation history',
     (tester) async {
@@ -3490,10 +3436,7 @@ void main() {
         expect(find.byTooltip('释放模型内存'), findsOneWidget);
         expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
         expect(iconButton('拍摄舌象').onPressed, isNull);
-        expect(
-          iconButton('录制语音（最长 30 秒）').onPressed,
-          isNull,
-        );
+        expect(find.byTooltip('录制语音（最长 30 秒）'), findsNothing);
         expect(iconButton('重新开始对话').onPressed, isNull);
         expect(iconButton('释放模型内存').onPressed, isNull);
 
@@ -3512,10 +3455,7 @@ void main() {
         expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
         expect(iconButton('重新开始对话').onPressed, isNull);
         expect(iconButton('释放模型内存').onPressed, isNull);
-        expect(
-          iconButton('录制语音（最长 30 秒）').onPressed,
-          isNull,
-        );
+        expect(find.byTooltip('录制语音（最长 30 秒）'), findsNothing);
         expect(iconButton('发送').onPressed, isNull);
 
         // Repeated taps cannot launch a second platform picker operation.
@@ -3567,7 +3507,7 @@ void main() {
         expect(button('释放模型内存').onPressed, isNull);
         expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
         expect(button('拍摄舌象').onPressed, isNull);
-        expect(button('录制语音（最长 30 秒）').onPressed, isNull);
+        expect(find.byTooltip('录制语音（最长 30 秒）'), findsNothing);
         expect(button('发送').onPressed, isNull);
 
         service.resetResult.complete(_readyStatus);
@@ -3606,7 +3546,7 @@ void main() {
         expect(button('释放模型内存').onPressed, isNull);
         expect(tester.widget<TextField>(find.byType(TextField)).enabled, isFalse);
         expect(button('拍摄舌象').onPressed, isNull);
-        expect(button('录制语音（最长 30 秒）').onPressed, isNull);
+        expect(find.byTooltip('录制语音（最长 30 秒）'), findsNothing);
         expect(button('发送').onPressed, isNull);
 
         service.releaseResult.complete(_releasedStatus);
@@ -8295,7 +8235,6 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
           selectedTasks.toSet(),
           containsAll({
             AiTaskKind.imageUnderstanding,
-            AiTaskKind.audioUnderstanding,
           }),
         );
 
@@ -8338,10 +8277,9 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
         await _pumpUntilFoundWithIo(tester, find.text('云端照片描述结果'));
 
         expect(selectedTasks, contains(AiTaskKind.imageUnderstanding));
-        expect(selectedTasks, contains(AiTaskKind.audioUnderstanding),
-            reason: 'refresh resolves both independent media task slots');
+        expect(selectedTasks, isNot(contains(AiTaskKind.audioUnderstanding)));
         expect(service.statusCalls, greaterThan(0));
-        expect(selectedTasks.length, greaterThanOrEqualTo(3),
+        expect(selectedTasks.length, greaterThanOrEqualTo(2),
             reason: 'the send path re-reads the explicit Image task selection');
         expect(receivedRequest, isNotNull);
         expect(receivedRequest!.prompt, '请描述照片中可见的内容');
@@ -8362,126 +8300,6 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       }
     },
   );
-  testWidgets(
-    'explicit Cloud Audio task rejects prompt text and dispatches only the WAV recording',
-    (tester) async {
-      final store = _MemoryConversationStore();
-      final service = _NotReadyTextSendService();
-      final directory = await tester.runAsync(
-        () => Directory.systemTemp.createTemp('cloud-audio-widget-'),
-      );
-      if (directory == null) {
-        throw StateError('TEST_AUDIO_DIRECTORY_CREATE_FAILED');
-      }
-      final audioPath = directory.path + '/recording.wav';
-      final wavBytes = Uint8List(46);
-      final wave = ByteData.view(wavBytes.buffer);
-      wavBytes.setRange(0, 4, ascii.encode('RIFF'));
-      wave.setUint32(4, 38, Endian.little);
-      wavBytes.setRange(8, 12, ascii.encode('WAVE'));
-      wavBytes.setRange(12, 16, ascii.encode('fmt '));
-      wave.setUint32(16, 16, Endian.little);
-      wave.setUint16(20, 1, Endian.little);
-      wave.setUint16(22, 1, Endian.little);
-      wave.setUint32(24, 16000, Endian.little);
-      wave.setUint32(28, 32000, Endian.little);
-      wave.setUint16(32, 2, Endian.little);
-      wave.setUint16(34, 16, Endian.little);
-      wavBytes.setRange(36, 40, ascii.encode('data'));
-      wave.setUint32(40, 2, Endian.little);
-      wave.setUint16(44, 0, Endian.little);
-      await tester.runAsync(() => File(audioPath).writeAsBytes(wavBytes));
-      final recorder = _FailOnceStopRecorder(failFirstStop: false);
-      final attachmentStore = _FakeRecordingAttachmentStore(audioPath);
-      AiCloudAudioRequest? receivedRequest;
-      var dispatchCount = 0;
-      final selectedTasks = <AiTaskKind>[];
-
-      try {
-        await tester.pumpWidget(MaterialApp(
-          home: LocalAiInterviewScreen(
-            conversationStore: store,
-            service: service,
-            audioRecorder: recorder,
-            recordingFileInspector: _ValidRecordingFileInspector(),
-            attachmentStore: attachmentStore,
-            testCloudTextSelection: false,
-            testCloudMediaTaskSelection: (taskKind) async {
-              selectedTasks.add(taskKind);
-              return taskKind == AiTaskKind.audioUnderstanding;
-            },
-            testCloudAudioAttachmentDispatcher: (request) async {
-              dispatchCount++;
-              receivedRequest = request;
-              return const AiCloudAudioResponse(content: '云端录音转写结果');
-            },
-          ),
-        ));
-        await tester.pumpAndSettle();
-        for (var attempt = 0;
-            attempt < 10 && selectedTasks.toSet().length < 2;
-            attempt++) {
-          await tester.pump();
-        }
-        expect(
-          selectedTasks.toSet(),
-          containsAll({
-            AiTaskKind.imageUnderstanding,
-            AiTaskKind.audioUnderstanding,
-          }),
-        );
-        expect(service.statusCalls, greaterThan(0));
-        await tester.tap(find.byTooltip('录制语音（最长 30 秒）'));
-        await _pumpUntilFound(tester, find.byTooltip('停止录音'));
-        await tester.tap(find.byTooltip('停止录音'));
-        await _pumpUntilFound(tester, find.text('语音已录制（最长 30 秒），发送前可移除。'));
-
-        await tester.enterText(find.byType(TextField).first, '请转写这段录音');
-        await tester.pump();
-        final audioComposer = tester.widget<TextField>(find.byType(TextField).first);
-        expect(audioComposer.enabled, isTrue);
-        expect(audioComposer.controller?.text, '请转写这段录音');
-        expect(
-          tester
-              .widget<IconButton>(
-                find.ancestor(
-                  of: find.byTooltip('发送'),
-                  matching: find.byType(IconButton),
-                ),
-              )
-              .onPressed,
-          isNotNull,
-        );
-        await tester.tap(find.byTooltip('发送'));
-        await _pumpUntilFound(tester, find.textContaining('云端附件任务失败'));
-        expect(selectedTasks.length, greaterThanOrEqualTo(3),
-            reason: 'the send path re-reads the explicit Audio task selection');
-        expect(dispatchCount, 0);
-        expect(service.sentAttachmentPaths, isEmpty);
-        expect(find.textContaining('云端附件任务失败'), findsOneWidget);
-
-        await tester.enterText(find.byType(TextField).first, '');
-        await tester.pump();
-        await tester.tap(find.byTooltip('发送'));
-        await _pumpUntilFoundWithIo(tester, find.text('云端录音转写结果'));
-        expect(dispatchCount, 1);
-        expect(receivedRequest, isNotNull);
-        expect(receivedRequest!.mimeType, AiCloudAudioRequest.wavMimeType);
-        expect(receivedRequest!.bytes, wavBytes);
-        expect(service.sentAttachmentPaths, isEmpty);
-        expect(find.text('云端录音转写结果'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-      } finally {
-        await tester.pumpWidget(const SizedBox.shrink());
-        await tester.runAsync(() async {
-          if (await directory.exists()) {
-            await directory.delete(recursive: true);
-          }
-        });
-      }
-    },
-  );
-
   testWidgets(
     'session-state transcript timeout is traced and the answer continues',
     (tester) async {
