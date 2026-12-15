@@ -65,13 +65,14 @@ void main() {
       ).readAsString();
 
       // MainActivity remains the sole owner of the E4B Engine/Conversation
-      // API. Stage 5 adds two deliberately narrow Embedding helpers:
-      // LocalAiEmbeddingRuntime owns EmbeddingEngine only, while
-      // LocalEmbeddingRuntimePolicy inspects ModelInfo metadata before load.
-      // Neither helper may create an E4B Engine/Conversation or send messages.
-      const auditedEmbeddingHelpers = {
+      // API. The two Embedding helpers are narrowly scoped to EmbeddingEngine
+      // and ModelInfo metadata. LocalAiMtpPolicy only supplies fixed speculative
+      // decoding configuration; it cannot create an Engine/Conversation or
+      // send messages. Every helper is explicitly audited below.
+      const auditedNativeHelpers = {
         'android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiEmbeddingRuntime.kt',
         'android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingRuntimePolicy.kt',
+        'android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiMtpPolicy.kt',
       };
       final nativeModelApi = RegExp(
         r'\.(?:sendMessage|createConversation|generateResponse)\s*\(',
@@ -97,8 +98,8 @@ void main() {
         final source = await entity.readAsString();
         if (nativeModelApi.hasMatch(source) ||
             (nativeModelImports.hasMatch(source) &&
-                !auditedEmbeddingHelpers.contains(relativePath)) ||
-            (auditedEmbeddingHelpers.contains(relativePath) &&
+                !auditedNativeHelpers.contains(relativePath)) ||
+            (auditedNativeHelpers.contains(relativePath) &&
                 forbiddenReasoningImports.hasMatch(source))) {
           unexpectedNativeModelCallSites.add(relativePath);
         }
