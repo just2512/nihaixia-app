@@ -6483,3 +6483,14 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **音频修复集成：** PR #893 精确 HEAD `c25a865c9300f7b44c469bc6664c9af8af71a708` 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License 五项均 SUCCESS；已 squash 合入为 `a72cac594c4877c12a5e8e0e9859a334a59f5f7d`，当前 master 已包含该修复。
 - **8053 版本分支同步：** PR #895 原版本分支已在远端同步到 #893 合并后的 master，集成提交为 `600517b47ea39613a32a57c85a44829bbdc4b67d`（master 为第一父提交、原版本分支为第二父提交；未强推）。比较结果仅有既定六个版本/交接文件差异，ahead 10 / behind 0。随后同步修正了设备交接单中已过期的 #893 状态和 master 基线；CI 必须以 PR #895 当前 HEAD 为准，不能沿用任何同步前 SHA 的门禁结果。
 - **设备后续：** PR #895 当前 HEAD 五项必要门禁全部 SUCCESS 并合并后，确认合并后最终 master Push Flutter、Android arm64/JVM、Fork License 全部 SUCCESS，再以最新 master 原 Debug signer/生产 Key Ring 本地构建 8053。安装前复核设备版本、签名、Token、E4B、EmbeddingGemma 和 ACTIVE=6801；只允许 `adb install -r`。不得卸载、清数据、换 signer、重导模型或删除 ACTIVE generation.
+
+
+## 246. 2026-12-15 固定 E4B MTP 无损解码优化（PR #898）
+
+- **基线/范围：** PR #898 在 master `2cce23f4e7d176d63da3bc7247cabf5a6f17c859` 上升级 Android LiteRT-LM 到 0.20.1，为固定 Gemma 4 E4B Engine 的 CPU/GPU/既有 fallback 全部设置 MTP；不修改 E4B/Embedding 模型文件、数据库、授权、用户设置或云端路径。
+- **固定质量参数：** `SpeculativeDecodingMode.ON` 且 `lenience=0.0f`。任何正值都会改变输出采样分布，禁止为了速度增加接受宽容度。EmbeddingGemma 2 不启用 MTP。
+- **架构：** MainActivity 仍是唯一 E4B Engine/Conversation 所有者；LocalAiMtpPolicy 只返回固定配置，不调用推理接口。JDK 17 JVM 测试只验证纯标量 `enabled` / `acceptanceLenience`，LiteRT-LM 配置对象仅在真实 Engine 创建时构造，避免 CI 单测直接加载新版 runtime 类。
+- **首次门禁失败及修复：** 原 JVM 测试直接读取 LiteRT-LM 0.20.1 Config 对象，触发 `UnsupportedClassVersionError`；Dart 架构审计未将配置专用 helper 纳入窄白名单。修复为延迟构造 EngineConfig，并在审计中对白名单 helper 保持 no Engine/Conversation/sendMessage 约束。
+- **兼容性依据：** LiteRT-LM v0.19.0 release notes 声明 accelerated logit masking 支持 MTP-enabled constrained decoding；Android 0.20.1 是当前所用依赖。项目原先针对 0.18.0 的 MTP OFF 限制由该版本升级和配置兼容依据覆盖，但仍以当前精确 HEAD CI 及 Find N2 实测作为放行条件。
+- **未宣称：** MTP 仅降低 decode 成本，不保证总响应时间同比缩短。Find N2 的实际加速、PSS/RSS、热稳定性、结构化输出与引用正确性仍为 `MISSING / UNKNOWN`，不得宣称 75 秒问题已解决。
+- **设备门槛：** 8054 或后续版本按原签名 `adb install -r` 后，采集首 token/TTFT、prefill、decode、总 Native inference、峰值 PSS/RSS、电池与热区温度，并验证多轮 V1 结构化文本正确持久化；不删除 Token、E4B、EmbeddingGemma 或 ACTIVE generation 6801。
