@@ -11973,41 +11973,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                           ],
                         ),
                       ),
-                    if (_audioPath != null)
-                      Container(
-                        width: double.infinity,
-                        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm, vertical: AppSpacing.xs),
-                        decoration: BoxDecoration(
-                          color: scheme.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.graphic_eq, size: 20),
-                            const SizedBox(width: AppSpacing.sm),
-                            const Expanded(
-                              child: Text('语音已录制（最长 30 秒），发送前可移除。', style: TextStyle(fontSize: AppType.caption)),
-                            ),
-                            IconButton(
-                              tooltip: '移除录音',
-                              onPressed: _attachmentBusy || _modelControlBusy || _sending ? null : _discardAttachment,
-                              icon: const Icon(Icons.close),
-                            ),
-                          ],
-                        ),
-                      ),
-                    if (_recording)
-                      const Padding(
-                        padding: EdgeInsets.only(bottom: AppSpacing.xs),
-                        child: Row(
-                          children: [
-                            Icon(Icons.fiber_manual_record, color: Colors.red, size: 14),
-                            SizedBox(width: AppSpacing.xs),
-                            Text('正在录音，最长 30 秒…', style: TextStyle(fontSize: AppType.caption)),
-                          ],
-                        ),
-                      ),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
@@ -12019,30 +11984,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                                   !_modelControlBusy &&
                                   !_sending &&
                                   !_extracting &&
-                                  !_recording &&
-                                  !_recordingBusy &&
-                                  _confirmedDraft == null &&
-                                  _audioPath == null
+                                  _confirmedDraft == null
                               ? _pickTonguePhoto
                               : null,
                           icon: const Icon(Icons.camera_alt_outlined),
-                        ),
-                        IconButton(
-                          tooltip: _recording ? '停止录音' : '录制语音（最长 30 秒）',
-                          onPressed: (ready || _cloudAudioRuntimeReady) &&
-                                  (!_cloudTextSelected || _cloudAudioRuntimeReady) &&
-                                  !_attachmentBusy &&
-                                  !_modelControlBusy &&
-                                  !_sending &&
-                                  !_extracting &&
-                                  !_recordingBusy &&
-                                  (!_recorderMayBeActive || _recording) &&
-                                  _confirmedDraft == null &&
-                                  _imagePath == null &&
-                                  _audioPath == null
-                              ? (_recording ? _stopRecording : _startRecording)
-                              : null,
-                          icon: Icon(_recording ? Icons.stop_circle_outlined : Icons.mic_none),
                         ),
                         Expanded(
                           child: TextField(
@@ -12050,16 +11995,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                             minLines: 1,
                             maxLines: 4,
                             enabled: (textReady ||
-                                    (_imagePath != null && _cloudImageRuntimeReady) ||
-                                    (_audioPath != null && _cloudAudioRuntimeReady)) &&
+                                    (_imagePath != null && _cloudImageRuntimeReady)) &&
                                 !cloudTextCannotSendTools &&
                                 !cloudTextHasAttachment &&
                                 !_attachmentBusy &&
                                 !_modelControlBusy &&
                                 !_sending &&
                                 !_extracting &&
-                                !_recording &&
-                                !_recordingBusy &&
                                 _confirmedDraft == null,
                             onChanged: (_) => setState(() {}),
                             textInputAction: TextInputAction.newline,
@@ -12094,13 +12036,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                                   !_modelControlBusy &&
                                   !_sending &&
                                   !_extracting &&
-                                  !_recording &&
-                                  !_recordingBusy &&
                                   _confirmedDraft == null &&
                                   (_inputController.text.trim().isNotEmpty ||
                                       cloudMediaAttachmentReady ||
-                                      (!_cloudTextSelected &&
-                                          (_imagePath != null || _audioPath != null)))
+                                      (!_cloudTextSelected && _imagePath != null))
                               ? _send
                               : null,
                           icon: const Icon(Icons.arrow_upward),
@@ -12285,13 +12224,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         ),
       );
     }
-    if (_cloudImageTaskSelected || _cloudAudioTaskSelected) {
-      final cloudMediaReady =
-          _cloudImageRuntimeReady || _cloudAudioRuntimeReady;
-      final taskNames = <String>[
-        if (_cloudImageTaskSelected) 'Cloud Image',
-        if (_cloudAudioTaskSelected) 'Cloud Audio',
-      ].join(' / ');
+    if (_cloudImageTaskSelected) {
+      final cloudMediaReady = _cloudImageRuntimeReady;
+      const taskNames = 'Cloud Image';
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.fromLTRB(
@@ -12326,7 +12261,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   const SizedBox(height: AppSpacing.xs),
                   Text(
                     cloudMediaReady
-                        ? '图片或录音附件将通过已选 Cloud Runtime 处理；授权、凭据、同意与 Token 门禁仍逐次校验。普通文本不会自动转到云端。'
+                        ? '图片附件将通过已选 Cloud Runtime 处理；授权、凭据、同意与 Token 门禁仍逐次校验。普通文本不会自动转到云端。'
                         : '云端附件不可用：请检查专业版 ai_access 授权与“使用 AI”总开关；不会改走本地模型。',
                     style: TextStyle(
                       fontSize: AppType.caption,
