@@ -8719,23 +8719,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     if (_modelControlBusy || _contextualInitializationPending) return;
     final text = _inputController.text.trim();
     final imagePath = _imagePath;
-    final legacyAudioPath = _audioPath;
-    if (legacyAudioPath != null || _recording || _recordingBusy) {
-      unawaited(_deleteCachedAttachments([legacyAudioPath]));
-      if (mounted) {
-        setState(() {
-                    _recording = false;
-          _recordingBusy = false;
-          _error = 'AI 对话已关闭语音输入，请直接输入文字。';
-        });
-      }
-      return;
-    }
     final cloudMediaAttachmentReady =
         imagePath != null && _cloudImageRuntimeReady;
     if (_sending ||
-        _recording ||
-        _recordingBusy ||
         (_statusUnknown && !cloudMediaAttachmentReady) ||
         (!_textRuntimeReady && !cloudMediaAttachmentReady) ||
         (text.isEmpty && imagePath == null)) {
@@ -11481,18 +11467,18 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             ),
           IconButton(
             tooltip: '历史对话',
-            onPressed: _attachmentBusy || _modelControlBusy || _sending || _extracting || _recordingBusy || _recording ? null : _openHistory,
+            onPressed: _attachmentBusy || _modelControlBusy || _sending || _extracting ? null : _openHistory,
             icon: const Icon(Icons.history),
           ),
           if (ready) ...[
             IconButton(
               tooltip: '重新开始对话',
-              onPressed: _attachmentBusy || _modelControlBusy || _sending || _extracting || _recordingBusy || _recording ? null : _resetConversation,
+              onPressed: _attachmentBusy || _modelControlBusy || _sending || _extracting ? null : _resetConversation,
               icon: const Icon(Icons.refresh),
             ),
             IconButton(
               tooltip: '释放模型内存',
-              onPressed: _attachmentBusy || _modelControlBusy || _sending || _extracting || _recordingBusy || _recording ? null : _releaseModel,
+              onPressed: _attachmentBusy || _modelControlBusy || _sending || _extracting ? null : _releaseModel,
               icon: const Icon(Icons.memory_outlined),
             ),
           ],
