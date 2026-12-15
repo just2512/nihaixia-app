@@ -449,8 +449,12 @@ class MainActivity : FlutterActivity() {
                         val sessionStateConversationId = LocalAiConversationIdPolicy.parse(
                             call.argument<Any>("session_state_conversation_id")
                         )
-                        if (attachmentType != "image" && attachmentType != "audio") {
-                            result.error("INVALID_ATTACHMENT_TYPE", "只支持 image 或 audio 附件", null)
+                        if (!LocalAiAttachmentPolicy.supportsAttachmentType(attachmentType)) {
+                            result.error(
+                                "AI_AUDIO_INPUT_DISABLED",
+                                "语音问答已关闭，请直接输入文字。",
+                                null
+                            )
                             return@handler
                         }
                         if (path.isEmpty()) {
