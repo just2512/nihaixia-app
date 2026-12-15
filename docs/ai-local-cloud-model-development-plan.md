@@ -875,3 +875,26 @@ E4B 与 EmbeddingGemma 2 是本地唯一模型资产。不得让用户选择本�
 - This is a fail-closed prompt-budget correction only. It adds no model, tokenizer, provider, setting, database schema, history migration, automatic retry, or UI surface. It does not claim the full prompt fits solely because retrieved evidence was bounded: fixed system instruction, SessionState and structured protocol still require actual Find N2 token TRACE to validate.
 - Regression tests cover: unknown live-token observation omits appended RAG evidence; unknown model metadata uses the 4096 enforced fallback when live KV count is observed; a model-declared window below 1024 is not enlarged.
 - Device acceptance remains MISSING until Find N2 captures the actual live `getTokenCount()` observation and validates Local E4B structured text input without `INVALID_ARGUMENT`. No CI-only result may be promoted to a device PASS.
+
+
+## 29. 2026-12-15 Assistant 对话输入统一为文字
+
+用户在 Find N2 8053 实测后明确决定：关闭 AI 助手的录音问答，统一通过文字与 AI 交互。语音转写出现非音源内容、segments 重复转写且同会话再次复读，不能满足用户目标；不再继续通过提示词调优恢复语音问答。
+
+- Assistant composer 仅保留文字输入与既有图片附件入口；移除麦克风按钮、录音状态、录音附件卡片、录音器初始化/权限请求/临时文件生命周期。
+- 本地与 Cloud Assistant 对话均不接受录音输入；移除 Assistant 页面 Cloud Audio 任务预检和 Cloud Audio dispatcher。遗留或内部调用传入 audio attachment 时 fail-closed，不得绕过 UI 继续调用 Native AudioFile 或 Cloud Audio。
+- 保留文字生成、既有图片理解、结构化 V1 Codec/Adapter、Evidence allowlist、重复输出拒绝、no-replay、持久化和历史会话读取。
+- 该决策仅约束 Assistant 对话输入，不删除既有模型包、数据库音频 DTO/历史字段、语音识别通用协议、其他业务页面或媒体播放/处理功能；不做数据库迁移，不删除已有历史内容。
+- E4B 和 EmbeddingGemma 固定模型、ai_access、GPU/CPU backend、4096-token budget、知识检索、索引 generation 和断点续建逻辑均不改变。
+- 自动化回归必须证明 Assistant 页面没有录音控件/录音状态、文字输入发送有效、图片附件路径仍有效、Cloud Audio selection/dispatch 不再从 Assistant 触发、旧音频附件不会进入 Native/Cloud 推理。
+
+## 30. 2026-12-15 Assistant 单轮约 75 秒响应时间定位与验收
+
+Find N2 8052 用户报告 NATIVE_INFERENCE 约 76–95 秒，8053 报告 UI 实际运行后端为 CPU。该证据尚不能区分 CPU 是设备保存的 preferredBackend，还是 GPU 初始化失败后的自动 fallback；也没有 ROUTE / RETRIEVAL / MODEL_INPUT / NATIVE_INFERENCE 的完整分段耗时。不能直接归因于 Embedding 全量索引，因为 §21 要求本轮回答完成后才启动完整索引。
+
+- 第一步只读采集：Native `backend`、`preferredBackend`、`backendFallbackReason`、KV token observation、ModelInfo context observation；同一 trace_id 读取 INPUT、ROUTE、RETRIEVAL、MODEL_INPUT、NATIVE_INFERENCE、FINAL_RENDER 的 start/end/duration。任何字段 UNKNOWN 都保留 UNKNOWN，不用状态推测。
+- 在原设备偏好不变时执行一轮固定文字基准；记录从点击发送到首个可见 token/内容、Native 推理完成、完整回复渲染的耗时。随后仅在现有 Settings 已支持的 GPU/CPU 选项内，以同一文字、同一会话长度、同一角色/知识开关进行等价 A/B；每次记录真实 Native backend/fallback reason，完成后恢复原偏好。
+- 若 preferredBackend=CPU，先确认用户已保存的偏好来源，不私自覆盖；在用户既有的 GPU 选项下做可逆 A/B。若 preferredBackend=GPU 但 backend=CPU，优先诊断 GPU 初始化 fallback 的原始异常，不能将实际 CPU 状态写成 GPU。
+- GPU 路径保留当前 Gemma 4 E4B 已知正确性保护（FLOAT32 activation）；不得为提速擅自改 FP16、降低精度或移除质量门禁。CPU 线程数、LiteRT-LM 版本或 MTP 等优化只有在核对锁定依赖的实际 API、现有 JSON constrained decoding 兼容、固定模型组合和真实设备效果后，才可建立独立实现任务。
+- 不允许通过缩小模型、减少输出 Token、裁剪已成功历史、删除证据、跳过 V1 Codec/Adapter、放宽重复输出校验、关闭授权或同步等待索引以外的路径来制造表面提速。
+- 性能 PASS 需要多轮等价样本的阶段耗时、真实 Native backend、输出完整性/结构化有效性、温度与内存轨迹。CI 编译通过或单轮快照不构成性能 PASS。

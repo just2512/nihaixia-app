@@ -4,8 +4,8 @@
 > 生效日期：2026-11-22
 > 维护仓库：just2512/nihaixia-app
 
-**当前项目版本**：`2.0.0+8053`  
-**同 applicationId 已知最高 Android versionCode**：`8052`
+**当前项目版本**：`2.0.0+8054`  
+**同 applicationId 已知最高 Android versionCode**：`8053`
 
 本文件是研纪产品版本治理的权威规范。README、pubspec.yaml、App 更新日志与 CI guard 必须与本文件保持一致。
 
@@ -35,9 +35,9 @@ MAJOR.MINOR.PATCH+BUILD
 ## 3. Android 构建号与共享 applicationId
 
 1. pubspec.yaml 中的 +BUILD 映射到 Android versionCode；MAJOR.MINOR.PATCH 映射到 versionName。
-2. 本仓库当前应用版本为 2.0.0+8053。已核验上游 jangviktor-web/nihaixia-app 的历史 pubspec.yaml 仍为 1.11.34+8047。
-3. 本仓库和上游使用相同 Android applicationId：com.nihaisha.nihaisha_app。Find N2 已有实机记录确认当前安装版本为 2.0.0+8052，因此下一次非破坏性验收构建使用 2.0.0+8053，构建号严格高于已知最高值 8052。设备实际安装版本仍须在构建前只读复核。
-4. 该上限是已核验代码版本源及本轮 Find N2 实机报告的保守基线，不等同于对所有历史分发包的完整盘点。**Find N2 当前安装包的实际 versionCode 必须在本地重新读取**；若设备值不低于 8053，不得安装本版本，须先重新评估构建号。
+2. 本仓库当前应用版本为 2.0.0+8054。已核验上游 jangviktor-web/nihaixia-app 的历史 pubspec.yaml 仍为 1.11.34+8047。
+3. 本仓库和上游使用相同 Android applicationId：com.nihaisha.nihaisha_app。Find N2 已有实机记录确认当前安装版本为 2.0.0+8053，因此下一次非破坏性验收构建使用 2.0.0+8054，构建号严格高于已知最高值 8053。设备实际安装版本仍须在构建前只读复核。
+4. 该上限是已核验代码版本源及本轮 Find N2 实机报告的保守基线，不等同于对所有历史分发包的完整盘点。**Find N2 当前安装包的实际 versionCode 必须在本地重新读取**；若设备值不低于 8054，不得安装本版本，须先重新评估构建号。
 5. versionCode 更高只是安装升级的必要条件之一；覆盖安装还要求签名证书兼容。不得更换原签名密钥、applicationId、数据目录或数据库身份来绕过系统校验。
 6. 本版本不改变 applicationId、既有签名配置、数据库 schema、持久化目录或用户数据。
 
@@ -62,7 +62,7 @@ MAJOR.MINOR.PATCH+BUILD
 
 - 旧 1.11.x 及更早记录保留，不改写历史记录，不再用于当前版本递增。
 - assets/data/changelog.json 按产品版本倒序；新版本须排在历史版本之前。
-- 2.0.0+8053 当前状态为 PREPARATION / NOT RELEASED。版本源、CI 或版本码门禁通过都不表示已生成正式 APK。
+- 2.0.0+8054 当前状态为 PREPARATION / NOT RELEASED。版本源、CI 或版本码门禁通过都不表示已生成正式 APK。
 - 正式交付前仍须本地验证原签名证书、目标设备实际 versionCode、applicationId、APK SHA-256、adb install -r 和用户数据保留；证据不足时保持 UNKNOWN / LOCAL ONLY。
 
 ## 7. 变更控制
@@ -87,3 +87,14 @@ MAJOR.MINOR.PATCH+BUILD
 - **禁止事项：** 不卸载、不清数据、不换签、不重导 Token/模型、不删除 ACTIVE generation，不安装 Actions ABI 验证 APK。
 - **8053 音频复测：** 使用明确合成语句“ 一二三四五，今天天气晴朗 ”录音，确认 transcriptDraft 与实际音频逐字一致，且不复读上轮对话；必须同时通过完整 V1 Codec/Adapter、正常展示与历史持久化。结构化 JSON 成功不等于 ASR 成功。
 - **其他设备缺口：** D5 校准性能/峰值内存、D6 自然 BUILDING/断点续建、接近 4096 长上下文、Cloud 生成 + Local Embedding 仍单独按真实证据验收，不因 8053 音频复测自动升级状态。
+
+
+## 10. 2026-12-15 Find N2 8053 已安装与 8054 文字对话验收版本
+
+- 当前设备基线：用户提供的 Find N2 PGU110 实测确认 2.0.0+8053 / versionCode 8053；APK SHA-256 00a6388690485c6105cbbfcc2df7013b2479e110a9c4d301a9aa38851a852c74；signer SHA-256 c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d。覆盖安装与 Token/模型/ACTIVE 保全据报告 PASS。
+- 下一版本：只将唯一版本源提升到 2.0.0+8054。versionName、applicationId、签名、数据库 schema、AI 权益、固定模型与运行时均不变。该版本为 PREPARATION / NOT RELEASED。
+- 交付范围：Assistant 对话输入统一为文字；移除对话页麦克风、录音状态、录音临时文件与 Cloud Audio 输入派发；保留文字对话、现有图片附件、历史记录和兼容数据读取。不得扩大到其它页面、媒体播放、文件内容或非 Assistant 音频能力。
+- 安装门槛：文字输入修复 PR 精确 HEAD 五项门禁全部 SUCCESS 并合并后，确认最终 master Push Flutter、Android arm64/JVM、Fork License 全部 SUCCESS。构建前只读复核设备 versionCode=8053、applicationId、原 Debug signer、Token、E4B/EmbeddingGemma 与 ACTIVE generation；构建后核验 8054 APK SHA、签名与 arm64-v8a，只允许 adb install -r。
+- 禁止事项：不卸载、不清数据、不更换签名、不重新导入模型/Token、不删除 ACTIVE generation，不安装 Actions ABI 验证 APK。
+- 音频边界：8053 音频理解 REJECT；用户明确决定关闭 AI 助手录音问答并统一文字输入。不能将语音识别失败改写为 PASS，也不继续投入 ASR 提示词调优。
+- 性能边界：用户报告每轮等待约 75 秒；8053 报告显示实际运行 CPU，但未提供 preferredBackend / backendFallbackReason 与分阶段耗时。全量索引在回答结束后异步启动，不应直接归因于当前轮等待。性能优化先采集本地 TRACE 并比较现有 GPU/CPU 路径；不得降低模型、输出、证据或结构化校验标准。

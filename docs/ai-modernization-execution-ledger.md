@@ -16,8 +16,8 @@
 | 本台账建立时 HEAD | `78f8f2bda9adb3adcb74ff46984c9a06284a2f58` | 约束文件更新提交 |
 | AI 五层运行时代码集成基线 | `805f006ed502c5cbf10dba4ad30428ee9761eb42` | PR #622 Core-1 SessionState SQLite 有界投影合并点；之后 PR #623/#624/#625/#627 均为文档任务，不改变此运行时代码锚点 |
 | 本轮 Integration 文档基线 | `c0dbf72cebc8345fc58163b9fe4cf30ee353820d` | PR #625 将专业版架构 v1.4 合入 master；同 SHA 的 Flutter tests run `46134367859` / regression job `140946259549` SUCCESS、Android arm64/JVM job `140948192923` SUCCESS、Fork License run `46134367761` / job `140946259607` SUCCESS；Push 事件 Branch validation job `140946261093` 与 PR required gate job `140949224193` 为 SKIPPED，不计 PASS。该文档基线相对 AI 运行时代码锚点 `805f006e` 只增加架构规范文档，不改变 Native/Dart 运行时代码。PR #627 在该完整主线基线上同步五层架构、AI 审计、授权协议及本台账；合并后主线 SHA/CI 由后续收尾记录更新。 |
-| 应用版本 | `2.0.0+8053` | 以 `pubspec.yaml` 为准；新版本主线与 CI 证据将在 §67 记录 |
-| README 版本说明 | `2.0.0+8053` | 与 `pubspec.yaml` / `docs/versioning-policy.md` 同步；由 `tool/check_version_source.sh` 持续检查 |
+| 应用版本 | `2.0.0+8054` | 以 `pubspec.yaml` 为准；新版本主线与 CI 证据将在 §67 记录 |
+| README 版本说明 | `2.0.0+8054` | 与 `pubspec.yaml` / `docs/versioning-policy.md` 同步；由 `tool/check_version_source.sh` 持续检查 |
 | AI 约束文件 | `docs/ai-capability-audit.md` | 本项目最高优先级 AI 改造约束 |
 | AI 能力盘点 | `docs/ai-capability-inventory.md` | 现状材料；其中部分内容早于最新审计，必须按新证据更新 |
 | 本地/云端模型完整开发方案 | `docs/ai-local-cloud-model-development-plan.md` | Provider、Model、Task 配置、Credential Vault、Gateway、本地/云端 Embedding/Reranker、索引、迁移、阶段和验收的强制实施标准 |
@@ -6483,3 +6483,29 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **音频修复集成：** PR #893 精确 HEAD `c25a865c9300f7b44c469bc6664c9af8af71a708` 的 Branch validation、Flutter regression、Android arm64/JVM、PR required gate、Fork License 五项均 SUCCESS；已 squash 合入为 `a72cac594c4877c12a5e8e0e9859a334a59f5f7d`，当前 master 已包含该修复。
 - **8053 版本分支同步：** PR #895 原版本分支已在远端同步到 #893 合并后的 master，集成提交为 `600517b47ea39613a32a57c85a44829bbdc4b67d`（master 为第一父提交、原版本分支为第二父提交；未强推）。比较结果仅有既定六个版本/交接文件差异，ahead 10 / behind 0。随后同步修正了设备交接单中已过期的 #893 状态和 master 基线；CI 必须以 PR #895 当前 HEAD 为准，不能沿用任何同步前 SHA 的门禁结果。
 - **设备后续：** PR #895 当前 HEAD 五项必要门禁全部 SUCCESS 并合并后，确认合并后最终 master Push Flutter、Android arm64/JVM、Fork License 全部 SUCCESS，再以最新 master 原 Debug signer/生产 Key Ring 本地构建 8053。安装前复核设备版本、签名、Token、E4B、EmbeddingGemma 和 ACTIVE=6801；只允许 `adb install -r`。不得卸载、清数据、换 signer、重导模型或删除 ACTIVE generation.
+
+
+## 246. 2026-12-15 Find N2 8053 实机验收与 Assistant 文字输入决策
+
+- **设备来源：** 用户提供 Find N2 PGU110 实测报告。`2.0.0+8053` / versionCode 8053，applicationId `com.nihaisha.nihaisha_app`，signer `c49d9270147c00f1ed48fd6a3d50a31786126b1d62e134188706950a6f70507d`；APK SHA-256 `00a6388690485c6105cbbfcc2df7013b2479e110a9c4d301a9aa38851a852c74`，大小 136,615,502 B，arm64-v8a only，apksigner verify PASS。
+- **覆盖升级/数据：PASS（据报告）。** `adb install -r` 成功，设备实读 8053，回拉 base.apk 与本地 APK 逐字节一致。Token 708 B、E4B 3,659,530,240 B、EmbeddingGemma 164,626,432 B、ACTIVE `local-embedding-1796989903301446` / 6801 vectors 未改变；会话 65→67、消息 64→78 仅为本轮测试新增。
+- **音频：REJECT。** 实际音源已进入录音。首次 transcriptDraft 插入音源不存在的“你好”；segments 重复同一转写；同会话下一条音频复读上一轮内容，被 `REPEATED_OUTPUT_LOOP` fail-closed 拒绝。结构化 V1 通过不能证明 ASR 正确。
+- **用户决定：** 关闭 Assistant 语音问答，统一文字输入。新工作分支 `fix/assistant-text-only-input-20261215` 移除 Assistant 对话页录音控件、录音器实例、麦克风权限请求、录音状态/临时文件和 Cloud Audio dispatch；文字与既有图片附件保留。旧音频数据/DTO/历史读取兼容不删除；不触碰其它页面/媒体能力、模型资产或数据库 schema。
+- **验收：** Widget 测试覆盖 Assistant composer 无录音控件、文字输入仍启用、发送有效；图片路径仍有既有回归；Cloud Audio Task 不再从 Assistant 启动，内部遗留 audio attachment fail-closed。最终以精确 PR HEAD CI + 8054 Find N2 真机复测为准。
+- **清理：** 据用户报告，本地已合并分支列表仅 master，无待删分支；本轮临时 worktree/测试音频/XML/任务目录已清理，TRACE 已关闭。铃声通道调试期可能到 16/16，原值未知，不声称已精确恢复。
+
+
+## 247. 2026-12-15 Find N2 8053 已安装后的 8054 无损验收准备
+
+- **版本：** 唯一版本源 `pubspec.yaml` 从 `2.0.0+8053` 提升为 `2.0.0+8054`，同步 README、版本规范和既有版本源契约测试。versionName、applicationId、signer、数据库 schema、Token、E4B、EmbeddingGemma、授权与 ACTIVE generation 均不变。8054 仅为 PREPARATION / NOT RELEASED。
+- **范围：** 8054 验收仅验证 Assistant 文字输入、原有图片输入、文本回答 V1 协议/展示/持久化、历史兼容和数据无损；语音问答已按用户决定关闭，不再列为需要恢复/调优的功能。
+- **放行：** 当前文字输入修复 PR 精确 HEAD 五项门禁全部 SUCCESS 并合并；最终 master Push Flutter、Android arm64/JVM、Fork License 全部 SUCCESS；本机只读核验设备 versionCode 8053、原 Debug signer、生产 Key Ring、Token 和模型身份后，才允许本地构建并 `adb install -r` 8054。
+- **禁止：** 不卸载、不清数据、不换 signer、不重导 Token/模型、不删除 ACTIVE=6801，不安装 Actions ABI 验证 APK。
+
+
+## 248. 2026-12-15 Assistant 约 75 秒响应时间证据缺口与处理
+
+- **现有证据：** 8052 报告 E4B `NATIVE_INFERENCE` 约 80.1 秒，D5 报告推理约 76–95 秒；8053 报告 Assistant 实际运行后端 CPU。未报告保存的 `preferredBackend`、GPU fallback reason 和完整阶段耗时。
+- **索引边界：** 现有完整模型方案 §21 要求本轮答复结束后才启动 Embedding 下载/索引构建；故不能仅以索引历史耗时解释当前回合约 75 秒等待。
+- **下一动作：** 本地只读采集同一 trace 的 INPUT / ROUTE / RETRIEVAL / MODEL_INPUT / NATIVE_INFERENCE / FINAL_RENDER 耗时、Native backend、preferredBackend、backendFallbackReason、KV token observation；使用同一文字、同一上下文在现有 GPU/CPU 设置间可逆 A/B，并恢复原偏好。没有采样的指标保持 UNKNOWN。
+- **性能边界：** 保留 E4B、FLOAT32 GPU 正确性保护、当前输出/上下文/证据、V1 结构化校验、重复输出门禁、no-replay 与历史兼容。不得缩小模型、减少输出、删证据或放宽校验来制造表面提速。若需要 CPU thread / LiteRT-LM / MTP 代码优化，先验证锁定 API、JSON constrained decoding 兼容和设备质量，再建立独立实现批次。

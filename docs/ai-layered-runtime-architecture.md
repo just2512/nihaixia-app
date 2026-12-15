@@ -848,3 +848,17 @@ After deterministic ROUTE selection, the assistant records start/completion/fail
 ### 10.16 Native inference exception metadata in opt-in TRACE
 
 For a Local assistant turn that fails at the Dart MethodChannel boundary with `PlatformException`, the NATIVE_INFERENCE event may retain the original Native `code` and normalized `message` in separate optional fields. The stable `error_code` remains `NATIVE_CALL_FAILED`, and execution status remains UNKNOWN. The message is control-character/whitespace normalized and capped at 512 characters. Capture occurs only when the existing Debug-only recorder is explicitly enabled; storage remains local, bounded and never auto-uploaded. This adds observability only: inference, memory exclusivity, authorization, backend selection, fallback, retries, indexing and retrieval semantics are unchanged.
+
+
+
+### 10.17 2026-12-15 Assistant text-only conversation input
+
+The Assistant composer accepts text and the existing image attachment only. The microphone/recording lifecycle, recording attachment UI, Assistant Local AudioFile dispatch and Assistant Cloud Audio dispatch are disabled. Legacy audio attachment types and persisted history remain readable for compatibility, but any attempt to send an audio attachment through the Assistant screen fails closed before Native or provider dispatch.
+
+This is an interaction-scope decision, not a model-stack redesign: Gemma 4 E4B, EmbeddingGemma 2, the fixed `ai_access` gate, GPU/CPU backend lifecycle, 4096-token budgeting, retrieval, structured response validation, evidence provenance, no-replay and index-generation contracts remain unchanged. Existing image and text routes remain active. No global audio assets, unrelated media feature, database schema or historical record is deleted.
+
+### 10.18 2026-12-15 Assistant latency evidence boundary
+
+Find N2 reports approximately 76–95 seconds of E4B Native inference on the prior 8052 build and CPU as the actual backend on 8053. Without preferred backend, GPU fallback reason and phase timing for ROUTE/RETRIEVAL/MODEL_INPUT/NATIVE_INFERENCE/FINAL_RENDER, this does not identify a single root cause. The full Embedding index is scheduled after the current answer and must not be treated as the current-turn synchronous dependency.
+
+Before runtime optimization, capture the existing local Debug TRACE and compare the same text request on the currently supported GPU/CPU preferences while recording the actual Native backend and restoring the original preference. Preserve FLOAT32 activation correctness safeguards, complete output, structured V1 validation, evidence inclusion, history and authorization. Do not change model size, output budget, evidence scope or response validation to manufacture lower latency.

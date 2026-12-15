@@ -303,6 +303,7 @@ void main() {
           );
 
       await expectLater(send('video', '/app/cache/video.mp4'), throwsArgumentError);
+      await expectLater(send('audio', '/app/cache/recording.wav'), throwsArgumentError);
       await expectLater(send('image', '  '), throwsArgumentError);
       expect(invoked, isFalse);
     });

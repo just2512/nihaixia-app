@@ -547,3 +547,18 @@ Reranker 只处理本轮已召回且有界的 CandidateEvidence；输出必须�
 5. 自动化门禁验证内部阶段回调、批次统计、先答后构建调用次序、失败不激活及旧 ACTIVE 保留；Find N2 必须单独提供首问端到端 TRACE、App-managed 下载/复用、后台索引实际耗时、后续向量检索和 Native runtime 资源/队列证据。Flutter/Android CI 不得升级设备项为 PASS。
 
 验收重点是移除全库向量化对首问的同步阻塞，而不是减少资料覆盖、放弃来源追溯或更换模型。Local 仍固定 E4B + EmbeddingGemma 2，不增加第三个 Reranker；Cloud generation 不改变 App 知识库向量固定走 Local Embedding 的合同。
+
+
+### 18.9 2026-12-15 Assistant 对话统一文字输入
+
+- 用户依据 Find N2 8053 语音实测明确关闭 Assistant 语音问答。后续 Assistant composer 只保留文字输入和既有图片附件；不得显示麦克风、录音过程或录音附件。
+- Assistant 本地/Cloud 语音附件发送和 Cloud Audio 任务分派均 fail-closed / 不再从该屏幕暴露。旧音频历史及数据结构兼容读取，不清理数据库，不删除其他页面/媒体能力。
+- 文本回答仍使用原 E4B/Cloud 主模型路由、原结构化 V1 协议、证据引用和成功历史写入合同；图片理解保持原路径。关闭的是 Assistant 对话语音输入，不改变模型资产和其它能力。
+- 8053 语音结果为 REJECT：真实音频首轮转写插入音源不存在的“你好”，segments 复述 transcriptDraft；同会话第二条重复转写由 REPEATED_OUTPUT_LOOP 正确拒绝。不得继续ASR prompt调优，也不得把该项改记为PASS。
+
+### 18.10 2026-12-15 Assistant 约 75 秒响应时间诊断边界
+
+- Find N2 8052 用户实测 `NATIVE_INFERENCE` 约 76–95 秒；8053 报告实际 backend=CPU。当前缺少 `preferredBackend`、`backendFallbackReason`、请求各阶段耗时、首 token 和完整响应耗时，根因尚未闭合。
+- 不能归咎于首次全量 Embedding 索引：现行 §18.8/完整方案 §21 要求本轮答复完成后才启动 App-managed Embedding 和后台 index generation。
+- 允许的下一步只有先采集同一 trace 的 INPUT/ROUTE/RETRIEVAL/MODEL_INPUT/NATIVE_INFERENCE/FINAL_RENDER 耗时及 Native backend 状态，再用现有 GPU/CPU 选项做相同输入的可逆 A/B。先查清 CPU 是保存的偏好还是 GPU 初始化失败 fallback。
+- 不得为缩短等待降低模型规格、输出预算、检索证据、结构化协议、重复输出门禁或历史兼容；GPU 仍保持当前 E4B FLOAT32 正确性保护。任何线程、Runtime 版本或 MTP 优化需要独立兼容/质量/设备证据后再实施。
