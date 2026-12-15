@@ -22,6 +22,8 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.ModelInfo
 import com.google.ai.edge.litertlm.ResponseFormat
+import com.google.ai.edge.litertlm.SpeculativeDecodingConfig
+import com.google.ai.edge.litertlm.SpeculativeDecodingMode
 import java.io.File
 import java.security.MessageDigest
 import org.json.JSONArray
@@ -1242,6 +1244,10 @@ class MainActivity : FlutterActivity() {
                     backend = Backend.CPU(),
                     visionBackend = Backend.CPU(),
                     audioBackend = Backend.CPU(),
+                    speculativeDecodingConfig = SpeculativeDecodingConfig(
+                        mode = SpeculativeDecodingMode.ON,
+                        lenience = 0.0f
+                    ),
                     cacheDir = cachePath
                 )
             )
@@ -1261,7 +1267,11 @@ class MainActivity : FlutterActivity() {
                         backend = Backend.GPU(),
                         visionBackend = Backend.GPU(),
                         audioBackend = Backend.CPU(),
-                        // Gemma 4 E4B + LiteRT-LM 0.18.0 has a reported Adreno FP16
+                    speculativeDecodingConfig = SpeculativeDecodingConfig(
+                        mode = SpeculativeDecodingMode.ON,
+                        lenience = 0.0f
+                    ),
+                        // Gemma 4 E4B on Adreno has a reported FP16
                         // activation corruption path; FLOAT32 is the upstream-reported
                         // workaround. The runtime quality gate below remains the fail-closed
                         // protection if a different GPU failure still produces bad text.
@@ -1284,6 +1294,10 @@ class MainActivity : FlutterActivity() {
                         backend = Backend.CPU(),
                         visionBackend = Backend.CPU(),
                         audioBackend = Backend.CPU(),
+                    speculativeDecodingConfig = SpeculativeDecodingConfig(
+                        mode = SpeculativeDecodingMode.ON,
+                        lenience = 0.0f
+                    ),
                         cacheDir = cachePath
                     )
                 )
@@ -1941,6 +1955,10 @@ class MainActivity : FlutterActivity() {
                 backend = Backend.CPU(),
                 visionBackend = Backend.CPU(),
                 audioBackend = Backend.CPU(),
+                    speculativeDecodingConfig = SpeculativeDecodingConfig(
+                        mode = SpeculativeDecodingMode.ON,
+                        lenience = 0.0f
+                    ),
                 cacheDir = cachePath
             )
         )
