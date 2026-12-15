@@ -53,7 +53,6 @@ import 'package:nihaisha_app/services/guansha_tool_executor.dart';
 import 'package:nihaisha_app/services/shousheng_debt_tool_executor.dart';
 import 'package:nihaisha_app/services/ziwuliuzhu_tool_executor.dart';
 import 'package:nihaisha_app/services/local_ai_attachment_store.dart';
-import 'package:record/record.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 const _readyStatus = LocalAiModelStatus(
@@ -290,20 +289,6 @@ Future<TcmInterviewTaskState?> _waitForTcmInterviewTaskState(
     await tester.pump(const Duration(milliseconds: 10));
   }
   return latest;
-}
-
-class _NoopLocalAiAudioRecorder implements LocalAiAudioRecorder {
-  @override
-  Future<bool> hasPermission() async => true;
-
-  @override
-  Future<void> start(RecordConfig config, {required String path}) async {}
-
-  @override
-  Future<String?> stop() async => null;
-
-  @override
-  Future<void> dispose() async {}
 }
 
 Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
@@ -5967,7 +5952,6 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: LocalAiInterviewScreen(
-          audioRecorder: _NoopLocalAiAudioRecorder(),
           conversationStore: store,
           service: service,
           testHeadlessToolExecutor: (arguments) async {
@@ -6263,7 +6247,6 @@ void main() {
       MaterialApp(
         home: LocalAiInterviewScreen(
           initialMode: AssistantMode.tools,
-          audioRecorder: _NoopLocalAiAudioRecorder(),
           conversationStore: store,
           service: service,
           testHeadlessToolExecutor: (arguments) async {
@@ -6390,7 +6373,6 @@ void main() {
       MaterialApp(
         home: LocalAiInterviewScreen(
           initialMode: AssistantMode.tools,
-          audioRecorder: _NoopLocalAiAudioRecorder(),
           conversationStore: store,
           service: service,
           testHeadlessToolExecutor: (arguments) async {
@@ -6462,8 +6444,7 @@ void main() {
                     settings: const RouteSettings(name: 'tool-proposal-screen'),
                     builder: (_) => LocalAiInterviewScreen(
                       initialMode: AssistantMode.tools,
-                      audioRecorder: _NoopLocalAiAudioRecorder(),
-                      conversationStore: store,
+                              conversationStore: store,
                       service: service,
                       testHeadlessToolExecutor: (arguments) async {
                         executionCalls++;
@@ -6542,7 +6523,6 @@ void main() {
       MaterialApp(
         home: LocalAiInterviewScreen(conversationStore: store,
           service: service,
-          audioRecorder: _NoopLocalAiAudioRecorder(),
           testToolRouteBuilder: (_, __) {
             pageOpened = true;
             return const Scaffold(body: Text('不应打开经方换算页面'));
@@ -6680,7 +6660,6 @@ void main() {
       MaterialApp(
         home: LocalAiInterviewScreen(conversationStore: store,
           service: service,
-          audioRecorder: _NoopLocalAiAudioRecorder(),
           testToolRouteBuilder: (_, __) {
             pageOpened = true;
             return const Scaffold(body: Text('不应打开子午流注页面'));
@@ -7841,7 +7820,6 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
               conversationStore: _MemoryConversationStore(),
               service: service,
               imagePicker: _EmptyLocalAiImagePicker(),
-              audioRecorder: _NoopLocalAiAudioRecorder(),
             ),
           ),
         );
@@ -7974,7 +7952,6 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     (tester) async {
       final store = _MemoryConversationStore();
       final service = _TextSendService();
-      final audioRecorder = _NoopLocalAiAudioRecorder();
       final attachmentDirectory = await tester.runAsync(
         () => Directory.systemTemp.createTemp('cloud-text-image-boundary-'),
       );
@@ -8028,7 +8005,6 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
             home: LocalAiInterviewScreen(
               conversationStore: store,
               service: service,
-              audioRecorder: audioRecorder,
               imagePicker: _RecoveredLocalAiImagePicker(fixturePath),
               attachmentStore: attachmentStore,
               testCloudTextSelection: true,
@@ -8154,8 +8130,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
           home: LocalAiInterviewScreen(
             conversationStore: store,
             service: service,
-            audioRecorder: _NoopLocalAiAudioRecorder(),
-            imagePicker: _RecoveredLocalAiImagePicker(fixturePath),
+              imagePicker: _RecoveredLocalAiImagePicker(fixturePath),
             attachmentStore: attachmentStore,
             testCloudTextSelection: false,
             testCloudMediaTaskSelection: (taskKind) async {
