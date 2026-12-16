@@ -6518,3 +6518,13 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **8052 证据复核：** 成功轮 `30d85c0f` MODEL_INPUT→NATIVE_INFERENCE 80.12 s（整轮 81.24 s）、`89f635a7` 99.22 s（整轮 100.36 s）；RETRIEVAL 31–358 ms；约 98.7% 时间落在该区间（仍含 Dart decode/finalize/SQLite，是 Native 生成上界，prefill/decode 拆分 UNKNOWN）。8052 CPU 为用户设置偏好而非 GPU fallback（所选后端 CPU、无 fallback 红字）；GPU 实际初始化与性能仍 UNKNOWN。
 - **PR #898（MTP）：** 已同步到 master `90251eb2`，head `ddf1babac2ff960db4a41a01f34b9ff795a0abc1`，11 文件；4 处 EngineConfig 全接入、`lenience=0.0f`、FLOAT32 GPU 保护与 4096/ResponseFormat 未动；五项门禁 SUCCESS、MERGEABLE/CLEAN。**按用户决定保持 OPEN**：MTP ON/OFF 真机耗时、PSS/RSS、温度、多轮结构化质量尚未验收（当前 Find N2 未连接），不得以 CI 合并。
 - **下一动作：** Find N2 连接后按 8054 流程无损安装，先做 CPU/GPU 与 MTP ON/OFF 受控测量并采集 dispatch/阶段耗时；索引真机 kill/relaunch 续建、下载断点续传与 D5/D6 能力审计仍 MISSING/UNKNOWN。
+
+
+## 251. 2026-12-16 E4B MTP Find N2 真机对照（PR #898 保持 OPEN）
+
+- **构建：** PR #898 head `ddf1babac2ff960db4a41a01f34b9ff795a0abc1`，LiteRT-LM 0.20.1；同一分支构建 MTP ON（`enabled=true`）与 OFF（仅本地 `enabled=false`，未提交）。两 APK 均 2.0.0+8054、Debug signer c49d…507d、仅 arm64-v8a；ON SHA-256 `c3021978…`，OFF `a50eac3e…`。8053 → `adb install -r` Success，Token 708 B、E4B/Embedding 大小与 mtime、ACTIVE local-embedding-1796989903301446/6801 全程未变。
+- **测量（Find N2，CPU 偏好，TRACE，新会话，同一英文问题）：** ON MODEL_INPUT→NATIVE_INFERENCE 60.46 s / 57.03 s（整轮 61.62 / 58.18 s）；OFF 64.75 s / 63.53 s（整轮 65.89 / 64.34 s）。均值 ON 58.75 s vs OFF 64.14 s，约 -8.4%；短回答、单机、各 2 样本。
+- **质量：** 4 轮均 V1 RESULT_VALIDATION/PERSISTENCE SUCCEEDED、UI 正常渲染，结构化中文三段回答，未见复读或拒答；constrained decoding 未被 MTP 破坏。
+- **资源：** ON 推断后 PSS 3,618,704 KB（单轮）/4,200,711 KB（二轮）；OFF 单轮 2,662,488 KB（最接近同相位对照约 +0.96 GB / +36%）。温度 ON 23.8/24.8 °C、OFF 25.7 °C，无过热信号。内存升高信号明显，需匹配相位复测与 Native 分配分析。
+- **判定：** 速度有改进信号，但“内存无可接受回归”未满足；**PR #898 保持 OPEN，不合并**。未测 prefill/decode 拆分、token 数、GPU 路径、同会话多轮压力与长时间稳定性。
+- **设备恢复：** 对照完成后已重装官方 master `6126dbb9` 构建的 2.0.0+8054（MTP 未合并代码不留设备），随后再核 Token/模型/ACTIVE。
