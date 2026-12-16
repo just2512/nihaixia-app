@@ -6509,3 +6509,12 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **索引边界：** 现有完整模型方案 §21 要求本轮答复结束后才启动 Embedding 下载/索引构建；故不能仅以索引历史耗时解释当前回合约 75 秒等待。
 - **下一动作：** 本地只读采集同一 trace 的 INPUT / ROUTE / RETRIEVAL / MODEL_INPUT / NATIVE_INFERENCE / FINAL_RENDER 耗时、Native backend、preferredBackend、backendFallbackReason、KV token observation；使用同一文字、同一上下文在现有 GPU/CPU 设置间可逆 A/B，并恢复原偏好。没有采样的指标保持 UNKNOWN。
 - **性能边界：** 保留 E4B、FLOAT32 GPU 正确性保护、当前输出/上下文/证据、V1 结构化校验、重复输出门禁、no-replay 与历史兼容。不得缩小模型、减少输出、删证据或放宽校验来制造表面提速。若需要 CPU thread / LiteRT-LM / MTP 代码优化，先验证锁定 API、JSON constrained decoding 兼容和设备质量，再建立独立实现批次。
+
+
+## 250. 2026-12-16 工作流集成：#899 索引测试与 #900 延迟 TRACE
+
+- **#899（索引断点续建测试）：** PR 合并为 `90251eb2d46316c257f5f9b62ebf20e5fcc7fb87`。纯测试切片，4 条 fail-closed 断言（重复启动 ACTIVE 拒绝、非前缀续建拒绝、chunk 身份重绑拒绝、可续建发现要求精确 model fingerprint）；Branch validation、Flutter regression、Android arm64、Fork License、PR required gate 五项 SUCCESS；生产代码零改动，ACTIVE=6801 未动。
+- **#900（延迟 TRACE）：** PR 合并为 `142082d2f6d67fb0028fa76327da3602676d7696`。在 Native 结构化推理调用处记录 `stage=dispatch`、`route=native_reasoning_channel`、`duration_ms` 与 `backend`；TRACE 默认关闭，未新增/改名 schema，推理/采样/输出/证据/结构化校验不变。行为级测试（注入 recorder，断言每轮恰好 1 条 dispatch 且 backend 原样透传；删除生产 record 会使测试变红）与生产改动配对，五项门禁 SUCCESS。
+- **8052 证据复核：** 成功轮 `30d85c0f` MODEL_INPUT→NATIVE_INFERENCE 80.12 s（整轮 81.24 s）、`89f635a7` 99.22 s（整轮 100.36 s）；RETRIEVAL 31–358 ms；约 98.7% 时间落在该区间（仍含 Dart decode/finalize/SQLite，是 Native 生成上界，prefill/decode 拆分 UNKNOWN）。8052 CPU 为用户设置偏好而非 GPU fallback（所选后端 CPU、无 fallback 红字）；GPU 实际初始化与性能仍 UNKNOWN。
+- **PR #898（MTP）：** 已同步到 master `90251eb2`，head `ddf1babac2ff960db4a41a01f34b9ff795a0abc1`，11 文件；4 处 EngineConfig 全接入、`lenience=0.0f`、FLOAT32 GPU 保护与 4096/ResponseFormat 未动；五项门禁 SUCCESS、MERGEABLE/CLEAN。**按用户决定保持 OPEN**：MTP ON/OFF 真机耗时、PSS/RSS、温度、多轮结构化质量尚未验收（当前 Find N2 未连接），不得以 CI 合并。
+- **下一动作：** Find N2 连接后按 8054 流程无损安装，先做 CPU/GPU 与 MTP ON/OFF 受控测量并采集 dispatch/阶段耗时；索引真机 kill/relaunch 续建、下载断点续传与 D5/D6 能力审计仍 MISSING/UNKNOWN。
