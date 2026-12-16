@@ -90,6 +90,9 @@ class LocalEmbeddingResumableDownloaderTest {
                         HttpURLConnection.HTTP_OK,
                         bytes
                     )
+                },
+                configureConnection = { remote, offset ->
+                    if (offset > 0L) remote.setRequestProperty("Range", "bytes=$offset-")
                 }
             )
             assertArrayEquals(bytes, result.readBytes())
