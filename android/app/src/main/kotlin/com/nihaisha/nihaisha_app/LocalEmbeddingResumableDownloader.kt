@@ -71,16 +71,18 @@ internal object LocalEmbeddingResumableDownloader {
 
             connection.inputStream.use { input ->
                 FileOutputStream(destination, append).use { output ->
+                    var writtenBytes = if (append) offset else 0L
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                     while (true) {
                         val read = input.read(buffer)
                         if (read < 0) break
                         if (read == 0) continue
-                        val nextLength = destination.length() + read.toLong()
+                        val nextLength = writtenBytes + read.toLong()
                         require(nextLength <= expectedByteLength) {
                             "AI_LOCAL_EMBEDDING_DOWNLOAD_LENGTH_EXCEEDED"
                         }
                         output.write(buffer, 0, read)
+                        writtenBytes = nextLength
                     }
                     output.fd.sync()
                 }
