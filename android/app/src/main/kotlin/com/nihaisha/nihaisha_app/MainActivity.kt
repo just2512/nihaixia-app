@@ -653,56 +653,66 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun ensureBundledEmbeddingModel(): Map<String, Any> {
-        var connection: java.net.HttpURLConnection? = null
-        try {
-            val asset = LocalEmbeddingModelImporter.ensureInstalled(
-                openSource = {
-                    val remote = java.net.URL(
-                        "https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm/resolve/8c9f652b5233a80313d5c848f3656e492cf0397f/embeddinggemma-2-text-270m.litertlm"
-                    ).openConnection() as java.net.HttpURLConnection
-                    connection = remote
-                    remote.connectTimeout = 30_000
-                    remote.readTimeout = 180_000
-                    remote.instanceFollowRedirects = true
-                    remote.requestMethod = "GET"
-                    remote.connect()
-                    if (remote.responseCode !in 200..299) {
-                        throw java.io.IOException("AI_LOCAL_EMBEDDING_DOWNLOAD_HTTP_ERROR")
+        val downloadFile = File(
+            File(filesDir, LocalEmbeddingRuntimePolicy.MODEL_DIRECTORY),
+            LocalEmbeddingRuntimePolicy.MODEL_FILE_NAME + ".download"
+        )
+        val asset = LocalEmbeddingModelImporter.ensureInstalled(
+            openSource = {
+                val downloaded = LocalEmbeddingResumableDownloader.download(
+                    destination = downloadFile,
+                    expectedByteLength = LocalEmbeddingRuntimePolicy.MODEL_BYTE_LENGTH,
+                    expectedSha256 = LocalEmbeddingRuntimePolicy.MODEL_SHA256,
+                    openConnection = {
+                        java.net.URL(
+                            "https://huggingface.co/litert-community/embeddinggemma-2-text-270m-litert-lm/resolve/8c9f652b5233a80313d5c848f3656e492cf0397f/embeddinggemma-2-text-270m.litertlm"
+                        ).openConnection() as java.net.HttpURLConnection
+                    },
+                    configureConnection = { remote, offset ->
+                        remote.connectTimeout = 30_000
+                        remote.readTimeout = 180_000
+                        remote.instanceFollowRedirects = true
+                        remote.requestMethod = "GET"
+                        if (offset > 0L) {
+                            remote.setRequestProperty("Range", "bytes=$offset-")
+                        }
                     }
-                    remote.inputStream
-                },
-                filesDirectory = filesDir,
-                maxInputTokens = 512,
-                newAssetId = "embeddinggemma2_text_270m_8c9f652"
-            )
-            return mapOf(
-                "local_asset_id" to asset.localAssetId,
-                "model_identifier" to LocalEmbeddingRuntimePolicy.MODEL_IDENTIFIER,
-                "task_kind" to "embedding",
-                // v10 has no App-managed source enum; preserve true origin in manifest/payload.
-                "asset_source" to "user_import",
-                "provisioning_source" to "app_managed_download",
-                "runtime_adapter_id" to "litertlm_embedding_v1",
-                "model_format" to "litertlm",
-                "private_relative_path" to asset.privateRelativePath,
-                "byte_length" to asset.byteLength,
-                "sha256" to asset.sha256,
-                "manifest_json" to asset.manifestJson,
-                "install_status" to "installed",
-                "model_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
-                "tokenizer_id" to "embeddinggemma_sentencepiece",
-                "tokenizer_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
-                "max_input_tokens" to asset.maxInputTokens,
-                "embedding_dimension" to asset.dimension,
-                "embedding_normalization" to "l2",
-                "max_batch_items" to asset.maxBatchItems,
-                "license_id" to "Apache-2.0",
-                "license_url" to "https://www.apache.org/licenses/LICENSE-2.0",
-                "notice" to "App-managed EmbeddingGemma 2 Text 270M. Source: LiteRT Community, revision ${LocalEmbeddingRuntimePolicy.MODEL_REVISION}; Apache-2.0."
-            )
-        } finally {
-            connection?.disconnect()
-        }
+                )
+                downloaded.inputStream()
+            },
+            filesDirectory = filesDir,
+            maxInputTokens = 512,
+            newAssetId = "embeddinggemma2_text_270m_8c9f652"
+        )
+        // Keep an interrupted download only while the model is not yet installed.
+        // Once the importer has verified and atomically installed the pinned asset,
+        // the staging file is no longer needed.
+        downloadFile.delete()
+        return mapOf(
+            "local_asset_id" to asset.localAssetId,
+            "model_identifier" to LocalEmbeddingRuntimePolicy.MODEL_IDENTIFIER,
+            "task_kind" to "embedding",
+            // v10 has no App-managed source enum; preserve true origin in manifest/payload.
+            "asset_source" to "user_import",
+            "provisioning_source" to "app_managed_download",
+            "runtime_adapter_id" to "litertlm_embedding_v1",
+            "model_format" to "litertlm",
+            "private_relative_path" to asset.privateRelativePath,
+            "byte_length" to asset.byteLength,
+            "sha256" to asset.sha256,
+            "manifest_json" to asset.manifestJson,
+            "install_status" to "installed",
+            "model_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
+            "tokenizer_id" to "embeddinggemma_sentencepiece",
+            "tokenizer_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
+            "max_input_tokens" to asset.maxInputTokens,
+            "embedding_dimension" to asset.dimension,
+            "embedding_normalization" to "l2",
+            "max_batch_items" to asset.maxBatchItems,
+            "license_id" to "Apache-2.0",
+            "license_url" to "https://www.apache.org/licenses/LICENSE-2.0",
+            "notice" to "App-managed EmbeddingGemma 2 Text 270M. Source: LiteRT Community, revision ${LocalEmbeddingRuntimePolicy.MODEL_REVISION}; Apache-2.0."
+        )
     }
 
     private fun beginModelImport(result: MethodChannel.Result) {
