@@ -65,13 +65,14 @@ void main() {
       ).readAsString();
 
       // MainActivity remains the sole owner of the E4B Engine/Conversation
-      // API. Stage 5 adds two deliberately narrow Embedding helpers:
-      // LocalAiEmbeddingRuntime owns EmbeddingEngine only, while
-      // LocalEmbeddingRuntimePolicy inspects ModelInfo metadata before load.
-      // Neither helper may create an E4B Engine/Conversation or send messages.
-      const auditedEmbeddingHelpers = {
+      // API. The two Embedding helpers are narrowly scoped to EmbeddingEngine
+      // and ModelInfo metadata. LocalAiMtpPolicy only supplies fixed speculative
+      // decoding configuration; it cannot create an Engine/Conversation or
+      // send messages. Every helper is explicitly audited below.
+      const auditedNativeHelpers = {
         'android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiEmbeddingRuntime.kt',
         'android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingRuntimePolicy.kt',
+        'android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiMtpPolicy.kt',
       };
       final nativeModelApi = RegExp(
         r'\.(?:sendMessage|createConversation|generateResponse)\s*\(',
@@ -97,8 +98,8 @@ void main() {
         final source = await entity.readAsString();
         if (nativeModelApi.hasMatch(source) ||
             (nativeModelImports.hasMatch(source) &&
-                !auditedEmbeddingHelpers.contains(relativePath)) ||
-            (auditedEmbeddingHelpers.contains(relativePath) &&
+                !auditedNativeHelpers.contains(relativePath)) ||
+            (auditedNativeHelpers.contains(relativePath) &&
                 forbiddenReasoningImports.hasMatch(source))) {
           unexpectedNativeModelCallSites.add(relativePath);
         }
@@ -180,6 +181,74 @@ void main() {
         isEmpty,
         reason: 'The local AI MethodChannel must be owned by LocalAiService.',
       );
+    },
+  );
+
+  test(
+    'fixed E4B MTP covers every Engine path without relaxing structured decoding',
+    () async {
+      final native = await File(
+        'android/app/src/main/kotlin/com/nihaisha/nihaisha_app/MainActivity.kt',
+      ).readAsString();
+      final policy = await File(
+        'android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiMtpPolicy.kt',
+      ).readAsString();
+      final gradle = await File('android/app/build.gradle.kts').readAsString();
+      final embeddingRuntime = await File(
+        'android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiEmbeddingRuntime.kt',
+      ).readAsString();
+
+      expect(
+        gradle,
+        contains(
+          'implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")',
+        ),
+        reason: 'The Android LiteRT-LM pin is the only published 0.20.x AAR '
+            'that exposes SpeculativeDecodingConfig.',
+      );
+      expect(policy, contains('const val enabled: Boolean = true'));
+      expect(
+        policy,
+        contains('const val acceptanceLenience: Float = 0.0f'),
+        reason: 'A positive lenience changes the sampling distribution; '
+            'lossless MTP must stay at 0.0.',
+      );
+      expect(
+        embeddingRuntime,
+        isNot(contains('LocalAiMtpPolicy')),
+        reason: 'EmbeddingGemma 2 must not opt into E4B speculative decoding.',
+      );
+
+      // Four E4B Engine construction sites: preferred CPU, GPU, GPU failure
+      // fallback and post-failure CPU recovery. `\b` excludes the helper call
+      // named createEngineConfig.
+      final engineStarts = RegExp(
+        r'\bEngineConfig\(',
+      ).allMatches(native).toList();
+      expect(
+        engineStarts.length,
+        4,
+        reason: 'Every E4B Engine path must be enumerated by this contract.',
+      );
+      for (final match in engineStarts) {
+        final line = native.substring(0, match.start).split('\n').length;
+        final blockEnd = native.indexOf('cacheDir = cachePath', match.start);
+        expect(blockEnd, greaterThan(match.start), reason: 'EngineConfig:$line');
+        final block = native.substring(match.start, blockEnd);
+        expect(
+          block,
+          contains(
+            'speculativeDecodingConfig = LocalAiMtpPolicy.createEngineConfig()',
+          ),
+          reason: 'EngineConfig at line $line does not apply fixed E4B MTP.',
+        );
+      }
+
+      // MTP is a decode optimization only; the structured V1 response contract
+      // must keep both JSON send sites and the opt-in response format flag.
+      expect(RegExp(r'ResponseFormat\.json\(').allMatches(native).length, 2);
+      expect(native, contains('enableResponseFormat = true'));
+      expect(native, contains('StructuredReasoningResponseSchemaPolicy.schemaFor'));
     },
   );
 }

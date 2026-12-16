@@ -862,3 +862,11 @@ This is an interaction-scope decision, not a model-stack redesign: Gemma 4 E4B, 
 Find N2 reports approximately 76–95 seconds of E4B Native inference on the prior 8052 build and CPU as the actual backend on 8053. Without preferred backend, GPU fallback reason and phase timing for ROUTE/RETRIEVAL/MODEL_INPUT/NATIVE_INFERENCE/FINAL_RENDER, this does not identify a single root cause. The full Embedding index is scheduled after the current answer and must not be treated as the current-turn synchronous dependency.
 
 Before runtime optimization, capture the existing local Debug TRACE and compare the same text request on the currently supported GPU/CPU preferences while recording the actual Native backend and restoring the original preference. Preserve FLOAT32 activation correctness safeguards, complete output, structured V1 validation, evidence inclusion, history and authorization. Do not change model size, output budget, evidence scope or response validation to manufacture lower latency.
+
+### 10.19 2026-12-15 Fixed E4B MTP stays inside the Native reasoning boundary
+
+- The single Native `MainActivity` remains the only owner of E4B `Engine` / `Conversation` creation and inference. `LocalAiMtpPolicy` is configuration-only; it cannot create an Engine, Conversation, send a message, or own a second runtime.
+- Every fixed E4B Engine configuration (CPU, GPU, GPU fallback and the CPU recovery engine) uses LiteRT-LM 0.20.1 speculative decoding MTP `ON` with `lenience=0.0f`. This does not apply to the fixed EmbeddingGemma 2 runtime.
+- `lenience=0` preserves the original sampling distribution. Any positive lenience is prohibited because it accepts draft tokens that may differ from the verifier distribution.
+- Existing `ResponseFormat.json`, ReasoningResponse V1 codec/adapter, evidence allowlists, citation/provenance checks, UNKNOWN/no-replay and authorization gate remain unchanged. MTP must not bypass or relax any response gate.
+- This is an internal decode optimization, not a user-facing model/backend choice. Device timing, memory, temperature and multi-turn quality remain LOCAL ONLY until Find N2 trace evidence is recorded.

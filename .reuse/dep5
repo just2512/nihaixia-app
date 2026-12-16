@@ -1384,3 +1384,9 @@ Files:
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/StructuredReasoningResponseSchemaPolicyTest.kt
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored focused JVM regression for the Native structured-response schema policy. Ownership evidence remains required.
+
+Files:
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiMtpPolicy.kt
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiMtpPolicyTest.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored fixed Gemma 4 E4B lossless Multi-Token Prediction policy and JVM regression. Speculative decoding lenience remains zero; no new model or user-facing setting is added. Ownership evidence remains required.

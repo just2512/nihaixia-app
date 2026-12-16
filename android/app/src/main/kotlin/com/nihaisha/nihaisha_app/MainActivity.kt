@@ -1246,6 +1246,7 @@ class MainActivity : FlutterActivity() {
                     backend = Backend.CPU(),
                     visionBackend = Backend.CPU(),
                     audioBackend = Backend.CPU(),
+                    speculativeDecodingConfig = LocalAiMtpPolicy.createEngineConfig(),
                     cacheDir = cachePath
                 )
             )
@@ -1265,7 +1266,8 @@ class MainActivity : FlutterActivity() {
                         backend = Backend.GPU(),
                         visionBackend = Backend.GPU(),
                         audioBackend = Backend.CPU(),
-                        // Gemma 4 E4B + LiteRT-LM 0.18.0 has a reported Adreno FP16
+                        speculativeDecodingConfig = LocalAiMtpPolicy.createEngineConfig(),
+                        // Gemma 4 E4B on Adreno has a reported FP16
                         // activation corruption path; FLOAT32 is the upstream-reported
                         // workaround. The runtime quality gate below remains the fail-closed
                         // protection if a different GPU failure still produces bad text.
@@ -1288,6 +1290,7 @@ class MainActivity : FlutterActivity() {
                         backend = Backend.CPU(),
                         visionBackend = Backend.CPU(),
                         audioBackend = Backend.CPU(),
+                        speculativeDecodingConfig = LocalAiMtpPolicy.createEngineConfig(),
                         cacheDir = cachePath
                     )
                 )
@@ -1931,6 +1934,7 @@ class MainActivity : FlutterActivity() {
                 backend = Backend.CPU(),
                 visionBackend = Backend.CPU(),
                 audioBackend = Backend.CPU(),
+                speculativeDecodingConfig = LocalAiMtpPolicy.createEngineConfig(),
                 cacheDir = cachePath
             )
         )

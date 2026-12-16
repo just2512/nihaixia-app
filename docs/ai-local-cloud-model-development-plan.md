@@ -73,7 +73,7 @@
 
 | 领域 | 当前可复用代码/事实 | 当前不能宣称的能力 |
 |---|---|---|
-| 本地生成模型 | LocalAiService；Android MainActivity Native Engine；LiteRT-LM 0.18.0；Gemma 4 E4B 固定模型文件、SHA-256 导入校验和 GPU/CPU 偏好 | E4B 已支持通用 Embedding/Reranker；本地模型运行时可直接装载任意文件 |
+| 本地生成模型 | LocalAiService；Android MainActivity Native Engine；LiteRT-LM 0.20.1；Gemma 4 E4B 固定模型文件、SHA-256 导入校验和 GPU/CPU 偏好；E4B 固定启用 MTP、lenience=0.0 | E4B 不因此承担 Embedding/Reranker；本地模型运行时不可任意装载用户模型 |
 | 模型设置 | SettingsScreen、SettingsRepository、LocalAiBackendSettingsTile；现有设置保存到 nihaisha.db 的 user_settings 键值表 | 已有 Provider 管理、模型注册表、任务模型选择或云端凭证库 |
 | 授权 | EntitlementService、EntitlementSnapshot、AiModelAccessPlatform、Android AiModelAccessGate | 云端 HTTP 已被统一 Gateway 门禁保护；用户 AI 总开关已接入所有本地/云端任务 |
 | 知识召回 | AssistantKnowledgeContextBuilder、CandidateEvidence、MultiSourceEvidencePipeline | 已有向量索引、Embedding 模型调用或增量索引生成 |
@@ -898,3 +898,14 @@ Find N2 8052 用户报告 NATIVE_INFERENCE 约 76–95 秒，8053 报告 UI 实�
 - GPU 路径保留当前 Gemma 4 E4B 已知正确性保护（FLOAT32 activation）；不得为提速擅自改 FP16、降低精度或移除质量门禁。CPU 线程数、LiteRT-LM 版本或 MTP 等优化只有在核对锁定依赖的实际 API、现有 JSON constrained decoding 兼容、固定模型组合和真实设备效果后，才可建立独立实现任务。
 - 不允许通过缩小模型、减少输出 Token、裁剪已成功历史、删除证据、跳过 V1 Codec/Adapter、放宽重复输出校验、关闭授权或同步等待索引以外的路径来制造表面提速。
 - 性能 PASS 需要多轮等价样本的阶段耗时、真实 Native backend、输出完整性/结构化有效性、温度与内存轨迹。CI 编译通过或单轮快照不构成性能 PASS。
+
+## 31. 2026-12-15 固定 Gemma 4 E4B 的无损 MTP 解码
+
+- **范围：** 仅对 App 固定的 Gemma 4 E4B Native Engine 启用 LiteRT-LM Multi-Token Prediction（MTP）。EmbeddingGemma 2 不启用；不增加模型文件、模型选择项、用户设置或新的推理路径。
+- **版本：** Android 锁定依赖从 LiteRT-LM 0.18.0 升到 0.20.1（当前唯一可解析的 0.20.x Android 构件；0.20.2 只有 GitHub tag，Google Maven 与 Maven Central 均无 Android AAR）。MTP 的受约束解码兼容性以 LiteRT-LM v0.19.0 release note 的 accelerated logit masking "full support for MTP-enabled decoding" 为准。当前 E4B Structured JSON 请求合同保持不变。
+- **质量边界：** `SpeculativeDecodingMode.ON`；`lenience=0.0f` 固定，不允许正值。LiteRT-LM 对 `c=0` 的定义为输出 token 仍服从原模型采样分布；任何 `c>0` 会改变采样分布，违反本项目不降质量要求。不得为了速度提高 lenience。
+- **覆盖范围：** CPU、GPU、既有 GPU fallback 以及 CPU 自动恢复创建的每一个 E4B Engine 都应用同一固定配置；不得影响 Embedding runtime。配置只在 MainActivity 创建 Engine 时构造，测试策略使用纯标量，避免让 JDK 17 单测直接加载 LiteRT-LM 新版本类型。
+- **性能目标：** MTP 是 decode 加速，不承诺减少 prefill 时间或把整轮 75 秒延迟按同等比例缩短。设备 TRACE 必须分别记录 prompt/prefill、decode、总 Native inference、首次与后续轮次耗时，不能只看总耗时。
+- **设备安全：** Find N2 当前 CPU 推理 PSS/RSS 已有高位历史记录。8054 必须实测 MTP 开启后的峰值 PSS/RSS、可用内存、热区/电池温度、多轮输出结构/引用校验及崩溃情况。若资源回归或结构化输出通过率下降，保持失败状态并回退 MTP 配置，不得放宽响应校验。
+- **回滚：** MTP 是 EngineConfig 开关，可在不迁移用户数据、不修改模型资产/数据库的情况下关闭；LiteRT-LM 版本是否回退必须单独通过 CI 和模型兼容性验证，不以直接降依赖代替验收。
+- **验收状态：** 当前代码配置和 JVM/Flutter CI 只证明固定设置及编译合同。Find N2 MTP 实际加速、内存和热稳定性在设备 TRACE 完成前均为 `MISSING / UNKNOWN`，不得宣称 75 秒问题已解决。

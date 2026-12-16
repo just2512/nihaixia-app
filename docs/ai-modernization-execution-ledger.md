@@ -6510,6 +6510,18 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **下一动作：** 本地只读采集同一 trace 的 INPUT / ROUTE / RETRIEVAL / MODEL_INPUT / NATIVE_INFERENCE / FINAL_RENDER 耗时、Native backend、preferredBackend、backendFallbackReason、KV token observation；使用同一文字、同一上下文在现有 GPU/CPU 设置间可逆 A/B，并恢复原偏好。没有采样的指标保持 UNKNOWN。
 - **性能边界：** 保留 E4B、FLOAT32 GPU 正确性保护、当前输出/上下文/证据、V1 结构化校验、重复输出门禁、no-replay 与历史兼容。不得缩小模型、减少输出、删证据或放宽校验来制造表面提速。若需要 CPU thread / LiteRT-LM / MTP 代码优化，先验证锁定 API、JSON constrained decoding 兼容和设备质量，再建立独立实现批次。
 
+## 249. 2026-12-15 固定 E4B MTP 无损解码优化（PR #898）
+
+- **基线/范围：** PR #898 原在 master `2cce23f4e7d176d63da3bc7247cabf5a6f17c859` 上升级 Android LiteRT-LM 到 0.20.1，为固定 Gemma 4 E4B Engine 的 CPU/GPU/GPU fallback/CPU 恢复路径全部设置 MTP；不修改 E4B/Embedding 模型文件、数据库、授权、用户设置或云端路径。分支已合入 `origin/master@cb18d2af1229bef819146404526777632868437e`。
+- **固定质量参数：** `SpeculativeDecodingMode.ON` 且 `lenience=0.0f`。任何正值都会改变输出采样分布，禁止为了速度增加接受宽容度。EmbeddingGemma 2 不启用 MTP。
+- **版本核实：** `0.20.2` 只有 GitHub tag，无 Android AAR（Google Maven metadata 最新为 0.20.1，Central 404）；构建锁定 `litertlm-android:0.20.1` 是唯一可解析的 0.20.x 选择。AAR 反编译确认 `EngineConfig(..., speculativeDecodingConfig)` 与 `SpeculativeDecodingConfig(mode, lenience)` 签名存在。
+- **架构：** MainActivity 仍是唯一 E4B Engine/Conversation 所有者；LocalAiMtpPolicy 只返回固定配置，不调用推理接口。JDK 17 JVM 测试只验证纯标量 `enabled` / `acceptanceLenience`，LiteRT-LM 配置对象仅在真实 Engine 创建时构造，避免 CI 单测直接加载新版 runtime 类。
+- **配置生效语义：** v0.20.1 `Engine.kt` 将 `engineConfig.speculativeDecodingConfig` 直接传入 `nativeCreateEngine`；Conversation 层未设置该字段时为 null，不覆盖 Engine 级配置。因此全部既有 Conversation 共享同一 MTP 设置。
+- **首次门禁失败及修复：** 原 JVM 测试直接读取 LiteRT-LM 0.20.1 Config 对象，触发 `UnsupportedClassVersionError`；Dart 架构审计未将配置专用 helper 纳入窄白名单。修复为延迟构造 EngineConfig，并在审计中对白名单 helper 保持 no Engine/Conversation/sendMessage 约束。
+- **兼容性依据：** LiteRT-LM v0.19.0 release notes 声明 accelerated logit masking 支持 MTP-enabled constrained decoding；Android 0.20.1 是当前所用依赖。`ResponseFormat.json` 调用点、V1 Codec/Adapter 与 fail-closed 校验未改动。项目原先针对 0.18.0 的 MTP OFF 限制由该版本升级和配置兼容依据覆盖，但仍以当前精确 HEAD CI 及 Find N2 实测作为放行条件。
+- **未宣称：** MTP 仅降低 decode 成本，不保证总响应时间同比缩短。Find N2 的实际加速、PSS/RSS、热稳定性、结构化输出与引用正确性仍为 `MISSING / UNKNOWN`，不得宣称 75 秒问题已解决。
+- **设备门槛：** 8054 或后续版本按原签名 `adb install -r` 后，采集首 token/TTFT、prefill、decode、总 Native inference、峰值 PSS/RSS、电池与热区温度，并验证多轮 V1 结构化文本正确持久化；不删除 Token、E4B、EmbeddingGemma 或 ACTIVE generation 6801。
+
 
 ## 250. 2026-12-16 工作流集成：#899 索引测试与 #900 延迟 TRACE
 

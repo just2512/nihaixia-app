@@ -562,3 +562,11 @@ Reranker 只处理本轮已召回且有界的 CandidateEvidence；输出必须�
 - 不能归咎于首次全量 Embedding 索引：现行 §18.8/完整方案 §21 要求本轮答复完成后才启动 App-managed Embedding 和后台 index generation。
 - 允许的下一步只有先采集同一 trace 的 INPUT/ROUTE/RETRIEVAL/MODEL_INPUT/NATIVE_INFERENCE/FINAL_RENDER 耗时及 Native backend 状态，再用现有 GPU/CPU 选项做相同输入的可逆 A/B。先查清 CPU 是保存的偏好还是 GPU 初始化失败 fallback。
 - 不得为缩短等待降低模型规格、输出预算、检索证据、结构化协议、重复输出门禁或历史兼容；GPU 仍保持当前 E4B FLOAT32 正确性保护。任何线程、Runtime 版本或 MTP 优化需要独立兼容/质量/设备证据后再实施。
+
+### 18.11 2026-12-15 固定 E4B MTP 性能优化与质量门槛
+
+1. E4B 唯一 Native Engine 的文本生成路径使用 LiteRT-LM 0.20.1 MTP；固定 `ON`，并且 `lenience=0.0f`。正值会改变采样分布，禁止以牺牲输出质量换速度。
+2. MTP 仅属于 Gemma 4 E4B 推理，不属于 EmbeddingGemma 2；不增加 drafter 模型文件、Reranker、Provider、TaskSelection 或用户可编辑设置。
+3. MTP 配置必须在既有 Native MainActivity Engine 创建边界生效。辅助 policy 仅能持有固定配置参数，不能创建 Engine/Conversation 或绕过 `AiModelAccessGate`。
+4. 结构化 JSON、ReasoningResponse V1、Evidence ID、来源溯源和 no-replay 验收保持原样；MTP 不构成修改或跳过现有响应验证的理由。
+5. Find N2 必须分别记录 prefill、decode、Native 总耗时、PSS/RSS 峰值、多轮稳定性和温度。CI 不能证明真实设备加速；设备证据缺失时整体仍为 `LOCAL ONLY / UNKNOWN`。
