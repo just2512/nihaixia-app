@@ -1799,7 +1799,21 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           );
         } else {
           nativeRequestMayBePending = true;
+          final nativeCallWatch = Stopwatch()..start();
           final pending = await invokeReasoning();
+          nativeCallWatch.stop();
+          // Channel round-trip only: Native queue wait + prompt build +
+          // generation + response envelope. Decode/finalize stay outside this
+          // duration so MODEL_INPUT→NATIVE_INFERENCE can be split honestly.
+          await _traceRecorder.record(
+            traceContext,
+            stage: AiTraceStage.dispatch,
+            status: AiTraceStatus.succeeded,
+            durationMs: nativeCallWatch.elapsedMilliseconds,
+            route: 'native_reasoning_channel',
+            mode: answerMode.name,
+            backend: pending.backend,
+          );
           decoded = modeNeutral
               ? ReasoningKnowledgeAnswerAdapter.decodeConversationAnswer(
                   raw: pending.reply,

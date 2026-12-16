@@ -6521,3 +6521,22 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **兼容性依据：** LiteRT-LM v0.19.0 release notes 声明 accelerated logit masking 支持 MTP-enabled constrained decoding；Android 0.20.1 是当前所用依赖。`ResponseFormat.json` 调用点、V1 Codec/Adapter 与 fail-closed 校验未改动。项目原先针对 0.18.0 的 MTP OFF 限制由该版本升级和配置兼容依据覆盖，但仍以当前精确 HEAD CI 及 Find N2 实测作为放行条件。
 - **未宣称：** MTP 仅降低 decode 成本，不保证总响应时间同比缩短。Find N2 的实际加速、PSS/RSS、热稳定性、结构化输出与引用正确性仍为 `MISSING / UNKNOWN`，不得宣称 75 秒问题已解决。
 - **设备门槛：** 8054 或后续版本按原签名 `adb install -r` 后，采集首 token/TTFT、prefill、decode、总 Native inference、峰值 PSS/RSS、电池与热区温度，并验证多轮 V1 结构化文本正确持久化；不删除 Token、E4B、EmbeddingGemma 或 ACTIVE generation 6801。
+
+
+## 250. 2026-12-16 工作流集成：#899 索引测试与 #900 延迟 TRACE
+
+- **#899（索引断点续建测试）：** PR 合并为 `90251eb2d46316c257f5f9b62ebf20e5fcc7fb87`。纯测试切片，4 条 fail-closed 断言（重复启动 ACTIVE 拒绝、非前缀续建拒绝、chunk 身份重绑拒绝、可续建发现要求精确 model fingerprint）；Branch validation、Flutter regression、Android arm64、Fork License、PR required gate 五项 SUCCESS；生产代码零改动，ACTIVE=6801 未动。
+- **#900（延迟 TRACE）：** PR 合并为 `142082d2f6d67fb0028fa76327da3602676d7696`。在 Native 结构化推理调用处记录 `stage=dispatch`、`route=native_reasoning_channel`、`duration_ms` 与 `backend`；TRACE 默认关闭，未新增/改名 schema，推理/采样/输出/证据/结构化校验不变。行为级测试（注入 recorder，断言每轮恰好 1 条 dispatch 且 backend 原样透传；删除生产 record 会使测试变红）与生产改动配对，五项门禁 SUCCESS。
+- **8052 证据复核：** 成功轮 `30d85c0f` MODEL_INPUT→NATIVE_INFERENCE 80.12 s（整轮 81.24 s）、`89f635a7` 99.22 s（整轮 100.36 s）；RETRIEVAL 31–358 ms；约 98.7% 时间落在该区间（仍含 Dart decode/finalize/SQLite，是 Native 生成上界，prefill/decode 拆分 UNKNOWN）。8052 CPU 为用户设置偏好而非 GPU fallback（所选后端 CPU、无 fallback 红字）；GPU 实际初始化与性能仍 UNKNOWN。
+- **PR #898（MTP）：** 已同步到 master `90251eb2`，head `ddf1babac2ff960db4a41a01f34b9ff795a0abc1`，11 文件；4 处 EngineConfig 全接入、`lenience=0.0f`、FLOAT32 GPU 保护与 4096/ResponseFormat 未动；五项门禁 SUCCESS、MERGEABLE/CLEAN。**按用户决定保持 OPEN**：MTP ON/OFF 真机耗时、PSS/RSS、温度、多轮结构化质量尚未验收（当前 Find N2 未连接），不得以 CI 合并。
+- **下一动作：** Find N2 连接后按 8054 流程无损安装，先做 CPU/GPU 与 MTP ON/OFF 受控测量并采集 dispatch/阶段耗时；索引真机 kill/relaunch 续建、下载断点续传与 D5/D6 能力审计仍 MISSING/UNKNOWN。
+
+
+## 251. 2026-12-16 E4B MTP Find N2 真机对照（PR #898 保持 OPEN）
+
+- **构建：** PR #898 head `ddf1babac2ff960db4a41a01f34b9ff795a0abc1`，LiteRT-LM 0.20.1；同一分支构建 MTP ON（`enabled=true`）与 OFF（仅本地 `enabled=false`，未提交）。两 APK 均 2.0.0+8054、Debug signer c49d…507d、仅 arm64-v8a；ON SHA-256 `c3021978…`，OFF `a50eac3e…`。8053 → `adb install -r` Success，Token 708 B、E4B/Embedding 大小与 mtime、ACTIVE local-embedding-1796989903301446/6801 全程未变。
+- **测量（Find N2，CPU 偏好，TRACE，新会话，同一英文问题）：** ON MODEL_INPUT→NATIVE_INFERENCE 60.46 s / 57.03 s（整轮 61.62 / 58.18 s）；OFF 64.75 s / 63.53 s（整轮 65.89 / 64.34 s）。均值 ON 58.75 s vs OFF 64.14 s，约 -8.4%；短回答、单机、各 2 样本。
+- **质量：** 4 轮均 V1 RESULT_VALIDATION/PERSISTENCE SUCCEEDED、UI 正常渲染，结构化中文三段回答，未见复读或拒答；constrained decoding 未被 MTP 破坏。
+- **资源：** ON 推断后 PSS 3,618,704 KB（单轮）/4,200,711 KB（二轮）；OFF 单轮 2,662,488 KB（最接近同相位对照约 +0.96 GB / +36%）。温度 ON 23.8/24.8 °C、OFF 25.7 °C，无过热信号。内存升高信号明显，需匹配相位复测与 Native 分配分析。
+- **判定：** 速度有改进信号，但“内存无可接受回归”未满足；**PR #898 保持 OPEN，不合并**。未测 prefill/decode 拆分、token 数、GPU 路径、同会话多轮压力与长时间稳定性。
+- **设备恢复：** 对照完成后已重装官方 master `6126dbb9` 构建的 2.0.0+8054（MTP 未合并代码不留设备），随后再核 Token/模型/ACTIVE。
