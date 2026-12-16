@@ -45,6 +45,34 @@ class LocalEmbeddingResumableDownloaderTest {
     }
 
     @Test
+    fun downloadsFromZeroWhenNoStagingFileExists() {
+        val dir = directory()
+        try {
+            val target = File(dir, "model.download")
+            lateinit var connection: FakeConnection
+            val result = LocalEmbeddingResumableDownloader.download(
+                destination = target,
+                expectedByteLength = bytes.size.toLong(),
+                expectedSha256 = sha256(bytes),
+                openConnection = {
+                    FakeConnection(
+                        URL("https://example.invalid/model"),
+                        HttpURLConnection.HTTP_OK,
+                        bytes
+                    ).also { connection = it }
+                },
+                configureConnection = { remote, offset ->
+                    if (offset > 0L) remote.setRequestProperty("Range", "bytes=$offset-")
+                }
+            )
+            assertEquals(null, connection.requestedRange)
+            assertArrayEquals(bytes, result.readBytes())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun resumesFromPersistedPartialBytesAndValidatesContentRange() {
         val dir = directory()
         try {
