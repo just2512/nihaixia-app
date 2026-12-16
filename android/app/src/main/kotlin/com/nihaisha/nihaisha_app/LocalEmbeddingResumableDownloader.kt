@@ -47,13 +47,6 @@ internal object LocalEmbeddingResumableDownloader {
             configureConnection(connection, offset)
             connection.connect()
             val status = connection.responseCode
-            if (status == HttpURLConnection.HTTP_REQUESTED_RANGE_NOT_SATISFIABLE &&
-                offset == expectedByteLength
-            ) {
-                verifyCompleteFile(destination, expectedByteLength, expectedSha256)
-                return destination
-            }
-
             val append = when (status) {
                 HttpURLConnection.HTTP_OK -> false
                 HttpURLConnection.HTTP_PARTIAL -> {
