@@ -1384,3 +1384,13 @@ Files:
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/StructuredReasoningResponseSchemaPolicyTest.kt
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored focused JVM regression for the Native structured-response schema policy. Ownership evidence remains required.
+
+Files:
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingResumableDownloader.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored resumable downloader for the fixed App-managed EmbeddingGemma asset; preserves the pinned revision, private staging, SHA-256 verification and existing importer boundary.
+
+Files:
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalEmbeddingResumableDownloaderTest.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored JVM regression for fixed EmbeddingGemma HTTP Range resume, interrupted transfer recovery, server Range fallback and digest validation.
