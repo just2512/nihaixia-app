@@ -460,12 +460,14 @@ class _TextSendService extends LocalAiService {
     this.baziSlotDraft,
     this.initialSymptomDraft,
     this.nativeInferenceFailure,
+    this.responseBackend = 'cpu',
   });
 
   final LocalAiIntentResolution intentResolution;
   final LocalAiBaziSlotDraft? baziSlotDraft;
   final LocalAiSymptomDraft? initialSymptomDraft;
   final PlatformException? nativeInferenceFailure;
+  final String responseBackend;
   final initialSymptomTexts = <String>[];
   final initialSymptomTraceIds = <String>[];
   final initialSymptomSchemas = <List<Map<String, Object?>> >[];
@@ -564,7 +566,7 @@ class _TextSendService extends LocalAiService {
     return LocalAiReasoningPendingReply(
       requestId: requestId,
       reply: reply,
-      backend: 'cpu',
+      backend: responseBackend,
       traceId: traceId,
     );
   }
@@ -3304,6 +3306,60 @@ void main() {
       expect(find.textContaining('status response was malformed'), findsOneWidget);
     },
   );
+
+  testWidgets('Native 结构化推理记录 channel 往返耗时与真实 backend', (tester) async {
+    const traceId = '63636363636363636363636363636363';
+    final events = <AiTraceEvent>[];
+    final recorder = AiTraceRecorder(
+      enabled: true,
+      writer: (event) async => events.add(event),
+      idFactory: () => traceId,
+      clock: () => DateTime(2026, 12, 15, 10),
+    );
+    final service = _TextSendService(responseBackend: 'gpu');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          conversationStore: _store,
+          service: service,
+          imagePicker: _EmptyLocalAiImagePicker(),
+          traceRecorder: recorder,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), '桂枝汤的组成有哪些？');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    List<AiTraceEvent> channelEvents() => events
+        .where((event) =>
+            event.traceId == traceId &&
+            event.stage == AiTraceStage.dispatch &&
+            event.route == 'native_reasoning_channel')
+        .toList(growable: false);
+    // The turn crosses SQLite + temporary files on the real event loop. Wait
+    // for the TRACE event itself rather than a rendered Markdown widget.
+    for (var attempt = 0;
+        attempt < 300 && channelEvents().isEmpty;
+        attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+
+    expect(service.sentTexts, contains('桂枝汤的组成有哪些？'),
+        reason: '本轮必须真实执行 Native 结构化推理通道');
+    expect(channelEvents(), hasLength(1),
+        reason: 'Native 推理通道每次实际调用必须且只能记录一次');
+    final event = channelEvents().single;
+    expect(event.status, AiTraceStatus.succeeded);
+    expect(event.durationMs, isNotNull);
+    expect(event.durationMs, greaterThanOrEqualTo(0));
+    expect(event.backend, 'gpu');
+    expect(tester.takeException(), isNull);
+  });
 
   group('local AI photo picker lifecycle', () {
     testWidgets(
