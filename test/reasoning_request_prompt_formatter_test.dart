@@ -565,7 +565,7 @@ void main() {
       expect(
         contract['rules'],
         contains(
-          'When responseKind is ANSWER and rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; an empty referencedEvidenceIds array is allowed only when no ranked evidence exists.',
+          'When responseKind is ANSWER: if rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; if rankedEvidence is empty, ANSWER is forbidden in this mode — return INSUFFICIENT_EVIDENCE with non-empty segments instead.',
         ),
       );
       final fieldTypes = contract['fieldTypes'] as Map<String, dynamic>;
@@ -690,5 +690,33 @@ void main() {
       expect(value.knownEvidenceIds, knownIds);
       expect(formatted.length, lessThan(24000));
     });
+
+    test(
+      'automatic mode keeps the mode-neutral empty-ranked-evidence ANSWER rule',
+      () {
+        final value = ReasoningRequest(
+          requestId: 'request-neutral',
+          sessionId: 7,
+          userText: '用户原话',
+          mode: 'automatic',
+          responseSchemaVersion: 1,
+          sessionState: snapshot(),
+        );
+        final formatted =
+            ReasoningRequestPromptFormatter.formatSupplementalContext(value);
+        final envelope = jsonDecode(
+          formatted.substring(
+            ReasoningRequestPromptFormatter.header.length + 1,
+          ),
+        ) as Map<String, dynamic>;
+        final contract = envelope['responseContract'] as Map<String, dynamic>;
+        expect(
+          contract['rules'],
+          contains(
+            'When responseKind is ANSWER and rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; an empty referencedEvidenceIds array is allowed only when no ranked evidence exists.',
+          ),
+        );
+      },
+    );
   });
 }
