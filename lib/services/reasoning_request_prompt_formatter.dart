@@ -11,23 +11,44 @@ import '../models/session_state_snapshot.dart';
 /// sends identity pointers and App execution results, not duplicate source text.
 class ReasoningRequestPromptFormatter {
   static const String header = '【App 本轮推理请求元数据 v1】';
+
   /// UTF-16 code-unit bound for supplemental metadata only; not a model-token budget.
   static const int maxSupplementalContextCharacters = 24000;
+
+  /// Model-visible bound for known-but-dropped candidate IDs. The complete
+  /// `request.knownEvidenceIds` set remains authoritative for response
+  /// validation; only the prompt projection is bounded so large retrieval
+  /// batches cannot exhaust the Native 4096-token input window.
+  static const int maxModelVisibleKnownEvidenceIdCharacters = 1024;
+
+  static List<String> _modelVisibleKnownEvidenceIds(ReasoningRequest request) {
+    final all = request.knownEvidenceIds;
+    var characters = 0;
+    for (final id in all) {
+      characters += id.length + 6;
+      if (characters > maxModelVisibleKnownEvidenceIdCharacters) {
+        final rankedIds = request.rankedEvidence
+            .map((item) => item.evidenceId)
+            .toSet();
+        return all.where(rankedIds.contains).toList(growable: false);
+      }
+    }
+    return all;
+  }
 
   /// Task instructions for the already-supported multimodal attachment path.
   /// Keep audio transcription grounded only in the current audio payload; the
   /// conversation transcript is context, never a substitute for heard speech.
   static String attachmentInstructionsFor(ReasoningAttachmentType? type) =>
       switch (type) {
-        ReasoningAttachmentType.image =>
-          '本轮提供的是照片。attachmentResult.observations 只写图像中直接可观察到的舌体形态、舌色、舌苔分布和图像质量；不得由照片作现代医学诊断、中医证型辨证或推荐方剂、药物、剂量。',
+        ReasoningAttachmentType.image => '本轮提供的是照片。attachmentResult.observations 只写图像中直接可观察到的舌体形态、舌色、舌苔分布和图像质量；不得由照片作现代医学诊断、中医证型辨证或推荐方剂、药物、剂量。',
         ReasoningAttachmentType.audio =>
           '语音识别（ASR）：请将本轮附带音频中的实际语音转写为简体中文文本。'
-          '逐句按音频中的真实顺序转写，保留说话人的原始措辞；数字使用阿拉伯数字；无法辨认的片段标记为“听不清”。'
-          '本轮音频是转写的唯一内容来源。不得根据此前用户消息、assistant 回复、知识库资料或上下文推测、补齐或复述音频内容。'
-          '如果没有可辨认的人声，在 transcriptDraft 中如实写“未识别到清晰语音”，不得编造转写。'
-          '将完整转写只写入 attachmentResult.transcriptDraft；该草稿未经用户核对，不是用户确认事实。'
-          'segments 只放转写之外的解释；不作现代医学诊断、六经辨证结论或方药剂量建议。',
+              '逐句按音频中的真实顺序转写，保留说话人的原始措辞；数字使用阿拉伯数字；无法辨认的片段标记为“听不清”。'
+              '本轮音频是转写的唯一内容来源。不得根据此前用户消息、assistant 回复、知识库资料或上下文推测、补齐或复述音频内容。'
+              '如果没有可辨认的人声，在 transcriptDraft 中如实写“未识别到清晰语音”，不得编造转写。'
+              '将完整转写只写入 attachmentResult.transcriptDraft；该草稿未经用户核对，不是用户确认事实。'
+              'segments 只放转写之外的解释；不作现代医学诊断、六经辨证结论或方药剂量建议。',
         null => '',
       };
 
@@ -55,22 +76,40 @@ class ReasoningRequestPromptFormatter {
       'sessionId': request.sessionId,
       'mode': request.mode,
       'responseSchemaVersion': request.responseSchemaVersion,
-      if (request.attachmentType != null) 'attachment': {
-        'type': request.attachmentType!.name,
-        'userTextOrigin': request.attachmentPromptGenerated ? 'APP_ATTACHMENT_PROMPT' : 'USER_ORIGINAL',
-        'responseShape': request.attachmentType == ReasoningAttachmentType.image
-            ? {'type': 'image', 'observations': ['直接可观察到的描述']}
-            : {'type': 'audio', 'transcriptDraft': '完整转写草稿'},
-      },
+      if (request.attachmentType != null)
+        'attachment': {
+          'type': request.attachmentType!.name,
+          'userTextOrigin': request.attachmentPromptGenerated
+              ? 'APP_ATTACHMENT_PROMPT'
+              : 'USER_ORIGINAL',
+          'responseShape':
+              request.attachmentType == ReasoningAttachmentType.image
+              ? {
+                  'type': 'image',
+                  'observations': ['直接可观察到的描述'],
+                }
+              : {'type': 'audio', 'transcriptDraft': '完整转写草稿'},
+        },
       'responseContract': {
         'schemaVersion': request.responseSchemaVersion,
         'requiredFields': [
-          'schemaVersion', 'requestId', 'responseKind', 'status', 'segments',
-          'referencedEvidenceIds', 'unknowns', 'conflicts', 'omittedEvidenceIds',
+          'schemaVersion',
+          'requestId',
+          'responseKind',
+          'status',
+          'segments',
+          'referencedEvidenceIds',
+          'unknowns',
+          'conflicts',
+          'omittedEvidenceIds',
           if (request.attachmentType != null) 'attachmentResult',
         ],
         'responseKinds': const [
-          'ANSWER', 'CLARIFICATION', 'ACTION_PROPOSAL', 'REFUSAL', 'INSUFFICIENT_EVIDENCE',
+          'ANSWER',
+          'CLARIFICATION',
+          'ACTION_PROPOSAL',
+          'REFUSAL',
+          'INSUFFICIENT_EVIDENCE',
         ],
         'modelStatuses': const ['COMPLETED', 'INSUFFICIENT_EVIDENCE'],
         'fieldTypes': const {
@@ -86,11 +125,12 @@ class ReasoningRequestPromptFormatter {
           'actionProposal': 'required only for ACTION_PROPOSAL; exact object fields proposalId, capabilityId, arguments; every argument key/value is a non-empty string',
           'attachmentResult': 'required only when this request has an attachment; use the exact image/audio response shape described by attachmentResultRules',
         },
-        'attachmentResultRules': request.attachmentType == ReasoningAttachmentType.image
+        'attachmentResultRules':
+            request.attachmentType == ReasoningAttachmentType.image
             ? 'Required: image observations must contain directly visible details; do not infer a diagnosis.'
             : request.attachmentType == ReasoningAttachmentType.audio
-                ? 'Required: audio transcriptDraft must be non-empty and remains an unconfirmed draft, never user fact.'
-                : null,
+            ? 'Required: audio transcriptDraft must be non-empty and remains an unconfirmed draft, never user fact.'
+            : null,
         'rules': const [
           'Return exactly one JSON object; do not wrap it in Markdown fences.',
           'requestId must exactly equal this requestId.',
@@ -111,24 +151,26 @@ class ReasoningRequestPromptFormatter {
       'rankedEvidence': request.rankedEvidence
           .map((item) => {'evidenceId': item.evidenceId})
           .toList(),
-      'knownEvidenceIds': request.knownEvidenceIds,
+      'knownEvidenceIds': _modelVisibleKnownEvidenceIds(request),
       'actionCapabilityAllowlist': request.allowedCapabilityIds,
       // Execution values and status are model-visible; provenance and
       // invocation identity remain App-owned metadata and never enter prompt.
       'executionResults': request.executionResults
-          .map((item) => <String, Object?>{
-                'capabilityId': item.capabilityId,
-                'status': switch (item.status) {
-                  ReasoningExecutionStatus.notStarted => 'NOT_STARTED',
-                  ReasoningExecutionStatus.succeeded => 'SUCCEEDED',
-                  ReasoningExecutionStatus.failed => 'FAILED',
-                  ReasoningExecutionStatus.unknown => 'UNKNOWN',
-                },
-                'actualArguments': item.actualArguments,
-                'resultValues': item.resultValues,
-                if (item.safetyMessage != null)
-                  'safetyMessage': item.safetyMessage,
-              })
+          .map(
+            (item) => <String, Object?>{
+              'capabilityId': item.capabilityId,
+              'status': switch (item.status) {
+                ReasoningExecutionStatus.notStarted => 'NOT_STARTED',
+                ReasoningExecutionStatus.succeeded => 'SUCCEEDED',
+                ReasoningExecutionStatus.failed => 'FAILED',
+                ReasoningExecutionStatus.unknown => 'UNKNOWN',
+              },
+              'actualArguments': item.actualArguments,
+              'resultValues': item.resultValues,
+              if (item.safetyMessage != null)
+                'safetyMessage': item.safetyMessage,
+            },
+          )
           .toList(),
       'boundaries': const [
         'userText is supplied separately as the original Native text input; do not rewrite or replace it.',
@@ -143,7 +185,9 @@ class ReasoningRequestPromptFormatter {
     };
     final formatted = [header, jsonEncode(envelope)].join('\n');
     if (formatted.length > maxSupplementalContextCharacters) {
-      throw StateError('REASONING_REQUEST_SUPPLEMENTAL_CONTEXT_EXCEEDS_CHARACTER_BOUND');
+      throw StateError(
+        'REASONING_REQUEST_SUPPLEMENTAL_CONTEXT_EXCEEDS_CHARACTER_BOUND',
+      );
     }
     return formatted;
   }
