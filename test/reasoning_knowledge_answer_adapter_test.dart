@@ -732,5 +732,44 @@ void main() {
       expect(insufficient.isUsable, isTrue);
       expect(insufficient.answerText, contains('当前没有可引用的本地证据。'));
     });
+
+    test('classifies recoverable output failures separately from internal protocol failures', () {
+      expect(
+        ReasoningKnowledgeAnswerAdapter.isRecoverableFailureCode(
+          'REASONING_RESPONSE_INVALID_JSON',
+        ),
+        isTrue,
+      );
+      expect(
+        ReasoningKnowledgeAnswerAdapter.isRecoverableFailureCode(
+          'REASONING_RESPONSE_ANSWER_WITHOUT_EVIDENCE',
+        ),
+        isTrue,
+      );
+      expect(
+        ReasoningKnowledgeAnswerAdapter.isRecoverableFailureCode(
+          'REASONING_RESPONSE_FIELD_INVALID:responseKind',
+        ),
+        isTrue,
+      );
+      expect(
+        ReasoningKnowledgeAnswerAdapter.isRecoverableFailureCode(
+          'REASONING_RESPONSE_UNRANKED_EVIDENCE_REFERENCE:dropped-1',
+        ),
+        isTrue,
+      );
+      expect(
+        ReasoningKnowledgeAnswerAdapter.isRecoverableFailureCode(
+          'REASONING_RESPONSE_REQUEST_ID_MISMATCH',
+        ),
+        isFalse,
+      );
+      expect(
+        ReasoningKnowledgeAnswerAdapter.isRecoverableFailureCode(
+          'REASONING_RESPONSE_DECODE_BINDING_MISMATCH',
+        ),
+        isFalse,
+      );
+    });
   });
 }
