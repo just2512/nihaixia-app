@@ -178,6 +178,49 @@ class LocalAiMessageInputPolicyTest {
     }
 
     @Test
+    fun keepsNewestToolResultTurnAndTrimsContextBeforeDroppingIt() {
+        val newestTurn = LocalAiCompletedTurn(
+            userText = "打开五运六气推算",
+            modelText = "【五运六气推算执行结果】" + "推算结果".repeat(80)
+        )
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = "请总结并解释刚才返回的五运六气推算执行结果",
+            context = "【五运六气推算执行结果】工具返回内容" + "本地证据".repeat(500),
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = fixedSystemInstruction,
+            historyTurns = listOf(newestTurn)
+        )
+
+        assertEquals(listOf(newestTurn), prepared.keptHistoryTurns)
+        assertTrue(prepared.contextTruncated)
+        assertTrue(prepared.modelInput.contains("请总结并解释"))
+        assertTrue(prepared.estimatedInputTokens <= LocalAiMessageInputPolicy.enforcedContextTokens)
+    }
+
+    @Test
+    fun dropsNewestHistoryOnlyWhenEvenEmptyContextCannotFitIt() {
+        val hugeTurn = LocalAiCompletedTurn(
+            userText = "请解释工具结果",
+            modelText = "工具结果".repeat(2000)
+        )
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = "请总结并解释",
+            context = "本地检索证据".repeat(500),
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = fixedSystemInstruction,
+            historyTurns = listOf(hugeTurn)
+        )
+
+        assertTrue(prepared.keptHistoryTurns.isEmpty())
+        assertTrue(prepared.contextTruncated)
+        assertTrue(prepared.modelInput.contains("请总结并解释"))
+        assertTrue(prepared.modelInput.contains("本地检索证据"))
+        assertTrue(prepared.estimatedInputTokens <= LocalAiMessageInputPolicy.enforcedContextTokens)
+    }
+
+    @Test
     fun oversizedRetrievedSnippetIsCompressedRatherThanPassedToNative() {
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = "解释这条内容",
