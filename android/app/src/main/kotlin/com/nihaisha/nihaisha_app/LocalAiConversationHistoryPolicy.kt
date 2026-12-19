@@ -520,24 +520,79 @@ internal object LocalAiMessageInputPolicy {
                 additionalReservedTokens
         }
 
+        fun trimContextToFit(
+            history: List<LocalAiCompletedTurn>,
+            originalContext: String,
+            initialEstimate: Int
+        ): Pair<String, Int>? {
+            var candidate = originalContext
+            var candidateEstimate = initialEstimate
+            var attempts = 0
+            while (candidateEstimate > limit && candidate.isNotEmpty() && attempts < 64) {
+                attempts += 1
+                val over = candidateEstimate - limit
+                val currentContextTokens =
+                    LocalAiPromptTokenEstimator.estimate(candidate)
+                val target = (currentContextTokens - over).coerceAtLeast(0)
+                var next = LocalAiPromptTokenEstimator.takePrefixWithinTokens(
+                    candidate,
+                    target
+                )
+                if (next.length == candidate.length) {
+                    next = LocalAiPromptTokenEstimator.takePrefixWithinTokens(
+                        candidate,
+                        (currentContextTokens - 1).coerceAtLeast(0)
+                    )
+                }
+                if (next.length == candidate.length) break
+                candidate = next
+                candidateEstimate = estimateTotal(history, candidate)
+            }
+            return if (candidateEstimate <= limit) candidate to candidateEstimate else null
+        }
+
         var estimated = estimateTotal(keptHistory, boundedContext)
-        // Old history is the lowest-priority input: evict whole oldest turns
-        // first, then compress retrieved context if the budget is still tight.
-        while (estimated > limit && keptHistory.isNotEmpty()) {
+        // Older history turns are low priority. Keep the newest turn for the
+        // tightest budget because it can be the immediately preceding
+        // deterministic tool result the current question must interpret.
+        while (estimated > limit && keptHistory.size > 1) {
             keptHistory = keptHistory.drop(1)
             estimated = estimateTotal(keptHistory, boundedContext)
         }
         if (estimated > limit && boundedContext.isNotEmpty()) {
-            val over = estimated - limit
-            val target = LocalAiPromptTokenEstimator.estimate(boundedContext) - over
-            val trimmed = LocalAiPromptTokenEstimator.takePrefixWithinTokens(
-                boundedContext,
-                target.coerceAtLeast(0)
-            )
-            if (trimmed.length != boundedContext.length) {
-                contextTruncated = true
+            val withNewest = trimContextToFit(keptHistory, boundedContext, estimated)
+            if (withNewest != null) {
+                val (trimmed, newEstimate) = withNewest
+                if (trimmed.length != boundedContext.length) contextTruncated = true
                 boundedContext = trimmed
+                estimated = newEstimate
+            } else if (keptHistory.isNotEmpty()) {
+                // Even an empty context cannot fit the newest turn alongside
+                // the fixed prompt/protocol metadata; only then discard it.
+                val originalContext = boundedContext
+                keptHistory = emptyList()
+                val initialEstimate = estimateTotal(keptHistory, originalContext)
+                val withoutNewest = trimContextToFit(
+                    keptHistory,
+                    originalContext,
+                    initialEstimate
+                )
+                if (withoutNewest != null) {
+                    val (trimmed, newEstimate) = withoutNewest
+                    if (trimmed.length != originalContext.length) contextTruncated = true
+                    boundedContext = trimmed
+                    estimated = newEstimate
+                } else {
+                    boundedContext = ""
+                    estimated = estimateTotal(keptHistory, boundedContext)
+                }
+            } else {
+                boundedContext = ""
+                estimated = estimateTotal(keptHistory, boundedContext)
             }
+        }
+        if (estimated > limit && keptHistory.isNotEmpty()) {
+            keptHistory = emptyList()
             estimated = estimateTotal(keptHistory, boundedContext)
         }
         if (estimated > limit) {
