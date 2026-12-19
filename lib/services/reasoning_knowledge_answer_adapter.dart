@@ -28,6 +28,35 @@ class ReasoningKnowledgeAnswerResult {
 class ReasoningKnowledgeAnswerAdapter {
   const ReasoningKnowledgeAnswerAdapter._();
 
+  /// Classifies a structured-response rejection into a user-recoverable output
+  /// problem (malformed/truncated JSON, schema-field slip, missing or invalid
+  /// citation) versus an internal protocol binding failure. The validation
+  /// decision itself is unchanged; this only selects the user-facing guidance.
+  static bool isRecoverableFailureCode(String? code) {
+    if (code == null || code.isEmpty) return false;
+    const exact = <String>{
+      'REASONING_RESPONSE_INVALID_JSON',
+      'REASONING_RESPONSE_ROOT_NOT_OBJECT',
+      'REASONING_RESPONSE_NON_STRING_KEY',
+      'REASONING_RESPONSE_EMPTY_RENDERED_ANSWER',
+      'REASONING_RESPONSE_ANSWER_WITHOUT_EVIDENCE',
+      'REASONING_RESPONSE_DUPLICATE_LIST_VALUE',
+      'REASONING_RESPONSE_KIND_STATUS_MISMATCH',
+      'REASONING_RESPONSE_ATTACHMENT_RESULT_INVALID_OR_MISMATCHED',
+      'REASONING_RESPONSE_UNEXPECTED_ATTACHMENT_RESULT',
+      'REASONING_RESPONSE_ACTION_PROPOSAL_INVALID',
+      'REASONING_RESPONSE_UNEXPECTED_ACTION_PROPOSAL',
+    };
+    if (exact.contains(code)) return true;
+    const prefixes = <String>[
+      'REASONING_RESPONSE_UNKNOWN_FIELD:',
+      'REASONING_RESPONSE_REQUIRED_FIELD_MISSING:',
+      'REASONING_RESPONSE_FIELD_INVALID:',
+      'REASONING_RESPONSE_UNRANKED_EVIDENCE_REFERENCE:',
+      'REASONING_RESPONSE_UNKNOWN_OMITTED_EVIDENCE:',
+    ];
+    return prefixes.any(code.startsWith);
+  }
 
   /// Materializes one explicitly anchored App knowledge entry as the complete
   /// request-local evidence for a contextual interpretation turn.
@@ -57,12 +86,14 @@ class ReasoningKnowledgeAnswerAdapter {
     }
     final localBacklink = switch (reference.moduleId) {
       'formula' => () {
-          final formulaId = entry.content['id'];
-          if (formulaId is! String || formulaId.trim().isEmpty) {
-            throw StateError('Resolved formula entry is missing its local asset ID.');
-          }
-          return 'assets/data/formulas.json#id=$formulaId';
-        }(),
+        final formulaId = entry.content['id'];
+        if (formulaId is! String || formulaId.trim().isEmpty) {
+          throw StateError(
+            'Resolved formula entry is missing its local asset ID.',
+          );
+        }
+        return 'assets/data/formulas.json#id=$formulaId';
+      }(),
       // Other resolver-backed knowledge entries already store their stable
       // local locator in sourceId (for example herbs and Neijing records).
       _ => reference.sourceId,
@@ -112,10 +143,12 @@ class ReasoningKnowledgeAnswerAdapter {
       sessionState: sessionState,
       rankedEvidence: knowledge.rankedEvidence
           .where((item) => knowledge.sourceIds.contains(item.sourceId))
-          .map((item) => ReasoningEvidenceReference(
-                evidenceId: item.evidenceId,
-                sourceId: item.sourceId,
-              ))
+          .map(
+            (item) => ReasoningEvidenceReference(
+              evidenceId: item.evidenceId,
+              sourceId: item.sourceId,
+            ),
+          )
           .toList(growable: false),
       knownEvidenceIds: knowledge.knownEvidenceIds,
       executionResults: executionResults,
@@ -127,11 +160,11 @@ class ReasoningKnowledgeAnswerAdapter {
 
   static String evidenceIndexContext(ReasoningRequest request) =>
       request.rankedEvidence.isEmpty
-          ? ''
-          : '【本轮已完整提供、允许引用的证据 ID】\n' +
-              request.rankedEvidence
-                  .map((item) => '- evidenceId=${item.evidenceId}')
-                  .join('\n');
+      ? ''
+      : '【本轮已完整提供、允许引用的证据 ID】\n' +
+            request.rankedEvidence
+                .map((item) => '- evidenceId=${item.evidenceId}')
+                .join('\n');
 
   /// Decodes a structured conversation answer for any non-execution mode.
   ///
@@ -263,11 +296,11 @@ class ReasoningKnowledgeAnswerAdapter {
         '照片可直接观察到的内容：${response.attachmentResult!.observations.join('；')}',
       if (response.attachmentResult?.attachmentType == 'audio')
         '语音转写草稿（尚待用户核对，未作为用户确认事实）：\n${response.attachmentResult!.transcriptDraft}',
-      ...response.segments.map((item) => item.trim()).where((item) => item.isNotEmpty),
-      if (response.unknowns.isNotEmpty)
-        '待确认：${response.unknowns.join('；')}',
-      if (response.conflicts.isNotEmpty)
-        '存在冲突：${response.conflicts.join('；')}',
+      ...response.segments
+          .map((item) => item.trim())
+          .where((item) => item.isNotEmpty),
+      if (response.unknowns.isNotEmpty) '待确认：${response.unknowns.join('；')}',
+      if (response.conflicts.isNotEmpty) '存在冲突：${response.conflicts.join('；')}',
     ];
     final text = sections.join('\n\n');
     if (text.trim().isEmpty) {
@@ -286,16 +319,17 @@ class ReasoningKnowledgeAnswerAdapter {
         .map((source) => source.localBacklink.trim())
         .where((value) => value.isNotEmpty);
     final containsInternalId = internalIds.any(
-      (value) => RegExp(
-        '(^|[^A-Za-z0-9_])${RegExp.escape(value)}([^A-Za-z0-9_]|\$)',
-      ).hasMatch(text),
+      (value) =>
+          RegExp('(^|[^A-Za-z0-9_])${RegExp.escape(value)}([^A-Za-z0-9_]|\$)')
+              .hasMatch(text),
     );
     if (containsInternalId ||
         internalBacklinks.any((backlink) => text.contains(backlink)) ||
-        RegExp(r'\b(?:sourceId|evidenceId)\s*[:=]', caseSensitive: false)
-            .hasMatch(text) ||
-        RegExp(r'(^|\s)(?:assets/|/data/(?:user|data)/)\S+')
-            .hasMatch(text)) {
+        RegExp(
+          r'\b(?:sourceId|evidenceId)\s*[:=]',
+          caseSensitive: false,
+        ).hasMatch(text) ||
+        RegExp(r'(^|\s)(?:assets/|/data/(?:user|data)/)\S+').hasMatch(text)) {
       return _failure('REASONING_RESPONSE_CONTAINS_INTERNAL_PROVENANCE');
     }
     return ReasoningKnowledgeAnswerResult(

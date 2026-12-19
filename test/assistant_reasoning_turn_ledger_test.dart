@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/models/assistant_message_metadata.dart';
 import 'package:nihaisha_app/services/assistant_reasoning_turn_ledger.dart';
+
 import 'support/in_memory_assistant_conversation_store.dart';
 
 void main() {
@@ -16,7 +17,9 @@ void main() {
   setUp(() async {
     store = InMemoryAssistantConversationStore();
     ledger = AssistantReasoningTurnLedger(store);
-    conversationId = await store.createAssistantConversation(mode: 'consultation');
+    conversationId = await store.createAssistantConversation(
+      mode: 'consultation',
+    );
   });
 
   Future<AssistantReasoningTurnStartStatus> begin({
@@ -24,26 +27,24 @@ void main() {
     String text = userText,
     String mode = 'consultation',
     int? session,
-  }) =>
-      ledger.begin(
-        conversationId: session ?? conversationId,
-        requestId: id,
-        mode: mode,
-        userText: text,
-      );
+  }) => ledger.begin(
+    conversationId: session ?? conversationId,
+    requestId: id,
+    mode: mode,
+    userText: text,
+  );
 
   test('persists a hidden pending request before Native inference', () async {
     expect(await begin(), AssistantReasoningTurnStartStatus.started);
     expect(await begin(), AssistantReasoningTurnStartStatus.alreadyPending);
 
-    final rows = await store.getAssistantMessages(conversationId: conversationId);
+    final rows = await store.getAssistantMessages(
+      conversationId: conversationId,
+    );
     expect(rows, hasLength(1));
     expect(rows.single['role'], 'tool');
     expect(rows.single['content'], 'REASONING_TURN_PENDING');
-    expect(
-      rows.single['invocation_key'],
-      'reasoning:$requestId:pending',
-    );
+    expect(rows.single['invocation_key'], 'reasoning:$requestId:pending');
     final payload = jsonDecode(rows.single['metadata'] as String) as Map;
     expect(payload['kind'], 'PENDING');
     expect(payload['conversationId'], conversationId);
@@ -51,133 +52,156 @@ void main() {
     expect(payload['mode'], 'consultation');
     expect(payload['userText'], userText);
     expect(
-      (await ledger.load(conversationId: conversationId, requestId: requestId))
-          ?.status,
+      (await ledger.load(
+        conversationId: conversationId,
+        requestId: requestId,
+      ))?.status,
       AssistantReasoningTurnStatus.pending,
     );
   });
 
-  test('tools mode has its own durable Native reasoning request identity', () async {
-    expect(
-      await begin(mode: 'tools'),
-      AssistantReasoningTurnStartStatus.started,
-    );
-    final record = await ledger.load(
-      conversationId: conversationId,
-      requestId: requestId,
-    );
-    expect(record?.mode, 'tools');
-    expect(record?.status, AssistantReasoningTurnStatus.pending);
-  });
-
-  test('request identity cannot be rebound to another mode or user text', () async {
-    expect(await begin(), AssistantReasoningTurnStartStatus.started);
-    expect(
-      await begin(text: '不同的用户原文'),
-      AssistantReasoningTurnStartStatus.conflictingRequest,
-    );
-    expect(
-      await begin(mode: 'automatic'),
-      AssistantReasoningTurnStartStatus.conflictingRequest,
-    );
-    expect(
-      await store.getAssistantMessages(conversationId: conversationId),
-      hasLength(1),
-    );
-  });
-
-  test('finalized result is persisted once with validated answer and source IDs', () async {
-    expect(await begin(), AssistantReasoningTurnStartStatus.started);
-    expect(
-      await ledger.recordTerminal(
+  test(
+    'tools mode has its own durable Native reasoning request identity',
+    () async {
+      expect(
+        await begin(mode: 'tools'),
+        AssistantReasoningTurnStartStatus.started,
+      );
+      final record = await ledger.load(
         conversationId: conversationId,
         requestId: requestId,
-        status: AssistantReasoningTurnStatus.finalized,
-        answerText: '这条规则的适用条件是……',
-        sourceIds: const ['classic:shanghan:clause-001'],
-      ),
-      AssistantReasoningTurnTerminalWriteStatus.recorded,
-    );
-    expect(
-      await ledger.recordTerminal(
+      );
+      expect(record?.mode, 'tools');
+      expect(record?.status, AssistantReasoningTurnStatus.pending);
+    },
+  );
+
+  test(
+    'request identity cannot be rebound to another mode or user text',
+    () async {
+      expect(await begin(), AssistantReasoningTurnStartStatus.started);
+      expect(
+        await begin(text: '不同的用户原文'),
+        AssistantReasoningTurnStartStatus.conflictingRequest,
+      );
+      expect(
+        await begin(mode: 'automatic'),
+        AssistantReasoningTurnStartStatus.conflictingRequest,
+      );
+      expect(
+        await store.getAssistantMessages(conversationId: conversationId),
+        hasLength(1),
+      );
+    },
+  );
+
+  test(
+    'finalized result is persisted once with validated answer and source IDs',
+    () async {
+      expect(await begin(), AssistantReasoningTurnStartStatus.started);
+      expect(
+        await ledger.recordTerminal(
+          conversationId: conversationId,
+          requestId: requestId,
+          status: AssistantReasoningTurnStatus.finalized,
+          answerText: '这条规则的适用条件是……',
+          sourceIds: const ['classic:shanghan:clause-001'],
+        ),
+        AssistantReasoningTurnTerminalWriteStatus.recorded,
+      );
+      expect(
+        await ledger.recordTerminal(
+          conversationId: conversationId,
+          requestId: requestId,
+          status: AssistantReasoningTurnStatus.finalized,
+          answerText: '这条规则的适用条件是……',
+          sourceIds: const ['classic:shanghan:clause-001'],
+        ),
+        AssistantReasoningTurnTerminalWriteStatus.alreadyRecorded,
+      );
+      expect(
+        await ledger.recordTerminal(
+          conversationId: conversationId,
+          requestId: requestId,
+          status: AssistantReasoningTurnStatus.finalized,
+          answerText: '被篡改的答案',
+          sourceIds: const ['classic:shanghan:clause-001'],
+        ),
+        AssistantReasoningTurnTerminalWriteStatus.conflictingTerminal,
+      );
+
+      final rows = await store.getAssistantMessages(
+        conversationId: conversationId,
+      );
+      expect(rows, hasLength(2));
+      expect(rows.last['role'], 'tool');
+      expect(rows.last['invocation_key'], 'reasoning:$requestId:terminal');
+      final payload = jsonDecode(rows.last['metadata'] as String) as Map;
+      expect(payload['status'], 'FINALIZED');
+      expect(payload['answerText'], '这条规则的适用条件是……');
+      expect(payload['sourceIds'], ['classic:shanghan:clause-001']);
+      expect(
+        (await ledger.load(
+          conversationId: conversationId,
+          requestId: requestId,
+        ))?.status,
+        AssistantReasoningTurnStatus.finalized,
+      );
+    },
+  );
+
+  test(
+    'process recovery converts unresolved requests to UNKNOWN without replay',
+    () async {
+      expect(await begin(), AssistantReasoningTurnStartStatus.started);
+
+      final restartedLedger = AssistantReasoningTurnLedger(store);
+      expect(
+        await restartedLedger.recoverInterrupted(
+          conversationId: conversationId,
+        ),
+        [requestId],
+      );
+      expect(
+        await restartedLedger.recoverInterrupted(
+          conversationId: conversationId,
+        ),
+        isEmpty,
+      );
+      expect(await begin(), AssistantReasoningTurnStartStatus.alreadyTerminal);
+
+      final record = await restartedLedger.load(
         conversationId: conversationId,
         requestId: requestId,
-        status: AssistantReasoningTurnStatus.finalized,
-        answerText: '这条规则的适用条件是……',
-        sourceIds: const ['classic:shanghan:clause-001'],
-      ),
-      AssistantReasoningTurnTerminalWriteStatus.alreadyRecorded,
-    );
-    expect(
-      await ledger.recordTerminal(
+      );
+      expect(record?.status, AssistantReasoningTurnStatus.unknown);
+      expect(record?.interrupted, isTrue);
+      expect(record?.failureCode, 'PROCESS_INTERRUPTED_WITHOUT_TERMINAL_ACK');
+      expect(record?.answerText, isNull);
+      expect(record?.sourceIds, isEmpty);
+
+      final rows = await store.getAssistantMessages(
         conversationId: conversationId,
-        requestId: requestId,
-        status: AssistantReasoningTurnStatus.finalized,
-        answerText: '被篡改的答案',
-        sourceIds: const ['classic:shanghan:clause-001'],
-      ),
-      AssistantReasoningTurnTerminalWriteStatus.conflictingTerminal,
-    );
-
-    final rows = await store.getAssistantMessages(conversationId: conversationId);
-    expect(rows, hasLength(2));
-    expect(rows.last['role'], 'tool');
-    expect(rows.last['invocation_key'], 'reasoning:$requestId:terminal');
-    final payload = jsonDecode(rows.last['metadata'] as String) as Map;
-    expect(payload['status'], 'FINALIZED');
-    expect(payload['answerText'], '这条规则的适用条件是……');
-    expect(payload['sourceIds'], ['classic:shanghan:clause-001']);
-    expect(
-      (await ledger.load(conversationId: conversationId, requestId: requestId))
-          ?.status,
-      AssistantReasoningTurnStatus.finalized,
-    );
-  });
-
-  test('process recovery converts unresolved requests to UNKNOWN without replay', () async {
-    expect(await begin(), AssistantReasoningTurnStartStatus.started);
-
-    final restartedLedger = AssistantReasoningTurnLedger(store);
-    expect(
-      await restartedLedger.recoverInterrupted(conversationId: conversationId),
-      [requestId],
-    );
-    expect(
-      await restartedLedger.recoverInterrupted(conversationId: conversationId),
-      isEmpty,
-    );
-    expect(
-      await begin(),
-      AssistantReasoningTurnStartStatus.alreadyTerminal,
-    );
-
-    final record = await restartedLedger.load(
-      conversationId: conversationId,
-      requestId: requestId,
-    );
-    expect(record?.status, AssistantReasoningTurnStatus.unknown);
-    expect(record?.interrupted, isTrue);
-    expect(record?.failureCode, 'PROCESS_INTERRUPTED_WITHOUT_TERMINAL_ACK');
-    expect(record?.answerText, isNull);
-    expect(record?.sourceIds, isEmpty);
-
-    final rows = await store.getAssistantMessages(conversationId: conversationId);
-    expect(rows, hasLength(2));
-    expect(rows.last['content'], 'REASONING_TURN_UNKNOWN');
-  });
+      );
+      expect(rows, hasLength(2));
+      expect(rows.last['content'], 'REASONING_TURN_UNKNOWN');
+    },
+  );
 
   test('recovery materializes an UNKNOWN request as visible but non-replayable history', () async {
     expect(await begin(), AssistantReasoningTurnStartStatus.started);
 
-    final result = await AssistantReasoningTurnLedger(store).recoverAndReconcile(
-      conversationId: conversationId,
-    );
+    final result = await AssistantReasoningTurnLedger(store)
+        .recoverAndReconcile(conversationId: conversationId);
     expect(result.interruptedRequestIds, [requestId]);
     expect(result.reconstructedRequestIds, [requestId]);
 
-    final rows = await store.getAssistantMessages(conversationId: conversationId);
-    final transcript = rows.where((row) =>
-        row['role'] == 'user' || row['role'] == 'assistant').toList();
+    final rows = await store.getAssistantMessages(
+      conversationId: conversationId,
+    );
+    final transcript = rows
+        .where((row) => row['role'] == 'user' || row['role'] == 'assistant')
+        .toList();
     expect(transcript, hasLength(2));
     expect(transcript.first['content'], userText);
     expect(transcript.last['content'], contains('UNKNOWN'));
@@ -192,9 +216,8 @@ void main() {
     expect(userMetadata.reasoningRequestId, requestId);
     expect(assistantMetadata.reasoningRequestId, requestId);
 
-    final repeated = await AssistantReasoningTurnLedger(store).recoverAndReconcile(
-      conversationId: conversationId,
-    );
+    final repeated = await AssistantReasoningTurnLedger(store)
+        .recoverAndReconcile(conversationId: conversationId);
     expect(repeated.interruptedRequestIds, isEmpty);
     expect(repeated.reconstructedRequestIds, isEmpty);
     expect(
@@ -217,15 +240,17 @@ void main() {
       AssistantReasoningTurnTerminalWriteStatus.recorded,
     );
 
-    final result = await AssistantReasoningTurnLedger(store).recoverAndReconcile(
-      conversationId: conversationId,
-    );
+    final result = await AssistantReasoningTurnLedger(store)
+        .recoverAndReconcile(conversationId: conversationId);
     expect(result.interruptedRequestIds, isEmpty);
     expect(result.reconstructedRequestIds, [requestId]);
 
-    final rows = await store.getAssistantMessages(conversationId: conversationId);
-    final transcript = rows.where((row) =>
-        row['role'] == 'user' || row['role'] == 'assistant').toList();
+    final rows = await store.getAssistantMessages(
+      conversationId: conversationId,
+    );
+    final transcript = rows
+        .where((row) => row['role'] == 'user' || row['role'] == 'assistant')
+        .toList();
     expect(transcript, hasLength(2));
     expect(transcript.last['content'], '已校验的结构化答案');
     final assistantMetadata = AssistantMessageMetadata.decode(
@@ -248,17 +273,23 @@ void main() {
       AssistantReasoningTurnTerminalWriteStatus.recorded,
     );
 
-    final result = await AssistantReasoningTurnLedger(store).recoverAndReconcile(
-      conversationId: conversationId,
-    );
+    final result = await AssistantReasoningTurnLedger(store)
+        .recoverAndReconcile(conversationId: conversationId);
     expect(result.interruptedRequestIds, isEmpty);
     expect(result.reconstructedRequestIds, isEmpty);
-    final rows = await store.getAssistantMessages(conversationId: conversationId);
+    final rows = await store.getAssistantMessages(
+      conversationId: conversationId,
+    );
     expect(rows.where((row) => row['role'] == 'tool'), hasLength(2));
-    expect(rows.where((row) => row['role'] == 'user' || row['role'] == 'assistant'), isEmpty);
     expect(
-      (await ledger.load(conversationId: conversationId, requestId: requestId))
-          ?.status,
+      rows.where((row) => row['role'] == 'user' || row['role'] == 'assistant'),
+      isEmpty,
+    );
+    expect(
+      (await ledger.load(
+        conversationId: conversationId,
+        requestId: requestId,
+      ))?.status,
       AssistantReasoningTurnStatus.superseded,
     );
   });
@@ -281,6 +312,57 @@ void main() {
     expect(record?.status, AssistantReasoningTurnStatus.rejected);
     expect(record?.interrupted, isFalse);
     expect(record?.answerText, isNull);
+  });
+
+  test('rejected turn never becomes assistant history and cannot be finalized on retry', () async {
+    expect(await begin(), AssistantReasoningTurnStartStatus.started);
+    expect(
+      await ledger.recordTerminal(
+        conversationId: conversationId,
+        requestId: requestId,
+        status: AssistantReasoningTurnStatus.rejected,
+        failureCode: 'REASONING_RESPONSE_INVALID_JSON',
+      ),
+      AssistantReasoningTurnTerminalWriteStatus.recorded,
+    );
+    expect(
+      await ledger.recordTerminal(
+        conversationId: conversationId,
+        requestId: requestId,
+        status: AssistantReasoningTurnStatus.finalized,
+        answerText: '不应写入的成功回答',
+      ),
+      AssistantReasoningTurnTerminalWriteStatus.conflictingTerminal,
+    );
+    expect(await begin(), AssistantReasoningTurnStartStatus.alreadyTerminal);
+
+    final rows = await store.getAssistantMessages(
+      conversationId: conversationId,
+    );
+    expect(rows.every((row) => row['role'] == 'tool'), isTrue);
+
+    const retryId = 'fedcba9876543210fedcba9876543210';
+    expect(await begin(id: retryId), AssistantReasoningTurnStartStatus.started);
+    expect(
+      await ledger.recordTerminal(
+        conversationId: conversationId,
+        requestId: retryId,
+        status: AssistantReasoningTurnStatus.finalized,
+        answerText: '重试后的有效回答',
+        sourceIds: const ['source-1'],
+      ),
+      AssistantReasoningTurnTerminalWriteStatus.recorded,
+    );
+    expect(
+      await ledger.recordTerminal(
+        conversationId: conversationId,
+        requestId: retryId,
+        status: AssistantReasoningTurnStatus.finalized,
+        answerText: '重试后的有效回答',
+        sourceIds: const ['source-1'],
+      ),
+      AssistantReasoningTurnTerminalWriteStatus.alreadyRecorded,
+    );
   });
 
   test('request IDs are scoped to the conversation owner', () async {
