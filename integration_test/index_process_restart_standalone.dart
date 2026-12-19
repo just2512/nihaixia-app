@@ -34,6 +34,38 @@ import 'package:nihaisha_app/services/local_ai_service.dart';
 /// OutsideTestException when launched directly from MainActivity.
 Never fail(String message) => throw StateError('ACCEPTANCE_FAILED: $message');
 
+bool _deepEquals(dynamic left, dynamic right) {
+  if (identical(left, right)) return true;
+  if (left is Set && right is Set) {
+    return left.length == right.length &&
+        left.every((item) => right.any((other) => _deepEquals(item, other)));
+  }
+  if (left is Iterable && right is Iterable) {
+    final leftIterator = left.iterator;
+    final rightIterator = right.iterator;
+    while (true) {
+      final hasLeft = leftIterator.moveNext();
+      final hasRight = rightIterator.moveNext();
+      if (hasLeft != hasRight) return false;
+      if (!hasLeft) return true;
+      if (!_deepEquals(leftIterator.current, rightIterator.current)) {
+        return false;
+      }
+    }
+  }
+  if (left is Map && right is Map) {
+    if (left.length != right.length) return false;
+    for (final entry in left.entries) {
+      if (!right.containsKey(entry.key) ||
+          !_deepEquals(entry.value, right[entry.key])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  return left == right;
+}
+
 void expect(dynamic actual, dynamic matcher, {String? reason}) {
   final bool matched;
   final String description;
@@ -42,7 +74,7 @@ void expect(dynamic actual, dynamic matcher, {String? reason}) {
     matched = matcher.matches(actual, matchState);
     description = '$matcher $matchState';
   } else {
-    matched = actual == matcher;
+    matched = _deepEquals(actual, matcher);
     description = matcher.toString();
   }
   if (!matched) {
