@@ -1543,8 +1543,11 @@ class MainActivity : FlutterActivity() {
                         StructuredReasoningResponseSchemaPolicy.schemaFor(requestId)
                     )
                 ).toString()
-                runCatching {
-                    val benchmark = conversation.getBenchmarkInfo()
+                val benchmarkResult = runCatching {
+                    conversation.getBenchmarkInfo()
+                }
+                val benchmark = benchmarkResult.getOrNull()
+                if (benchmark != null) {
                     android.util.Log.i(
                         "LocalAiContextTokens",
                         "reasoning_actual prefillTokens=${benchmark.lastPrefillTokenCount} " +
@@ -1553,6 +1556,13 @@ class MainActivity : FlutterActivity() {
                             "prefillTps=${benchmark.lastPrefillTokensPerSecond} " +
                             "decodeTps=${benchmark.lastDecodeTokensPerSecond} " +
                             "estimated=${prepared.estimatedInputTokens} backend=$activeBackend"
+                    )
+                } else {
+                    val failure = benchmarkResult.exceptionOrNull()
+                    android.util.Log.w(
+                        "LocalAiContextTokens",
+                        "reasoning_actual_unavailable type=${failure?.javaClass?.name ?: "NULL_BENCHMARK"} " +
+                            "message=${failure?.message ?: "getBenchmarkInfo returned null"}"
                     )
                 }
                 rawReply
