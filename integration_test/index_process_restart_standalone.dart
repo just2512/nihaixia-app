@@ -11,7 +11,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_test/flutter_test.dart' hide expect, fail;
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
@@ -28,6 +28,30 @@ import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
 import 'package:nihaisha_app/services/ai_vector_index_store.dart';
 import 'package:nihaisha_app/services/local_ai_service.dart';
+
+/// Standalone process assertions must not use flutter_test's `expect`, which
+/// requires the test framework zone (`TestHandle.current`) and throws
+/// OutsideTestException when launched directly from MainActivity.
+Never fail(String message) => throw StateError('ACCEPTANCE_FAILED: $message');
+
+void expect(dynamic actual, dynamic matcher, {String? reason}) {
+  final bool matched;
+  final String description;
+  if (matcher is Matcher) {
+    final matchState = <dynamic, dynamic>{};
+    matched = matcher.matches(actual, matchState);
+    description = '$matcher $matchState';
+  } else {
+    matched = actual == matcher;
+    description = matcher.toString();
+  }
+  if (!matched) {
+    throw StateError(
+      'ACCEPTANCE_EXPECT_FAILED: actual=$actual expected=$description'
+      '${reason == null ? '' : ' reason=$reason'}',
+    );
+  }
+}
 
 /// Identity of the App-pinned EmbeddingGemma 2 Text 270M asset. These values
 /// are the same constants the production import/provisioning path pins; they
