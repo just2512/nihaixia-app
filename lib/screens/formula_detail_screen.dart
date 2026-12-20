@@ -4,6 +4,8 @@ import '../utils/fold_aware_routes.dart';
 import 'package:flutter/services.dart';
 import '../models/formula.dart';
 import '../services/ai_context_prompt_builder.dart';
+import '../services/formula_classic_mentions.dart';
+export '../services/formula_classic_mentions.dart' show clauseIntroducesFormula;
 import '../services/ai_context_resolver.dart';
 import '../services/context_resolution_gateway.dart';
 import '../services/classic_search_service.dart';
@@ -18,51 +20,7 @@ import '../data/classic_lecture_data.dart';
 import 'herb_detail_screen.dart';
 import 'markdown_doc_screen.dart';
 
-/// 「XX主之」——方名之后紧接主治标记（跳过收尾引号括号）。
-/// 中间档精度：条文原文中**只有「主之」**才算「专门介绍」，
-/// 舍去「宜/与/属/可/当」等弱信号，避免把对比/加减方条文也算进来。
-final RegExp _versePrescribe = RegExp(r'^\s*[」』】\]）)]?\s*主之');
-
-bool _maximalHas(String text, RegExp nameRe, String name) =>
-    nameRe.allMatches(text).any((m) => m.group(0) == name);
-
-/// 一条 伤寒论/金匮 资源是否**专门介绍** [name]（中间档精度）：
-/// 1) 方证标题（首行且为标题行）即该方，如「条文15：桂枝汤证」；
-/// 2) 条文原文（`>` 引文块，不含倪师讲解小标题）中，**方名之后紧接「主之」**。
-///    舍去「宜/与/属/可/当」等弱信号，避免把对比/加减方条文也算进来。
-///
-/// [nameRe] 是「全部方名按长优先拼成的正则」，用于**最长优先**匹配，
-/// 避免「四逆汤」误命中更长的「茯苓四逆汤」「通脉四逆汤」。
-bool clauseIntroducesFormula(String text, RegExp nameRe, String name) {
-  final lines = text.split('\n');
-  // 1) 方证标题（首行且为标题行）即该方，如「### 条文34：四逆汤（救逆第四方）」。
-  if (lines.isNotEmpty &&
-      lines.first.trim().startsWith('#') &&
-      _maximalHas(lines.first, nameRe, name)) {
-    return true;
-  }
-  // 原文区 = `>` 引文块（含硬换行续行）；不含 `#` 讲解小标题。
-  final b = StringBuffer();
-  var inBq = false;
-  for (final ln in lines) {
-    final s = ln.trim();
-    if (s.startsWith('>')) {
-      b.writeln(s);
-      inBq = true;
-    } else if (inBq && s.isNotEmpty && !s.startsWith('#')) {
-      b.writeln(s);
-    } else {
-      inBq = false;
-    }
-  }
-  final region = b.toString();
-  for (final m in nameRe.allMatches(region)) {
-    if (m.group(0) != name) continue;
-    final after = region.substring(m.end, (m.end + 5).clamp(0, region.length));
-    if (_versePrescribe.hasMatch(after)) return true;
-  }
-  return false;
-}
+/// 方剂详情页的「见于经典」索引与 AI 上下文共用同一匹配规则。
 
 class FormulaDetailScreen extends StatefulWidget {
   final Formula formula;
@@ -102,7 +60,11 @@ class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
     const gateway = ContextResolutionGateway();
     final resolution = await gateway.resolve<AiResolvedKnowledgeEntry>(
       reference: contextRef,
-      resolver: () => AiContextResolver.resolveFormula(ref: contextRef),
+      resolver: () async => AiContextResolver.resolveFormula(
+        ref: contextRef,
+        relatedClassicClauses:
+            await FormulaClassicContextService.loadForFormula(formula.name),
+      ),
       referenceOf: (entry) => entry.ref,
     );
     final resolved = resolution.value;

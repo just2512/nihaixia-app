@@ -11,6 +11,7 @@ import '../data/medical_case_data.dart';
 import '../data/neijing_entries.dart';
 import '../engine/diagnostic_rules.dart';
 import 'ai_tool_result_snapshot.dart';
+import 'formula_classic_mentions.dart';
 import 'assistant_chart_result_formatter.dart';
 import 'ziwei_engine.dart';
 import 'yunqi_tool_service.dart';
@@ -123,7 +124,14 @@ class AiContextResolver {
       resolveKnowledgeReference({required AiContextRef ref}) async {
     switch (ref.kind) {
       case AiContextKind.formula:
-        return resolveFormula(ref: ref);
+        final relatedClauses =
+            await FormulaClassicContextService.loadForFormula(
+          ref.title ?? '',
+        );
+        return resolveFormula(
+          ref: ref,
+          relatedClassicClauses: relatedClauses,
+        );
       case AiContextKind.herb:
         return resolveHerb(ref: ref);
       case AiContextKind.caseRecord:
@@ -3383,6 +3391,7 @@ class AiContextResolver {
 
   static AiContextResolution<AiResolvedKnowledgeEntry> resolveFormula({
     required AiContextRef ref,
+    List<Map<String, String>> relatedClassicClauses = const [],
   }) {
     final normalized = AiContextRef.normalizeMetadata(ref.toMetadata());
     if (ref.kind != AiContextKind.formula ||
@@ -3431,6 +3440,8 @@ class AiContextResolver {
       'preparation': formula.preparation,
       'explanation': formula.explanation,
       'keywords': formula.keywords,
+      if (relatedClassicClauses.isNotEmpty)
+        'relatedClassicClauses': relatedClassicClauses,
     };
 
     return AiContextResolution(
