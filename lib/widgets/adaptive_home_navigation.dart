@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/settings_repository.dart';
 import '../theme/app_tokens.dart';
+import '../theme/yanji_palette.dart';
 import 'adaptive_master_detail.dart';
 
 /// Top-level navigation that changes with the app window, not the device model.
@@ -64,7 +65,7 @@ class _AdaptiveHomeNavigationState extends State<AdaptiveHomeNavigation> {
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: const Color(0xFFEBECEE),
+            color: YanjiPalette.coldWhite,
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
           clipBehavior: Clip.antiAlias,
