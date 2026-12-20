@@ -62,57 +62,70 @@ class _FormulaLectureAsset {
 class FormulaClassicContextService {
   const FormulaClassicContextService._();
 
-  static const int maxClauses = 4;
-  static const int maxQuoteCharacters = 360;
-  static const int maxClausesPerBook = 2;
+  static const int maxClauses = 1;
+  static const int maxQuoteCharacters = 140;
+  static const int maxClausesPerBook = 1;
 
-  static Future<List<_FormulaLectureAsset>>? _corpusFuture;
+  static final Map<String, Future<List<_FormulaLectureAsset>>> _corpusFutures = {};
   static final Map<String, List<Map<String, String>>> _cache = {};
   static RegExp? _nameRe;
 
-  static Future<List<_FormulaLectureAsset>> _loadCorpus() {
-    final existing = _corpusFuture;
+  /// Load only lecture assets whose index titles name this formula. The
+  /// previous implementation loaded the entire Shanghan/Jingui corpus on the
+  /// first formula question, even though only one short clause is projected.
+  static Future<List<_FormulaLectureAsset>> _loadCorpus(
+    String formulaName,
+  ) async {
+    final existing = _corpusFutures[formulaName];
     if (existing != null) return existing;
-    final future = _doLoadCorpus();
-    _corpusFuture = future;
-    future.catchError((Object _) {
-      _corpusFuture = null;
-      return const <_FormulaLectureAsset>[];
-    });
-    return future;
+
+    final formula = FormulaRepository.getByName(formulaName);
+    final terms = <String>{
+      formulaName,
+      if (formula != null)
+        ...formula.alias
+            .split(',')
+            .map((alias) => alias.trim())
+            .where((alias) => alias.isNotEmpty),
+    };
+    final candidates = <MapEntry<String, ClassicLecture>>[
+      for (final lecture in kShangHanLectures)
+        if (terms.any((term) => lecture.name.contains(term)))
+          MapEntry('伤寒论', lecture),
+      for (final lecture in kJinguiLectures)
+        if (terms.any((term) => lecture.name.contains(term)))
+          MapEntry('金匮要略', lecture),
+    ];
+
+    final future = _loadCandidateLectures(candidates);
+    _corpusFutures[formulaName] = future;
+    try {
+      return await future;
+    } catch (_) {
+      _corpusFutures.remove(formulaName);
+      rethrow;
+    }
   }
 
-  static Future<List<_FormulaLectureAsset>> _doLoadCorpus() async {
-    final texts = await Future.wait([
-      for (final lecture in kShangHanLectures)
-        rootBundle.loadString(lecture.asset),
-      for (final lecture in kJinguiLectures)
-        rootBundle.loadString(lecture.asset),
-    ]);
-    var index = 0;
-    final corpus = <_FormulaLectureAsset>[];
-    for (final lecture in kShangHanLectures) {
-      corpus.add(
-        _FormulaLectureAsset(
-          book: '伤寒论',
-          name: lecture.name,
-          asset: lecture.asset,
-          text: texts[index++],
-        ),
-      );
-    }
-    for (final lecture in kJinguiLectures) {
-      corpus.add(
-        _FormulaLectureAsset(
-          book: '金匮要略',
-          name: lecture.name,
-          asset: lecture.asset,
-          text: texts[index++],
-        ),
-      );
-    }
-    return corpus;
+  static Future<List<_FormulaLectureAsset>> _loadCandidateLectures(
+    List<MapEntry<String, ClassicLecture>> candidates,
+  ) async {
+    if (candidates.isEmpty) return const [];
+    final texts = await Future.wait(
+      candidates.map((candidate) => rootBundle.loadString(candidate.value.asset)),
+    );
+    return List<_FormulaLectureAsset>.generate(
+      candidates.length,
+      (index) => _FormulaLectureAsset(
+        book: candidates[index].key,
+        name: candidates[index].value.name,
+        asset: candidates[index].value.asset,
+        text: texts[index],
+      ),
+      growable: false,
+    );
   }
+
 
   static RegExp _formulaNameRegExp(String fallbackName) {
     final cached = _nameRe;
@@ -169,7 +182,7 @@ class FormulaClassicContextService {
     if (name.isEmpty) return const [];
     final cached = _cache[name];
     if (cached != null) return cached;
-    final corpus = await _loadCorpus();
+    final corpus = await _loadCorpus(name);
     final nameRe = _formulaNameRegExp(name);
     final results = <Map<String, String>>[];
     final seenQuotes = <String>{};

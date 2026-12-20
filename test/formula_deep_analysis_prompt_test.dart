@@ -66,22 +66,15 @@ void main() {
     ]) {
       expect(modelContext, contains(realData));
     }
-    for (final requirement in const [
-      '不要逐项复述字段',
-      '逐味药物在该方中的具体作用',
-      '不得只贴“君臣佐使”标签',
-      '剂量及比例意义',
-      '条文/出处证据',
-      '禁止输出没有具体药物或条目原文支撑的空泛句',
-      '不得把“本轮检索资料不代表模型逐条引用或已核验”等系统/元数据提示写进回答正文',
-      '条目与 relatedClassicClauses 均未提供原文或出处',
-      '明确写“条目未记载/MISSING”',
-      '不得杜撰',
-      '不得用常识补齐',
-      'MISSING 或 UNKNOWN',
-    ]) {
-      expect(modelContext, contains(requirement));
-    }
+    expect(modelContext, startsWith('【方剂资料｜App 本地条目】'));
+    expect(
+      modelContext.indexOf('组成与条目角色'),
+      lessThan(modelContext.indexOf('【解读要求】')),
+    );
+    expect(modelContext, contains('依据上述资料分析方剂定位'));
+    expect(modelContext, contains('配伍关系及剂量比例'));
+    expect(modelContext, contains('MISSING'));
+    expect(modelContext.length, lessThanOrEqualTo(900));
     expect(modelContext, isNot(contains('"id"')));
     expect(modelContext, isNot(contains(ref.sourceId)));
     expect(modelContext, isNot(contains(ref.anchorVersion)));
@@ -100,9 +93,9 @@ void main() {
     );
     expect(modelContext, contains('四逆汤'));
     expect(modelContext, isNot(contains('桂枝汤')));
-    expect(modelContext, contains('方剂定位与证候依据'));
+    expect(modelContext, contains('方剂定位'));
     expect(modelContext, contains('逐味药物'));
-    expect(modelContext, contains('配伍逻辑与关系'));
+    expect(modelContext, contains('配伍关系'));
     expect(modelContext, contains('MISSING 或 UNKNOWN'));
   });
 
@@ -124,7 +117,7 @@ void main() {
     final modelContext = AiContextPromptBuilder.buildKnowledgeEntryModelContext(
       entry: entry,
     );
-    expect(modelContext, contains('relatedClassicClauses'));
+    expect(modelContext, contains('经典原文摘录'));
   });
 
   test('formula contextual resolution includes real bundled classic original clauses', () async {
@@ -147,7 +140,7 @@ void main() {
       expect(clause['title'], isNotEmpty);
       expect(clause['quote'], isNotEmpty);
       expect(clause['quote'], isNot(contains('倪海厦解读')));
-      expect(clause['quote']!.length, lessThanOrEqualTo(361));
+      expect(clause['quote']!.length, lessThanOrEqualTo(141));
     }
 
     final formula = FormulaRepository.getByName('桂枝汤')!;
@@ -162,6 +155,8 @@ void main() {
     );
     expect(modelContext, contains('relatedClassicClauses'));
     expect(modelContext, contains(clauses.first['quote']!));
+    expect(modelContext, startsWith('【方剂资料｜App 本地条目】'));
+    expect(modelContext.length, lessThanOrEqualTo(900));
 
     final otherClauses = await FormulaClassicContextService.loadForFormula(
       '四逆汤',
