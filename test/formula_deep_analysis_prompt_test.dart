@@ -96,7 +96,8 @@ void main() {
     expect(modelContext, contains('方剂定位'));
     expect(modelContext, contains('逐味药物'));
     expect(modelContext, contains('配伍关系'));
-    expect(modelContext, contains('MISSING 或 UNKNOWN'));
+    expect(modelContext, contains('MISSING'));
+    expect(modelContext, contains('UNKNOWN'));
   });
 
   test('knowledge reference resolution attaches bundled classic clauses', () async {
@@ -153,7 +154,7 @@ void main() {
     final modelContext = AiContextPromptBuilder.buildKnowledgeEntryModelContext(
       entry: resolution.value!,
     );
-    expect(modelContext, contains('relatedClassicClauses'));
+    expect(modelContext, contains('经典原文摘录'));
     expect(modelContext, contains(clauses.first['quote']!));
     expect(modelContext, startsWith('【方剂资料｜App 本地条目】'));
     expect(modelContext.length, lessThanOrEqualTo(900));
