@@ -1384,3 +1384,9 @@ Files:
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/StructuredReasoningResponseSchemaPolicyTest.kt
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored focused JVM regression for the Native structured-response schema policy. Ownership evidence remains required.
+
+Files:
+ lib/services/tool_result_reasoning_projection.dart
+ test/tool_result_reasoning_projection_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored assistant tool-result to request-local executionResults projection and focused regression tests; ownership evidence remains required.
