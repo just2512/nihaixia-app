@@ -151,23 +151,20 @@ class HeadlessToolPlanResultHandler {
     }
 
     final responseLines = <String>[
-      '【AI 多工具计划：${plan.planId}】',
       for (final step in presentations) ...[
         if (!step.executed)
-          '【${toolsById[step.toolId]?.title ?? step.toolId}】未执行：前序步骤未成功完成。',
+          '有步骤未执行：前序步骤未成功完成。',
         if (step.executed && step.presentation == null)
-          '【${step.toolId}】结果无法关联到已验证的工具定义；结果不展示。',
+          '有结果未通过来源校验，未展示。',
         if (step.executed && step.contractErrors.isNotEmpty)
-          '【${toolsById[step.toolId]?.title ?? step.toolId}】结果契约校验失败：${step.contractErrors.join('；')}。结果不展示，也不会交给 AI 解读。',
+          '有结果未通过完整性校验，未展示，也不会交给 AI 解读。',
         if (step.executed &&
             step.presentation != null &&
             step.contractErrors.isEmpty)
           step.presentation!.responseText,
       ],
-      if (!allSucceeded)
-        '计划未全部完成。上面逐项标记实际执行结果；未执行步骤没有产生结果。',
-      if (errors.isNotEmpty)
-        '结果校验问题：${errors.join('；')}',
+      if (!allSucceeded && errors.isEmpty)
+        '部分步骤未完成；未执行步骤没有产生结果。',
     ];
 
     final allCanInterpret = allSucceeded &&

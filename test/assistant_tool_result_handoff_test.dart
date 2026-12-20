@@ -173,6 +173,7 @@ class _RecordingAssistantService extends LocalAiService {
   List<String> restoredUserMessages = const [];
   final sentTexts = <String>[];
   final sentContexts = <String>[];
+  final sentEnvelopes = <Map<String, dynamic>>[];
   final _pendingReplies = <String, String>{};
   int modelCalls = 0;
 
@@ -222,6 +223,7 @@ class _RecordingAssistantService extends LocalAiService {
     modelCalls++;
     sentTexts.add(text);
     sentContexts.add(context);
+    sentEnvelopes.add(envelope);
     _pendingReplies[requestId] = reply;
     return LocalAiReasoningPendingReply(
       requestId: requestId,
@@ -344,29 +346,26 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('诊断历史趋势').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('打开诊断历史趋势').last);
-    await tester.pumpAndSettle();
-
     expect(openedToolId, 'diagnosis_history');
     expect(find.text('返回旧页面文本'), findsOneWidget);
     await tester.tap(find.text('返回旧页面文本'));
     await tester.pumpAndSettle();
 
     final resultText = _assistantMarkdownContaining(
-      const ['旧页面未结构化文本'],
+      const ['旧页面未结构化文本', '仅保留查看，不交给 AI 解读'],
     );
     expect(resultText, findsOneWidget);
     expect(
-      _assistantMarkdownContaining(
-        const ['执行状态：UNKNOWN'],
-      ),
-      findsOneWidget,
+      _assistantMarkdownContaining(const ['执行状态：UNKNOWN']),
+      findsNothing,
     );
     expect(
-      _assistantMarkdownContaining(
-        const ['来源标识：MISSING'],
-      ),
-      findsOneWidget,
+      _assistantMarkdownContaining(const ['来源标识：MISSING']),
+      findsNothing,
+    );
+    expect(
+      _assistantMarkdownContaining(const ['执行参数：MISSING']),
+      findsNothing,
     );
     expect(find.text('AI总结解读'), findsNothing);
     expect(service.modelCalls, 0);
@@ -454,10 +453,10 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('发送'));
     await tester.pumpAndSettle();
-    expect(find.text('打开五运六气推算'), findsOneWidget);
-
-    await tester.tap(find.text('打开五运六气推算').last);
-    await tester.pumpAndSettle();
+    // Explicit open requests dispatch directly: no intermediate explanation or
+    // second confirmation button.
+    expect(find.text('打开五运六气推算'), findsNothing);
+    expect(find.byType(YunQiScreen), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('将本次推算结果带回助手对话'),
       500,
@@ -467,12 +466,25 @@ void main() {
     await tester.pumpAndSettle();
 
     final returnedToolResult = _assistantMarkdownContaining(
-      const ['五运六气推算', '司天：', '在泉：'],
+      const ['司天：', '在泉：'],
     );
     expect(returnedToolResult, findsOneWidget);
-    expect(service.restoredTranscript, contains('司天：'));
-    expect(service.restoredTranscript, contains('在泉：'));
+    final resultEnvelope = service.sentEnvelopes.single;
+    final executionResults = (resultEnvelope['executionResults'] as List)
+        .cast<Map<String, dynamic>>();
+    expect(executionResults, hasLength(1));
+    expect(executionResults.single['status'], 'SUCCEEDED');
+    expect(executionResults.single['capabilityId'], 'yunqi');
+    final resultValues =
+        executionResults.single['resultValues'] as Map<String, dynamic>;
+    expect(resultValues['司天'], isNotEmpty);
+    expect(resultValues['在泉'], isNotEmpty);
     expect(service.restoredUserMessages, contains('打开五运六气推算页面'));
+    // The result is carried once as executionResults, never duplicated as a
+    // replayable hidden assistant message.
+    expect(service.restoredTranscript, isNot(contains('司天：')));
+    expect(service.restoredTranscript, isNot(contains('在泉：')));
+    expect(service.restoredUserMessages, isNot(contains('司天：')));
     expect(tester.takeException(), isNull);
   });
 
@@ -501,9 +513,12 @@ void main() {
     expect(find.text('打开五运六气推算'), findsNothing);
     final resultMessage = store.savedMessages.where((message) =>
         message['role'] == 'assistant' &&
-        (message['content'] as String).contains('工具：五运六气推算'));
+        (message['content'] as String).contains('推算日期：2026-11-06'));
     expect(resultMessage, hasLength(1));
-    expect(resultMessage.single['content'], contains('推算日期：2026-11-06'));
+    expect(resultMessage.single['content'], contains('岁运：'));
+    expect(resultMessage.single['content'], isNot(contains('工具：')));
+    expect(resultMessage.single['content'], isNot(contains('执行状态：')));
+    expect(resultMessage.single['content'], isNot(contains('来源标识：')));
 
     final metadata = AssistantMessageMetadata.decode(
       resultMessage.single['metadata'] as String,
@@ -512,8 +527,23 @@ void main() {
     expect(metadata.toolStatus, 'SUCCEEDED');
     expect(metadata.toolArguments, const {'date': '2026-11-06'});
     expect(metadata.sourceIds, const ['local-engine:yunqi']);
+    expect(metadata.replayable, isFalse);
     expect(service.modelCalls, 1);
-    expect(service.restoredTranscript, contains('岁运：'));
+    final followup = service.sentEnvelopes.single;
+    final executionResults =
+        (followup['executionResults'] as List).cast<Map<String, dynamic>>();
+    expect(executionResults, hasLength(1));
+    expect(executionResults.single['capabilityId'], 'yunqi');
+    expect(executionResults.single['status'], 'SUCCEEDED');
+    expect(
+      (executionResults.single['actualArguments'] as Map)['date'],
+      '2026-11-06',
+    );
+    final resultValues =
+        executionResults.single['resultValues'] as Map<String, dynamic>;
+    expect(resultValues['岁运'], isNotEmpty);
+    expect(resultValues['推算日期'], '2026-11-06');
+    expect(service.restoredTranscript, isNot(contains('岁运：')));
     expect(
       store.savedMessages.where((message) =>
           message['role'] == 'user' &&
@@ -643,16 +673,17 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('发送'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('打开五运六气推算'));
-    await tester.pumpAndSettle();
+    expect(find.byType(YunQiScreen), findsOneWidget);
 
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
 
     final cancelledResult = _assistantMarkdownContaining(
-      const ['执行状态：CANCELLED'],
+      const ['用户退出工具页面，未提交执行结果。'],
     );
     expect(cancelledResult, findsOneWidget);
+    expect(find.text('AI总结解读'), findsNothing);
+    expect(service.modelCalls, 0);
     // Cancellation remains visible and persisted, but an unexecuted tool
     // outcome must not be replayed to the model as a business fact.
     expect(service.restoredTranscript, isNot(contains('执行状态：CANCELLED')));
@@ -660,13 +691,14 @@ void main() {
     final savedCancellation = store.savedMessages.singleWhere(
       (message) =>
           message['role'] == 'assistant' &&
-          (message['content'] as String).contains('执行状态：CANCELLED'),
+          (message['content'] as String).contains('用户退出工具页面'),
     );
     final metadata = AssistantMessageMetadata.decode(
       savedCancellation['metadata'] as String,
     );
     expect(metadata.toolStatus, 'CANCELLED');
     expect(metadata.sourceIds, isEmpty);
+    expect(metadata.replayable, isFalse);
     expect(tester.takeException(), isNull);
   });
 
@@ -694,7 +726,7 @@ void main() {
     expect(find.text('AI总结解读'), findsNothing);
     final resultMessages = store.savedMessages.where((message) =>
         message['role'] == 'assistant' &&
-        (message['content'] as String).contains('工具：每日黄历'));
+        (message['content'] as String).contains('公历：'));
     expect(resultMessages, hasLength(1));
     expect(
       store.savedMessages.any((message) =>
@@ -714,8 +746,26 @@ void main() {
         '${now.month.toString().padLeft(2, '0')}-'
         '${now.day.toString().padLeft(2, '0')}';
     expect(content, contains('公历：$expectedDate'));
-    expect(content, contains('来源标识：local-engine:almanac'));
-    expect(content, contains('传统民俗文化参考'));
+    expect(content, isNot(contains('工具：')));
+    expect(content, isNot(contains('执行状态：')));
+    expect(content, isNot(contains('来源标识：')));
+    expect(content, isNot(contains('执行参数：')));
+    expect(find.textContaining('工具：每日黄历'), findsNothing);
+    final almanacExecution = (service.sentEnvelopes.single['executionResults']
+            as List)
+        .cast<Map<String, dynamic>>()
+        .single;
+    expect(almanacExecution['capabilityId'], 'almanac');
+    expect(almanacExecution['status'], 'SUCCEEDED');
+    expect(
+      (almanacExecution['resultValues'] as Map)['公历'],
+      expectedDate,
+    );
+    expect(
+      almanacExecution['safetyMessage'],
+      contains('传统民俗文化参考'),
+      reason: '安全边界随执行结果交给模型，不重复写入用户可见结果',
+    );
     expect(metadata.toolId, 'almanac');
     expect(metadata.toolStatus, 'SUCCEEDED');
     expect(metadata.toolArguments, {'date': expectedDate});
@@ -781,8 +831,22 @@ void main() {
     final savedResult = store.savedMessages.singleWhere(
       (message) =>
           message['role'] == 'assistant' &&
-          (message['content'] as String).contains('工具：玉匣灵兆'),
+          (message['content'] as String).contains('当前时辰：子时 23:00–00:59'),
     );
+    expect(savedResult['content'], contains('当前时辰：子时 23:00–00:59'));
+    expect(savedResult['content'], isNot(contains('工具：')));
+    expect(savedResult['content'], isNot(contains('执行状态：')));
+    expect(savedResult['content'], isNot(contains('来源标识：')));
+    final yuxiajiExecution = (service.sentEnvelopes.single['executionResults']
+            as List)
+        .cast<Map<String, dynamic>>()
+        .single;
+    expect(yuxiajiExecution['capabilityId'], 'yuxiaji_omen');
+    expect(
+      (yuxiajiExecution['resultValues'] as Map)['当前时辰'],
+      '子时 23:00–00:59',
+    );
+    expect(yuxiajiExecution['safetyMessage'], contains('不是医学诊断'));
     final metadata = AssistantMessageMetadata.decode(
       savedResult['metadata'] as String,
     );
@@ -831,11 +895,8 @@ void main() {
 
     expect(executorCalled, isFalse,
         reason: '方向占需要用户观察到的来向，不应由本机时间查询代替');
-    expect(pageOpened, isFalse);
-    expect(find.text('打开玉匣灵兆'), findsOneWidget);
-    await tester.tap(find.text('打开玉匣灵兆'));
-    await tester.pumpAndSettle();
-    expect(pageOpened, isTrue);
+    expect(pageOpened, isTrue, reason: '明确要求打开工具页面时应直接打开，不再要求二次点击');
+    expect(find.text('打开玉匣灵兆'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -919,23 +980,45 @@ void main() {
     );
     expect(find.text('AI总结解读'), findsNothing);
     expect(service.modelCalls, 1);
-    expect(service.restoredTranscript, contains('【八字排盘完整结果】'));
-    expect(service.restoredTranscript, contains('出生时间：1995-08-16 12:00'));
-    expect(service.restoredTranscript, contains('日主强弱：'));
-    expect(service.restoredTranscript, contains('格局说明：'));
-    expect(service.restoredTranscript, contains('五行分布状态：'));
-    expect(service.restoredTranscript, contains('用神：'));
-    expect(service.restoredTranscript, contains('忌神：'));
-    expect(service.restoredTranscript, contains('【大运】'));
+    final baziExecution = (service.sentEnvelopes.single['executionResults']
+            as List)
+        .cast<Map<String, dynamic>>()
+        .single;
+    expect(baziExecution['capabilityId'], 'bazi');
+    expect(baziExecution['status'], 'SUCCEEDED');
+    expect(baziExecution['actualArguments'], expectedArguments);
+    final baziValues = (baziExecution['resultValues'] as Map)
+        .values
+        .join('\n');
+    expect(baziValues, contains('【八字排盘完整结果】'));
+    expect(baziValues, contains('出生时间：1995-08-16 12:00'));
+    expect(baziValues, contains('日主强弱：'));
+    expect(baziValues, contains('格局说明：'));
+    expect(baziValues, contains('五行分布状态：'));
+    expect(baziValues, contains('用神：'));
+    expect(baziValues, contains('忌神：'));
+    expect(baziValues, contains('【大运】'));
+    // The result reaches the model once through executionResults; it is not
+    // duplicated into the replayable transcript.
+    expect(service.restoredTranscript, isNot(contains('【八字排盘完整结果】')));
+    expect(service.restoredTranscript, isNot(contains('日主强弱：')));
     expect(
       service.sentTexts.any((text) => text.contains('总结并解释刚才由 App 本地引擎返回的八字排盘结果')),
       isTrue,
     );
-    expect(
-      store.savedMessages.any((message) =>
+    final savedBaziResult = store.savedMessages.singleWhere(
+      (message) =>
           message['role'] == 'assistant' &&
-          (message['content'] as String).contains('日主强弱：')),
-      isTrue,
+          (message['content'] as String).contains('日主强弱：'),
+    );
+    expect(savedBaziResult['content'], isNot(contains('工具：')));
+    expect(savedBaziResult['content'], isNot(contains('执行状态：')));
+    expect(savedBaziResult['content'], isNot(contains('来源标识：')));
+    expect(
+      AssistantMessageMetadata.decode(
+        savedBaziResult['metadata'] as String,
+      ).replayable,
+      isFalse,
     );
     expect(
       store.savedMessages.where((message) =>
@@ -1026,21 +1109,36 @@ void main() {
       isEmpty,
     );
     expect(service.modelCalls, 1);
-    expect(service.restoredTranscript, contains('【紫微斗数排盘完整结果】'));
-    expect(service.restoredTranscript, contains('【十二宫星曜】'));
-    expect(service.restoredTranscript, contains('整体运势：'));
-    expect(service.restoredTranscript, contains('大限解读：'));
-    expect(service.restoredTranscript, contains('生年四化：'));
-    expect(service.restoredTranscript, contains('出生时间：1990-06-15 10:00'));
+    final ziweiExecution = (service.sentEnvelopes.single['executionResults']
+            as List)
+        .cast<Map<String, dynamic>>()
+        .single;
+    expect(ziweiExecution['capabilityId'], 'ziwei');
+    expect(ziweiExecution['status'], 'SUCCEEDED');
+    expect(ziweiExecution['actualArguments'], expectedArguments);
+    final ziweiValues = (ziweiExecution['resultValues'] as Map)
+        .values
+        .join('\n');
+    expect(ziweiValues, contains('【紫微斗数排盘完整结果】'));
+    expect(ziweiValues, contains('【十二宫星曜】'));
+    expect(ziweiValues, contains('整体运势：'));
+    expect(ziweiValues, contains('大限解读：'));
+    expect(ziweiValues, contains('生年四化：'));
+    expect(ziweiValues, contains('出生时间：1990-06-15 10:00'));
+    expect(service.restoredTranscript, isNot(contains('【紫微斗数排盘完整结果】')));
+    expect(service.restoredTranscript, isNot(contains('整体运势：')));
     expect(
       service.sentTexts.single,
-      contains('自动总结并解释实际输入、关键输出、字段含义'),
+      contains('直接解释实际输入、关键输出、字段含义'),
     );
     final resultMessage = store.savedMessages.firstWhere(
       (message) =>
           message['role'] == 'assistant' &&
           (message['content'] as String).contains('【紫微斗数排盘完整结果】'),
     );
+    expect(resultMessage['content'], isNot(contains('工具：')));
+    expect(resultMessage['content'], isNot(contains('执行状态：')));
+    expect(resultMessage['content'], isNot(contains('来源标识：')));
     final metadata = AssistantMessageMetadata.decode(
       resultMessage['metadata'] as String,
     );
@@ -1102,17 +1200,31 @@ void main() {
     expect(pageOpened, isFalse, reason: '抽签应在当前对话调用 App 本地签谱，不跳转页面');
     expect(executedArguments, isEmpty);
     expect(service.modelCalls, 1);
-    expect(service.restoredTranscript, contains(expectedSign.verse));
-    expect(service.restoredTranscript, contains('签号：1'));
-    expect(service.restoredTranscript, contains('来源标识：local-data:sanshan-lingqian:1'));
+    final sanshanExecution = (service.sentEnvelopes.single['executionResults']
+            as List)
+        .cast<Map<String, dynamic>>()
+        .single;
+    expect(sanshanExecution['capabilityId'], 'sanshan_lingqian');
+    expect(sanshanExecution['status'], 'SUCCEEDED');
+    final sanshanValues =
+        sanshanExecution['resultValues'] as Map<String, dynamic>;
+    expect(sanshanValues['签号'], '1');
+    expect(sanshanValues['签题'], expectedSign.title);
+    expect(sanshanValues['签诗'], expectedSign.verse);
+    expect(sanshanValues['签级'], expectedSign.luck.label);
+    expect(sanshanExecution['safetyMessage'], contains('不是现实吉凶保证'));
+    expect(service.restoredTranscript, isNot(contains(expectedSign.verse)));
     expect(service.sentTexts.single, contains('不是科学预测'));
     expect(service.sentTexts.single, contains('不鼓励用户据此作重大决定'));
 
     final resultMessage = store.savedMessages.firstWhere(
       (message) =>
           message['role'] == 'assistant' &&
-          (message['content'] as String).contains('工具：三山国王灵签'),
+          (message['content'] as String).contains(expectedSign.verse),
     );
+    expect(resultMessage['content'], isNot(contains('工具：')));
+    expect(resultMessage['content'], isNot(contains('执行状态：')));
+    expect(resultMessage['content'], isNot(contains('来源标识：')));
     final metadata = AssistantMessageMetadata.decode(
       resultMessage['metadata'] as String,
     );
@@ -1125,12 +1237,8 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('发送'));
     await tester.pumpAndSettle();
-    // The same string remains in the input field after sending; select the
-    // assistant's action link rather than matching both the input and link.
-    expect(find.text('打开三山国王灵签'), findsNWidgets(2));
-    await tester.tap(find.text('打开三山国王灵签').last);
-    await tester.pumpAndSettle();
     expect(pageOpened, isTrue, reason: '仅查阅签谱时仍保留原页面浏览路径');
+    expect(find.text('打开三山国王灵签'), findsNothing);
     expect(find.text('签谱'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -1254,16 +1362,34 @@ void main() {
       'chart_type': 'bazi',
     });
     expect(service.modelCalls, 1, reason: '只有 App 返回真实排盘结果后才调用 E4B 解读');
-    expect(service.restoredTranscript, contains('四柱：戊辰、戊午、甲寅、庚午'));
-    expect(service.restoredTranscript, contains('local-data:saved-chart:42'));
+    final savedChartExecution = (service.sentEnvelopes.single['executionResults']
+            as List)
+        .cast<Map<String, dynamic>>()
+        .single;
+    expect(savedChartExecution['capabilityId'], 'saved_charts');
+    expect(savedChartExecution['status'], 'SUCCEEDED');
+    expect(savedChartExecution['actualArguments'], const {
+      'saved_chart_id': '42',
+      'chart_type': 'bazi',
+    });
+    final savedChartValues = savedChartExecution['resultValues'] as Map;
+    expect(
+      (savedChartValues['完整排盘结果'] as String),
+      contains('四柱：戊辰、戊午、甲寅、庚午'),
+    );
+    expect(service.restoredTranscript, isNot(contains('四柱：戊辰、戊午、甲寅、庚午')));
+    expect(service.restoredTranscript, isNot(contains('local-data:saved-chart:42')));
     expect(service.sentTexts.single, contains('不是科学预测'));
     expect(service.sentTexts.single, contains('不得描述为用户实际出生地'));
 
     final resultMessage = store.savedMessages.firstWhere(
       (message) =>
           message['role'] == 'assistant' &&
-          (message['content'] as String).contains('工具：我的命盘库'),
+          (message['content'] as String).contains('四柱：戊辰、戊午、甲寅、庚午'),
     );
+    expect(resultMessage['content'], isNot(contains('工具：')));
+    expect(resultMessage['content'], isNot(contains('执行状态：')));
+    expect(resultMessage['content'], isNot(contains('来源标识：')));
     final metadata = AssistantMessageMetadata.decode(
       resultMessage['metadata'] as String,
     );

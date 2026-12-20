@@ -125,16 +125,14 @@ class HeadlessToolResultHandler {
       result: normalizedResult,
       resultContractErrors: List.unmodifiable(resultContractErrors),
       argumentErrors: List.unmodifiable(argumentErrors),
-      responseText:
-          '【${toolTitle}执行结果】\n${normalizedResult.toConversationText()}',
+      responseText: normalizedResult.toUserVisibleText(),
       canRetry: canRetry,
       canInterpret: canInterpret,
       autoInterpret: autoInterpret,
-      interpretationPrompt: '请总结并解释刚才返回的“${toolTitle}”执行结果。'
-          '先概括本次实际输入、关键输出和执行状态，再解释主要字段的含义、字段间关系及结果口径；'
-          '明确区分 App 本地工具计算/数据原文与 AI 的语言化归纳。'
-          '如果本地知识库返回了相关资料，请结合实际命中条目解释；'
-          '未返回或缺失的字段标记 MISSING，不猜算、不改写 App 已返回的结果。',
+      interpretationPrompt: '请直接解释上方 App 已验证的工具结果，不要复述工具名称、执行状态枚举、来源标识或系统说明。'
+          '说明实际输入、关键输出、字段含义、字段间关系与结果口径；'
+          '明确区分 App 本地计算/数据原文与 AI 归纳；缺失字段标记 MISSING，不猜算、不改写 App 返回值。'
+          '如果本轮提供本地知识资料，则只结合实际命中条目解释。',
     );
   }
 
@@ -206,7 +204,7 @@ class HeadlessToolResultHandler {
     final responseText = followUp?.kind ==
             HeadlessToolFollowUpKind.birthplaceClarification
         ? followUp!.message
-        : '【${toolTitle}执行结果】\n${displayResult.toConversationText()}';
+        : displayResult.toUserVisibleText();
 
     final canInterpret =
         result.status == AssistantToolExecutionStatus.succeeded &&
@@ -251,10 +249,9 @@ class HeadlessToolResultHandler {
             '若检索状态为 CANDIDATES_REQUIRE_CLARIFICATION，必须明确尚未选定匹配词条，只按数据集原始顺序简要列出候选，不得替用户挑选或排序，并只向用户追问一个能区分情节的问题。'
             '若为 SINGLE_MATCH，也必须说明这是本地民俗文本条目，不是科学结论或未来预言。不要给医疗、法律或投资建议。',
       _ =>
-        '请根据本轮用户原始请求“${userText}”和下方已通过 App 结果契约校验的“'
-            '${toolTitle}'
-            '”执行结果，自动总结并解释实际输入、关键输出、字段含义、字段间关系和结果口径。'
-            '明确区分 App 确定性计算/数据与 AI 的语言化归纳；缺失字段标记 MISSING，不猜算、不修改 App 返回值。'
+        '请根据本轮用户原始请求“${userText}”和 App 已通过结果契约校验的工具执行结果，直接解释实际输入、关键输出、字段含义、字段间关系和结果口径。'
+            '不要复述工具名称、执行状态枚举、来源标识或系统说明。'
+            '明确区分 App 确定性计算/数据与 AI 的归纳；缺失字段标记 MISSING，不猜算、不修改 App 返回值。'
             '只有在本地知识库返回了可引用条目时才结合该资料解释，并保留来源。',
     };
 
