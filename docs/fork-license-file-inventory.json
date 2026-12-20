@@ -25,14 +25,6 @@
   },
   "files": [
     {
-      "path": "integration_test/index_process_restart_standalone.dart",
-      "status": "added",
-      "classification": "FORK_COMMERCIAL",
-      "license": "LicenseRef-Nihaixia-Fork-Commercial",
-      "reason": "Fork-authored standalone device acceptance entrypoint for interrupted Local Embedding index builds; uses an isolated test database and never touches production data, models or ACTIVE generations.",
-      "rights_status": "OWNERSHIP_EVIDENCE_REQUIRED"
-    },
-    {
       "path": ".github/ISSUE_TEMPLATE/task.md",
       "status": "added",
       "classification": "FORK_COMMERCIAL",
@@ -9895,6 +9887,14 @@
       "license": "LicenseRef-Nihaixia-Fork-Commercial",
       "reason": "Fork 新增的 About 品牌标志真 Alpha 资源与页面回归测试；仅限权利人拥有版权或有充分再许可权的部分。",
       "rights_status": "OWNERSHIP_EVIDENCE_REQUIRED"
+    },
+    {
+      "path": "integration_test/index_process_restart_standalone.dart",
+      "status": "added",
+      "classification": "FORK_COMMERCIAL",
+      "license": "LicenseRef-Nihaixia-Fork-Commercial",
+      "reason": "Fork-authored standalone device acceptance entrypoint for interrupted Local Embedding index builds; uses an isolated test database and never touches production data, models or ACTIVE generations.",
+      "rights_status": "OWNERSHIP_EVIDENCE_REQUIRED"
     }
   ],
   "deleted_paths": [
@@ -9915,14 +9915,6 @@
     "企划书_汉唐中医_v2.0.md"
   ],
   "entries": [
-    {
-      "path": "integration_test/index_process_restart_standalone.dart",
-      "status": "added",
-      "classification": "FORK_COMMERCIAL",
-      "license": "LicenseRef-Nihaixia-Fork-Commercial",
-      "reason": "Fork-authored standalone device acceptance entrypoint for interrupted Local Embedding index builds; uses an isolated test database and never touches production data, models or ACTIVE generations.",
-      "rights_status": "OWNERSHIP_EVIDENCE_REQUIRED"
-    },
     {
       "path": ".github/ISSUE_TEMPLATE/task.md",
       "status": "added",
