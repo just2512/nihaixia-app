@@ -50,6 +50,7 @@ class _HistoryResumeService extends LocalAiService {
   String? restoredTranscript;
   int? restoredConversationId;
   List<String> restoredUserMessages = const [];
+  final sentEnvelopes = <Map<String, dynamic>>[];
 
   @override
   Future<LocalAiModelStatus> getStatus() async => _readyStatus;
@@ -76,6 +77,7 @@ class _HistoryResumeService extends LocalAiService {
     final envelope = jsonDecode(
       reasoningContext.substring(envelopeStart + 1),
     ) as Map<String, dynamic>;
+    sentEnvelopes.add(envelope);
     final rankedEvidence = (envelope['rankedEvidence'] as List<dynamic>)
         .map((item) => (item as Map<String, dynamic>)['evidenceId'] as String)
         .toList(growable: false);
@@ -471,8 +473,23 @@ void main() {
       'saved_chart_id': '42',
       'chart_type': 'bazi',
     });
-    expect(service.restoredTranscript, contains('四柱：戊辰、戊午、甲寅、庚午'));
-    expect(service.restoredTranscript, contains('local-data:saved-chart:42'));
+    final resumedExecution = (service.sentEnvelopes.single['executionResults']
+            as List)
+        .cast<Map<String, dynamic>>()
+        .single;
+    expect(resumedExecution['capabilityId'], 'saved_charts');
+    expect(resumedExecution['status'], 'SUCCEEDED');
+    expect(resumedExecution['actualArguments'], const {
+      'saved_chart_id': '42',
+      'chart_type': 'bazi',
+    });
+    final resumedValues = resumedExecution['resultValues'] as Map;
+    expect(
+      resumedValues['完整排盘结果'],
+      contains('四柱：戊辰、戊午、甲寅、庚午'),
+    );
+    expect(service.restoredTranscript, isNot(contains('四柱：戊辰、戊午、甲寅、庚午')));
+    expect(service.restoredTranscript, isNot(contains('local-data:saved-chart:42')));
     expect(tester.takeException(), isNull);
   });
 
@@ -615,19 +632,22 @@ void main() {
     final messages = await store.getAssistantMessages(conversationId: 2);
     final resultMessage = messages.last;
     expect(resultMessage['role'], 'assistant');
-    expect(resultMessage['content'], contains('执行状态：CANCELLED'));
+    expect(resultMessage['content'], contains('用户退出工具页面，未提交执行结果。'));
+    expect(resultMessage['content'], isNot(contains('执行状态：')));
+    expect(resultMessage['content'], isNot(contains('来源标识：')));
     final metadata = AssistantMessageMetadata.decode(
       resultMessage['metadata']! as String,
     );
     expect(metadata.toolId, 'yunqi');
     expect(metadata.toolStatus, 'CANCELLED');
-    expect(metadata.replayable, isTrue);
+    expect(metadata.replayable, isFalse);
     // The cancelled execution remains persisted and visible, but is not a
     // validated business result and therefore must not enter model context.
     expect(
       service.restoredTranscript,
-      isNot(contains('执行状态：CANCELLED')),
+      isNot(contains('用户退出工具页面')),
     );
+    expect(service.restoredTranscript, isNot(contains('执行状态：CANCELLED')));
     expect(service.restoredTranscript, contains('帮我推算五运六气'));
     expect(tester.takeException(), isNull);
   });

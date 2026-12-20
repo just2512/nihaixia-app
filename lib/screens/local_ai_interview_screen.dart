@@ -45,6 +45,7 @@ import '../models/ai_task_model_selection.dart';
 import '../services/assistant_conversation_orchestrator.dart';
 import '../services/headless_tool_dispatcher.dart';
 import '../services/headless_tool_result_handler.dart';
+import '../services/tool_result_reasoning_projection.dart';
 import '../services/headless_tool_plan_result_handler.dart';
 import '../services/assistant_tool_execution_plan_builder.dart';
 import '../services/tool_argument_support.dart';
@@ -1606,6 +1607,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     String? attachmentPath,
     ReasoningAttachmentType? attachmentType,
     bool cloudMediaTaskSelected = false,
+    List<ReasoningExecutionResult> executionResults = const [],
   }) async {
     if (attachmentType == ReasoningAttachmentType.audio) {
       throw StateError('AI_AUDIO_INPUT_DISABLED');
@@ -1656,6 +1658,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       required bool modeNeutral,
       String? requestIdOverride,
       bool requiredContext = false,
+      List<ReasoningExecutionResult> executionResults = const [],
     }) async {
       final requestId = requestIdOverride ?? _newReasoningRequestId(traceId);
       final request = ReasoningKnowledgeAnswerAdapter.createRequest(
@@ -1665,6 +1668,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         mode: answerMode.name,
         sessionState: sessionStateSnapshot,
         knowledge: knowledge,
+        executionResults: executionResults,
         attachmentType: attachmentType,
         attachmentPromptGenerated: attachmentPromptGenerated,
       );
@@ -2835,6 +2839,26 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final cloudEmbeddingFailure =
             configuredEmbeddingRetrievalFailureResponse(knowledge);
         if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
+        if (executionResults.isNotEmpty) {
+          final resultKnowledge =
+              ToolResultReasoningProjection.withEvidencePointers(
+            knowledge: knowledge,
+            executionResults: executionResults,
+          );
+          final knowledgeText = resultKnowledge.modelContextText;
+          final roleContext = '当前角色：工具助手。\n'
+              '本轮只解释 App 已执行并返回的工具结果（executionResults）；这是只读解释，不得提出动作提案、不得重算、不得自动重试或补造字段。'
+              '请直接说明实际输入、关键输出、字段含义、字段间关系与结果口径；明确区分 App 确定性计算与 AI 归纳；缺失字段标记 MISSING。'
+              '引用资料时只能引用本轮 rankedEvidence 给出的 evidenceId；不要在回答正文输出 evidenceId、sourceId、内部编号或系统/元数据说明。\n'
+              '${knowledgeText.isEmpty ? '' : knowledgeText}';
+          return sendStructuredAnswer(
+            resultKnowledge,
+            answerMode: AssistantMode.tools,
+            roleContext: roleContext,
+            modeNeutral: false,
+            executionResults: executionResults,
+          );
+        }
         return sendStructuredTools(knowledge);
       case AssistantMode.metaphysics:
         final availableTools = AssistantToolRouter.quickActions(AssistantMode.metaphysics)
@@ -2843,12 +2867,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final context = '当前角色：玄学大师。\n${AssistantMode.metaphysics.promptHint}\n'
             '当前 App 已注册工具：$availableTools。'
             '八字、紫微等排盘结果必须由 App 工具生成；结果返回后，应基于完整回传字段作总结、关联解释和分层归纳。'
-            '明确区分 App 确定性计算、App 规则模板与 AI 解释，不得自行重排、篡改计算字段或补造 MISSING。';
+            '明确区分 App 确定性计算、App 规则模板与 AI 解释，不得自行重排、篡改计算字段或补造 MISSING。'
+            '${executionResults.isEmpty ? '' : '本轮 executionResults 是 App 已验证的工具执行结果；请直接据此解释，不要复述工具名称、执行状态枚举、来源标识或系统说明。'}';
         return sendStructuredAnswer(
           const AssistantKnowledgeContextResult(text: ''),
           answerMode: AssistantMode.metaphysics,
           roleContext: context,
           modeNeutral: true,
+          executionResults: executionResults,
         );
     }
   }
@@ -2907,6 +2933,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     String? traceId,
     String? reasoningRequestId,
     List<AssistantToolPlanStepMetadata> toolPlanSteps = const [],
+    bool assistantReplayable = true,
   }) async {
     try {
       final id = await _conversationIdFuture;
@@ -2938,6 +2965,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         assistantMetadata: AssistantMessageMetadata(
           mode: activeMode.name,
           selectedMode: _assistantMode.name,
+          replayable: assistantReplayable,
           toolId: toolId,
           toolStatus: toolStatus,
           toolChoicePending: expectsToolSelection,
@@ -4780,6 +4808,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         ..add(_InterviewMessage(
           text: response,
           isUser: false,
+          includeInModelContext: false,
           sourceIds: presentation.sourceIds,
           actionLabel: canInterpret && !autoInterpret ? 'AI总结解读' : null,
           onAction: canInterpret && !autoInterpret
@@ -4790,6 +4819,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                     toolId: presentation.needsDreamFollowUp ? null : tool.id,
                     toolStatus: presentation.needsDreamFollowUp ? null : presentation.toolStatusForPersistence,
                     sourceIds: presentation.sourceIds,
+                    toolResult: result,
                   ))
               : null,
         ));
@@ -4805,6 +4835,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       sourceIds: presentation.sourceIds,
       toolArguments: presentation.argumentsForPersistence,
       traceId: traceContext.traceId,
+      assistantReplayable: false,
     );
     await _traceRecorder.record(
       traceContext,
@@ -4831,6 +4862,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         toolId: presentation.needsDreamFollowUp ? null : tool.id,
         toolStatus: presentation.needsDreamFollowUp ? null : presentation.toolStatusForPersistence,
         sourceIds: presentation.sourceIds,
+        toolResult: result,
         showPromptInTimeline: false,
         allowWhileSending: true,
       );
@@ -5068,12 +5100,26 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 : 'PLAN_PARTIAL';
     final response = presentation.responseText;
     final autoInterpret = presentation.autoInterpret;
+    final planExecutionResults = <ReasoningExecutionResult>[];
+    for (var index = 0; index < presentation.steps.length; index++) {
+      final stepResult = presentation.steps[index].result;
+      if (stepResult == null || presentation.steps[index].contractErrors.isNotEmpty) {
+        continue;
+      }
+      final projected = ToolResultReasoningProjection.tryProject(
+        result: stepResult,
+        invocationId:
+            'plan-${traceContext.traceId ?? DateTime.now().toUtc().microsecondsSinceEpoch}-$index',
+      );
+      if (projected != null) planExecutionResults.add(projected);
+    }
     if (mounted) {
       setState(() {
         _lastEffectiveMode = mode;
         _messages.add(_InterviewMessage(
           text: response,
           isUser: false,
+          includeInModelContext: false,
           sourceIds: presentation.sourceIds,
           actionLabel: presentation.canInterpret && !autoInterpret
               ? 'AI总结解读'
@@ -5084,13 +5130,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                     mode: mode,
                     toolStatus: planStatus,
                     sourceIds: presentation.sourceIds,
+                    executionResults: planExecutionResults,
                   ))
               : null,
         ));
         _sending = false;
         _error = presentation.contractErrors.isEmpty
             ? null
-            : '部分工具结果未通过契约校验；已隐藏无效结果，未交给 AI 解读。';
+            : '部分工具结果未完整返回；未展示不可信结果，也不会交给 AI 解读。';
       });
     }
     _inputController.clear();
@@ -5102,6 +5149,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       sourceIds: presentation.sourceIds,
       traceId: traceContext.traceId,
       toolPlanSteps: stepMetadata,
+      assistantReplayable: false,
     );
     await _traceRecorder.record(
       traceContext,
@@ -5129,6 +5177,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         mode: mode,
         toolStatus: planStatus,
         sourceIds: presentation.sourceIds,
+        executionResults: planExecutionResults,
         showPromptInTimeline: false,
         allowWhileSending: true,
       );
@@ -7031,6 +7080,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       );
       return;
     }
+    // Explicit open requests (typed "打开…" or selected from the tool menu)
+    // perform the existing capability/argument validation above and open the
+    // tool directly. No redundant assistant instruction or second confirmation
+    // tap is generated.
     await _traceRecorder.record(
       activeTraceContext,
       stage: AiTraceStage.toolExecution,
@@ -7038,49 +7091,21 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       toolId: tool.id,
       route: 'page_tool',
     );
-    final instruction =
-        '已识别到你要使用「${tool.title}」。${tool.description}'
-        '实际计算由 App 内置工具执行，不由模型猜测结果。点击下方按钮打开；完成后返回本对话，我会继续解释结果。';
     setState(() {
       _lastEffectiveMode = activeMode;
-      _messages
-        ..add(_InterviewMessage(text: userText, isUser: true))
-        ..add(_InterviewMessage(
-          text: instruction,
-          isUser: false,
-          actionLabel: '打开${tool.title}',
-          onAction: () => _openTool(
-            tool,
-            mode: activeMode,
-            arguments: arguments,
-            traceContext: activeTraceContext,
-          ),
-        ));
+      _messages.add(_InterviewMessage(text: userText, isUser: true));
       _error = null;
     });
     _inputController.clear();
-    final persisted = await _persistSuccessfulTurn(
-      userText: userText,
-      assistantText: instruction,
-      mode: activeMode,
-      toolId: tool.id,
-      toolArguments: arguments?.values ?? const {},
-      traceId: activeTraceContext.traceId,
-    );
-    await _traceRecorder.record(
-      activeTraceContext,
-      stage: AiTraceStage.persistence,
-      status: persisted ? AiTraceStatus.succeeded : AiTraceStatus.failed,
-      toolId: tool.id,
-      errorCode: persisted ? null : 'PERSISTENCE_FAILED',
-    );
-    await _traceRecorder.record(
-      activeTraceContext,
-      stage: AiTraceStage.finalRender,
-      status: AiTraceStatus.succeeded,
-      toolId: tool.id,
-    );
     _scrollToBottom();
+    await _openTool(
+      tool,
+      mode: activeMode,
+      arguments: arguments,
+      traceContext: activeTraceContext,
+      pendingUserText: userText,
+      pendingOrigin: origin,
+    );
   }
 
   Future<void> _restoreVisibleConversationToModel({
@@ -7119,6 +7144,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     String? toolId,
     String? toolStatus,
     List<String> sourceIds = const [],
+    AssistantToolResult? toolResult,
+    List<ReasoningExecutionResult> executionResults = const [],
     bool showPromptInTimeline = true,
     bool allowWhileSending = false,
     bool restoreVisibleConversation = true,
@@ -7196,12 +7223,25 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         toolId: toolId,
       );
 
+      final effectiveExecutionResults = <ReasoningExecutionResult>[
+        ...executionResults,
+      ];
+      if (effectiveExecutionResults.isEmpty && toolResult != null) {
+        final invocationId =
+            'tool-${traceContext.traceId ?? DateTime.now().toUtc().microsecondsSinceEpoch}';
+        final projected = ToolResultReasoningProjection.tryProject(
+          result: toolResult,
+          invocationId: invocationId,
+        );
+        if (projected != null) effectiveExecutionResults.add(projected);
+      }
       final response = await _sendTextWithKnowledgeContext(
         normalizedPrompt,
         conversationId: conversationId,
         mode: mode,
         traceContext: traceContext,
         retrievalQuery: retrievalQuery,
+        executionResults: effectiveExecutionResults,
       );
       inferenceCompleted = response.nativeInferenceStatus == AiTraceStatus.succeeded;
       await _traceRecorder.record(
@@ -7591,9 +7631,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     AssistantToolArguments? arguments,
     AiTraceContext? traceContext,
     bool pageOwnsInput = false,
+    String? pendingUserText,
+    InvocationOrigin? pendingOrigin,
   }) async {
     final activeTraceContext =
         traceContext ?? const AiTraceContext.disabled();
+    if (pendingOrigin != null) {
+      _pendingToolOrigin = pendingOrigin;
+    }
     if (tool.id == 'structured_diagnosis') {
       await _startInlineTcmInterview(
         initialUserMessage: '继续规则辨证',
@@ -7844,7 +7889,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       toolId: tool.id,
       sourceIds: normalizedResult.sourceIds,
     );
-    final resultText = normalizedResult.toConversationText();
+    final resultText = normalizedResult.toUserVisibleText();
     final response = presentation.responseText;
     final canRetry = presentation.canRetry;
     final canInterpret = presentation.canInterpret;
@@ -7856,8 +7901,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         text: response,
         isUser: false,
         sourceIds: normalizedResult.sourceIds,
-        // Only validated successful results are replayable model facts.
-        includeInModelContext: canInterpret,
+        // The actual result is projected into the reasoning request as
+        // executionResults; the UI text must not be replayed as a hidden
+        // duplicate model-context message.
+        includeInModelContext: false,
         actionLabel: canRetry
             ? '重试${tool.title}'
             : canInterpret && !autoInterpret
@@ -7880,6 +7927,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                       toolId: tool.id,
                       toolStatus: normalizedResult.statusLabel,
                       sourceIds: normalizedResult.sourceIds,
+                      toolResult: normalizedResult,
                     ))
                 : null,
       ));
@@ -7892,6 +7940,22 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       conversationId = await toolConversationFuture;
       if (conversationId != null) {
         persistenceStarted = true;
+        final origin = pendingOrigin ?? _pendingToolOrigin;
+        if (pendingUserText != null && pendingUserText.trim().isNotEmpty) {
+          await _conversationStore.saveAssistantMessage(
+            conversationId: conversationId,
+            role: 'user',
+            content: pendingUserText,
+            metadata: AssistantMessageMetadata(
+              mode: mode.name,
+              selectedMode: _assistantMode.name,
+              replayable: true,
+              traceId: activeTraceContext.traceId,
+              invocationOrigin: origin?.name,
+              contextRef: _activeContextRef,
+            ).encode(),
+          );
+        }
         await _conversationStore.saveAssistantMessage(
           conversationId: conversationId,
           role: 'assistant',
@@ -7899,11 +7963,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           metadata: AssistantMessageMetadata(
             mode: mode.name,
             selectedMode: _assistantMode.name,
+            replayable: false,
             toolId: tool.id,
             toolStatus: normalizedResult.statusLabel,
             sourceIds: normalizedResult.sourceIds,
             toolArguments: normalizedResult.arguments,
             traceId: activeTraceContext.traceId,
+            invocationOrigin: origin?.name,
+            contextRef: _activeContextRef,
           ).encode(),
         );
         persistenceStatus = AiTraceStatus.succeeded;
@@ -7979,6 +8046,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         toolId: tool.id,
         toolStatus: normalizedResult.statusLabel,
         sourceIds: normalizedResult.sourceIds,
+        toolResult: normalizedResult,
         showPromptInTimeline: false,
         allowWhileSending: true,
       );
@@ -8006,6 +8074,49 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
   }
 
+  void _resetModeTransientState() {
+    // Switching role abandons every pending quick action from the previous
+    // mode: rebuild bubbles without option chips and drop any active interview
+    // controller so the next request cannot be hijacked by the old role.
+    for (var index = 0; index < _messages.length; index++) {
+      final message = _messages[index];
+      if (message.options.isEmpty && message.onOptionSelected == null) continue;
+      _messages[index] = _InterviewMessage(
+        text: message.text,
+        isUser: message.isUser,
+        includeInModelContext: message.includeInModelContext,
+        actionLabel: message.actionLabel,
+        onAction: message.onAction,
+        sourceIds: message.sourceIds,
+        onSourceTap: message.onSourceTap,
+        knowledgeStatus: message.knowledgeStatus,
+        diagnosisResult: message.diagnosisResult,
+        onBookmark: message.onBookmark,
+        onShare: message.onShare,
+        onCopyPrescription: message.onCopyPrescription,
+      );
+    }
+    _tcmInterviewController = null;
+    _pendingToolSelection = false;
+    _pendingToolOrigin = null;
+    _pendingBaziArguments = null;
+    _pendingZiweiArguments = null;
+    _pendingMeihuaArguments = null;
+    _pendingChengguArguments = null;
+    _pendingHuangdiSijiArguments = null;
+    _pendingXiaoliurenArguments = null;
+    _pendingYiJingArguments = null;
+    _pendingDosageArguments = null;
+    _pendingZiWuArguments = null;
+    _pendingDreamArguments = null;
+    _pendingShoushengDebtArguments = null;
+    _pendingSavedChartsArguments = null;
+    _pendingGuanshaArguments = null;
+    _confirmedDraft = null;
+    _contextResolutionError = null;
+    _error = null;
+  }
+
   Widget _buildModeSelector(BuildContext context) {
     final tools = AssistantToolRouter.quickActions(_assistantMode);
     final busy = _sending || _modelControlBusy || _structuredDiagnosisBusy;
@@ -8026,12 +8137,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               if (mode != AssistantMode.automatic) {
                 _lastEffectiveMode = mode;
               }
-              _pendingToolSelection = false;
-              _pendingBaziArguments = null;
-              _pendingZiweiArguments = null;
-              _pendingMeihuaArguments = null;
-              _pendingChengguArguments = null;
-              _pendingHuangdiSijiArguments = null;
+              _resetModeTransientState();
             }),
             itemBuilder: (context) => [
               for (final mode in AssistantMode.values)
@@ -11606,21 +11712,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             if (!keyboardVisible) ...[
               _buildModelPanel(context),
               _buildModeSelector(context),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, AppSpacing.sm),
-                color: scheme.surfaceContainerLow,
-                child: Text(
-                  '当前角色：${_assistantMode.label}。模型负责对话与整理；辨证规则、知识检索和工具计算分别由 App 对应模块执行。',
-                  style: TextStyle(
-                    color: scheme.onSurfaceVariant,
-                    fontSize: AppType.caption,
-                    height: 1.45,
-                  ),
-                ),
-              ),
             ],
-            if (ready && _confirmedDraft == null && _messages.any((m) => m.isUser))
+            if (ready &&
+                _confirmedDraft == null &&
+                _messages.any((m) => m.isUser) &&
+                (_assistantMode == AssistantMode.automatic ||
+                    _assistantMode == AssistantMode.consultation))
               Padding(
                 padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.sm, AppSpacing.lg, 0),
                 child: Align(
@@ -12342,7 +12439,7 @@ class _InterviewMessageBubble extends StatelessWidget {
                         style: TextStyle(fontSize: AppType.caption),
                       ),
                       subtitle: const Text(
-                        'App 检索返回的资料入口，不代表模型逐条引用或已核验。',
+                        '点击查看本轮本地资料来源',
                         style: TextStyle(fontSize: AppType.micro),
                       ),
                       children: [

@@ -3995,8 +3995,8 @@ void main() {
       {'date': expectedDate},
     ]);
     expect(service.sentTexts, hasLength(1));
-    expect(find.textContaining('五运六气推算执行结果'), findsOneWidget);
     expect(find.textContaining('推算日期：$expectedDate'), findsOneWidget);
+    expect(find.textContaining('五运六气推算执行结果'), findsNothing);
     expect(find.text('打开五运六气推算'), findsNothing);
     expect(pageOpened, isFalse);
 
@@ -4007,7 +4007,8 @@ void main() {
     );
     final resultMessage = messages.firstWhere(
       (message) =>
-          (message['content'] as String).contains('五运六气推算执行结果'),
+          message['role'] == 'assistant' &&
+          (message['content'] as String).contains('推算日期：$expectedDate'),
     );
     final metadata = AssistantMessageMetadata.decode(
       resultMessage['metadata'] as String,
@@ -4049,8 +4050,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(service.sentTexts, hasLength(1));
-    expect(service.sentTexts.single, contains('自动总结并解释实际输入'));
-    expect(find.textContaining('五运六气推算执行结果'), findsOneWidget);
+    expect(service.sentTexts.single, contains('直接解释实际输入、关键输出、字段含义'));
+    expect(find.textContaining('五运六气推算执行结果'), findsNothing);
     expect(find.textContaining('推算日期：2026-11-12'), findsOneWidget);
     expect(find.textContaining('丙午年'), findsOneWidget);
     expect(find.text('打开五运六气推算'), findsNothing);
@@ -4066,7 +4067,8 @@ void main() {
     expect(messages, hasLength(3));
     final resultMessage = messages.firstWhere(
       (message) =>
-          (message['content'] as String).contains('五运六气推算执行结果'),
+          message['role'] == 'assistant' &&
+          (message['content'] as String).contains('推算日期：2026-11-12'),
     );
     final metadata = AssistantMessageMetadata.decode(
       resultMessage['metadata'] as String,
@@ -4399,8 +4401,8 @@ void main() {
       hasLength(1),
       reason: '确定性排盘结果通过来源和参数契约后，模型只负责自动解释',
     );
-    expect(service.sentTexts.single, contains('总结并解释'));
-    expect(service.sentTexts.single, contains('紫微斗数排盘'));
+    expect(service.sentTexts.single, contains('直接解释实际输入、关键输出、字段含义'));
+    expect(service.sentTexts.single, isNot(contains('紫微斗数排盘')));
     expect(service.sentContexts.single, contains('当前角色：玄学大师'));
 
     final conversations = await store.getAssistantConversations();
@@ -4428,7 +4430,7 @@ void main() {
     expect(
       messages.where((message) =>
           message['role'] == 'user' &&
-          (message['content'] as String).contains('总结并解释')),
+          (message['content'] as String).contains('直接解释实际输入')),
       isEmpty,
       reason: '自动解释是内部调度指令，不得伪装成用户发言持久化',
     );
@@ -4492,7 +4494,7 @@ void main() {
     expect(find.textContaining('现有资产中的食疗信息'), findsOneWidget);
     expect(pageOpened, isFalse);
     expect(service.sentTexts, hasLength(1));
-    expect(service.sentTexts.single, contains('总结并解释实际输入'));
+    expect(service.sentTexts.single, contains('直接解释实际输入'));
     expect(service.sentContexts.single, contains('当前角色：工具助手'));
 
     await send('查询当前节气');
@@ -4751,10 +4753,8 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('发送'));
     await tester.pumpAndSettle();
-    expect(find.text('打开五运六气推算'), findsOneWidget);
-
-    await tester.tap(find.text('打开五运六气推算'));
-    await tester.pumpAndSettle();
+    expect(find.text('打开五运六气推算'), findsNothing);
+    expect(find.byKey(const ValueKey('complete-page-tool')), findsOneWidget);
     expect(find.text('完成页面工具'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('complete-page-tool')));
     await tester.pumpAndSettle();
@@ -4769,7 +4769,7 @@ void main() {
         .where((message) =>
             message['role'] == 'user' || message['role'] == 'assistant')
         .toList(growable: false);
-    expect(messages, hasLength(4));
+    expect(messages, hasLength(3));
     final pageResultMessage = messages.firstWhere(
       (message) =>
           (message['content'] as String).contains('页面结果已回传'),
@@ -4869,8 +4869,8 @@ void main() {
     await tester.pump();
     await tester.tap(find.byTooltip('发送'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('打开五运六气推算'));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('complete-page-tool-persistence-failure')),
+        findsOneWidget);
     expect(find.text('完成页面工具'), findsOneWidget);
 
     // Fail only the tool-result row; the initial request has already been saved.
@@ -5106,7 +5106,7 @@ void main() {
       ['yunqi', 'almanac'],
     ]);
     expect(service.intentTraceIds, [traceId]);
-    expect(find.textContaining('每日黄历'), findsWidgets);
+    expect(find.textContaining('每日黄历'), findsNothing);
     expect(find.textContaining('宜：测试事项'), findsOneWidget);
     expect(find.text('打开每日黄历'), findsNothing);
     expect(events.map((event) => event.stage), containsAll([
@@ -5288,7 +5288,7 @@ void main() {
     expect(service.sentTexts, hasLength(1));
     expect(
       service.sentTexts.single,
-      contains('总结并解释实际输入'),
+      contains('直接解释实际输入、关键输出、字段含义'),
     );
 
     final conversations = await store.getAssistantConversations();
@@ -5399,21 +5399,28 @@ void main() {
       'hour': '午时',
       'rule': 'common',
     });
-    expect(find.textContaining('【小六壬起课执行结果】'), findsOneWidget);
+    expect(find.textContaining('时辰：午时'), findsOneWidget);
+    expect(find.textContaining('【小六壬起课执行结果】'), findsNothing);
     expect(find.text('打开小六壬起课'), findsNothing);
     expect(pageOpened, isFalse);
     expect(service.sentTexts, hasLength(1));
-    expect(service.sentTexts.single, contains('小六壬起课'));
+    expect(service.sentTexts.single, contains('直接解释实际输入'));
+    expect(service.sentTexts.single, isNot(contains('小六壬起课')));
     expect(service.sentContexts.single, contains('当前角色：玄学大师'));
 
     final conversations = await store.getAssistantConversations();
     final messages = await store.getAssistantMessages(
       conversationId: conversations.single['id'] as int,
     );
-    final resultMessage = messages.firstWhere(
-      (message) =>
-          (message['content'] as String).contains('【小六壬起课执行结果】'),
-    );
+    final resultMessage = messages.firstWhere((message) {
+      final metadata = AssistantMessageMetadata.decode(
+        message['metadata'] as String? ?? '',
+      );
+      return message['role'] == 'assistant' &&
+          metadata.toolId == 'xiaoliuren' &&
+          metadata.toolStatus == 'SUCCEEDED' &&
+          metadata.replayable == false;
+    });
     final metadata = AssistantMessageMetadata.decode(
       resultMessage['metadata'] as String,
     );
@@ -5493,18 +5500,21 @@ void main() {
       'first': '3',
       'second': '7',
     });
-    expect(find.textContaining('【易经起卦执行结果】'), findsOneWidget);
+    expect(find.textContaining('本卦：'), findsOneWidget);
+    expect(find.textContaining('【易经起卦执行结果】'), findsNothing);
     expect(pageOpened, isFalse);
     expect(service.sentTexts, hasLength(1));
-    expect(service.sentTexts.single, contains('易经起卦'));
+    expect(service.sentTexts.single, contains('直接解释实际输入'));
 
     final conversations = await store.getAssistantConversations();
     final rows = await store.getAssistantMessages(
       conversationId: conversations.single['id'] as int,
     );
-    final resultRow = rows.firstWhere(
-      (row) => (row['content'] as String).contains('【易经起卦执行结果】'),
-    );
+    final resultRow = rows.firstWhere((row) {
+      final metadata =
+          AssistantMessageMetadata.decode(row['metadata'] as String? ?? '');
+      return metadata.toolId == 'yijing' && metadata.replayable == false;
+    });
     final metadata = AssistantMessageMetadata.decode(
       resultRow['metadata'] as String,
     );
@@ -5561,7 +5571,8 @@ void main() {
       'lower': '8',
       'moving': '0',
     });
-    expect(find.textContaining('【易经起卦执行结果】'), findsOneWidget);
+    expect(find.textContaining('本卦：'), findsOneWidget);
+    expect(find.textContaining('【易经起卦执行结果】'), findsNothing);
     expect(service.sentTexts, hasLength(1));
     expect(tester.takeException(), isNull);
   });
@@ -5618,7 +5629,7 @@ void main() {
       final metadata = AssistantMessageMetadata.decode(row['metadata'] as String? ?? '');
       return metadata.toolId == 'yijing' &&
           metadata.toolStatus == 'SUCCEEDED' &&
-          (row['content'] as String).startsWith('【易经起卦执行结果】');
+          metadata.replayable == false;
     }).toList(growable: false);
     expect(persistedToolRows, hasLength(2));
     final timeMetadata = AssistantMessageMetadata.decode(
@@ -5851,7 +5862,14 @@ void main() {
     expect(find.textContaining('4两2钱（42钱）'), findsOneWidget);
     expect(pageOpened, isFalse);
     expect(
-      service.sentTexts.any((value) => value.contains('袁天罡称骨')),
+      service.sentTexts.any((value) =>
+          value.contains('直接解释实际输入、关键输出、字段含义') &&
+          value.contains('袁天罡称骨')),
+      isFalse,
+      reason: '解释请求不得复述工具名，且只在真实结果通过校验后发送',
+    );
+    expect(
+      service.sentTexts.any((value) => value.contains('直接解释实际输入')),
       isTrue,
       reason: '只有真实执行结果通过来源和参数校验后才进入 AI 解释',
     );
@@ -5951,6 +5969,10 @@ void main() {
     expect(pageOpened, isFalse);
     expect(
       service.sentTexts.any((value) => value.contains('轩辕黄帝四季歌')),
+      isFalse,
+    );
+    expect(
+      service.sentTexts.any((value) => value.contains('直接解释实际输入')),
       isTrue,
       reason: '只有 Headless 真实结果通过来源/参数校验后才触发 AI 解释',
     );
@@ -6661,10 +6683,11 @@ void main() {
     final rows = await store.getAssistantMessages(
       conversationId: conversations.single['id'] as int,
     );
-    final resultRow = rows.firstWhere(
-      (row) => (row['content'] as String)
-          .startsWith('【经方度量衡单位换算执行结果】'),
-    );
+    final resultRow = rows.firstWhere((row) {
+      final metadata =
+          AssistantMessageMetadata.decode(row['metadata'] as String? ?? '');
+      return metadata.toolId == 'dosage' && metadata.replayable == false;
+    });
     final metadata = AssistantMessageMetadata.decode(
       resultRow['metadata'] as String,
     );
@@ -6970,7 +6993,8 @@ void main() {
       'birth_time': '20:30',
       'method': 'luku',
     });
-    expect(find.textContaining('【受生债查询执行结果】'), findsOneWidget);
+    expect(find.textContaining('查询体系：禄库受生经'), findsOneWidget);
+    expect(find.textContaining('【受生债查询执行结果】'), findsNothing);
     expect(service.sentTexts, hasLength(1));
     expect(service.sentTexts.single, contains('不代表现实中存在需要偿还的债务'));
     expect(service.sentTexts.single, contains('禄库受生经'));
@@ -6979,9 +7003,12 @@ void main() {
     final rows = await store.getAssistantMessages(
       conversationId: conversations.single['id'] as int,
     );
-    final resultRow = rows.cast<Map<String, Object?>>().firstWhere(
-      (row) => (row['content'] as String).contains('【受生债查询执行结果】'),
-    );
+    final resultRow = rows.cast<Map<String, Object?>>().firstWhere((row) {
+      final metadata =
+          AssistantMessageMetadata.decode(row['metadata'] as String? ?? '');
+      return metadata.toolId == 'shousheng_debt' &&
+          metadata.replayable == false;
+    });
     final resultMetadata = AssistantMessageMetadata.decode(
       resultRow['metadata'] as String,
     );
@@ -7133,7 +7160,8 @@ void main() {
       'gender': 'male',
       'birthplace': '上海市',
     });
-    expect(find.textContaining('【小儿关煞执行结果】'), findsOneWidget);
+    expect(find.textContaining('【小儿关煞执行结果】'), findsNothing);
+    expect(find.textContaining('四柱：庚午、己丑、甲子、戊辰'), findsOneWidget);
     expect(find.textContaining('未命中本地规则库收录的关煞'), findsOneWidget);
     expect(pageOpened, isFalse);
     expect(service.sentTexts, hasLength(1),
@@ -7151,9 +7179,11 @@ void main() {
     rows = await store.getAssistantMessages(
       conversationId: conversations.single['id'] as int,
     );
-    final resultRow = rows.firstWhere(
-      (row) => (row['content'] as String).startsWith('【小儿关煞执行结果】'),
-    );
+    final resultRow = rows.firstWhere((row) {
+      final metadata =
+          AssistantMessageMetadata.decode(row['metadata'] as String? ?? '');
+      return metadata.toolId == 'guansha' && metadata.replayable == false;
+    });
     final resultMetadata =
         AssistantMessageMetadata.decode(resultRow['metadata'] as String);
     expect(resultMetadata.toolId, 'guansha');
@@ -8517,6 +8547,96 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       expect(find.textContaining('本地知识索引'), findsNothing);
       expect(find.textContaining('剩余时间'), findsNothing);
       expect(find.byKey(const ValueKey('embedding-index-progress')), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+
+  testWidgets(
+    '工具模式不显示整理本次症状，角色切换后旧快捷操作消失且不泄漏内部角色文案',
+    (tester) async {
+      final service = _TextSendService();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            conversationStore: _store,
+            service: service,
+            imagePicker: _EmptyLocalAiImagePicker(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), '我饭后腹胀，已经持续约两周。');
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+
+      // 通用/问诊角色保留既有整理入口，但用户界面不展示内部角色/模型文案。
+      expect(find.text('整理本次症状'), findsOneWidget);
+      expect(find.textContaining('当前角色：'), findsNothing);
+      expect(find.textContaining('模型负责对话与整理'), findsNothing);
+
+      await tester.tap(find.byTooltip('切换助手角色'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('工具助手').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('整理本次症状'), findsNothing);
+      expect(find.textContaining('当前角色：'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    '规则问诊快捷选项在切换到工具角色后清除且不会劫持工具角色输入',
+    (tester) async {
+      final service = _TextSendService();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            conversationStore: _store,
+            service: service,
+            imagePicker: _EmptyLocalAiImagePicker(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), '开始规则问诊');
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+      final state = await _waitForTcmInterviewTaskState(
+        tester,
+        expectedPendingPromptId: 'temperature',
+      );
+      expect(state, isNotNull);
+      final option = state!.pendingOptions.first;
+      expect(find.text(option), findsWidgets);
+
+      await tester.drag(find.byType(ListView).first, const Offset(0, 5000));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('切换助手角色'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('工具助手').last);
+      await tester.pumpAndSettle();
+
+      // 切换角色后旧问诊选项不再显示，旧控制器不再接管下一轮输入。
+      expect(find.text(option), findsNothing);
+      expect(find.text('整理本次症状'), findsNothing);
+      await tester.enterText(
+        find.byType(TextField),
+        '帮我换算五运六气 2026-11-12',
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('当前步骤需要使用下方 App 结构化控件'),
+        findsNothing,
+      );
+      expect(find.textContaining('当前角色：'), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
