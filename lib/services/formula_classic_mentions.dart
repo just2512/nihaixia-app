@@ -141,6 +141,22 @@ class FormulaClassicContextService {
     return regex;
   }
 
+  static bool _quoteExplicitlyPrescribesFormula(
+    String quote,
+    RegExp nameRe,
+    String formulaName,
+  ) {
+    for (final match in nameRe.allMatches(quote)) {
+      if (match.group(0) != formulaName) continue;
+      final after = quote.substring(
+        match.end,
+        (match.end + 5).clamp(0, quote.length),
+      );
+      if (_versePrescribe.hasMatch(after)) return true;
+    }
+    return false;
+  }
+
   static String _headingTitle(String text) {
     final first = text.split('\n').first.trim();
     if (!first.startsWith('#')) return '';
@@ -190,7 +206,14 @@ class FormulaClassicContextService {
     for (final item in corpus) {
       if ((perBook[item.book] ?? 0) >= maxClausesPerBook) continue;
       if (!clauseIntroducesFormula(item.text, nameRe, name)) continue;
-      final quote = _clip(_originalQuote(item.text), maxQuoteCharacters);
+      final originalQuote = _originalQuote(item.text);
+      // A heading such as “桂枝汤证” is useful for the reading-page index,
+      // but it is not enough evidence for an AI citation. The quoted original
+      // text itself must name this formula immediately before “主之”.
+      if (!_quoteExplicitlyPrescribesFormula(originalQuote, nameRe, name)) {
+        continue;
+      }
+      final quote = _clip(originalQuote, maxQuoteCharacters);
       if (quote.isEmpty || !seenQuotes.add(quote)) continue;
       results.add(<String, String>{
         'book': item.book,
