@@ -119,7 +119,8 @@ class LocalAiConversationHistoryPolicyTest {
             userText = userText,
             context = retrievedContext,
             sessionStateContext = sessionMemory,
-            currentConversationTokens = 0
+            currentConversationTokens = 0,
+            tokenCounter = LocalAiTestTokenizers.gemma
         )
 
         assertTrue(prepared.modelInput.contains(retrievedContext))
@@ -141,7 +142,11 @@ class LocalAiConversationHistoryPolicyTest {
     @Test
     fun preservesPlainUserTextWhenNoRetrievedContextExists() {
         val userText = "你好"
-        val prepared = LocalAiMessageInputPolicy.prepare(userText, "")
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText,
+            "",
+            tokenCounter = LocalAiTestTokenizers.gemma
+        )
 
         assertEquals(userText, prepared.modelInput)
         assertEquals(userText, prepared.historyUserText)
@@ -495,7 +500,8 @@ class LocalAiConversationHistoryPolicyTest {
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = "原始问题",
             context = "knowledge".repeat(1_000),
-            reasoningContext = metadata
+            reasoningContext = metadata,
+            tokenCounter = LocalAiTestTokenizers.gemma
         )
 
         assertTrue(prepared.modelInput.contains(metadata))
@@ -512,7 +518,8 @@ class LocalAiConversationHistoryPolicyTest {
                 context = "",
                 reasoningContext = "x".repeat(
                     LocalAiReasoningTurnPolicy.maxSupplementalContextCharacters + 1
-                )
+                ),
+                tokenCounter = LocalAiTestTokenizers.gemma
             )
         }
     }
@@ -583,7 +590,8 @@ class LocalAiConversationHistoryPolicyTest {
             sessionStateContext = "",
             reasoningContext = "",
             maxContextTokens = null,
-            currentConversationTokens = null
+            currentConversationTokens = null,
+            tokenCounter = LocalAiTestTokenizers.gemma
         )
 
         assertEquals("", bounded)
@@ -598,7 +606,8 @@ class LocalAiConversationHistoryPolicyTest {
             sessionStateContext = "",
             reasoningContext = "",
             maxContextTokens = null,
-            currentConversationTokens = 0
+            currentConversationTokens = 0,
+            tokenCounter = LocalAiTestTokenizers.gemma
         )
         assertTrue(bounded.isNotEmpty())
         assertTrue(bounded.length < LocalAiMessageInputPolicy.legacyRetrievedContextCharacters)
@@ -606,7 +615,8 @@ class LocalAiConversationHistoryPolicyTest {
             userText = userText,
             context = bounded + "超出".repeat(200),
             maxContextTokens = null,
-            currentConversationTokens = 0
+            currentConversationTokens = 0,
+            tokenCounter = LocalAiTestTokenizers.gemma
         )
         assertTrue(overBudget.estimatedInputTokens <= LocalAiMessageInputPolicy.enforcedContextTokens)
         assertTrue(overBudget.modelInput.contains(userText))
@@ -621,7 +631,8 @@ class LocalAiConversationHistoryPolicyTest {
             sessionStateContext = "",
             reasoningContext = "",
             maxContextTokens = 512,
-            currentConversationTokens = 0
+            currentConversationTokens = 0,
+            tokenCounter = LocalAiTestTokenizers.gemma
         )
 
         assertEquals("", bounded)

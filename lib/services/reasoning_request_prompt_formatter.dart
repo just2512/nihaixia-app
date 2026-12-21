@@ -70,15 +70,22 @@ class ReasoningRequestPromptFormatter {
       'contentTransport': 'NATIVE_SESSION_STATE_CONTEXT',
     };
 
-    // Mirrors the Native/Cloud decoder contract: automatic, consultation and
-    // metaphysics use decodeConversationAnswer (citation only required when
-    // ranked evidence exists); learning and tool-result interpretation enforce
-    // requireEvidenceForAnswer=true, so an ANSWER with no ranked evidence is
-    // impossible and the prompt must say so instead of inviting an empty-ref ANSWER.
+    // Mirrors the actual decoder/adapter contract:
+    // - automatic, consultation and metaphysics use decodeConversationAnswer
+    //   (citation required only when ranked evidence exists);
+    // - learning and tool-result interpretation (tools mode carrying
+    //   executionResults) enforce requireEvidenceForAnswer=true, so an ANSWER
+    //   with no ranked evidence is impossible and the prompt must say so;
+    // - a tools-mode planning request without executionResults uses
+    //   ReasoningActionProposalAdapter, which allows an evidence-free ANSWER
+    //   when ranked evidence is empty.
+    final allowsEmptyEvidenceAnswerWhenRankedEmpty =
+        request.mode == 'automatic' ||
+        request.mode == 'consultation' ||
+        request.mode == 'metaphysics' ||
+        (request.mode == 'tools' && request.executionResults.isEmpty);
     final requiresEvidenceWhenRankedEmpty =
-        request.mode != 'automatic' &&
-        request.mode != 'consultation' &&
-        request.mode != 'metaphysics';
+        !allowsEmptyEvidenceAnswerWhenRankedEmpty;
 
     final envelope = <String, Object?>{
       'schemaVersion': 1,

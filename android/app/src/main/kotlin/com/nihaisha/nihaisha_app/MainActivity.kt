@@ -1473,9 +1473,58 @@ class MainActivity : FlutterActivity() {
         recreateCurrentConversationFromHistory()
     }
 
+    private var localAiTokenCounter: LocalAiTokenCounter? = null
+    private var localAiTokenCounterFailure: LocalAiInputBudgetException? = null
+
     /**
-     * Best-effort current KV-cache size used only to budget App-provided text.
-     * A failed probe falls back to the last observation and never blocks a turn.
+     * Loads the pinned Gemma SentencePiece tokenizer from the bundled asset on
+     * first reasoning budget check. Any asset/hash/parser failure stays
+     * fail-closed: the request is rejected before sendMessage without a
+     * character-ratio fallback.
+     */
+    private fun requireLocalAiTokenCounter(): LocalAiTokenCounter {
+        localAiTokenCounter?.let { return it }
+        localAiTokenCounterFailure?.let { throw it }
+        return try {
+            val gzipBytes = assets.open(
+                LocalAiGemmaSentencePieceTokenizer.assetPath
+            ).use { input -> input.readBytes() }
+            LocalAiGemmaSentencePieceTokenizer.fromGzipBytes(gzipBytes).also {
+                localAiTokenCounter = it
+            }
+        } catch (error: Exception) {
+            val failure = LocalAiInputBudgetException(
+                "AI_INPUT_BUDGET_TOKENIZER_UNAVAILABLE",
+                "本地模型输入预算无法加载真实 SentencePiece Tokenizer" +
+                    "（${error.message ?: error.javaClass.simpleName}）；未调用本地模型。"
+            )
+            localAiTokenCounterFailure = failure
+            throw failure
+        }
+    }
+
+    private fun reasoningBudgetLog(prefix: String, prepared: LocalAiPreparedMessage): String {
+        val budget = prepared.budget
+        return "$prefix inputTokens=${prepared.inputTokenCount} " +
+            "totalReserved=${prepared.totalReservedTokenCount} " +
+            "system=${budget?.systemInstructionTokens} " +
+            "history=${budget?.historyTokens} " +
+            "sessionState=${budget?.sessionStateTokens} " +
+            "context=${budget?.retrievedContextTokens} " +
+            "protocol=${budget?.protocolMetadataTokens} " +
+            "user=${budget?.userTextTokens} " +
+            "modelInput=${budget?.modelInputTokens} " +
+            "templateReserve=${budget?.conversationTemplateReserveTokens} " +
+            "outputReserve=${budget?.outputReserveTokens} " +
+            "additionalReserve=${budget?.additionalReservedTokens} " +
+            "observedFloor=${budget?.observedConversationTokenFloor} " +
+            "contextTruncated=${prepared.contextTruncated}"
+    }
+
+    /**
+     * Best-effort current KV-cache size used only as an extra conservative
+     * floor for the App-provided text budget. A failed probe falls back to the
+     * last observation and never fabricates a zero.
      */
     private fun observedConversationTokensForBudget(): Int? =
         try {
@@ -1500,6 +1549,7 @@ class MainActivity : FlutterActivity() {
         }
         val historyBeforeBudget = conversationHistory.snapshot()
         val observedTokensBeforeBudget = observedConversationTokensForBudget()
+        val tokenCounter = requireLocalAiTokenCounter()
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = text,
             context = context,
@@ -1508,7 +1558,10 @@ class MainActivity : FlutterActivity() {
             maxContextTokens = modelContextLimitObservation.maxContextTokens,
             currentConversationTokens = observedTokensBeforeBudget,
             systemInstruction = systemInstruction,
-            historyTurns = historyBeforeBudget.turns
+            historyTurns = historyBeforeBudget.turns,
+            omittedHistoryTurnCount = historyBeforeBudget.omittedTurnCount,
+            omittedHistoryCharacterCount = historyBeforeBudget.omittedCharacterCount,
+            tokenCounter = tokenCounter
         )
         if (prepared.keptHistoryTurns.size < historyBeforeBudget.turns.size) {
             conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
@@ -1516,14 +1569,13 @@ class MainActivity : FlutterActivity() {
         }
         android.util.Log.i(
             "LocalAiContextTokens",
-            "reasoning_budget observed=$observedTokensBeforeBudget " +
-                "systemReserve=" +
-                LocalAiMessageInputPolicy.systemInstructionReserveTokens(systemInstruction) +
-                " estimated=${prepared.estimatedInputTokens} " +
-                "historyKept=${prepared.keptHistoryTurns.size}/" +
-                "${historyBeforeBudget.turns.size} " +
-                "contextChars=${context.take(LocalAiMessageInputPolicy.legacyRetrievedContextCharacters).length} " +
-                "contextTruncated=${prepared.contextTruncated}"
+            reasoningBudgetLog(
+                "reasoning_budget observed=$observedTokensBeforeBudget " +
+                    "historyKept=${prepared.keptHistoryTurns.size}/" +
+                    "${historyBeforeBudget.turns.size} " +
+                    "contextChars=${context.take(LocalAiMessageInputPolicy.legacyRetrievedContextCharacters).length}",
+                prepared
+            )
         )
         val before = conversationHistory.snapshot()
         // Generate the structured envelope without committing it to the completed
@@ -1555,7 +1607,9 @@ class MainActivity : FlutterActivity() {
                             "ttftSeconds=${benchmark.timeToFirstTokenInSecond} " +
                             "prefillTps=${benchmark.lastPrefillTokensPerSecond} " +
                             "decodeTps=${benchmark.lastDecodeTokensPerSecond} " +
-                            "estimated=${prepared.estimatedInputTokens} backend=$activeBackend"
+                            "inputTokens=${prepared.inputTokenCount} " +
+                            "totalReserved=${prepared.totalReservedTokenCount} " +
+                            "backend=$activeBackend"
                     )
                 } else {
                     val failure = benchmarkResult.exceptionOrNull()
@@ -1610,6 +1664,7 @@ class MainActivity : FlutterActivity() {
         }
         val historyBeforeBudget = conversationHistory.snapshot()
         val observedTokensBeforeBudget = observedConversationTokensForBudget()
+        val tokenCounter = requireLocalAiTokenCounter()
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = text,
             context = context,
@@ -1619,7 +1674,10 @@ class MainActivity : FlutterActivity() {
             currentConversationTokens = observedTokensBeforeBudget,
             additionalReservedTokens = 512,
             systemInstruction = systemInstruction,
-            historyTurns = historyBeforeBudget.turns
+            historyTurns = historyBeforeBudget.turns,
+            omittedHistoryTurnCount = historyBeforeBudget.omittedTurnCount,
+            omittedHistoryCharacterCount = historyBeforeBudget.omittedCharacterCount,
+            tokenCounter = tokenCounter
         )
         if (prepared.keptHistoryTurns.size < historyBeforeBudget.turns.size) {
             conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
@@ -1627,11 +1685,12 @@ class MainActivity : FlutterActivity() {
         }
         android.util.Log.i(
             "LocalAiContextTokens",
-            "attachment_budget observed=$observedTokensBeforeBudget " +
-                "estimated=${prepared.estimatedInputTokens} " +
-                "historyKept=${prepared.keptHistoryTurns.size}/" +
-                "${historyBeforeBudget.turns.size} " +
-                "contextTruncated=${prepared.contextTruncated}"
+            reasoningBudgetLog(
+                "attachment_budget observed=$observedTokensBeforeBudget " +
+                    "historyKept=${prepared.keptHistoryTurns.size}/" +
+                    "${historyBeforeBudget.turns.size}",
+                prepared
+            )
         )
         val before = conversationHistory.snapshot()
         require(attachmentType == "image") { "AI_AUDIO_INPUT_DISABLED" }

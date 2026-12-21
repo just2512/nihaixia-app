@@ -351,63 +351,39 @@ internal class LocalAiInputBudgetException(
     message: String
 ) : IllegalStateException(message)
 
+/**
+ * Exact per-section token accounting for one prepared Native input. Totals use
+ * the real Gemma SentencePiece tokenizer; character counts are never converted
+ * into token counts.
+ */
+internal data class LocalAiInputBudgetBreakdown(
+    val systemInstructionTokens: Int,
+    val historyTokens: Int,
+    val sessionStateTokens: Int,
+    val retrievedContextTokens: Int,
+    val protocolMetadataTokens: Int,
+    val userTextTokens: Int,
+    val modelInputTokens: Int,
+    val conversationTemplateReserveTokens: Int,
+    val outputReserveTokens: Int,
+    val additionalReservedTokens: Int,
+    val observedConversationTokenFloor: Int,
+    val inputTokenCount: Int,
+    val totalReservedTokenCount: Int
+)
+
 internal data class LocalAiPreparedMessage(
     val modelInput: String,
     val historyUserText: String,
     val keptHistoryTurns: List<LocalAiCompletedTurn> = emptyList(),
-    val estimatedInputTokens: Int = 0,
-    val contextTruncated: Boolean = false
-)
-
-/**
- * Conservative upper-bound allowance for prompt text against the fixed Gemma 4
- * E4B tokenizer (google/gemma-4-E4B-it tokenizer.json). LiteRT-LM 0.18.0 and
- * 0.20.1 expose no tokenizer/tokenize API; only Conversation.getTokenCount()
- * and BenchmarkInfo (actual prefill/decode token counts after a send). These
- * weights are therefore a conservative budgeting allowance, not a claim of
- * exact token counts; actual prefill tokens are logged by MainActivity from
- * BenchmarkInfo after every successful reasoning send.
- */
-internal object LocalAiPromptTokenEstimator {
-    const val asciiTokensPerChar = 0.235
-    const val nonAsciiTokensPerCodePoint = 0.86
-
-    fun estimate(text: String): Int {
-        if (text.isEmpty()) return 0
-        var ascii = 0
-        var nonAscii = 0
-        var index = 0
-        while (index < text.length) {
-            val codePoint = text.codePointAt(index)
-            if (codePoint <= 0x7f) ascii += 1 else nonAscii += 1
-            index += Character.charCount(codePoint)
-        }
-        return kotlin.math.ceil(
-            ascii * asciiTokensPerChar + nonAscii * nonAsciiTokensPerCodePoint
-        ).toInt()
-    }
-
-    fun takePrefixWithinTokens(text: String, maxTokens: Int): String {
-        if (maxTokens <= 0 || text.isEmpty()) return ""
-        if (estimate(text) <= maxTokens) return text
-        var tokens = 0.0
-        var end = 0
-        while (end < text.length) {
-            val codePoint = text.codePointAt(end)
-            val cost = if (codePoint <= 0x7f) {
-                asciiTokensPerChar
-            } else {
-                nonAsciiTokensPerCodePoint
-            }
-            if (tokens + cost > maxTokens) break
-            tokens += cost
-            end += Character.charCount(codePoint)
-        }
-        if (end <= 0) return ""
-        val prefix = text.substring(0, end)
-        val newline = prefix.lastIndexOf('\n')
-        return if (newline > 0) prefix.substring(0, newline) else prefix
-    }
+    val inputTokenCount: Int = 0,
+    val totalReservedTokenCount: Int = 0,
+    val contextTruncated: Boolean = false,
+    val budget: LocalAiInputBudgetBreakdown? = null
+) {
+    /** Historical test/telemetry alias; now an exact tokenizer count. */
+    val estimatedInputTokens: Int
+        get() = totalReservedTokenCount
 }
 
 /**
@@ -428,34 +404,45 @@ internal object LocalAiMessageInputPolicy {
      */
     const val enforcedContextTokens = 4096
 
-    /** Headroom kept for the structured reply envelope the model must produce. */
-    const val outputReserveTokens = 384
+    /**
+     * Headroom kept for the structured reply envelope the model must produce.
+     * Do not lower this to make an oversized input fit; the observed Native
+     * ceiling applies to input tokens while output still needs room to finish.
+     */
+    const val outputReserveTokens = 512
 
     /**
-     * Measured chat-template + ResponseFormat.json schema overhead observed on
-     * Find N2 (4193 reported by LiteRT-LM vs 3889 tokenized content = 304).
-     * Kept with a small safety margin; never reduce to make an over-limit prompt fit.
+     * Pinned token reserve for the LiteRT-LM chat template and constrained JSON
+     * response format around the counted sections. Observed on Find N2 as 304
+     * tokens (4193 reported by LiteRT-LM vs 3889 exact-tokenizer content); 320
+     * keeps a small safety margin. This is a token-calibrated constant, not a
+     * character ratio. Re-measure if the chat template or schema changes.
      */
     const val templateOverheadReserveTokens = 320
 
-    /**
-     * Calibrated allowance for the fixed system instruction: the Gemma 4 E4B
-     * tokenizer produces 1521 tokens for the current 3387-character instruction
-     * (ratio 0.449); 0.46 adds a conservative margin. If the system instruction
-     * changes, re-measure and keep this allowance at or above the real count.
-     */
-    const val systemInstructionTokensPerChar = 0.46
-
     const val legacyRetrievedContextCharacters = 7000
 
-    fun systemInstructionReserveTokens(systemInstruction: String): Int =
-        if (systemInstruction.isEmpty()) {
-            0
-        } else {
-            kotlin.math.ceil(
-                systemInstruction.length * systemInstructionTokensPerChar
-            ).toInt()
-        }
+    const val contextOmissionMarker =
+        "【提示：本地检索资料因本地模型输入预算被裁剪，后续条目未提供。】"
+
+    private data class BudgetCalculation(
+        val modelInput: String,
+        val systemInstructionTokens: Int,
+        val historyTokens: Int,
+        val sessionStateTokens: Int,
+        val retrievedContextTokens: Int,
+        val protocolMetadataTokens: Int,
+        val userTextTokens: Int,
+        val modelInputTokens: Int,
+        val persistentTokens: Int,
+        val inputTokenCount: Int,
+        val totalReservedTokenCount: Int
+    )
+
+    fun systemInstructionReserveTokens(
+        systemInstruction: String,
+        tokenCounter: LocalAiTokenCounter
+    ): Int = tokenCounter.countTokens(systemInstruction)
 
     fun prepare(
         userText: String,
@@ -466,8 +453,25 @@ internal object LocalAiMessageInputPolicy {
         currentConversationTokens: Int? = null,
         additionalReservedTokens: Int = 0,
         systemInstruction: String = "",
-        historyTurns: List<LocalAiCompletedTurn> = emptyList()
+        historyTurns: List<LocalAiCompletedTurn> = emptyList(),
+        omittedHistoryTurnCount: Int = 0,
+        omittedHistoryCharacterCount: Long = 0L,
+        tokenCounter: LocalAiTokenCounter? = null
     ): LocalAiPreparedMessage {
+        val counter = tokenCounter ?: throw LocalAiInputBudgetException(
+            "AI_INPUT_BUDGET_TOKENIZER_UNAVAILABLE",
+            "本地模型输入预算无法使用真实 SentencePiece Tokenizer；未调用本地模型。"
+        )
+        if (userText.isBlank()) {
+            throw LocalAiInputBudgetException(
+                "AI_INPUT_BUDGET_USER_TEXT_EMPTY",
+                "本地模型输入为空；未调用本地模型。"
+            )
+        }
+        require(omittedHistoryTurnCount >= 0) { "omittedHistoryTurnCount cannot be negative" }
+        require(omittedHistoryCharacterCount >= 0L) {
+            "omittedHistoryCharacterCount cannot be negative"
+        }
         LocalAiReasoningTurnPolicy.validateSupplementalContext(reasoningContext)
         val boundedSessionState = sessionStateContext.take(
             LocalAiSessionStateInputPolicy.maxContextCharacters
@@ -482,140 +486,238 @@ internal object LocalAiMessageInputPolicy {
                 "本地模型输入预算无效：$limit"
             )
         }
-        val systemReserve = systemInstructionReserveTokens(systemInstruction)
+
+        val countCache = HashMap<String, Int>()
+        fun count(text: String): Int =
+            if (text.isEmpty()) 0 else countCache.getOrPut(text) { counter.countTokens(text) }
+
+        val legacyCut = context.length > legacyRetrievedContextCharacters
         val legacyBoundedContext = context.take(legacyRetrievedContextCharacters)
-        var keptHistory = historyTurns.toList()
-        var boundedContext = if (currentConversationTokens == null) "" else legacyBoundedContext
-        var contextTruncated = false
+        val observedFloor = currentConversationTokens?.coerceAtLeast(0)
+        val historySize = historyTurns.size
+        val droppedPrefixChars = LongArray(historySize + 1)
+        for (index in 0 until historySize) {
+            droppedPrefixChars[index + 1] =
+                droppedPrefixChars[index] + turnCharacterCount(historyTurns[index])
+        }
 
-        fun estimateHistory(turns: List<LocalAiCompletedTurn>): Int =
-            turns.sumOf {
-                LocalAiPromptTokenEstimator.estimate(it.userText) +
-                    LocalAiPromptTokenEstimator.estimate(it.modelText)
-            }
-
-        fun estimateTotal(
-            history: List<LocalAiCompletedTurn>,
-            retrievedContext: String
-        ): Int {
-            val historyTokens = estimateHistory(history)
-            val persistentTokens = if (history.size == historyTurns.size) {
-                maxOf(
-                    (currentConversationTokens ?: 0).coerceAtLeast(0),
-                    systemReserve + historyTokens
+        fun effectiveSystemInstruction(droppedTurns: Int): String {
+            val omittedTurns = omittedHistoryTurnCount + droppedTurns
+            if (omittedTurns == 0) return systemInstruction
+            val omittedChars = omittedHistoryCharacterCount + droppedPrefixChars[droppedTurns]
+            return LocalAiConversationHistoryPolicy.systemInstruction(
+                systemInstruction,
+                LocalAiConversationHistorySnapshot(
+                    turns = emptyList(),
+                    omittedTurnCount = omittedTurns,
+                    omittedCharacterCount = omittedChars,
+                    successfulTurnCount = omittedTurns.toLong()
                 )
-            } else {
-                systemReserve + historyTokens
+            )
+        }
+
+        fun calculate(
+            keptHistory: List<LocalAiCompletedTurn>,
+            retrievedContext: String
+        ): BudgetCalculation {
+            val droppedTurns = historySize - keptHistory.size
+            val systemText = effectiveSystemInstruction(droppedTurns)
+            val systemTokens = count(systemText)
+            val historyTokens = keptHistory.sumOf {
+                count(it.userText) + count(it.modelText)
             }
+            val persistentTokens = if (droppedTurns == 0 && observedFloor != null) {
+                maxOf(observedFloor, systemTokens + historyTokens)
+            } else {
+                systemTokens + historyTokens
+            }
+            val sessionTokens = if (boundedSessionState.isBlank()) 0 else count(boundedSessionState)
+            val contextTokens = if (retrievedContext.isBlank()) 0 else count(retrievedContext)
+            val protocolTokens = if (reasoningContext.isBlank()) 0 else count(reasoningContext)
+            val userTokens = count(userText)
             val modelInput = buildModelInput(
                 userText = userText,
                 sessionStateContext = boundedSessionState,
                 retrievedContext = retrievedContext,
                 reasoningContext = reasoningContext
             )
-            return persistentTokens +
-                LocalAiPromptTokenEstimator.estimate(modelInput) +
-                templateOverheadReserveTokens +
-                outputReserveTokens +
-                additionalReservedTokens
+            val modelInputTokens = count(modelInput)
+            val inputTokens = persistentTokens +
+                modelInputTokens +
+                templateOverheadReserveTokens
+            val totalReserved = inputTokens + outputReserveTokens + additionalReservedTokens
+            return BudgetCalculation(
+                modelInput = modelInput,
+                systemInstructionTokens = systemTokens,
+                historyTokens = historyTokens,
+                sessionStateTokens = sessionTokens,
+                retrievedContextTokens = contextTokens,
+                protocolMetadataTokens = protocolTokens,
+                userTextTokens = userTokens,
+                modelInputTokens = modelInputTokens,
+                persistentTokens = persistentTokens,
+                inputTokenCount = inputTokens,
+                totalReservedTokenCount = totalReserved
+            )
         }
 
-        fun trimContextToFit(
-            history: List<LocalAiCompletedTurn>,
-            originalContext: String,
-            initialEstimate: Int
-        ): Pair<String, Int>? {
-            var candidate = originalContext
-            var candidateEstimate = initialEstimate
-            var attempts = 0
-            while (candidateEstimate > limit && candidate.isNotEmpty() && attempts < 64) {
-                attempts += 1
-                val over = candidateEstimate - limit
-                val currentContextTokens =
-                    LocalAiPromptTokenEstimator.estimate(candidate)
-                val target = (currentContextTokens - over).coerceAtLeast(0)
-                var next = LocalAiPromptTokenEstimator.takePrefixWithinTokens(
-                    candidate,
-                    target
-                )
-                if (next.length == candidate.length) {
-                    next = LocalAiPromptTokenEstimator.takePrefixWithinTokens(
-                        candidate,
-                        (currentContextTokens - 1).coerceAtLeast(0)
-                    )
-                }
-                if (next.length == candidate.length) break
-                candidate = next
-                candidateEstimate = estimateTotal(history, candidate)
-            }
-            return if (candidateEstimate <= limit) candidate to candidateEstimate else null
-        }
+        var keptHistory = historyTurns.toList()
+        var boundedContext = if (observedFloor == null) "" else legacyBoundedContext
+        var contextTruncated = legacyCut || (observedFloor == null && context.isNotBlank())
+        var calculation = calculate(keptHistory, boundedContext)
 
-        var estimated = estimateTotal(keptHistory, boundedContext)
-        // Older history turns are low priority. Keep the newest turn for the
-        // tightest budget because it can be the immediately preceding
-        // deterministic tool result the current question must interpret.
-        while (estimated > limit && keptHistory.size > 1) {
+        // Old history is the lowest-priority input: evict whole oldest turns
+        // first, keeping the newest turn (which may be a deterministic tool
+        // result the current question must interpret) until context cannot fit.
+        while (calculation.totalReservedTokenCount > limit && keptHistory.size > 1) {
             keptHistory = keptHistory.drop(1)
-            estimated = estimateTotal(keptHistory, boundedContext)
+            calculation = calculate(keptHistory, boundedContext)
         }
-        if (estimated > limit && boundedContext.isNotEmpty()) {
-            val withNewest = trimContextToFit(keptHistory, boundedContext, estimated)
-            if (withNewest != null) {
-                val (trimmed, newEstimate) = withNewest
-                if (trimmed.length != boundedContext.length) contextTruncated = true
-                boundedContext = trimmed
-                estimated = newEstimate
+
+        fun fitContext(
+            history: List<LocalAiCompletedTurn>,
+            originalContext: String
+        ): Pair<BudgetCalculation, String>? {
+            val empty = calculate(history, "")
+            if (empty.totalReservedTokenCount > limit) return null
+            if (originalContext.isBlank()) return empty to ""
+
+            val marker = contextOmissionMarker
+            val lines = originalContext.split('\n')
+            // Prefer complete lines/entries so a long retrieval item is never
+            // silently cut in the middle.
+            if (lines.size > 1) {
+                var low = 1
+                var high = lines.size - 1
+                var best: Pair<BudgetCalculation, String>? = null
+                while (low <= high) {
+                    val middle = (low + high) / 2
+                    val candidate = lines.take(middle).joinToString("\n") +
+                        "\n" + marker
+                    val calculation = calculate(history, candidate)
+                    if (calculation.totalReservedTokenCount <= limit) {
+                        best = calculation to candidate
+                        low = middle + 1
+                    } else {
+                        high = middle - 1
+                    }
+                }
+                if (best != null) return best
+            }
+
+            // Single entry or first entry too large for any complete line:
+            // keep the largest exact-token prefix that still fits with the
+            // explicit omission marker. If no non-empty prefix fits, omit the
+            // context entirely rather than truncating the user/system sections.
+            var low = 1
+            var high = originalContext.length
+            var best: Pair<BudgetCalculation, String>? = null
+            while (low <= high) {
+                val middle = (low + high) / 2
+                var end = middle
+                if (end < originalContext.length &&
+                    Character.isHighSurrogate(originalContext[end - 1])
+                ) {
+                    end -= 1
+                }
+                if (end <= 0) {
+                    low = middle + 1
+                    continue
+                }
+                val prefix = originalContext.substring(0, end).trimEnd()
+                if (prefix.isEmpty()) {
+                    low = middle + 1
+                    continue
+                }
+                val candidate = "$prefix\n$marker"
+                val calculation = calculate(history, candidate)
+                if (calculation.totalReservedTokenCount <= limit) {
+                    best = calculation to candidate
+                    low = middle + 1
+                } else {
+                    high = middle - 1
+                }
+            }
+            return best ?: (empty to "")
+        }
+
+        if (calculation.totalReservedTokenCount > limit) {
+            val fittedWithNewest = fitContext(keptHistory, boundedContext)
+            if (fittedWithNewest != null) {
+                val (fittedCalculation, fittedContext) = fittedWithNewest
+                if (fittedContext != boundedContext) contextTruncated = true
+                calculation = fittedCalculation
+                boundedContext = fittedContext
             } else if (keptHistory.isNotEmpty()) {
                 // Even an empty context cannot fit the newest turn alongside
                 // the fixed prompt/protocol metadata; only then discard it.
                 val originalContext = boundedContext
                 keptHistory = emptyList()
-                val initialEstimate = estimateTotal(keptHistory, originalContext)
-                val withoutNewest = trimContextToFit(
-                    keptHistory,
-                    originalContext,
-                    initialEstimate
-                )
-                if (withoutNewest != null) {
-                    val (trimmed, newEstimate) = withoutNewest
-                    if (trimmed.length != originalContext.length) contextTruncated = true
-                    boundedContext = trimmed
-                    estimated = newEstimate
+                val fittedWithoutNewest = fitContext(keptHistory, originalContext)
+                if (fittedWithoutNewest != null) {
+                    val (fittedCalculation, fittedContext) = fittedWithoutNewest
+                    if (fittedContext != originalContext) contextTruncated = true
+                    calculation = fittedCalculation
+                    boundedContext = fittedContext
                 } else {
                     boundedContext = ""
-                    estimated = estimateTotal(keptHistory, boundedContext)
+                    calculation = calculate(keptHistory, boundedContext)
+                    if (originalContext.isNotBlank()) contextTruncated = true
                 }
             } else {
                 boundedContext = ""
-                estimated = estimateTotal(keptHistory, boundedContext)
+                calculation = calculate(keptHistory, boundedContext)
+                if (context.isNotBlank()) contextTruncated = true
             }
         }
-        if (estimated > limit && keptHistory.isNotEmpty()) {
-            keptHistory = emptyList()
-            estimated = estimateTotal(keptHistory, boundedContext)
-        }
-        if (estimated > limit) {
+
+        if (calculation.totalReservedTokenCount > limit) {
             throw LocalAiInputBudgetException(
                 "AI_INPUT_BUDGET_EXCEEDED",
-                "本轮输入超出本地模型 4096 token 预算（保守估算 $estimated > $limit）；" +
+                "本轮输入超出本地模型 4096 token 预算（真实 tokenizer 计数 " +
+                    "${calculation.totalReservedTokenCount} > $limit，" +
+                    "系统=${calculation.systemInstructionTokens}，" +
+                    "历史=${calculation.historyTokens}，" +
+                    "模型输入=${calculation.modelInputTokens}，" +
+                    "输出预留=$outputReserveTokens）；" +
                     "请精简问题/历史或重新开始对话后重试。未调用本地模型。"
             )
         }
-        val modelInput = buildModelInput(
-            userText = userText,
-            sessionStateContext = boundedSessionState,
-            retrievedContext = boundedContext,
-            reasoningContext = reasoningContext
+        if (calculation.inputTokenCount > enforcedContextTokens) {
+            throw LocalAiInputBudgetException(
+                "AI_INPUT_BUDGET_EXCEEDED",
+                "本轮 input token ids ${calculation.inputTokenCount} 超过 4096；" +
+                    "未调用本地模型。"
+            )
+        }
+        val breakdown = LocalAiInputBudgetBreakdown(
+            systemInstructionTokens = calculation.systemInstructionTokens,
+            historyTokens = calculation.historyTokens,
+            sessionStateTokens = calculation.sessionStateTokens,
+            retrievedContextTokens = calculation.retrievedContextTokens,
+            protocolMetadataTokens = calculation.protocolMetadataTokens,
+            userTextTokens = calculation.userTextTokens,
+            modelInputTokens = calculation.modelInputTokens,
+            conversationTemplateReserveTokens = templateOverheadReserveTokens,
+            outputReserveTokens = outputReserveTokens,
+            additionalReservedTokens = additionalReservedTokens,
+            observedConversationTokenFloor = observedFloor ?: 0,
+            inputTokenCount = calculation.inputTokenCount,
+            totalReservedTokenCount = calculation.totalReservedTokenCount
         )
         return LocalAiPreparedMessage(
-            modelInput = modelInput,
+            modelInput = calculation.modelInput,
             historyUserText = userText,
             keptHistoryTurns = keptHistory,
-            estimatedInputTokens = estimated,
-            contextTruncated = contextTruncated
+            inputTokenCount = calculation.inputTokenCount,
+            totalReservedTokenCount = calculation.totalReservedTokenCount,
+            contextTruncated = contextTruncated,
+            budget = breakdown
         )
     }
+
+    private fun turnCharacterCount(turn: LocalAiCompletedTurn): Long =
+        turn.userText.length.toLong() + turn.modelText.length.toLong()
 
     private fun buildModelInput(
         userText: String,
@@ -649,10 +751,10 @@ internal object LocalAiMessageInputPolicy {
 
     /**
      * Clips only the free-form retrieved evidence so the composed input fits the
-     * enforced Native context ceiling. The user text and structured protocol
-     * envelope are never cut. If the live Conversation token count is UNKNOWN,
-     * no safe remaining input budget can be established, so retrieved evidence
-     * is omitted for this turn rather than treating UNKNOWN as zero.
+     * enforced Native context ceiling using exact tokenizer counts. The user
+     * text, system instruction, SessionState and structured protocol envelope
+     * are never cut. If the live Conversation token count is UNKNOWN, retrieved
+     * evidence is omitted for this turn rather than treating UNKNOWN as zero.
      */
     fun boundedRetrievedContext(
         context: String,
@@ -661,8 +763,13 @@ internal object LocalAiMessageInputPolicy {
         reasoningContext: String,
         maxContextTokens: Int?,
         currentConversationTokens: Int?,
-        additionalReservedTokens: Int = 0
+        additionalReservedTokens: Int = 0,
+        tokenCounter: LocalAiTokenCounter? = null
     ): String {
+        val counter = tokenCounter ?: throw LocalAiInputBudgetException(
+            "AI_INPUT_BUDGET_TOKENIZER_UNAVAILABLE",
+            "本地模型输入预算无法使用真实 SentencePiece Tokenizer。"
+        )
         val bounded = context.take(legacyRetrievedContextCharacters)
         if (bounded.isBlank()) return bounded
         val observedConversationTokens = currentConversationTokens ?: return ""
@@ -677,14 +784,42 @@ internal object LocalAiMessageInputPolicy {
             retrievedContext = "",
             reasoningContext = reasoningContext
         )
-        val available = limit -
-            observedConversationTokens.coerceAtLeast(0) -
-            templateOverheadReserveTokens -
-            outputReserveTokens -
-            additionalReservedTokens -
-            LocalAiPromptTokenEstimator.estimate(fixed)
-        if (available <= 0) return ""
-        return LocalAiPromptTokenEstimator.takePrefixWithinTokens(bounded, available)
+        val fixedTokens = counter.countTokens(fixed)
+        val fixedReserved = observedConversationTokens.coerceAtLeast(0) +
+            templateOverheadReserveTokens +
+            outputReserveTokens +
+            additionalReservedTokens +
+            fixedTokens
+        if (limit - fixedReserved <= 0) return ""
+        var low = 0
+        var high = bounded.length
+        var best = ""
+        while (low <= high) {
+            val middle = (low + high) / 2
+            val end = if (middle < bounded.length &&
+                middle > 0 &&
+                Character.isHighSurrogate(bounded[middle - 1])
+            ) middle - 1 else middle
+            val candidate = bounded.substring(0, end).trimEnd()
+            val candidateInput = buildModelInput(
+                userText = userText,
+                sessionStateContext = sessionStateContext,
+                retrievedContext = candidate,
+                reasoningContext = reasoningContext
+            )
+            val fits = observedConversationTokens.coerceAtLeast(0) +
+                templateOverheadReserveTokens +
+                outputReserveTokens +
+                additionalReservedTokens +
+                counter.countTokens(candidateInput) <= limit
+            if (fits) {
+                best = candidate
+                low = middle + 1
+            } else {
+                high = middle - 1
+            }
+        }
+        return best
     }
 }
 
