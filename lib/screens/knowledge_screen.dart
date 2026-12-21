@@ -22,7 +22,15 @@ import 'shanghan_jingui_screen.dart';
 import 'bencao_library_screen.dart';
 
 class KnowledgeScreen extends StatefulWidget {
-  const KnowledgeScreen({super.key});
+  const KnowledgeScreen({super.key, this.resizeToAvoidBottomInset = true});
+
+  /// Whether this screen's own [Scaffold] should avoid the keyboard inset.
+  ///
+  /// As the 知识 tab it is embedded under [AdaptiveHomeNavigation]; the outer
+  /// Scaffold already handles the inset, and re-resizing here double-applies
+  /// it on ColorOS, collapsing the body (solar card and tab content) and
+  /// overflowing the search fields. Standalone callers keep the default.
+  final bool resizeToAvoidBottomInset;
 
   @override
   State<KnowledgeScreen> createState() => _KnowledgeScreenState();
@@ -49,6 +57,7 @@ class _KnowledgeScreenState extends State<KnowledgeScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
       appBar: AppBar(
         title: const Text('中医知识'),
         bottom: TabBar(
@@ -68,30 +77,45 @@ class _KnowledgeScreenState extends State<KnowledgeScreen>
           ],
         ),
       ),
-      body: Column(
-        children: [
-          // 节气卡占一屏高度；设置里可关掉（issue #4 反馈占屏比大）
-          ListenableBuilder(
-            listenable: SettingsRepository.instance,
-            builder: (context, _) => SettingsRepository.instance.hideSolarTermCard
-                ? const SizedBox.shrink()
-                : const SolarTermCard(),
-          ),
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                KeepAliveTab(child: _MeridianTab()),
-                KeepAliveTab(child: _FormulaTab()),
-                KeepAliveTab(child: _HerbTab()),
-                const KeepAliveTab(child: AcupunctureScreen()),
-                const KeepAliveTab(child: NeijingKnowledgeScreen()),
-                const KeepAliveTab(child: ShangHanJinguiScreen()),
-                const KeepAliveTab(child: SearchTab()),
-              ],
-            ),
-          ),
-        ],
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final solarMaxHeight = constraints.maxHeight * 0.35;
+          return Column(
+            children: [
+              // 节气卡占一屏高度；设置里可关掉（issue #4 反馈占屏比大）。
+              // 高度受限时卡片自身可滚动，保证下方 TabBarView 始终有可用空间。
+              ListenableBuilder(
+                listenable: SettingsRepository.instance,
+                builder: (context, _) {
+                  if (SettingsRepository.instance.hideSolarTermCard) {
+                    return const SizedBox.shrink();
+                  }
+                  return ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: solarMaxHeight),
+                    child: const SingleChildScrollView(
+                      primary: false,
+                      child: SolarTermCard(),
+                    ),
+                  );
+                },
+              ),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    KeepAliveTab(child: _MeridianTab()),
+                    KeepAliveTab(child: _FormulaTab()),
+                    KeepAliveTab(child: _HerbTab()),
+                    const KeepAliveTab(child: AcupunctureScreen()),
+                    const KeepAliveTab(child: NeijingKnowledgeScreen()),
+                    const KeepAliveTab(child: ShangHanJinguiScreen()),
+                    const KeepAliveTab(child: SearchTab()),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -301,102 +325,202 @@ class _FormulaTabState extends State<_FormulaTab> {
   Widget _buildFormulaPreviewPlaceholder(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.medication_outlined, size: 40, color: scheme.onSurfaceVariant),
-          const SizedBox(height: 12),
-          Text('选择一首方剂', style: Theme.of(context).textTheme.titleMedium),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.medication_outlined, size: 40, color: scheme.onSurfaceVariant),
+            const SizedBox(height: 12),
+            Text(
+              '选择一首方剂',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '在左侧筛选并选择条目，右侧显示内容摘要',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFormulaPreviewHeader(BuildContext context, Formula formula) {
+    final scheme = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            Chip(label: Text(formula.meridian)),
+            Chip(label: Text(formula.category)),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(formula.name, style: Theme.of(context).textTheme.titleLarge),
+        if (formula.alias.isNotEmpty) ...[
           const SizedBox(height: 4),
-          Text(
-            '在左侧筛选并选择条目，右侧显示内容摘要',
-            style: TextStyle(color: scheme.onSurfaceVariant),
-          ),
+          Text(formula.alias, style: TextStyle(color: scheme.onSurfaceVariant)),
         ],
+        const Divider(height: 20),
+      ],
+    );
+  }
+
+  Widget _buildFormulaPreviewBody(BuildContext context, Formula formula) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('适应证', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 6),
+        SelectableText(formula.indication, style: const TextStyle(height: 1.6)),
+        const SizedBox(height: 18),
+        Text('组成', style: Theme.of(context).textTheme.titleSmall),
+        const SizedBox(height: 6),
+        ...formula.components.map(
+          (component) => Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              [
+                component.name,
+                if (component.dosage.isNotEmpty) component.dosage,
+                if (component.role.isNotEmpty) component.role,
+              ].join(' · '),
+            ),
+          ),
+        ),
+        if (formula.dosage.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text('剂量资料', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 6),
+          SelectableText(formula.dosage),
+        ],
+        if (formula.contraindication.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text('禁忌资料', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 6),
+          SelectableText(formula.contraindication),
+        ],
+        if (formula.explanation.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Text('说明', style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 6),
+          SelectableText(formula.explanation, style: const TextStyle(height: 1.6)),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildFormulaDetailButton(BuildContext context, Formula formula) {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: FilledButton.icon(
+        onPressed: () => Navigator.of(context, rootNavigator: true).push(
+          FoldAwareMaterialPageRoute(
+            sourceContext: context,
+            builder: (_) => FormulaDetailScreen(formula: formula),
+          ),
+        ),
+        icon: const Icon(Icons.open_in_new, size: 18),
+        label: const Text('打开完整详情'),
       ),
     );
   }
 
   Widget _buildFormulaPreview(BuildContext context, Formula formula) {
-    final scheme = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              Chip(label: Text(formula.meridian)),
-              Chip(label: Text(formula.category)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(formula.name, style: Theme.of(context).textTheme.titleLarge),
-          if (formula.alias.isNotEmpty) ...[
-            const SizedBox(height: 4),
-            Text(formula.alias, style: TextStyle(color: scheme.onSurfaceVariant)),
-          ],
-          const Divider(height: 24),
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('适应证', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: 6),
-                  SelectableText(formula.indication, style: const TextStyle(height: 1.6)),
-                  const SizedBox(height: 18),
-                  Text('组成', style: Theme.of(context).textTheme.titleSmall),
-                  const SizedBox(height: 6),
-                  ...formula.components.map(
-                    (component) => Padding(
-                      padding: const EdgeInsets.only(bottom: 6),
-                      child: Text(
-                        [
-                          component.name,
-                          if (component.dosage.isNotEmpty) component.dosage,
-                          if (component.role.isNotEmpty) component.role,
-                        ].join(' · '),
-                      ),
-                    ),
-                  ),
-                  if (formula.dosage.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text('剂量资料', style: Theme.of(context).textTheme.titleSmall),
-                    const SizedBox(height: 6),
-                    SelectableText(formula.dosage),
-                  ],
-                  if (formula.contraindication.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text('禁忌资料', style: Theme.of(context).textTheme.titleSmall),
-                    const SizedBox(height: 6),
-                    SelectableText(formula.contraindication),
-                  ],
-                  if (formula.explanation.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Text('说明', style: Theme.of(context).textTheme.titleSmall),
-                    const SizedBox(height: 6),
-                    SelectableText(formula.explanation, style: const TextStyle(height: 1.6)),
-                  ],
-                ],
-              ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        // Tall panes keep the detail button pinned below an independently
+        // scrolling body. Short panes or large system fonts scroll the whole
+        // preview so no fixed header/footer can overflow the pane.
+        final compact = constraints.maxHeight < 240 * (0.8 + 0.35 * scale);
+        final header = _buildFormulaPreviewHeader(context, formula);
+        final body = _buildFormulaPreviewBody(context, formula);
+        final button = _buildFormulaDetailButton(context, formula);
+        const padding = EdgeInsets.fromLTRB(16, 12, 16, 12);
+        if (compact) {
+          return SingleChildScrollView(
+            key: const ValueKey('formula-preview-scroll'),
+            padding: padding,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                header,
+                body,
+                const SizedBox(height: 12),
+                button,
+              ],
             ),
-          ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton.icon(
-              onPressed: () => Navigator.of(context, rootNavigator: true).push(
-FoldAwareMaterialPageRoute(sourceContext: context, 
-                  builder: (_) => FormulaDetailScreen(formula: formula),
+          );
+        }
+        return Padding(
+          padding: padding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              header,
+              Expanded(
+                child: SingleChildScrollView(
+                  key: const ValueKey('formula-preview-body-scroll'),
+                  child: body,
                 ),
               ),
-              icon: const Icon(Icons.open_in_new, size: 18),
-              label: const Text('打开完整详情'),
-            ),
+              const SizedBox(height: 12),
+              button,
+            ],
           ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFormulaFilterRow({
+    required Key key,
+    required List<String> labels,
+    required String selected,
+    required bool isChoice,
+    required ValueChanged<String> onSelected,
+  }) {
+    return SingleChildScrollView(
+      key: key,
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      child: Row(
+        children: [
+          for (final label in labels)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: isChoice
+                  ? ChoiceChip(
+                      label: Text(
+                        label,
+                        style: const TextStyle(fontSize: AppType.caption),
+                      ),
+                      selected: label == selected,
+                      onSelected: (_) => onSelected(label),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    )
+                  : FilterChip(
+                      label: Text(
+                        label,
+                        style: const TextStyle(fontSize: AppType.caption),
+                      ),
+                      selected: label == selected,
+                      onSelected: (_) => onSelected(label),
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    ),
+            ),
         ],
       ),
     );
@@ -413,16 +537,20 @@ FoldAwareMaterialPageRoute(sourceContext: context,
       }
     }
 
-    return Column(
+    final controls = Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        // 搜索框
+        // 搜索框（紧凑高度，随系统字体放大自适应）
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
           child: TextField(
+            key: const ValueKey('formula-search-field'),
             controller: _searchCtrl,
             decoration: InputDecoration(
               hintText: '搜索方剂名、适应证、药物组成...',
-              prefixIcon: const Icon(Icons.search, size: 20),
+              prefixIcon: const Icon(Icons.search, size: 18),
+              prefixIconConstraints:
+                  const BoxConstraints(minWidth: 36, minHeight: 36),
               suffixIcon: _searchQuery.isNotEmpty
                   ? IconButton(
                       icon: const Icon(Icons.clear, size: 18),
@@ -436,7 +564,10 @@ FoldAwareMaterialPageRoute(sourceContext: context,
                     )
                   : null,
               isDense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 8,
+              ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(AppRadius.md),
               ),
@@ -447,58 +578,30 @@ FoldAwareMaterialPageRoute(sourceContext: context,
             }),
           ),
         ),
-        // 六经筛选
-        SizedBox(
-          height: 40,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            itemCount: _meridians.length,
-            itemBuilder: (context, index) {
-              final m = _meridians[index];
-              final selected = m == _selectedMeridian;
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: FilterChip(
-                  label: Text(m, style: const TextStyle(fontSize: AppType.caption)),
-                  selected: selected,
-                  onSelected: (_) => setState(() {
-                    _selectedMeridian = m;
-                    _selectedFormulaId = null;
-                  }),
-                  visualDensity: VisualDensity.compact,
-                ),
-              );
-            },
-          ),
+        // 六经筛选：横向滚动，不设固定高度，字体放大时自然撑开
+        _buildFormulaFilterRow(
+          key: const ValueKey('formula-meridian-filters'),
+          labels: _meridians,
+          selected: _selectedMeridian,
+          isChoice: false,
+          onSelected: (m) => setState(() {
+            _selectedMeridian = m;
+            _selectedFormulaId = null;
+          }),
         ),
-        // 分类筛选
-        SizedBox(
-          height: 36,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            itemCount: _categories.length,
-            itemBuilder: (context, index) {
-              final c = _categories[index];
-              final selected = c == _selectedCategory;
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: ChoiceChip(
-                  label: Text(c, style: const TextStyle(fontSize: AppType.caption)),
-                  selected: selected,
-                  onSelected: (_) => setState(() {
-                    _selectedCategory = c;
-                    _selectedFormulaId = null;
-                  }),
-                  visualDensity: VisualDensity.compact,
-                ),
-              );
-            },
-          ),
+        // 分类筛选：横向滚动，不设固定高度，字体放大时自然撑开
+        _buildFormulaFilterRow(
+          key: const ValueKey('formula-category-filters'),
+          labels: _categories,
+          selected: _selectedCategory,
+          isChoice: true,
+          onSelected: (c) => setState(() {
+            _selectedCategory = c;
+            _selectedFormulaId = null;
+          }),
         ),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
@@ -510,58 +613,90 @@ FoldAwareMaterialPageRoute(sourceContext: context,
             ),
           ),
         ),
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final useMasterDetail =
-                  constraints.maxWidth >= AdaptiveMasterDetail.compactBreakpoint;
-              return AdaptiveMasterDetail(
-                master: ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  itemCount: formulas.length,
-                  itemBuilder: (context, index) {
-                    final formula = formulas[index];
-                    return Card(
-                      margin: const EdgeInsets.symmetric(vertical: 4),
-                      child: Builder(
-                        builder: (itemContext) => ListTile(
-                        selected: useMasterDetail &&
-                            formula.id == _selectedFormulaId,
-                        title: Text(
-                          formula.name,
-                          style: const TextStyle(fontWeight: FontWeight.bold),
-                        ),
-                        subtitle: Text(
-                          '${formula.meridian} · ${formula.category}\n${formula.indication.length > 40 ? '${formula.indication.substring(0, 40)}...' : formula.indication}',
-                          style: const TextStyle(fontSize: AppType.caption),
-                        ),
-                        isThreeLine: true,
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          if (useMasterDetail) {
-                            setState(() => _selectedFormulaId = formula.id);
-                          } else {
-                            Navigator.of(itemContext, rootNavigator: true).push(
-FoldAwareMaterialPageRoute(sourceContext: itemContext, 
-                                builder: (_) => FormulaDetailScreen(formula: formula),
-                              ),
-                            );
-                          }
-                        },
-                      ),
-                      ),
-                    );
-                  },
-                ),
-                detail: selectedFormula == null
-                    ? _buildFormulaPreviewPlaceholder(context)
-                    : _buildFormulaPreview(context, selectedFormula),
-                masterWidthFactor: 0.4,
-              );
-            },
-          ),
-        ),
       ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 极端矮窗口或超大字号时，筛选区在自身区域内滚动，保证下方列表/
+        // 详情始终保有可用高度；正常高度下筛选区按内容高度显示。
+        final maxControlsHeight = constraints.maxHeight > 0
+            ? constraints.maxHeight * 0.45
+            : 0.0;
+        return Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxControlsHeight),
+              child: SingleChildScrollView(
+                key: const ValueKey('formula-controls-scroll'),
+                primary: false,
+                child: controls,
+              ),
+            ),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final useMasterDetail =
+                      constraints.maxWidth >= AdaptiveMasterDetail.compactBreakpoint;
+                  return AdaptiveMasterDetail(
+                    master: ListView.builder(
+                      key: const ValueKey('formula-list'),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      itemCount: formulas.length,
+                      itemBuilder: (context, index) {
+                        final formula = formulas[index];
+                        return Card(
+                          margin: const EdgeInsets.symmetric(vertical: 4),
+                          child: Builder(
+                            builder: (itemContext) => ListTile(
+                              selected: useMasterDetail &&
+                                  formula.id == _selectedFormulaId,
+                              title: Text(
+                                formula.name,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              subtitle: Text(
+                                '${formula.meridian} · ${formula.category}\n${formula.indication.length > 40 ? '${formula.indication.substring(0, 40)}...' : formula.indication}',
+                                style: const TextStyle(fontSize: AppType.caption),
+                              ),
+                              isThreeLine: true,
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () {
+                                if (useMasterDetail) {
+                                  setState(() => _selectedFormulaId = formula.id);
+                                } else {
+                                  Navigator.of(itemContext, rootNavigator: true).push(
+                                    FoldAwareMaterialPageRoute(
+                                      sourceContext: itemContext,
+                                      builder: (_) =>
+                                          FormulaDetailScreen(formula: formula),
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    detail: KeyedSubtree(
+                      key: const ValueKey('formula-detail-pane'),
+                      child: selectedFormula == null
+                          ? _buildFormulaPreviewPlaceholder(context)
+                          : _buildFormulaPreview(context, selectedFormula),
+                    ),
+                    minMasterWidth: 248,
+                    maxMasterWidth: 320,
+                    masterWidthFactor: 0.34,
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }
