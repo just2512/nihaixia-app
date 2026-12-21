@@ -25,38 +25,84 @@ class ReasoningKnowledgeAnswerResult {
       : decodeResult.diagnostics.first;
 }
 
+/// Explicit rejection categories for a structured ReasoningResponse.
+///
+/// Validation stays fail-closed in every category; the category only makes the
+/// rejection cause unambiguous for user guidance, logs and regression tests.
+enum ReasoningFailureCategory {
+  /// Model output is not a parseable JSON object (truncated/malformed JSON).
+  jsonParse,
+
+  /// Parseable JSON violated the response schema or field/type contract.
+  schema,
+
+  /// ANSWER/evidence binding violated the ranked/known evidence allowlist.
+  evidence,
+
+  /// App-side protocol binding or internal contract failed.
+  internalProtocolBinding,
+}
+
 class ReasoningKnowledgeAnswerAdapter {
   const ReasoningKnowledgeAnswerAdapter._();
 
-  /// Classifies a structured-response rejection into a user-recoverable output
-  /// problem (malformed/truncated JSON, schema-field slip, missing or invalid
-  /// citation) versus an internal protocol binding failure. The validation
-  /// decision itself is unchanged; this only selects the user-facing guidance.
-  static bool isRecoverableFailureCode(String? code) {
-    if (code == null || code.isEmpty) return false;
-    const exact = <String>{
+  /// Classifies a structured-response rejection into exactly four categories:
+  /// JSON parse error, schema error, evidence missing/unauthorized, or internal
+  /// protocol binding failure. The validation decision itself is unchanged.
+  static ReasoningFailureCategory failureCategory(String? code) {
+    if (code == null || code.isEmpty) {
+      return ReasoningFailureCategory.internalProtocolBinding;
+    }
+    const jsonParse = <String>{
       'REASONING_RESPONSE_INVALID_JSON',
       'REASONING_RESPONSE_ROOT_NOT_OBJECT',
       'REASONING_RESPONSE_NON_STRING_KEY',
-      'REASONING_RESPONSE_EMPTY_RENDERED_ANSWER',
+    };
+    if (jsonParse.contains(code)) return ReasoningFailureCategory.jsonParse;
+
+    const evidence = <String>{
       'REASONING_RESPONSE_ANSWER_WITHOUT_EVIDENCE',
+      'REASONING_RESPONSE_EVIDENCE_BINDING_INVALID',
+    };
+    if (evidence.contains(code)) return ReasoningFailureCategory.evidence;
+    const evidencePrefixes = <String>[
+      'REASONING_RESPONSE_UNRANKED_EVIDENCE_REFERENCE:',
+      'REASONING_RESPONSE_UNKNOWN_OMITTED_EVIDENCE:',
+    ];
+    if (evidencePrefixes.any(code.startsWith)) {
+      return ReasoningFailureCategory.evidence;
+    }
+
+    const schema = <String>{
+      'REASONING_RESPONSE_EMPTY_RENDERED_ANSWER',
       'REASONING_RESPONSE_DUPLICATE_LIST_VALUE',
       'REASONING_RESPONSE_KIND_STATUS_MISMATCH',
       'REASONING_RESPONSE_ATTACHMENT_RESULT_INVALID_OR_MISMATCHED',
       'REASONING_RESPONSE_UNEXPECTED_ATTACHMENT_RESULT',
       'REASONING_RESPONSE_ACTION_PROPOSAL_INVALID',
       'REASONING_RESPONSE_UNEXPECTED_ACTION_PROPOSAL',
+      'REASONING_RESPONSE_SCHEMA_VERSION_UNSUPPORTED',
+      'REASONING_RESPONSE_REQUEST_ID_INVALID',
+      'REASONING_RESPONSE_CAPABILITY_NOT_REGISTERED',
+      'REASONING_RESPONSE_CONTAINS_INTERNAL_PROVENANCE',
     };
-    if (exact.contains(code)) return true;
-    const prefixes = <String>[
+    if (schema.contains(code)) return ReasoningFailureCategory.schema;
+    const schemaPrefixes = <String>[
       'REASONING_RESPONSE_UNKNOWN_FIELD:',
       'REASONING_RESPONSE_REQUIRED_FIELD_MISSING:',
       'REASONING_RESPONSE_FIELD_INVALID:',
-      'REASONING_RESPONSE_UNRANKED_EVIDENCE_REFERENCE:',
-      'REASONING_RESPONSE_UNKNOWN_OMITTED_EVIDENCE:',
     ];
-    return prefixes.any(code.startsWith);
+    if (schemaPrefixes.any(code.startsWith)) {
+      return ReasoningFailureCategory.schema;
+    }
+    return ReasoningFailureCategory.internalProtocolBinding;
   }
+
+  /// True for the three model-output categories (JSON parse, schema, evidence);
+  /// false for internal protocol binding failures. The validation decision
+  /// itself is unchanged; this only selects user-facing guidance.
+  static bool isRecoverableFailureCode(String? code) =>
+      failureCategory(code) != ReasoningFailureCategory.internalProtocolBinding;
 
   /// Materializes one explicitly anchored App knowledge entry as the complete
   /// request-local evidence for a contextual interpretation turn.

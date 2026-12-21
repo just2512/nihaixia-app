@@ -1389,3 +1389,23 @@ Files:
  integration_test/index_process_restart_standalone.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored standalone device acceptance entrypoint for interrupted Local Embedding index builds; uses an isolated test database and never touches production data, models or ACTIVE generations.
+
+Files:
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiGemmaSentencePieceTokenizer.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored exact Gemma SentencePiece tokenizer (BPE 262144) used to enforce the real 4096-token input budget before Native send; no model or authorization change. Ownership evidence remains required.
+
+Files:
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiGemmaSentencePieceTokenizerTest.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Focused JVM regression pinning exact Gemma SentencePiece token counts against the bundled fixture and fail-closed corrupt-input handling. Ownership evidence remains required.
+
+Files:
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiTestTokenizers.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Test-only fixture loader for the pinned Gemma SentencePiece tokenizer used by local input-budget JVM regressions. Ownership evidence remains required.
+
+Files:
+ test/reasoning_prompt_adapter_consistency_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Dart regression proving structured prompt evidence rules match the adapter evidence gate for neutral, learning and tool-result modes. Ownership evidence remains required.

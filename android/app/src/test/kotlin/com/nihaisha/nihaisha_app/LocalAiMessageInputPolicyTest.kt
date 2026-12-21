@@ -1,12 +1,14 @@
 package com.nihaisha.nihaisha_app
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LocalAiMessageInputPolicyTest {
+    private val tokenizer: LocalAiTokenCounter get() = LocalAiTestTokenizers.gemma
+
     /** 8000 CJK characters: comfortably over the legacy 7000-character bound. */
     private val evidence = "方剂资料".repeat(2000)
 
@@ -14,7 +16,8 @@ class LocalAiMessageInputPolicyTest {
     fun omitsRetrievedContextWhenNativeTokenObservationIsUnknown() {
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = "桂枝汤的组成",
-            context = evidence
+            context = evidence,
+            tokenCounter = tokenizer
         )
 
         assertEquals("桂枝汤的组成", prepared.historyUserText)
@@ -28,11 +31,13 @@ class LocalAiMessageInputPolicyTest {
             userText = "桂枝汤的组成",
             context = evidence,
             maxContextTokens = 4096,
-            currentConversationTokens = 0
+            currentConversationTokens = 0,
+            tokenCounter = tokenizer
         )
 
         assertTrue(prepared.modelInput.length < evidence.length)
         assertTrue(prepared.modelInput.contains("桂枝汤的组成"))
+        assertTrue(prepared.inputTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
     }
 
     @Test
@@ -42,12 +47,13 @@ class LocalAiMessageInputPolicyTest {
             LocalAiMessageInputPolicy.enforcedContextTokens -
                 LocalAiMessageInputPolicy.templateOverheadReserveTokens -
                 LocalAiMessageInputPolicy.outputReserveTokens -
-                LocalAiPromptTokenEstimator.estimate(userText)
+                tokenizer.countTokens(userText)
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = userText,
             context = evidence,
             maxContextTokens = 4096,
-            currentConversationTokens = remainingConversationTokens
+            currentConversationTokens = remainingConversationTokens,
+            tokenCounter = tokenizer
         )
 
         assertEquals("麻黄汤的组成", prepared.historyUserText)
@@ -61,13 +67,15 @@ class LocalAiMessageInputPolicyTest {
             userText = "问题",
             context = evidence,
             maxContextTokens = 131072,
-            currentConversationTokens = 0
+            currentConversationTokens = 0,
+            tokenCounter = tokenizer
         )
         val enforced = LocalAiMessageInputPolicy.prepare(
             userText = "问题",
             context = evidence,
             maxContextTokens = LocalAiMessageInputPolicy.enforcedContextTokens,
-            currentConversationTokens = 0
+            currentConversationTokens = 0,
+            tokenCounter = tokenizer
         )
 
         assertEquals(enforced.modelInput, declaredHuge.modelInput)
@@ -79,14 +87,16 @@ class LocalAiMessageInputPolicyTest {
             userText = "问题",
             context = evidence,
             maxContextTokens = 4096,
-            currentConversationTokens = 0
+            currentConversationTokens = 0,
+            tokenCounter = tokenizer
         )
         val reserved = LocalAiMessageInputPolicy.prepare(
             userText = "问题",
             context = evidence,
             maxContextTokens = 4096,
             currentConversationTokens = 0,
-            additionalReservedTokens = 512
+            additionalReservedTokens = 512,
+            tokenCounter = tokenizer
         )
 
         assertTrue(reserved.modelInput.length < base.modelInput.length)
@@ -101,7 +111,8 @@ class LocalAiMessageInputPolicyTest {
                 userText = "中医",
                 context = "",
                 maxContextTokens = 4096,
-                currentConversationTokens = 4242
+                currentConversationTokens = 4242,
+                tokenCounter = tokenizer
             )
         }
 
@@ -115,25 +126,82 @@ class LocalAiMessageInputPolicyTest {
         val remaining = LocalAiMessageInputPolicy.enforcedContextTokens -
             LocalAiMessageInputPolicy.templateOverheadReserveTokens -
             LocalAiMessageInputPolicy.outputReserveTokens -
-            LocalAiPromptTokenEstimator.estimate(userText)
+            tokenizer.countTokens(userText)
 
         val accepted = LocalAiMessageInputPolicy.prepare(
             userText = userText,
             context = "",
             maxContextTokens = 4096,
-            currentConversationTokens = remaining
+            currentConversationTokens = remaining,
+            tokenCounter = tokenizer
         )
+        assertEquals(4096, accepted.totalReservedTokenCount)
         assertEquals(4096, accepted.estimatedInputTokens)
+        assertTrue(accepted.inputTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
 
         val rejected = assertThrows(LocalAiInputBudgetException::class.java) {
             LocalAiMessageInputPolicy.prepare(
                 userText = userText,
                 context = "",
                 maxContextTokens = 4096,
-                currentConversationTokens = remaining + 1
+                currentConversationTokens = remaining + 1,
+                tokenCounter = tokenizer
             )
         }
         assertEquals("AI_INPUT_BUDGET_EXCEEDED", rejected.code)
+    }
+
+    @Test
+    fun missingRealTokenizerFailsClosedBeforeNativeCall() {
+        val error = assertThrows(LocalAiInputBudgetException::class.java) {
+            LocalAiMessageInputPolicy.prepare(
+                userText = "中医",
+                context = "",
+                maxContextTokens = 4096,
+                currentConversationTokens = 0
+            )
+        }
+        assertEquals("AI_INPUT_BUDGET_TOKENIZER_UNAVAILABLE", error.code)
+        assertTrue(error.message!!.contains("未调用本地模型"))
+    }
+
+    @Test
+    fun reportsExactTokenizerCompositionForEveryBudgetSection() {
+        val userText = "请解释桂枝汤的组成与配伍"
+        val sessionState = "{\"sessionId\":7,\"status\":\"RESTORED\"}"
+        val protocol = "{\"schemaVersion\":1,\"requestId\":\"0123456789abcdef0123456789abcdef\"}"
+        val context = "【方剂】桂枝汤\n组成：桂枝、芍药、生姜、大枣、甘草。"
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = userText,
+            context = context,
+            sessionStateContext = sessionState,
+            reasoningContext = protocol,
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = fixedSystemInstruction,
+            tokenCounter = tokenizer
+        )
+        val budget = prepared.budget!!
+        assertEquals(tokenizer.countTokens(fixedSystemInstruction), budget.systemInstructionTokens)
+        assertEquals(tokenizer.countTokens(sessionState), budget.sessionStateTokens)
+        assertEquals(tokenizer.countTokens(protocol), budget.protocolMetadataTokens)
+        assertEquals(tokenizer.countTokens(userText), budget.userTextTokens)
+        assertEquals(
+            budget.modelInputTokens,
+            tokenizer.countTokens(prepared.modelInput)
+        )
+        assertEquals(LocalAiMessageInputPolicy.templateOverheadReserveTokens, budget.conversationTemplateReserveTokens)
+        assertEquals(LocalAiMessageInputPolicy.outputReserveTokens, budget.outputReserveTokens)
+        assertEquals(
+            prepared.inputTokenCount,
+            budget.systemInstructionTokens + budget.historyTokens + budget.modelInputTokens +
+                budget.conversationTemplateReserveTokens
+        )
+        assertEquals(
+            prepared.totalReservedTokenCount,
+            prepared.inputTokenCount + budget.outputReserveTokens
+        )
+        assertEquals(512, LocalAiMessageInputPolicy.outputReserveTokens)
     }
 
     @Test
@@ -143,10 +211,12 @@ class LocalAiMessageInputPolicyTest {
             context = "本地证据".repeat(2000),
             maxContextTokens = 4096,
             currentConversationTokens = 0,
-            systemInstruction = fixedSystemInstruction
+            systemInstruction = fixedSystemInstruction,
+            tokenCounter = tokenizer
         )
 
-        assertTrue(prepared.estimatedInputTokens <= LocalAiMessageInputPolicy.enforcedContextTokens)
+        assertTrue(prepared.totalReservedTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
+        assertTrue(prepared.inputTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
         assertTrue(prepared.modelInput.contains("中医"))
         assertTrue(prepared.contextTruncated)
         assertTrue(prepared.modelInput.length < 8000)
@@ -154,7 +224,7 @@ class LocalAiMessageInputPolicyTest {
     }
 
     @Test
-    fun longHistoryPlusChineseRetrievalDropsOldestHistoryAndKeepsNewestTurn() {
+    fun longHistoryPlusChineseRetrievalDropsOldestHistoryInOrderAndKeepsNewestTurn() {
         val turns = (0 until 12).map { index ->
             LocalAiCompletedTurn(
                 userText = "历史用户问题$index：" + "症状描述".repeat(40),
@@ -168,13 +238,19 @@ class LocalAiMessageInputPolicyTest {
             maxContextTokens = 4096,
             currentConversationTokens = 0,
             systemInstruction = fixedSystemInstruction,
-            historyTurns = turns
+            historyTurns = turns,
+            tokenCounter = tokenizer
         )
 
-        assertTrue(prepared.estimatedInputTokens <= LocalAiMessageInputPolicy.enforcedContextTokens)
+        assertTrue(prepared.totalReservedTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
         assertTrue(prepared.modelInput.contains("请解释中医条文"))
         assertTrue(prepared.keptHistoryTurns.size < turns.size)
         assertEquals(turns.last(), prepared.keptHistoryTurns.last())
+        // Oldest turns are evicted first; retained turns are an ordered suffix.
+        assertEquals(
+            turns.takeLast(prepared.keptHistoryTurns.size),
+            prepared.keptHistoryTurns
+        )
     }
 
     @Test
@@ -185,17 +261,19 @@ class LocalAiMessageInputPolicyTest {
         )
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = "请总结并解释刚才返回的五运六气推算执行结果",
-            context = "【五运六气推算执行结果】工具返回内容" + "本地证据".repeat(500),
+            context = "【五运六气推算执行结果】工具返回内容\n" + "本地证据".repeat(1200),
             maxContextTokens = 4096,
             currentConversationTokens = 0,
             systemInstruction = fixedSystemInstruction,
-            historyTurns = listOf(newestTurn)
+            historyTurns = listOf(newestTurn),
+            tokenCounter = tokenizer
         )
 
         assertEquals(listOf(newestTurn), prepared.keptHistoryTurns)
         assertTrue(prepared.contextTruncated)
         assertTrue(prepared.modelInput.contains("请总结并解释"))
-        assertTrue(prepared.estimatedInputTokens <= LocalAiMessageInputPolicy.enforcedContextTokens)
+        assertTrue(prepared.modelInput.contains("五运六气推算执行结果"))
+        assertTrue(prepared.totalReservedTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
     }
 
     @Test
@@ -210,14 +288,46 @@ class LocalAiMessageInputPolicyTest {
             maxContextTokens = 4096,
             currentConversationTokens = 0,
             systemInstruction = fixedSystemInstruction,
-            historyTurns = listOf(hugeTurn)
+            historyTurns = listOf(hugeTurn),
+            tokenCounter = tokenizer
         )
 
         assertTrue(prepared.keptHistoryTurns.isEmpty())
         assertTrue(prepared.contextTruncated)
         assertTrue(prepared.modelInput.contains("请总结并解释"))
         assertTrue(prepared.modelInput.contains("本地检索证据"))
-        assertTrue(prepared.estimatedInputTokens <= LocalAiMessageInputPolicy.enforcedContextTokens)
+        assertTrue(prepared.totalReservedTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
+    }
+
+    @Test
+    fun trimsRetrievedContextAtCompleteLineBoundariesWithExplicitOmissionMarker() {
+        val context = (0 until 60).joinToString("\n") { index ->
+            "第${index}条证据：" + "方剂组成与配伍解释".repeat(8)
+        }
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = "请解释",
+            context = context,
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = fixedSystemInstruction,
+            tokenCounter = tokenizer
+        )
+
+        assertTrue(prepared.contextTruncated)
+        assertTrue(prepared.modelInput.contains(LocalAiMessageInputPolicy.contextOmissionMarker))
+        val contextStart = prepared.modelInput.indexOf("第0条证据：")
+        assertTrue(contextStart > 0)
+        val beforeMarker = prepared.modelInput.substring(
+            contextStart,
+            prepared.modelInput.indexOf(
+                "\n" + LocalAiMessageInputPolicy.contextOmissionMarker
+            )
+        )
+        for (line in beforeMarker.split("\n")) {
+            // Every retained line is a complete original line, never a mid-line slice.
+            assertTrue(line.startsWith("第") && line.contains("方剂组成与配伍解释"))
+        }
+        assertTrue(prepared.totalReservedTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
     }
 
     @Test
@@ -227,11 +337,12 @@ class LocalAiMessageInputPolicyTest {
             context = "超长检索片段".repeat(3000),
             maxContextTokens = 4096,
             currentConversationTokens = 0,
-            systemInstruction = fixedSystemInstruction
+            systemInstruction = fixedSystemInstruction,
+            tokenCounter = tokenizer
         )
 
         assertTrue(prepared.contextTruncated)
-        assertTrue(prepared.estimatedInputTokens <= LocalAiMessageInputPolicy.enforcedContextTokens)
+        assertTrue(prepared.totalReservedTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
         assertTrue(prepared.modelInput.contains("解释这条内容"))
     }
 
@@ -243,7 +354,8 @@ class LocalAiMessageInputPolicyTest {
                 context = "",
                 maxContextTokens = 4096,
                 currentConversationTokens = 0,
-                systemInstruction = "约束".repeat(5000)
+                systemInstruction = "约束".repeat(5000),
+                tokenCounter = tokenizer
             )
         }
 
@@ -259,10 +371,71 @@ class LocalAiMessageInputPolicyTest {
                 reasoningContext = "{\"x\":\"" + "a".repeat(20000) + "\"}",
                 maxContextTokens = 4096,
                 currentConversationTokens = 0,
-                systemInstruction = fixedSystemInstruction
+                systemInstruction = fixedSystemInstruction,
+                tokenCounter = tokenizer
             )
         }
 
         assertEquals("AI_INPUT_BUDGET_EXCEEDED", error.code)
+    }
+
+    @Test
+    fun preservesProtocolMetadataEvidenceAndToolExecutionResultsWhenContextIsTrimmed() {
+        val executionResults =
+            "{\"capabilityId\":\"yuxiaji_omen\",\"status\":\"SUCCEEDED\"," +
+                "\"resultValues\":{\"当前时辰\":\"午时\"}}"
+        val rankedEvidence =
+            "{\"evidenceId\":\"ev-00000000000000000000000000000001\"}"
+        val protocol = "{\"schemaVersion\":1,\"requestId\":\"0123456789abcdef0123456789abcdef\"," +
+            "\"rankedEvidence\":[$rankedEvidence],\"executionResults\":[$executionResults]}"
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = "请总结并解释刚才返回的工具结果",
+            context = "第一行检索资料\n" + "检索正文".repeat(2000),
+            reasoningContext = protocol,
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = fixedSystemInstruction,
+            tokenCounter = tokenizer
+        )
+
+        assertTrue(prepared.contextTruncated)
+        assertTrue(prepared.modelInput.contains(protocol))
+        assertTrue(prepared.modelInput.contains("ev-00000000000000000000000000000001"))
+        assertTrue(prepared.modelInput.contains("yuxiaji_omen"))
+        assertTrue(prepared.modelInput.contains("当前时辰"))
+        assertTrue(prepared.modelInput.contains("请总结并解释刚才返回的工具结果"))
+        assertTrue(prepared.totalReservedTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
+    }
+
+    @Test
+    fun includesHistoryOmissionBoundaryTextInExactSystemTokenCount() {
+        val turns = listOf(
+            LocalAiCompletedTurn("旧问题", "旧回答"),
+            LocalAiCompletedTurn("新问题", "新回答")
+        )
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = "继续",
+            context = "",
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = fixedSystemInstruction,
+            historyTurns = turns,
+            omittedHistoryTurnCount = 3,
+            omittedHistoryCharacterCount = 120L,
+            tokenCounter = tokenizer
+        )
+        val effectiveSystem = LocalAiConversationHistoryPolicy.systemInstruction(
+            fixedSystemInstruction,
+            LocalAiConversationHistorySnapshot(
+                turns = emptyList(),
+                omittedTurnCount = 3,
+                omittedCharacterCount = 120L,
+                successfulTurnCount = 3L
+            )
+        )
+        assertEquals(
+            tokenizer.countTokens(effectiveSystem),
+            prepared.budget!!.systemInstructionTokens
+        )
     }
 }

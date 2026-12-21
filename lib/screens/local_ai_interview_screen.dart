@@ -1848,14 +1848,24 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               rejectionWrite != AssistantReasoningTurnTerminalWriteStatus.alreadyRecorded) {
             throw StateError('REASONING_TURN_REJECTION_NOT_PERSISTED:$rejectionWrite');
           }
-          final recoverable =
-              ReasoningKnowledgeAnswerAdapter.isRecoverableFailureCode(failureCode);
+          final failureCategory =
+              ReasoningKnowledgeAnswerAdapter.failureCategory(failureCode);
+          final rejectionMessage = switch (failureCategory) {
+            ReasoningFailureCategory.jsonParse =>
+              '本轮$modeLabel回复不是合法完整的 JSON，已拒绝并丢弃；'
+                  '未写入成功历史。可以重新发送。',
+            ReasoningFailureCategory.schema =>
+              '本轮$modeLabel回复不符合结构化协议字段要求，已拒绝并丢弃；'
+                  '未写入成功历史。可以补充信息后重新发送。',
+            ReasoningFailureCategory.evidence =>
+              '本轮$modeLabel回复的证据引用缺失或超出本轮允许集合，已拒绝并丢弃；'
+                  '未写入成功历史。可以补充信息或重新检索后发送。',
+            ReasoningFailureCategory.internalProtocolBinding =>
+              '本轮$modeLabel回复触发内部协议绑定校验失败，已拒绝并丢弃；'
+                  '未写入成功历史。请重新开始对话或重启应用后再试。',
+          };
           return _AssistantTurnResponse(
-            text: recoverable
-                ? '本轮$modeLabel回复未通过结构化协议或证据引用校验，已拒绝并丢弃；'
-                    '未写入成功历史。可以补充信息后重新发送。'
-                : '本轮$modeLabel回复触发内部协议绑定校验失败，已拒绝并丢弃；'
-                    '未写入成功历史。请重新开始对话或重启应用后再试。',
+            text: rejectionMessage,
             knowledgeStatus: 'PROTOCOL_REJECTED',
             nativeInferenceStatus:
                 useCloudText ? AiTraceStatus.notStarted : AiTraceStatus.succeeded,
