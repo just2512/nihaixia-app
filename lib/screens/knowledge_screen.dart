@@ -22,7 +22,15 @@ import 'shanghan_jingui_screen.dart';
 import 'bencao_library_screen.dart';
 
 class KnowledgeScreen extends StatefulWidget {
-  const KnowledgeScreen({super.key});
+  const KnowledgeScreen({super.key, this.resizeToAvoidBottomInset = true});
+
+  /// Whether this screen's own [Scaffold] should avoid the keyboard inset.
+  ///
+  /// As the 知识 tab it is embedded under [AdaptiveHomeNavigation]; the outer
+  /// Scaffold already handles the inset, and re-resizing here double-applies
+  /// it on ColorOS, collapsing the body (solar card and tab content) and
+  /// overflowing the search fields. Standalone callers keep the default.
+  final bool resizeToAvoidBottomInset;
 
   @override
   State<KnowledgeScreen> createState() => _KnowledgeScreenState();
@@ -49,6 +57,7 @@ class _KnowledgeScreenState extends State<KnowledgeScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: widget.resizeToAvoidBottomInset,
       appBar: AppBar(
         title: const Text('中医知识'),
         bottom: TabBar(
