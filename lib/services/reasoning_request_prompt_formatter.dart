@@ -70,6 +70,16 @@ class ReasoningRequestPromptFormatter {
       'contentTransport': 'NATIVE_SESSION_STATE_CONTEXT',
     };
 
+    // Mirrors the Native/Cloud decoder contract: automatic, consultation and
+    // metaphysics use decodeConversationAnswer (citation only required when
+    // ranked evidence exists); learning and tool-result interpretation enforce
+    // requireEvidenceForAnswer=true, so an ANSWER with no ranked evidence is
+    // impossible and the prompt must say so instead of inviting an empty-ref ANSWER.
+    final requiresEvidenceWhenRankedEmpty =
+        request.mode != 'automatic' &&
+        request.mode != 'consultation' &&
+        request.mode != 'metaphysics';
+
     final envelope = <String, Object?>{
       'schemaVersion': 1,
       'requestId': request.requestId,
@@ -112,13 +122,15 @@ class ReasoningRequestPromptFormatter {
           'INSUFFICIENT_EVIDENCE',
         ],
         'modelStatuses': const ['COMPLETED', 'INSUFFICIENT_EVIDENCE'],
-        'fieldTypes': const {
+        'fieldTypes': {
           'schemaVersion': 'integer; exactly 1',
           'requestId': 'non-empty string; copy the top-level requestId exactly',
           'responseKind': 'one of ANSWER, CLARIFICATION, ACTION_PROPOSAL, REFUSAL, INSUFFICIENT_EVIDENCE',
           'status': 'COMPLETED except INSUFFICIENT_EVIDENCE responses, whose status must also be INSUFFICIENT_EVIDENCE',
           'segments': 'non-empty JSON array of non-empty strings',
-          'referencedEvidenceIds': 'JSON array of unique non-empty strings copied only from rankedEvidence[].evidenceId; when responseKind is ANSWER and rankedEvidence is non-empty, include at least one actual ranked ID; [] only when no ranked evidence exists or the response is not an evidence-backed ANSWER',
+          'referencedEvidenceIds': requiresEvidenceWhenRankedEmpty
+              ? 'JSON array of unique non-empty strings copied only from rankedEvidence[].evidenceId; when responseKind is ANSWER: if rankedEvidence is non-empty, include at least one actual ranked ID; if rankedEvidence is empty, ANSWER is forbidden in this mode — return INSUFFICIENT_EVIDENCE with non-empty segments instead; [] is allowed only for non-ANSWER kinds'
+              : 'JSON array of unique non-empty strings copied only from rankedEvidence[].evidenceId; when responseKind is ANSWER and rankedEvidence is non-empty, include at least one actual ranked ID; [] only when no ranked evidence exists or the response is not an evidence-backed ANSWER',
           'unknowns': 'JSON array of unique non-empty strings; [] when none',
           'conflicts': 'JSON array of unique non-empty strings; [] when none',
           'omittedEvidenceIds': 'JSON array of unique non-empty strings copied only from knownEvidenceIds; [] when none',
@@ -131,11 +143,13 @@ class ReasoningRequestPromptFormatter {
             : request.attachmentType == ReasoningAttachmentType.audio
             ? 'Required: audio transcriptDraft must be non-empty and remains an unconfirmed draft, never user fact.'
             : null,
-        'rules': const [
+        'rules': [
           'Return exactly one JSON object; do not wrap it in Markdown fences.',
           'requestId must exactly equal this requestId.',
           'Every referencedEvidenceId must be present in rankedEvidence.',
-          'When responseKind is ANSWER and rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; an empty referencedEvidenceIds array is allowed only when no ranked evidence exists.',
+          requiresEvidenceWhenRankedEmpty
+              ? 'When responseKind is ANSWER: if rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; if rankedEvidence is empty, ANSWER is forbidden in this mode — return INSUFFICIENT_EVIDENCE with non-empty segments instead.'
+              : 'When responseKind is ANSWER and rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; an empty referencedEvidenceIds array is allowed only when no ranked evidence exists.',
           'knownEvidenceIds may validate omissions but must never be cited unless also ranked.',
           'ACTION_PROPOSAL is an untrusted proposal; it is not authorization or execution.',
           'If actionCapabilityAllowlist is empty, never return ACTION_PROPOSAL.',
