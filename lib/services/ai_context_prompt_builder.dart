@@ -242,7 +242,7 @@ class AiContextPromptBuilder {
             ? (item['role'] as String).trim()
             : '';
         final details = <String>[
-          if (dosage.isNotEmpty) '原载用量：$dosage',
+          dosage.isEmpty ? '原载用量：MISSING' : '原载用量：$dosage',
           if (role.isNotEmpty) '条目角色：$role',
         ];
         componentLines.add(
@@ -293,6 +293,8 @@ class AiContextPromptBuilder {
       ...classicLines,
       '【解读要求】',
       '依据上述资料分析方剂定位、证候、逐味药物角色、配伍关系及剂量比例；把经典原文、App 条目和归纳推论分开。',
+      '原载剂量必须按条目原载数值与原始计量单位分别呈现（如两、枚、个、升、合），不同单位不混写、不合并。',
+      '相对用量结构只依据条目原文数值说明（如等量或某药相对多少）；原文未给出时标 UNKNOWN，不臆测，不得将原载计量单位直接换算为现代克数（如“两→克”）。',
       '缺失标 MISSING，出处无法确认标 UNKNOWN；不得补造，不得把条目记载当作个体用药建议。避免复述字段和空泛套话。',
     ].join('\n');
   }
