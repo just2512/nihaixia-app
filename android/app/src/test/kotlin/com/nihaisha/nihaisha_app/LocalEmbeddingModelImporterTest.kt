@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.security.MessageDigest
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -150,6 +151,67 @@ class LocalEmbeddingModelImporterTest {
             assertThrows(IllegalStateException::class.java) {
                 LocalAiModelImportRecovery.recover(target)
             }
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun preservesExistingAssetAndDeletesTemporaryWhenAtomicReplacementCannotStart() {
+        val files = temporaryDirectory()
+        try {
+            val target = File(files, "embedding.litertlm")
+            val temporary = File(files, "embedding.litertlm.importing")
+            val previous = File(files, "embedding.litertlm.previous")
+            val existing = "existing verified bytes".toByteArray()
+            target.writeBytes(existing)
+            temporary.writeBytes(validBytes)
+            previous.mkdirs()
+
+            val error = assertThrows(IllegalArgumentException::class.java) {
+                LocalEmbeddingModelImportFilePolicy.replaceAtomically(temporary, target)
+            }
+
+            assertEquals(
+                "AI_LOCAL_EMBEDDING_EXISTING_ASSET_CANNOT_BE_PRESERVED",
+                error.message
+            )
+            assertArrayEquals(existing, target.readBytes())
+            assertFalse(temporary.exists())
+            assertTrue(previous.isDirectory)
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun interruptedSourceStreamLeavesNoTemporaryFileAndPreservesExistingAsset() {
+        val files = temporaryDirectory()
+        try {
+            val target = File(files, "embedding.litertlm")
+            val temporary = File(files, "embedding.litertlm.importing")
+            val existing = "existing verified bytes".toByteArray()
+            target.writeBytes(existing)
+            val dropping = object : java.io.InputStream() {
+                private var index = 0
+                override fun read(): Int {
+                    if (index < 4) return validBytes[index++].toInt()
+                    throw java.io.IOException("source stream interrupted")
+                }
+            }
+
+            assertThrows(java.io.IOException::class.java) {
+                LocalEmbeddingModelImportFilePolicy.copyAndVerify(
+                    source = dropping,
+                    temporaryFile = temporary,
+                    expectedByteLength = validBytes.size.toLong(),
+                    expectedSha256 = sha256(validBytes),
+                    expectedMagic = magic
+                )
+            }
+
+            assertArrayEquals(existing, target.readBytes())
+            assertFalse(temporary.exists())
         } finally {
             files.deleteRecursively()
         }
