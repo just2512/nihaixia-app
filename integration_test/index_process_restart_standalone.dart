@@ -115,43 +115,43 @@ const String _testDirectoryName = 'index_restart_acceptance';
 /// Deterministic synthetic source snapshot. Contents are classical TCM text
 /// already shipped in the App, not user data.
 List<AiEmbeddingSourceDocument> _sources() => [
-      AiEmbeddingSourceDocument.create(
-        sourceId: 'acceptance-source-a',
-        sourceVersion: 'v1',
-        materialKind: 'classic',
-        title: '验收样本一',
-        sourceKey: 'acceptance/source-a',
-        sourceLabel: '验收样本',
-        localBacklink: 'MISSING',
-        hasLocalBacklink: false,
-        contentCompleteness: 'complete',
-        content: '太阳之为病，脉浮，头项强痛而恶寒。',
-      ),
-      AiEmbeddingSourceDocument.create(
-        sourceId: 'acceptance-source-b',
-        sourceVersion: 'v1',
-        materialKind: 'classic',
-        title: '验收样本二',
-        sourceKey: 'acceptance/source-b',
-        sourceLabel: '验收样本',
-        localBacklink: 'MISSING',
-        hasLocalBacklink: false,
-        contentCompleteness: 'complete',
-        content: '阳明之为病，胃家实是也。',
-      ),
-      AiEmbeddingSourceDocument.create(
-        sourceId: 'acceptance-source-c',
-        sourceVersion: 'v1',
-        materialKind: 'classic',
-        title: '验收样本三',
-        sourceKey: 'acceptance/source-c',
-        sourceLabel: '验收样本',
-        localBacklink: 'MISSING',
-        hasLocalBacklink: false,
-        contentCompleteness: 'complete',
-        content: '少阳之为病，口苦，咽干，目眩也。',
-      ),
-    ];
+  AiEmbeddingSourceDocument.create(
+    sourceId: 'acceptance-source-a',
+    sourceVersion: 'v1',
+    materialKind: 'classic',
+    title: '验收样本一',
+    sourceKey: 'acceptance/source-a',
+    sourceLabel: '验收样本',
+    localBacklink: 'MISSING',
+    hasLocalBacklink: false,
+    contentCompleteness: 'complete',
+    content: '太阳之为病，脉浮，头项强痛而恶寒。',
+  ),
+  AiEmbeddingSourceDocument.create(
+    sourceId: 'acceptance-source-b',
+    sourceVersion: 'v1',
+    materialKind: 'classic',
+    title: '验收样本二',
+    sourceKey: 'acceptance/source-b',
+    sourceLabel: '验收样本',
+    localBacklink: 'MISSING',
+    hasLocalBacklink: false,
+    contentCompleteness: 'complete',
+    content: '阳明之为病，胃家实是也。',
+  ),
+  AiEmbeddingSourceDocument.create(
+    sourceId: 'acceptance-source-c',
+    sourceVersion: 'v1',
+    materialKind: 'classic',
+    title: '验收样本三',
+    sourceKey: 'acceptance/source-c',
+    sourceLabel: '验收样本',
+    localBacklink: 'MISSING',
+    hasLocalBacklink: false,
+    contentCompleteness: 'complete',
+    content: '少阳之为病，口苦，咽干，目眩也。',
+  ),
+];
 
 AiEmbeddingSourceDocument _priorActiveSource() =>
     AiEmbeddingSourceDocument.create(
@@ -270,8 +270,9 @@ class _Harness {
   /// Fails closed with the exact operator action when the App-pinned model is
   /// not already installed. The test must never download it.
   Future<void> requireModelInstalled() async {
-    final modelFile =
-        File(p.join(directory.parent.path, _Pinned.privateRelativePath));
+    final modelFile = File(
+      p.join(directory.parent.path, _Pinned.privateRelativePath),
+    );
     if (!modelFile.existsSync()) {
       final status = await localAiService.getEmbeddingModelStatus();
       fail(
@@ -296,11 +297,13 @@ class _Harness {
     final docCounter = AiLocalEmbeddingDocumentTokenCounter(tokenCounter);
     final bounded = <AiEmbeddingTokenBoundedChunk>[];
     for (final source in ordered) {
-      bounded.addAll(await const AiEmbeddingChunker().chunkWithinTokenBudget(
-        source: source,
-        maxInputTokens: maxInputTokens,
-        countTokens: docCounter.countTokens,
-      ));
+      bounded.addAll(
+        await const AiEmbeddingChunker().chunkWithinTokenBudget(
+          source: source,
+          maxInputTokens: maxInputTokens,
+          countTokens: docCounter.countTokens,
+        ),
+      );
     }
     return bounded;
   }
@@ -349,7 +352,9 @@ Future<void> main() async {
     }
     phase = phaseFile.readAsStringSync().trim();
     if (phase != '1' && phase != '2') {
-      throw StateError('INDEX_RESTART_PHASE_UNSUPPORTED: $phase (expected 1 or 2)');
+      throw StateError(
+        'INDEX_RESTART_PHASE_UNSUPPORTED: $phase (expected 1 or 2)',
+      );
     }
     final harness = await _Harness.prepare();
     await harness.requireModelInstalled();
@@ -477,10 +482,7 @@ Future<void> _runPhase1(_Harness harness) async {
   final prefixNorm = _l2Norm(prefixValues);
   expect(prefixNorm.isFinite && prefixNorm > 0, isTrue);
   final prefixRecord = prefixChunk.toVectorRecord(prefixValues);
-  await store.addVectors(
-    generationId: generationId,
-    vectors: [prefixRecord],
-  );
+  await store.addVectors(generationId: generationId, vectors: [prefixRecord]);
   expect(await store.countVectors(generationId), 1);
 
   final marker = <String, Object?>{
@@ -525,24 +527,58 @@ Future<void> _runPhase2(_Harness harness) async {
   if (!harness.dbFile.existsSync()) {
     fail('PHASE1_DB_MISSING: ${harness.dbFile.path}');
   }
-  final marker =
-      jsonDecode(await harness.markerFile.readAsString()) as Map<String, dynamic>;
+  final marker = jsonDecode(
+    await harness.markerFile.readAsString(),
+  ) as Map<String, dynamic>;
   expect(marker['schemaVersion'], 1);
+  expect(marker['dbPath'], harness.dbFile.path);
+  expect(
+    harness.dbFile.path.contains('/databases/'),
+    isFalse,
+    reason: 'acceptance must use its isolated database, not the production DB',
+  );
 
   final store = AiVectorIndexStore();
   final generationId = marker['generationId'] as String;
   final priorActiveGenerationId = marker['priorActiveGenerationId'] as String;
   final totalChunkIds = (marker['totalChunkIds'] as List).cast<String>();
-  final committedChunkIds =
-      (marker['committedChunkIds'] as List).cast<String>();
+  final committedChunkIds = (marker['committedChunkIds'] as List)
+      .cast<String>();
   final committedNorms = (marker['committedNorms'] as List).cast<num>();
   final expectedVectorCount = marker['expectedVectorCount'] as int;
+  expect(expectedVectorCount, totalChunkIds.length);
 
   // The restart must not have lost the committed batch or the BUILDING state.
   final staged = await store.getGeneration(generationId);
   expect(staged, isNotNull);
-  expect(staged!.status, AiEmbeddingIndexGenerationStatus.building);
+  final stagedGeneration = staged!;
+  expect(stagedGeneration.status, AiEmbeddingIndexGenerationStatus.building);
+  expect(stagedGeneration.modelConfigId, marker['modelConfigId']);
+  expect(stagedGeneration.modelFingerprint, marker['modelFingerprint']);
+  expect(stagedGeneration.dimension, marker['dimension']);
+  expect(stagedGeneration.normalization.name, marker['normalization']);
+  expect(stagedGeneration.tokenizerId, marker['tokenizerId']);
+  expect(stagedGeneration.tokenizerRevision, marker['tokenizerRevision']);
+  expect(stagedGeneration.chunkingVersion, marker['chunkingVersion']);
+  expect(stagedGeneration.sourceSnapshotHash, marker['sourceSnapshotHash']);
+  expect(
+    stagedGeneration.indexSchemaVersion,
+    AiEmbeddingIndexBuildService.indexSchemaVersion,
+  );
   expect(await store.countVectors(generationId), committedChunkIds.length);
+
+  // BUILDING must not carry a sealed manifest before the resume completes.
+  final db = await DatabaseHelper.instance.database;
+  final stagedManifest = await db.query(
+    'ai_embedding_index_generations',
+    columns: ['expected_vector_count', 'expected_manifest_checksum'],
+    where: 'generation_id = ?',
+    whereArgs: [generationId],
+    limit: 1,
+  );
+  expect(stagedManifest, hasLength(1));
+  expect(stagedManifest.single['expected_vector_count'], isNull);
+  expect(stagedManifest.single['expected_manifest_checksum'], isNull);
   final prefixBefore = await store.loadGenerationVectors(generationId);
   expect(
     prefixBefore.map((vector) => vector.chunkId).toSet(),
@@ -574,10 +610,7 @@ Future<void> _runPhase2(_Harness harness) async {
     sources,
     harness.resolved.modelConfig!.maxInputTokens!,
   );
-  expect(
-    bounded.map((item) => item.chunk.chunkId).toList(),
-    totalChunkIds,
-  );
+  expect(bounded.map((item) => item.chunk.chunkId).toList(), totalChunkIds);
 
   final embeddedTexts = <String>[];
   var localBatchCalls = 0;
@@ -601,8 +634,7 @@ Future<void> _runPhase2(_Harness harness) async {
       }
       return response;
     },
-    tokenCounter:
-        AiLocalEmbeddingDocumentTokenCounter(harness.tokenCounter),
+    tokenCounter: AiLocalEmbeddingDocumentTokenCounter(harness.tokenCounter),
     chunker: const AiEmbeddingChunker(),
   );
 
@@ -640,27 +672,63 @@ Future<void> _runPhase2(_Harness harness) async {
   expect(await store.countVectors(priorActiveGenerationId), 1);
 
   final snapshot = await store.loadActiveSnapshot();
-  expect(snapshot?.generation.generationId, generationId);
-  expect(snapshot?.vectors, hasLength(expectedVectorCount));
+  expect(snapshot, isNotNull);
+  final activeSnapshot = snapshot!;
+  expect(activeSnapshot.generation.generationId, generationId);
   expect(
-    snapshot!.vectors.map((vector) => vector.chunkId).toSet(),
+    activeSnapshot.generation.modelFingerprint,
+    marker['modelFingerprint'],
+  );
+  expect(activeSnapshot.generation.dimension, marker['dimension']);
+  expect(activeSnapshot.generation.normalization.name, marker['normalization']);
+  expect(
+    activeSnapshot.generation.sourceSnapshotHash,
+    marker['sourceSnapshotHash'],
+  );
+  expect(activeSnapshot.vectors, hasLength(expectedVectorCount));
+  expect(
+    activeSnapshot.vectors.map((vector) => vector.chunkId).toSet(),
     totalChunkIds.toSet(),
   );
+  // Sealed manifest checksum and vector count must match the persisted ACTIVE
+  // rows after atomic activation.
+  final sealedManifest = await db.query(
+    'ai_embedding_index_generations',
+    columns: ['expected_vector_count', 'expected_manifest_checksum'],
+    where: 'generation_id = ?',
+    whereArgs: [generationId],
+    limit: 1,
+  );
+  expect(sealedManifest, hasLength(1));
+  expect(sealedManifest.single['expected_vector_count'], expectedVectorCount);
+  final sealedChecksum = sealedManifest.single['expected_manifest_checksum'];
+  expect(
+    sealedChecksum is String &&
+        RegExp(r'^[0-9a-f]{64}$').hasMatch(sealedChecksum),
+    isTrue,
+    reason: 'sealed manifest checksum must be a lowercase SHA-256 digest',
+  );
+  final computedChecksum = AiVectorIndexStore.computeManifestChecksum(
+    generation: activeSnapshot.generation,
+    vectors: activeSnapshot.vectors,
+  );
+  expect(sealedChecksum, computedChecksum);
   // Prefix vectors were reused byte-for-byte, not re-embedded.
   for (final prefix in prefixBefore) {
-    final active = snapshot.vectors.firstWhere(
+    final active = activeSnapshot.vectors.firstWhere(
       (vector) => vector.chunkId == prefix.chunkId,
     );
     expect(active.values, prefix.values);
   }
-  for (final vector in snapshot.vectors) {
+  for (final vector in activeSnapshot.vectors) {
     expect(vector.values, hasLength(_Pinned.dimension));
     expect(_l2Norm(vector.values), closeTo(1.0, 1e-3));
   }
 
   print('INDEX_RESTART_PHASE2_ACTIVE=$generationId');
   print('INDEX_RESTART_PHASE2_EMBEDDED=${embeddedTexts.length}');
-  print('INDEX_RESTART_PHASE2_VECTORS=${snapshot.vectors.length}');
+  print('INDEX_RESTART_PHASE2_VECTORS=${activeSnapshot.vectors.length}');
+  print('INDEX_RESTART_PHASE2_CHECKSUM=$sealedChecksum');
 }
 
 Future<void> _cleanup(_Harness harness) async {
