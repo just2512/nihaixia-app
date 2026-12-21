@@ -13,9 +13,7 @@ import '../widgets/adaptive_master_detail.dart';
 Offset? foldAwareRouteAnchorPoint(BuildContext context) {
   final renderObject = context.findRenderObject();
   if (renderObject is! RenderBox || !renderObject.hasSize) return null;
-  return renderObject.localToGlobal(
-    renderObject.size.center(Offset.zero),
-  );
+  return renderObject.localToGlobal(renderObject.size.center(Offset.zero));
 }
 
 /// Material page route that keeps its content on the physical panel
@@ -31,23 +29,36 @@ class FoldAwareMaterialPageRoute<T> extends MaterialPageRoute<T> {
     bool maintainState = true,
     bool fullscreenDialog = false,
     bool allowSnapshotting = true,
-  })  : _anchorPoint = foldAwareRouteAnchorPoint(sourceContext),
-        _originalMediaQuery = MediaQuery.of(sourceContext),
-        super(
-          builder: builder,
-          settings: settings,
-          maintainState: maintainState,
-          fullscreenDialog: fullscreenDialog,
-          allowSnapshotting: allowSnapshotting,
-        );
+  }) : _anchorPoint = foldAwareRouteAnchorPoint(sourceContext),
+       _originalMediaQuery = MediaQuery.of(sourceContext),
+       super(
+         builder: builder,
+         settings: settings,
+         maintainState: maintainState,
+         fullscreenDialog: fullscreenDialog,
+         allowSnapshotting: allowSnapshotting,
+       );
 
   final Offset? _anchorPoint;
   final MediaQueryData _originalMediaQuery;
 
   @override
   Widget buildContent(BuildContext context) {
+    // The source context often sits inside a Scaffold body, where Flutter
+    // removes the top/bottom padding consumed by the host AppBar or navigation
+    // bar. Freezing that MediaQuery onto the pushed route would hide the
+    // window's status-bar padding from the new page's Scaffold/AppBar and let
+    // its content overlap the system status bar. Keep the window geometry and
+    // fold features captured at route creation, but always take live insets
+    // from the route's own Navigator context.
+    final routeMediaQuery = MediaQuery.of(context);
     return MediaQuery(
-      data: _originalMediaQuery,
+      data: _originalMediaQuery.copyWith(
+        padding: routeMediaQuery.padding,
+        viewPadding: routeMediaQuery.viewPadding,
+        viewInsets: routeMediaQuery.viewInsets,
+        systemGestureInsets: routeMediaQuery.systemGestureInsets,
+      ),
       child: AdaptiveSinglePane(
         preferredAnchorPoint: _anchorPoint,
         child: super.buildContent(context),
@@ -88,7 +99,10 @@ Future<T?> showFoldAwareDialog<T>({
     final currentRouteMediaQuery = MediaQuery.of(dialogContext);
     return MediaQuery(
       data: originalMediaQuery.copyWith(
+        padding: currentRouteMediaQuery.padding,
+        viewPadding: currentRouteMediaQuery.viewPadding,
         viewInsets: currentRouteMediaQuery.viewInsets,
+        systemGestureInsets: currentRouteMediaQuery.systemGestureInsets,
       ),
       child: AdaptiveSinglePane(
         preferredAnchorPoint: anchorPoint,
@@ -121,13 +135,14 @@ Future<T?> showFoldAwareDialog<T>({
     context: context,
     barrierDismissible: barrierDismissible,
     barrierColor: barrierColor ?? Colors.black54,
-    barrierLabel: barrierLabel ??
+    barrierLabel:
+        barrierLabel ??
         MaterialLocalizations.of(context).modalBarrierDismissLabel,
     useRootNavigator: useRootNavigator,
     routeSettings: routeSettings,
     requestFocus: requestFocus,
-    transitionDuration: animationStyle?.duration ??
-        const Duration(milliseconds: 200),
+    transitionDuration:
+        animationStyle?.duration ?? const Duration(milliseconds: 200),
     pageBuilder: (dialogContext, animation, secondaryAnimation) =>
         buildAnchoredDialog(dialogContext),
     transitionBuilder: (context, animation, secondaryAnimation, child) =>
@@ -135,11 +150,7 @@ Future<T?> showFoldAwareDialog<T>({
   );
 }
 
-
-bool _hasPhysicalPanelFeature(
-  List<DisplayFeature> features,
-  Size screenSize,
-) {
+bool _hasPhysicalPanelFeature(List<DisplayFeature> features, Size screenSize) {
   return features.any((feature) {
     if (feature.type != DisplayFeatureType.hinge &&
         feature.type != DisplayFeatureType.fold) {
@@ -147,8 +158,7 @@ bool _hasPhysicalPanelFeature(
     }
     final bounds = feature.bounds;
     final hasPhysicalGap = bounds.width > 0;
-    final isHalfOpened =
-        feature.state == DisplayFeatureState.postureHalfOpened;
+    final isHalfOpened = feature.state == DisplayFeatureState.postureHalfOpened;
     if (!hasPhysicalGap && !isHalfOpened) return false;
     final spansScreenHeight = bounds.height >= screenSize.height - 1;
     final spansScreenWidth = bounds.width >= screenSize.width - 1;
