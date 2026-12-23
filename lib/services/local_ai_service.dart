@@ -161,6 +161,7 @@ class LocalAiService {
     required String reasoningContext,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool requiredContext = false,
   }) =>
       _sendReasoningMessage(
         text,
@@ -170,6 +171,7 @@ class LocalAiService {
         reasoningContext: reasoningContext,
         sessionStateContext: sessionStateContext,
         sessionStateConversationId: sessionStateConversationId,
+        requiredContext: requiredContext,
       );
 
   Future<LocalAiReasoningPendingReply> sendReasoningMessageWithTrace(
@@ -181,6 +183,7 @@ class LocalAiService {
     required String traceId,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool requiredContext = false,
   }) =>
       _sendReasoningMessage(
         text,
@@ -191,6 +194,7 @@ class LocalAiService {
         traceId: traceId,
         sessionStateContext: sessionStateContext,
         sessionStateConversationId: sessionStateConversationId,
+        requiredContext: requiredContext,
       );
 
   Future<LocalAiReasoningPendingReply> _sendReasoningMessage(
@@ -202,6 +206,7 @@ class LocalAiService {
     String? traceId,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool requiredContext = false,
   }) async {
     final normalizedText = text.trim();
     if (normalizedText.isEmpty) {
@@ -226,6 +231,7 @@ class LocalAiService {
         'text': normalizedText,
         'context': context,
         'reasoning_context': reasoningContext,
+        if (requiredContext) 'required_context': true,
         if (sessionStateContext?.trim().isNotEmpty == true) ...{
           'session_state_context': sessionStateContext!.trim(),
           'session_state_conversation_id': _requireConversationId(

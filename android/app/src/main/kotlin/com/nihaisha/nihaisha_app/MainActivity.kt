@@ -396,6 +396,8 @@ class MainActivity : FlutterActivity() {
                         val text = call.argument<String>("text").orEmpty()
                         val context = call.argument<String>("context").orEmpty()
                         val reasoningContext = call.argument<String>("reasoning_context").orEmpty()
+                        val requiredContext =
+                            call.argument<Boolean>("required_context") == true
                         val sessionStateContext =
                             call.argument<String>("session_state_context").orEmpty()
                         val sessionStateConversationId = LocalAiConversationIdPolicy.parse(
@@ -426,7 +428,8 @@ class MainActivity : FlutterActivity() {
                                     text = text,
                                     context = context,
                                     sessionStateContext = validatedSessionState,
-                                    reasoningContext = reasoningContext
+                                    reasoningContext = reasoningContext,
+                                    requiredContext = requiredContext
                                 ),
                                 traceId
                             )
@@ -1540,7 +1543,8 @@ class MainActivity : FlutterActivity() {
         text: String,
         context: String,
         sessionStateContext: String,
-        reasoningContext: String
+        reasoningContext: String,
+        requiredContext: Boolean = false
     ): Map<String, Any> {
         ensureActiveConversation(conversationId)
         refreshConversationBeforeNextTurnIfNeeded()
@@ -1561,6 +1565,7 @@ class MainActivity : FlutterActivity() {
             historyTurns = historyBeforeBudget.turns,
             omittedHistoryTurnCount = historyBeforeBudget.omittedTurnCount,
             omittedHistoryCharacterCount = historyBeforeBudget.omittedCharacterCount,
+            requiredContext = requiredContext,
             tokenCounter = tokenCounter
         )
         if (prepared.keptHistoryTurns.size < historyBeforeBudget.turns.size) {

@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../models/reasoning_request.dart';
 import '../models/reasoning_response.dart';
 import '../models/session_state_snapshot.dart';
@@ -13,11 +17,16 @@ class ReasoningKnowledgeAnswerResult {
     required this.decodeResult,
     this.answerText = '',
     List<String> sourceIds = const [],
+    this.rawDiagnostics = const {},
   }) : sourceIds = List.unmodifiable(sourceIds);
 
   final ReasoningResponseDecodeResult decodeResult;
   final String answerText;
   final List<String> sourceIds;
+
+  /// Non-content diagnostics for a rejected model reply (length, parse offset,
+  /// closing-brace/truncation hints). Never contains model-produced text.
+  final Map<String, Object?> rawDiagnostics;
 
   bool get isUsable => decodeResult.isUsable;
   String? get failureCode => isUsable || decodeResult.diagnostics.isEmpty
@@ -145,8 +154,9 @@ class ReasoningKnowledgeAnswerAdapter {
       _ => reference.sourceId,
     };
     return AssistantKnowledgeContextResult(
-      text: AiContextPromptBuilder.buildKnowledgeEntryModelContext(
-        entry: entry,
+      text: normalizeNonDosageComponentNotes(
+        AiContextPromptBuilder.buildKnowledgeEntryModelContext(entry: entry),
+        entry.content['components'],
       ),
       sources: [
         AssistantKnowledgeSourceReference(
@@ -212,6 +222,96 @@ class ReasoningKnowledgeAnswerAdapter {
                 .map((item) => '- evidenceId=${item.evidenceId}')
                 .join('\n');
 
+  static const Set<String> _processingOnlyQuantityTokens = {
+    '两', '枚', '个', '升', '合', '斤', '铢', '分', '钱', '片', '只', '具',
+    '茎', '尺', '斗', '握', '把', '等分', '适量', '少许', '方寸匕', '钱匕',
+  };
+
+  /// Some source component `dosage` fields carry only a processing note (for
+  /// example "熬" or "洗去腥"). Treat a value without any digit, CJK numeral or
+  /// quantity unit as a processing note so the model never presents it as a
+  /// dose. Generic detection only; no formula name is hardcoded.
+  static bool _isProcessingNoteOnly(String dosage) {
+    final value = dosage.trim();
+    if (value.isEmpty) return false;
+    if (RegExp(r'[0-9０-９]').hasMatch(value)) return false;
+    if (RegExp(r'[一二三四五六七八九十百千万零半]').hasMatch(value)) {
+      return false;
+    }
+    for (final token in _processingOnlyQuantityTokens) {
+      if (value.contains(token)) return false;
+    }
+    return true;
+  }
+
+  /// Annotates processing-only component dosage values while preserving the
+  /// original source text. Works for both the compact formula context and the
+  /// generic JSON knowledge-entry context.
+  static String normalizeNonDosageComponentNotes(
+    String modelContextText,
+    Object? components,
+  ) {
+    if (components is! List) return modelContextText;
+    var text = modelContextText;
+    for (final item in components) {
+      if (item is! Map) continue;
+      final raw = item['dosage'];
+      if (raw is! String || !_isProcessingNoteOnly(raw)) continue;
+      final dosage = raw.trim();
+      final annotated = 'UNKNOWN（原载炮制说明：$dosage）';
+      text = text
+          .replaceAll('原载用量：$dosage', '原载用量：$annotated')
+          .replaceAll(
+            '"dosage":${jsonEncode(raw)}',
+            '"dosage":${jsonEncode(annotated)}',
+          );
+    }
+    return text;
+  }
+
+  /// Non-content diagnostics for a failed JSON parse. Never records the raw
+  /// model reply or any segment text; only structural/parse metadata.
+  static Map<String, Object?> invalidJsonDiagnostics(String raw) {
+    final trimmed = raw.trim();
+    final fenceStripped = _stripSurroundingFenceForDiagnostics(trimmed);
+    int? parseOffset;
+    Object? parseErrorKind;
+    try {
+      jsonDecode(fenceStripped);
+    } on FormatException catch (error) {
+      parseOffset = error.offset;
+      parseErrorKind = error.message;
+    } catch (error) {
+      parseErrorKind = error.runtimeType.toString();
+    }
+    final lastChar = trimmed.isEmpty ? '' : trimmed[trimmed.length - 1];
+    return {
+      'rawLength': raw.length,
+      'trimmedLength': trimmed.length,
+      'hadCodeFence': fenceStripped != trimmed,
+      'endsWithClosingBrace': lastChar == '}',
+      'lastCharCategory': lastChar.isEmpty
+          ? 'EMPTY'
+          : lastChar == '}'
+          ? 'CLOSING_BRACE'
+          : lastChar == '"'
+          ? 'QUOTE'
+          : lastChar == ',' || lastChar == ':'
+          ? 'JSON_DELIMITER'
+          : 'OTHER',
+      'parseOffset': parseOffset,
+      'parseErrorKind': parseErrorKind,
+      'likelyTruncated': lastChar != '}',
+    };
+  }
+
+  static String _stripSurroundingFenceForDiagnostics(String text) {
+    if (!text.startsWith('```') || !text.endsWith('```')) return text;
+    final firstLineEnd = text.indexOf('\n');
+    if (firstLineEnd < 0) return text;
+    return text.substring(firstLineEnd + 1, text.length - 3).trim();
+  }
+
   /// Decodes a structured conversation answer for any non-execution mode.
   ///
   /// Evidence-free ANSWER is allowed only when this request supplied no ranked
@@ -249,11 +349,19 @@ class ReasoningKnowledgeAnswerAdapter {
       allowedCapabilityIds: const <String>{},
       expectedAttachmentType: request.attachmentType?.name,
     );
+    final rawDiagnostics = !decoded.isUsable &&
+            decoded.diagnostics.contains('REASONING_RESPONSE_INVALID_JSON')
+        ? invalidJsonDiagnostics(raw)
+        : const <String, Object?>{};
+    if (rawDiagnostics.isNotEmpty) {
+      debugPrint('[ReasoningResponse] invalid json diagnostics $rawDiagnostics');
+    }
     return _resolveDecodedAndResolve(
       decoded: decoded,
       request: request,
       knowledge: knowledge,
       requireEvidenceForAnswer: requireEvidenceForAnswer,
+      rawDiagnostics: rawDiagnostics,
     );
   }
 
@@ -285,10 +393,14 @@ class ReasoningKnowledgeAnswerAdapter {
     required ReasoningRequest request,
     required AssistantKnowledgeContextResult knowledge,
     required bool requireEvidenceForAnswer,
+    Map<String, Object?> rawDiagnostics = const {},
   }) {
     final response = decoded.response;
     if (!decoded.isUsable || response == null) {
-      return ReasoningKnowledgeAnswerResult(decodeResult: decoded);
+      return ReasoningKnowledgeAnswerResult(
+        decodeResult: decoded,
+        rawDiagnostics: rawDiagnostics,
+      );
     }
     if (response.requestId != request.requestId ||
         response.status != decoded.status) {

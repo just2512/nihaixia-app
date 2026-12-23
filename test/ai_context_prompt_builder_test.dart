@@ -81,12 +81,14 @@ void main() {
     expect(intent, isNot(contains('"components"')));
     expect(intent.length, lessThan(120));
 
-    expect(modelContext, contains('不要逐项复述字段'));
-    expect(modelContext, contains('条目明确记载'));
-    expect(modelContext, contains('基于条目内容的归纳'));
-    expect(modelContext, contains('MISSING 或 UNKNOWN'));
+    expect(modelContext, contains('避免复述字段'));
+    expect(modelContext, contains('把经典原文、App 条目和归纳推论分开'));
+    expect(modelContext, contains('归纳推论'));
+    expect(modelContext, contains('缺失标 MISSING'));
+    expect(modelContext, contains('出处无法确认标 UNKNOWN'));
     expect(modelContext, contains(formula.name));
-    expect(modelContext, contains('components'));
+    expect(modelContext, contains('组成与条目角色'));
+    expect(modelContext, contains(formula.components.first.name));
     expect(modelContext, isNot(contains('"id"')));
     expect(modelContext, isNot(contains(entry.ref.sourceId)));
     expect(modelContext, isNot(contains(entry.ref.anchorVersion)));

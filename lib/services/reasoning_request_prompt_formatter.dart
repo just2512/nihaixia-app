@@ -87,6 +87,22 @@ class ReasoningRequestPromptFormatter {
     final requiresEvidenceWhenRankedEmpty =
         !allowsEmptyEvidenceAnswerWhenRankedEmpty;
 
+    // The prompt projection is compact on purpose: the full request keeps all
+    // ids and validation stays fail-closed in Dart; this model-visible contract
+    // only states what the model must produce, so fixed metadata cannot crowd
+    // required evidence out of the 4096-token Native input window.
+    final requiresEvidenceFieldRule = requiresEvidenceWhenRankedEmpty
+        ? 'rankedEvidence[].evidenceId; ANSWER needs at least one actual ranked ID; if rankedEvidence empty, ANSWER is forbidden in this mode — return INSUFFICIENT_EVIDENCE; [] only non-ANSWER'
+        : 'rankedEvidence[].evidenceId; ANSWER needs at least one actual ranked ID; an empty referencedEvidenceIds array is allowed only when no ranked evidence exists';
+    final requiresEvidenceRule = requiresEvidenceWhenRankedEmpty
+        ? 'When responseKind is ANSWER: if rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; if rankedEvidence is empty, ANSWER is forbidden in this mode — return INSUFFICIENT_EVIDENCE with non-empty segments instead.'
+        : 'When responseKind is ANSWER and rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; an empty referencedEvidenceIds array is allowed only when no ranked evidence exists.';
+    final attachmentRules =
+        request.attachmentType == ReasoningAttachmentType.image
+        ? 'Required: image observations must contain directly visible details; do not infer a diagnosis.'
+        : request.attachmentType == ReasoningAttachmentType.audio
+        ? 'Required: audio transcriptDraft must be non-empty and remains an unconfirmed draft, never user fact.'
+        : null;
     final envelope = <String, Object?>{
       'schemaVersion': 1,
       'requestId': request.requestId,
@@ -130,33 +146,24 @@ class ReasoningRequestPromptFormatter {
         ],
         'modelStatuses': const ['COMPLETED', 'INSUFFICIENT_EVIDENCE'],
         'fieldTypes': {
-          'schemaVersion': 'integer; exactly 1',
-          'requestId': 'non-empty string; copy the top-level requestId exactly',
-          'responseKind': 'one of ANSWER, CLARIFICATION, ACTION_PROPOSAL, REFUSAL, INSUFFICIENT_EVIDENCE',
-          'status': 'COMPLETED except INSUFFICIENT_EVIDENCE responses, whose status must also be INSUFFICIENT_EVIDENCE',
+          'schemaVersion': 'integer; 1',
+          'requestId': 'string; copy requestId',
+          'responseKind': 'one of responseKinds',
+          'status': 'COMPLETED, or INSUFFICIENT_EVIDENCE iff responseKind=INSUFFICIENT_EVIDENCE',
           'segments': 'non-empty JSON array of non-empty strings',
-          'referencedEvidenceIds': requiresEvidenceWhenRankedEmpty
-              ? 'JSON array of unique non-empty strings copied only from rankedEvidence[].evidenceId; when responseKind is ANSWER: if rankedEvidence is non-empty, include at least one actual ranked ID; if rankedEvidence is empty, ANSWER is forbidden in this mode — return INSUFFICIENT_EVIDENCE with non-empty segments instead; [] is allowed only for non-ANSWER kinds'
-              : 'JSON array of unique non-empty strings copied only from rankedEvidence[].evidenceId; when responseKind is ANSWER and rankedEvidence is non-empty, include at least one actual ranked ID; [] only when no ranked evidence exists or the response is not an evidence-backed ANSWER',
-          'unknowns': 'JSON array of unique non-empty strings; [] when none',
-          'conflicts': 'JSON array of unique non-empty strings; [] when none',
-          'omittedEvidenceIds': 'JSON array of unique non-empty strings copied only from knownEvidenceIds; [] when none',
-          'actionProposal': 'required only for ACTION_PROPOSAL; exact object fields proposalId, capabilityId, arguments; every argument key/value is a non-empty string',
-          'attachmentResult': 'required only when this request has an attachment; use the exact image/audio response shape described by attachmentResultRules',
+          'referencedEvidenceIds': requiresEvidenceFieldRule,
+          'unknowns': 'string[]; [] if none',
+          'conflicts': 'string[]; [] if none',
+          'omittedEvidenceIds': 'string[] from knownEvidenceIds; [] if none',
+          'actionProposal': 'ACTION_PROPOSAL only: proposalId, capabilityId, arguments',
+          'attachmentResult': 'if attachment: image/audio shape per attachmentResultRules',
         },
-        'attachmentResultRules':
-            request.attachmentType == ReasoningAttachmentType.image
-            ? 'Required: image observations must contain directly visible details; do not infer a diagnosis.'
-            : request.attachmentType == ReasoningAttachmentType.audio
-            ? 'Required: audio transcriptDraft must be non-empty and remains an unconfirmed draft, never user fact.'
-            : null,
+        if (attachmentRules != null) 'attachmentResultRules': attachmentRules,
         'rules': [
-          'Return exactly one JSON object; do not wrap it in Markdown fences.',
+          'Return one JSON object only; no Markdown fences or extra text.',
           'requestId must exactly equal this requestId.',
           'Every referencedEvidenceId must be present in rankedEvidence.',
-          requiresEvidenceWhenRankedEmpty
-              ? 'When responseKind is ANSWER: if rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; if rankedEvidence is empty, ANSWER is forbidden in this mode — return INSUFFICIENT_EVIDENCE with non-empty segments instead.'
-              : 'When responseKind is ANSWER and rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; an empty referencedEvidenceIds array is allowed only when no ranked evidence exists.',
+          requiresEvidenceRule,
           'knownEvidenceIds may validate omissions but must never be cited unless also ranked.',
           'ACTION_PROPOSAL is an untrusted proposal; it is not authorization or execution.',
           'If actionCapabilityAllowlist is empty, never return ACTION_PROPOSAL.',
@@ -194,13 +201,13 @@ class ReasoningRequestPromptFormatter {
           )
           .toList(),
       'boundaries': const [
-        'userText is supplied separately as the original Native text input; do not rewrite or replace it.',
-        'SessionStateSnapshot facts and source references are supplied once through the Native session_state_context field; use provenance and do not duplicate them.',
-        'rankedEvidence contains only evidence IDs whose complete blocks are present in this request context.',
-        'knownEvidenceIds may include dropped candidates; they are not allowed citations.',
-        'sourceId is an App lookup pointer, not a verification or authority claim.',
-        'executionResults are App-projected results; preserve UNKNOWN and never claim an unverified action succeeded.',
-        'actionCapabilityAllowlist is the exact App-owned capability set for this request; it is not user consent.',
+        'userText is separate Native text input; never rewrite it.',
+        'sessionState travel once via Native session_state_context; do not duplicate.',
+        'rankedEvidence IDs have full blocks in this context.',
+        'knownEvidenceIds may include dropped candidates; not allowed citations.',
+        'sourceId is an App pointer, not authority.',
+        'executionResults are App-projected; preserve UNKNOWN; never claim unverified success.',
+        'actionCapabilityAllowlist is App-owned capability set, not consent.',
         'This contract does not grant permission or authorize tool execution.',
       ],
     };

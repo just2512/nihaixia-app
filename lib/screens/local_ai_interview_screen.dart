@@ -1655,6 +1655,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       required String roleContext,
       required bool modeNeutral,
       String? requestIdOverride,
+      bool requiredContext = false,
     }) async {
       final requestId = requestIdOverride ?? _newReasoningRequestId(traceId);
       final request = ReasoningKnowledgeAnswerAdapter.createRequest(
@@ -1759,6 +1760,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   reasoningContext: supplementalContext,
                   sessionStateContext: sessionStateContext,
                   sessionStateConversationId: conversationId,
+                  requiredContext: requiredContext,
                 )
               : _service.sendReasoningMessageWithTrace(
                   requestUserText,
@@ -1769,6 +1771,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   traceId: traceId,
                   sessionStateContext: sessionStateContext,
                   sessionStateConversationId: conversationId,
+                  requiredContext: requiredContext,
                 );
         }
 
@@ -1999,6 +2002,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     Future<_AssistantTurnResponse> sendStructuredLearning(
       AssistantKnowledgeContextResult knowledge, {
       String? requestIdOverride,
+      bool requiredContext = false,
     }) {
       final knowledgeText = knowledge.modelContextText;
       final roleContext = '当前角色：学习助手。\n'
@@ -2010,6 +2014,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         roleContext: roleContext,
         modeNeutral: false,
         requestIdOverride: requestIdOverride,
+        requiredContext: requiredContext,
       );
     }
 
@@ -2754,6 +2759,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           return sendStructuredLearning(
             contextualKnowledge,
             requestIdOverride: requestId,
+            requiredContext: true,
           );
         }
         final query = _knowledgeQueryForCurrentTurn(text);
@@ -8746,7 +8752,35 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
   }
 
   Future<void> _send() async {
-    if (_modelControlBusy || _contextualInitializationPending) return;
+    if (_modelControlBusy) {
+      if (mounted) {
+        setState(() => _error = '模型状态处理中，请稍候再发送。');
+      }
+      return;
+    }
+    if (_contextualInitializationPending) {
+      // Sending during contextual conversation restore must not be dropped
+      // silently: wait for initialization to finish, then continue normally.
+      if (mounted) {
+        setState(() {
+          _sending = true;
+          _error = null;
+        });
+      }
+      try {
+        await _conversationIdFuture;
+      } catch (error) {
+        if (mounted) {
+          setState(() {
+            _sending = false;
+            _error = '对话上下文初始化失败：$error';
+          });
+        }
+        return;
+      }
+      if (!mounted) return;
+      setState(() => _sending = false);
+    }
     final text = _inputController.text.trim();
     final imagePath = _imagePath;
     final cloudMediaAttachmentReady =

@@ -46,7 +46,7 @@ class LocalAiGemmaSentencePieceTokenizerTest {
         // Reference count pin for the current base+protocol rule string from the
         // exact Gemma tokenizer fixture (system prompt is not approximated by chars).
         val tokenizer = LocalAiTestTokenizers.gemma
-        assertEquals(1574, tokenizer.countTokens(loadSystemInstruction()))
+        assertEquals(1281, tokenizer.countTokens(loadSystemInstruction()))
     }
 
     private fun loadSystemInstruction(): String {

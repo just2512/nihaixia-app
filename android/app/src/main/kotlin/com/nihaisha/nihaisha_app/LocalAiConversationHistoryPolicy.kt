@@ -425,6 +425,9 @@ internal object LocalAiMessageInputPolicy {
     const val contextOmissionMarker =
         "【提示：本地检索资料因本地模型输入预算被裁剪，后续条目未提供。】"
 
+    const val requiredEvidenceExceededCode =
+        "AI_INPUT_BUDGET_REQUIRED_EVIDENCE_EXCEEDED"
+
     private data class BudgetCalculation(
         val modelInput: String,
         val systemInstructionTokens: Int,
@@ -456,6 +459,7 @@ internal object LocalAiMessageInputPolicy {
         historyTurns: List<LocalAiCompletedTurn> = emptyList(),
         omittedHistoryTurnCount: Int = 0,
         omittedHistoryCharacterCount: Long = 0L,
+        requiredContext: Boolean = false,
         tokenCounter: LocalAiTokenCounter? = null
     ): LocalAiPreparedMessage {
         val counter = tokenCounter ?: throw LocalAiInputBudgetException(
@@ -491,8 +495,9 @@ internal object LocalAiMessageInputPolicy {
         fun count(text: String): Int =
             if (text.isEmpty()) 0 else countCache.getOrPut(text) { counter.countTokens(text) }
 
-        val legacyCut = context.length > legacyRetrievedContextCharacters
-        val legacyBoundedContext = context.take(legacyRetrievedContextCharacters)
+        val legacyCut = !requiredContext && context.length > legacyRetrievedContextCharacters
+        val legacyBoundedContext =
+            if (requiredContext) context else context.take(legacyRetrievedContextCharacters)
         val observedFloor = currentConversationTokens?.coerceAtLeast(0)
         val historySize = historyTurns.size
         val droppedPrefixChars = LongArray(historySize + 1)
@@ -561,9 +566,21 @@ internal object LocalAiMessageInputPolicy {
             )
         }
 
+        if (requiredContext && context.isNotBlank() && observedFloor == null) {
+            throw LocalAiInputBudgetException(
+                requiredEvidenceExceededCode,
+                "无法确认当前会话的 Native token 占用；本轮必需证据无法证明可完整进入" +
+                    "本地模型 4096 token 预算；未调用本地模型，不会基于缺失资料猜测。"
+            )
+        }
         var keptHistory = historyTurns.toList()
-        var boundedContext = if (observedFloor == null) "" else legacyBoundedContext
-        var contextTruncated = legacyCut || (observedFloor == null && context.isNotBlank())
+        var boundedContext = when {
+            requiredContext -> legacyBoundedContext
+            observedFloor == null -> ""
+            else -> legacyBoundedContext
+        }
+        var contextTruncated = !requiredContext &&
+            (legacyCut || (observedFloor == null && context.isNotBlank()))
         var calculation = calculate(keptHistory, boundedContext)
 
         // Old history is the lowest-priority input: evict whole oldest turns
@@ -641,7 +658,28 @@ internal object LocalAiMessageInputPolicy {
             return best ?: (empty to "")
         }
 
-        if (calculation.totalReservedTokenCount > limit) {
+        if (calculation.totalReservedTokenCount > limit && requiredContext) {
+            // Required evidence is never silently trimmed: history is compressed
+            // first (all remaining turns), then the request fails closed before
+            // Native send if the complete evidence still cannot fit.
+            if (keptHistory.isNotEmpty()) {
+                keptHistory = emptyList()
+                calculation = calculate(keptHistory, boundedContext)
+            }
+            if (calculation.totalReservedTokenCount > limit) {
+                throw LocalAiInputBudgetException(
+                    requiredEvidenceExceededCode,
+                    "本轮必需证据无法在本地模型 4096 token 预算内完整保留（真实 tokenizer 计数 " +
+                        "${calculation.totalReservedTokenCount} > $limit，" +
+                        "系统=${calculation.systemInstructionTokens}，" +
+                        "历史=${calculation.historyTokens}，" +
+                        "必需证据=${calculation.retrievedContextTokens}，" +
+                        "协议=${calculation.protocolMetadataTokens}，" +
+                        "输出预留=$outputReserveTokens）；" +
+                        "未调用本地模型，不会基于被截断的证据猜测。请缩短当前条目/资料后重试。"
+                )
+            }
+        } else if (calculation.totalReservedTokenCount > limit) {
             val fittedWithNewest = fitContext(keptHistory, boundedContext)
             if (fittedWithNewest != null) {
                 val (fittedCalculation, fittedContext) = fittedWithNewest
