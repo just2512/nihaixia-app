@@ -491,7 +491,7 @@ class LocalAiConversationHistoryPolicyTest {
 
     @Test
     fun keepsReasoningProtocolMetadataInItsOwnUntruncatedInputSection() {
-        val metadata = "x".repeat(LocalAiReasoningTurnPolicy.maxSupplementalContextCharacters)
+        val metadata = "x".repeat(4_000)
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = "原始问题",
             context = "knowledge".repeat(1_000),
@@ -600,16 +600,17 @@ class LocalAiConversationHistoryPolicyTest {
             maxContextTokens = null,
             currentConversationTokens = 0
         )
-        val fixedTokens = (userText.length / LocalAiMessageInputPolicy.metadataCharactersPerToken).toInt()
-        val expectedCharacters = (
-            (LocalAiMessageInputPolicy.fallbackContextTokens -
-                LocalAiMessageInputPolicy.outputReserveTokens -
-                fixedTokens) *
-                LocalAiMessageInputPolicy.assumedCharactersPerToken
-            ).toInt()
-
-        assertEquals(expectedCharacters, bounded.length)
+        assertTrue(bounded.isNotEmpty())
         assertTrue(bounded.length < LocalAiMessageInputPolicy.legacyRetrievedContextCharacters)
+        val overBudget = LocalAiMessageInputPolicy.prepare(
+            userText = userText,
+            context = bounded + "超出".repeat(200),
+            maxContextTokens = null,
+            currentConversationTokens = 0
+        )
+        assertTrue(overBudget.estimatedInputTokens <= LocalAiMessageInputPolicy.enforcedContextTokens)
+        assertTrue(overBudget.modelInput.contains(userText))
+        assertTrue(overBudget.contextTruncated)
     }
 
     @Test

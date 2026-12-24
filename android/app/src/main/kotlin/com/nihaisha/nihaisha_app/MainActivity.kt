@@ -18,6 +18,7 @@ import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.ModelInfo
@@ -601,6 +602,8 @@ class MainActivity : FlutterActivity() {
                                     is AiModelAccessDeniedException -> "AI_ACCESS_REQUIRED"
                                     is AiModelAccessSyncSupersededException ->
                                         "AI_ACCESS_SYNC_SUPERSEDED"
+                                    is LocalAiInputBudgetException ->
+                                        error.code
                                     else -> if (error.message == "AI_LOCAL_EMBEDDING_RUNTIME_RELEASE_FAILED") {
                                         "AI_LOCAL_EMBEDDING_RUNTIME_RELEASE_FAILED"
                                     } else {
@@ -1481,6 +1484,7 @@ class MainActivity : FlutterActivity() {
             conversationTokenObservation.tokenCount
         }
 
+    @OptIn(ExperimentalApi::class)
     private fun sendLocalReasoningMessage(
         conversationId: Long,
         requestId: String,
@@ -1494,15 +1498,34 @@ class MainActivity : FlutterActivity() {
         check(!pendingTurnHolder.hasPendingTurn()) {
             "REASONING_PENDING_TURN_MUST_BE_FINALIZED_OR_REJECTED"
         }
-        val before = conversationHistory.snapshot()
+        val historyBeforeBudget = conversationHistory.snapshot()
+        val observedTokensBeforeBudget = observedConversationTokensForBudget()
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = text,
             context = context,
             sessionStateContext = sessionStateContext,
             reasoningContext = reasoningContext,
             maxContextTokens = modelContextLimitObservation.maxContextTokens,
-            currentConversationTokens = observedConversationTokensForBudget()
+            currentConversationTokens = observedTokensBeforeBudget,
+            systemInstruction = systemInstruction,
+            historyTurns = historyBeforeBudget.turns
         )
+        if (prepared.keptHistoryTurns.size < historyBeforeBudget.turns.size) {
+            conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
+            recreateCurrentConversationFromHistory()
+        }
+        android.util.Log.i(
+            "LocalAiContextTokens",
+            "reasoning_budget observed=$observedTokensBeforeBudget " +
+                "systemReserve=" +
+                LocalAiMessageInputPolicy.systemInstructionReserveTokens(systemInstruction) +
+                " estimated=${prepared.estimatedInputTokens} " +
+                "historyKept=${prepared.keptHistoryTurns.size}/" +
+                "${historyBeforeBudget.turns.size} " +
+                "contextChars=${context.take(LocalAiMessageInputPolicy.legacyRetrievedContextCharacters).length} " +
+                "contextTruncated=${prepared.contextTruncated}"
+        )
+        val before = conversationHistory.snapshot()
         // Generate the structured envelope without committing it to the completed
         // transcript. The old KV conversation is immediately replaced below.
         // This structured request is ephemeral in the live KV cache. Mark
@@ -1514,12 +1537,35 @@ class MainActivity : FlutterActivity() {
                 commitToHistory = false,
                 preserveRawReply = true
             ) { conversation ->
-                conversation.sendMessage(
+                val rawReply = conversation.sendMessage(
                     prepared.modelInput,
                     responseFormat = ResponseFormat.json(
                         StructuredReasoningResponseSchemaPolicy.schemaFor(requestId)
                     )
                 ).toString()
+                val benchmarkResult = runCatching {
+                    conversation.getBenchmarkInfo()
+                }
+                val benchmark = benchmarkResult.getOrNull()
+                if (benchmark != null) {
+                    android.util.Log.i(
+                        "LocalAiContextTokens",
+                        "reasoning_actual prefillTokens=${benchmark.lastPrefillTokenCount} " +
+                            "decodeTokens=${benchmark.lastDecodeTokenCount} " +
+                            "ttftSeconds=${benchmark.timeToFirstTokenInSecond} " +
+                            "prefillTps=${benchmark.lastPrefillTokensPerSecond} " +
+                            "decodeTps=${benchmark.lastDecodeTokensPerSecond} " +
+                            "estimated=${prepared.estimatedInputTokens} backend=$activeBackend"
+                    )
+                } else {
+                    val failure = benchmarkResult.exceptionOrNull()
+                    android.util.Log.w(
+                        "LocalAiContextTokens",
+                        "reasoning_actual_unavailable type=${failure?.javaClass?.name ?: "NULL_BENCHMARK"} " +
+                            "message=${failure?.message ?: "getBenchmarkInfo returned null"}"
+                    )
+                }
+                rawReply
             }
         } catch (error: Exception) {
             conversationContainsEphemeralContext = true
@@ -1562,16 +1608,32 @@ class MainActivity : FlutterActivity() {
         check(!pendingTurnHolder.hasPendingTurn()) {
             "REASONING_PENDING_TURN_MUST_BE_FINALIZED_OR_REJECTED"
         }
-        val before = conversationHistory.snapshot()
+        val historyBeforeBudget = conversationHistory.snapshot()
+        val observedTokensBeforeBudget = observedConversationTokensForBudget()
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = text,
             context = context,
             sessionStateContext = sessionStateContext,
             reasoningContext = reasoningContext,
             maxContextTokens = modelContextLimitObservation.maxContextTokens,
-            currentConversationTokens = observedConversationTokensForBudget(),
-            additionalReservedTokens = 512
+            currentConversationTokens = observedTokensBeforeBudget,
+            additionalReservedTokens = 512,
+            systemInstruction = systemInstruction,
+            historyTurns = historyBeforeBudget.turns
         )
+        if (prepared.keptHistoryTurns.size < historyBeforeBudget.turns.size) {
+            conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
+            recreateCurrentConversationFromHistory()
+        }
+        android.util.Log.i(
+            "LocalAiContextTokens",
+            "attachment_budget observed=$observedTokensBeforeBudget " +
+                "estimated=${prepared.estimatedInputTokens} " +
+                "historyKept=${prepared.keptHistoryTurns.size}/" +
+                "${historyBeforeBudget.turns.size} " +
+                "contextTruncated=${prepared.contextTruncated}"
+        )
+        val before = conversationHistory.snapshot()
         require(attachmentType == "image") { "AI_AUDIO_INPUT_DISABLED" }
         val image = requireCachedInput(path, "照片")
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
