@@ -1837,24 +1837,30 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           }
           nativeRequestMayBePending = false;
           cloudRequestMayBePending = false;
+          final failureCode = decoded.failureCode ?? 'REASONING_RESPONSE_REJECTED';
           final rejectionWrite = await reasoningLedger.recordTerminal(
             conversationId: conversationId,
             requestId: requestId,
             status: AssistantReasoningTurnStatus.rejected,
-            failureCode: decoded.failureCode ?? 'REASONING_RESPONSE_REJECTED',
+            failureCode: failureCode,
           );
           if (rejectionWrite != AssistantReasoningTurnTerminalWriteStatus.recorded &&
               rejectionWrite != AssistantReasoningTurnTerminalWriteStatus.alreadyRecorded) {
             throw StateError('REASONING_TURN_REJECTION_NOT_PERSISTED:$rejectionWrite');
           }
+          final recoverable =
+              ReasoningKnowledgeAnswerAdapter.isRecoverableFailureCode(failureCode);
           return _AssistantTurnResponse(
-            text: '本轮$modeLabel回复未通过结构化协议或证据引用校验，已拒绝并丢弃；'
-                '未写入成功历史。可以补充信息后重新发送。',
+            text: recoverable
+                ? '本轮$modeLabel回复未通过结构化协议或证据引用校验，已拒绝并丢弃；'
+                    '未写入成功历史。可以补充信息后重新发送。'
+                : '本轮$modeLabel回复触发内部协议绑定校验失败，已拒绝并丢弃；'
+                    '未写入成功历史。请重新开始对话或重启应用后再试。',
             knowledgeStatus: 'PROTOCOL_REJECTED',
             nativeInferenceStatus:
                 useCloudText ? AiTraceStatus.notStarted : AiTraceStatus.succeeded,
             protocolValidated: false,
-            protocolFailureCode: decoded.failureCode ?? 'REASONING_RESPONSE_REJECTED',
+            protocolFailureCode: failureCode,
             reasoningRequestId: requestId,
           );
         }
