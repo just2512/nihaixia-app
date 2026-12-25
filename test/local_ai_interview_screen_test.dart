@@ -8731,13 +8731,17 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       shortQuestion,
     );
     expect(visibleRows.where((row) => row['role'] == 'assistant'), hasLength(1));
-    expect(
-      store._messages.values
-          .expand((rows) => rows)
-          .where((row) => row['role'] == 'tool' &&
-              (row['content'] as String) == 'REASONING_TURN_FINALIZED'),
-      hasLength(1),
-    );
+    final toolRows = store._messages.values
+        .expand((rows) => rows)
+        .where((row) => row['role'] == 'tool')
+        .map((row) => row['content'] as String)
+        .toList(growable: false);
+    expect(toolRows, containsAll(<String>[
+      'REASONING_TURN_PENDING',
+      'REASONING_TURN_FINALIZED',
+    ]));
+    expect(toolRows, isNot(contains('REASONING_TURN_UNKNOWN')));
+    expect(toolRows, isNot(contains('REASONING_TURN_REJECTED')));
     expect(tester.takeException(), isNull);
   });
 
@@ -8786,4 +8790,103 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('S3 工具结果解释被 Native 明确拒绝时账本写 REJECTED 且不伪造 FINALIZED', (
+    tester,
+  ) async {
+    final store = _MemoryConversationStore();
+    final service = _InvalidToolReplyService();
+    final execution = DosageResultContextExecutor.executeWithSnapshot(
+      arguments: const {'value': '1', 'unit': '两', 'standard': 'han'},
+    );
+    final contextRef = AiContextResolver.buildDosageResultContextRef(
+      structuredSnapshot: execution.structuredSnapshot!,
+    ).toMetadata();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          conversationStore: store,
+          service: service,
+          imagePicker: _EmptyLocalAiImagePicker(),
+          initialMode: AssistantMode.tools,
+          contextualExplanationOnly: true,
+          contextRef: contextRef,
+          initialUserMessage: '请解释当前经方度量衡换算结果。',
+          autoSendInitialMessage: true,
+          contextualToolResult: execution.result,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (var attempt = 0;
+        attempt < 100 && service.structuredReasoningContexts.isEmpty;
+        attempt++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await tester.pumpAndSettle();
+
+    expect(service.sentTexts, hasLength(1));
+    expect(service.finalizedReasoningAnswers, isEmpty);
+    expect(service.rejectedReasoningRequestIds, hasLength(1));
+    final toolRows = store._messages.values
+        .expand((rows) => rows)
+        .where((row) => row['role'] == 'tool')
+        .toList(growable: false);
+    expect(
+      toolRows.where((row) => row['content'] == 'REASONING_TURN_FINALIZED'),
+      isEmpty,
+    );
+    expect(
+      toolRows.where((row) => row['content'] == 'REASONING_TURN_UNKNOWN'),
+      isEmpty,
+    );
+    final rejected = toolRows
+        .singleWhere((row) => row['content'] == 'REASONING_TURN_REJECTED');
+    final metadata =
+        jsonDecode(rejected['metadata'] as String) as Map<String, dynamic>;
+    expect(metadata['status'], 'REJECTED');
+    expect(metadata['failureCode'], 'REASONING_RESPONSE_INVALID_JSON');
+    expect(
+      store._messages.values
+          .expand((rows) => rows)
+          .where((row) => row['role'] == 'assistant'),
+      isEmpty,
+      reason: '结构化拒绝不得写入成功历史',
+    );
+    expect(find.textContaining('不是合法完整的 JSON'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+}
+
+
+/// Registers a real pending turn on the fake but returns a truncated JSON
+/// reply, so the adapter rejects it as REASONING_RESPONSE_INVALID_JSON.
+class _InvalidToolReplyService extends _TextSendService {
+  @override
+  Future<LocalAiReasoningPendingReply> _sendReasoningReply(
+    String text, {
+    required int conversationId,
+    required String requestId,
+    required String context,
+    required String reasoningContext,
+    String? traceId,
+    String? attachmentType,
+  }) async {
+    final pending = await super._sendReasoningReply(
+      text,
+      conversationId: conversationId,
+      requestId: requestId,
+      context: context,
+      reasoningContext: reasoningContext,
+      traceId: traceId,
+      attachmentType: attachmentType,
+    );
+    return LocalAiReasoningPendingReply(
+      requestId: pending.requestId,
+      reply: '{"schemaVersion":1,"requestId":"$requestId"',
+      backend: pending.backend,
+      traceId: pending.traceId,
+    );
+  }
 }
