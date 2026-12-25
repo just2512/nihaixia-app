@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../services/dosage_conversion_service.dart';
-import '../services/ai_context_prompt_builder.dart';
 import '../services/ai_context_resolver.dart';
 import '../services/context_resolution_gateway.dart';
 import '../services/dosage_result_context_executor.dart';
@@ -100,10 +99,10 @@ class _DosageConverterScreenState extends State<DosageConverterScreen> {
       await showContextualAiSheet(
         context: context,
         contextRef: contextRef,
-        initialPrompt: AiContextPromptBuilder.buildToolResult(
-          ref: contextRef,
-          structuredSnapshot: resolved.structuredSnapshot,
-        ),
+        initialUserMessage: '请解释当前经方度量衡换算结果：说明实际输入、换算结果、字段含义与适用边界；'
+            '不要重新换算，不得把单位换算结果说成推荐剂量。',
+        autoSendInitialMessage: true,
+        contextualToolResult: execution.result,
         initialMode: AssistantMode.tools,
         contextualTitle: '经方度量衡换算结果',
         contextualExplanationOnly: true,

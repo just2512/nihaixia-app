@@ -24,8 +24,11 @@ void main() {
 
       expect(presentation.resultContractErrors, isEmpty);
       expect(presentation.argumentErrors, isEmpty);
-      expect(presentation.responseText, contains('页面返回的本地计算结果'));
-      expect(presentation.responseText, contains('执行结果】\n'));
+      expect(presentation.responseText, '结果：页面返回的本地计算结果');
+      expect(presentation.responseText, isNot(contains('工具：')));
+      expect(presentation.responseText, isNot(contains('执行状态：')));
+      expect(presentation.responseText, isNot(contains('来源标识：')));
+      expect(presentation.responseText, isNot(contains('执行参数：')));
       expect(presentation.canInterpret, isTrue);
       expect(presentation.autoInterpret, isTrue);
       expect(presentation.canRetry, isFalse);
@@ -58,8 +61,10 @@ void main() {
       );
 
       expect(presentation.result.status, AssistantToolExecutionStatus.unknown);
-      expect(presentation.responseText, contains('MISSING'));
-      expect(presentation.responseText, contains('执行结果】\n'));
+      expect(presentation.responseText, contains('返回内容：MISSING'));
+      expect(presentation.responseText, isNot(contains('执行结果】')));
+      expect(presentation.responseText, isNot(contains('工具：')));
+      expect(presentation.responseText, isNot(contains('来源标识：')));
       expect(presentation.canInterpret, isFalse);
       expect(presentation.autoInterpret, isFalse);
     });
@@ -108,9 +113,9 @@ void main() {
       );
 
       expect(presentation.contractErrors, isEmpty);
-      expect(presentation.responseText, contains('五运六气推算执行结果'));
-      expect(presentation.responseText, contains('执行结果】\n'));
-      expect(presentation.responseText, contains('已由 App 本地引擎计算'));
+      expect(presentation.responseText, '结果：已由 App 本地引擎计算');
+      expect(presentation.responseText, isNot(contains('五运六气推算')));
+      expect(presentation.responseText, isNot(contains('执行结果】')));
       expect(presentation.canInterpret, isTrue);
       expect(presentation.autoInterpret, isFalse);
       expect(presentation.toolStatusForPersistence, result.statusLabel);
@@ -163,9 +168,12 @@ void main() {
       );
 
       expect(presentation.contractErrors, isEmpty);
-      expect(presentation.responseText, contains('工具：五运六气推算'));
+      expect(presentation.responseText, isNot(contains('工具：五运六气推算')));
       expect(presentation.responseText, isNot(contains('untrusted-executor-title')));
+      expect(presentation.responseText, isNot(contains('来源标识：')));
+      expect(presentation.responseText, isNot(contains('执行参数：')));
       expect(presentation.responseText, contains('UNKNOWN'));
+      expect(presentation.responseText, contains('不会自动重放'));
       expect(presentation.canInterpret, isFalse);
       expect(presentation.autoInterpret, isFalse);
       expect(presentation.toolStatusForPersistence, 'UNKNOWN');

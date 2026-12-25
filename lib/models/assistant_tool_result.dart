@@ -103,4 +103,37 @@ class AssistantToolResult {
     ];
     return lines.join('\n');
   }
+
+  /// User-visible result text: show actual output directly without internal
+  /// status labels, parameters, source identifiers, ledger data or repeated
+  /// tool names. Failure/cancel/unknown states keep only actionable guidance.
+  String toUserVisibleText() {
+    final dataLines = <String>[
+      for (final entry in values.entries)
+        '${entry.key}：${entry.value.isEmpty ? 'MISSING' : entry.value}',
+    ];
+    final notice = disclaimer?.trim() ?? '';
+    switch (status) {
+      case AssistantToolExecutionStatus.succeeded:
+        if (dataLines.isNotEmpty) return dataLines.join('\n');
+        return notice.isNotEmpty ? notice : '已完成。';
+      case AssistantToolExecutionStatus.cancelled:
+        return notice.isNotEmpty ? notice : '已取消，未执行。';
+      case AssistantToolExecutionStatus.failed:
+      case AssistantToolExecutionStatus.noResult:
+      case AssistantToolExecutionStatus.unknown:
+        final lines = <String>[
+          ...dataLines,
+          if (notice.isNotEmpty) notice,
+        ];
+        if (lines.isNotEmpty) return lines.join('\n');
+        return switch (status) {
+          AssistantToolExecutionStatus.failed => '执行未完成，请检查输入后重试。',
+          AssistantToolExecutionStatus.noResult => '未返回可用结果。',
+          AssistantToolExecutionStatus.unknown => '执行状态未知，不会自动重试。',
+          AssistantToolExecutionStatus.cancelled => '已取消，未执行。',
+          AssistantToolExecutionStatus.succeeded => '已完成。',
+        };
+    }
+  }
 }

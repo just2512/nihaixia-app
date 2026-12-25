@@ -62,8 +62,13 @@ void main() {
 
       expect(result.allStepsSucceeded, isTrue);
       expect(result.steps, hasLength(2));
-      expect(result.responseText, contains('玉匣灵兆执行结果'));
-      expect(result.responseText, contains('${tools.last.title}执行结果'));
+      expect(result.responseText, contains('原文：面热民俗条目'));
+      expect(result.responseText, contains('签号：第八签'));
+      expect(result.responseText, contains('签文：原始签文'));
+      expect(result.responseText, isNot(contains('执行结果')));
+      expect(result.responseText, isNot(contains('执行状态：')));
+      expect(result.responseText, isNot(contains('来源标识：')));
+      expect(result.responseText, isNot(contains('untrusted')));
       expect(result.sourceIds, [
         'local-knowledge:yuxiaji',
         'local-knowledge:sanshan',
@@ -135,9 +140,11 @@ void main() {
       expect(result.steps.first.result?.status, AssistantToolExecutionStatus.unknown);
       expect(result.steps.last.executed, isFalse);
       expect(result.responseText, contains('UNKNOWN'));
-      expect(result.steps.last.toolId, 'sanshan_lingqian');
-      expect(result.responseText, contains('三山国王灵签'));
+      expect(result.responseText, contains('不会自动重放'));
+      expect(result.responseText, isNot(contains('三山国王灵签')));
+      expect(result.responseText, isNot(contains('工具：')));
       expect(result.responseText, contains('未执行'));
+      expect(result.steps.last.toolId, 'sanshan_lingqian');
       expect(result.canInterpret, isFalse);
       expect(result.autoInterpret, isFalse);
     });
@@ -175,7 +182,8 @@ void main() {
       );
 
       expect(result.contractErrors, isNotEmpty);
-      expect(result.responseText, contains('结果不展示'));
+      expect(result.responseText, contains('未通过完整性校验'));
+      expect(result.responseText, isNot(contains('结果不展示')));
       expect(result.responseText, isNot(contains('不应展示')));
       expect(result.canInterpret, isFalse);
       expect(result.autoInterpret, isFalse);
