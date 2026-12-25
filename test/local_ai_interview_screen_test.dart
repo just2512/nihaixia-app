@@ -48,6 +48,8 @@ import 'package:nihaisha_app/services/xiaoliuren_tool_executor.dart';
 import 'package:nihaisha_app/services/yunqi_tool_executor.dart';
 import 'package:nihaisha_app/services/yijing_tool_executor.dart';
 import 'package:nihaisha_app/services/dosage_tool_executor.dart';
+import 'package:nihaisha_app/services/dosage_result_context_executor.dart';
+import 'package:nihaisha_app/services/ai_context_resolver.dart';
 import 'package:nihaisha_app/services/guansha_tool_executor.dart';
 import 'package:nihaisha_app/services/shousheng_debt_tool_executor.dart';
 import 'package:nihaisha_app/services/ziwuliuzhu_tool_executor.dart';
@@ -8640,5 +8642,148 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('S3 经方度量衡上下文以 executionResults 提交而不是整段快照 userText', (
+    tester,
+  ) async {
+    final store = _MemoryConversationStore();
+    final service = _TextSendService();
+    final execution = DosageResultContextExecutor.executeWithSnapshot(
+      arguments: const {'value': '1', 'unit': '两', 'standard': 'han'},
+    );
+    expect(execution.succeeded, isTrue);
+    final snapshotId =
+        execution.structuredSnapshot!['snapshotId']! as String;
+    final contextRef = AiContextResolver.buildDosageResultContextRef(
+      structuredSnapshot: execution.structuredSnapshot!,
+    ).toMetadata();
+    const shortQuestion = '请解释当前经方度量衡换算结果：说明实际输入、换算结果、字段含义与适用边界；'
+        '不要重新换算，不得把单位换算结果说成推荐剂量。';
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          conversationStore: store,
+          service: service,
+          imagePicker: _EmptyLocalAiImagePicker(),
+          initialMode: AssistantMode.tools,
+          contextualExplanationOnly: true,
+          contextRef: contextRef,
+          initialUserMessage: shortQuestion,
+          autoSendInitialMessage: true,
+          contextualToolResult: execution.result,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (var attempt = 0; attempt < 100 && service.sentTexts.isEmpty; attempt++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await tester.pumpAndSettle();
+
+    expect(service.sentTexts, hasLength(1));
+    final sentText = service.sentTexts.single;
+    expect(sentText, shortQuestion);
+    expect(sentText.length, lessThan(200));
+    expect(sentText, isNot(contains('【当前工具结果情境】')));
+    expect(sentText, isNot(contains('15.625')));
+    expect(sentText, isNot(contains(snapshotId)));
+
+    final envelope = jsonDecode(
+      service.structuredReasoningContexts.single
+          .split('\n')
+          .skip(1)
+          .join('\n'),
+    ) as Map<String, dynamic>;
+    expect(envelope['mode'], 'tools');
+    expect(envelope['actionCapabilityAllowlist'], isEmpty);
+    final executionResults =
+        (envelope['executionResults'] as List).cast<Map<String, dynamic>>();
+    expect(executionResults, hasLength(1));
+    expect(executionResults.single['capabilityId'], 'dosage');
+    expect(executionResults.single['status'], 'SUCCEEDED');
+    expect(executionResults.single['actualArguments'], const {
+      'value': '1',
+      'unit': '两',
+      'standard': 'han',
+    });
+    final resultValues =
+        executionResults.single['resultValues'] as Map<String, dynamic>;
+    expect(resultValues['换算结果'], '15.625');
+    expect(resultValues['目标单位'], '克');
+    final evidenceId = 'tool-result-contextual-$snapshotId';
+    final rankedEvidence =
+        (envelope['rankedEvidence'] as List).cast<Map<String, dynamic>>();
+    expect(
+      rankedEvidence.map((item) => item['evidenceId']),
+      contains(evidenceId),
+    );
+    expect(envelope['knownEvidenceIds'], contains(evidenceId));
+
+    expect(service.finalizedReasoningAnswers, hasLength(1));
+    expect(service.rejectedReasoningRequestIds, isEmpty);
+    final visibleRows = store._messages.values
+        .expand((rows) => rows)
+        .where((row) => row['role'] == 'user' || row['role'] == 'assistant')
+        .toList(growable: false);
+    expect(
+      visibleRows.where((row) => row['role'] == 'user').single['content'],
+      shortQuestion,
+    );
+    expect(visibleRows.where((row) => row['role'] == 'assistant'), hasLength(1));
+    expect(
+      store._messages.values
+          .expand((rows) => rows)
+          .where((row) => row['role'] == 'tool' &&
+              (row['content'] as String) == 'REASONING_TURN_FINALIZED'),
+      hasLength(1),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('S3 工具结果状态非成功时 fail-closed 不发送 Native', (tester) async {
+    final store = _MemoryConversationStore();
+    final service = _TextSendService();
+    final execution = DosageResultContextExecutor.executeWithSnapshot(
+      arguments: const {'value': '1', 'unit': '两', 'standard': 'han'},
+    );
+    final contextRef = AiContextResolver.buildDosageResultContextRef(
+      structuredSnapshot: execution.structuredSnapshot!,
+    ).toMetadata();
+    final failedResult = AssistantToolResult(
+      toolId: 'dosage',
+      title: execution.result.title,
+      values: execution.result.values,
+      sourceIds: execution.result.sourceIds,
+      arguments: execution.result.arguments,
+      status: AssistantToolExecutionStatus.unknown,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          conversationStore: store,
+          service: service,
+          imagePicker: _EmptyLocalAiImagePicker(),
+          initialMode: AssistantMode.tools,
+          contextualExplanationOnly: true,
+          contextRef: contextRef,
+          initialUserMessage: '请解释当前经方度量衡换算结果。',
+          autoSendInitialMessage: true,
+          contextualToolResult: failedResult,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(service.sentTexts, isEmpty);
+    expect(service.structuredReasoningContexts, isEmpty);
+    expect(
+      find.textContaining('工具结果状态不是成功或缺少来源标识'),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
 }

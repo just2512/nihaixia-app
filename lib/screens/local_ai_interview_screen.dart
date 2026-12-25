@@ -210,6 +210,7 @@ class LocalAiInterviewScreen extends StatefulWidget {
     this.initialUserMessage,
     this.autoSendInitialMessage = false,
     this.resolveContextualKnowledgeEntry = false,
+    this.contextualToolResult,
   }) : assert(
           !autoSendInitialMessage ||
               (initialUserMessage != null && initialUserMessage != ''),
@@ -276,6 +277,12 @@ class LocalAiInterviewScreen extends StatefulWidget {
   final ScrollController? sheetScrollController;
   /// Prevents an anchored result/excerpt from being treated as a new tool request.
   final bool contextualExplanationOnly;
+
+  /// Validated App tool result anchored to this contextual sheet (for example
+  /// the dosage unit-conversion result). It is projected into request-local
+  /// executionResults with an identity-only evidence pointer and is never
+  /// serialized into the user-visible prompt text.
+  final AssistantToolResult? contextualToolResult;
 
   /// Injectable recorder for deterministic per-turn TRACE tests.
   @visibleForTesting
@@ -8897,6 +8904,26 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     );
   }
 
+  /// Projects the anchored contextual tool result into a request-local
+  /// execution result. Only a complete SUCCEEDED result with source IDs is
+  /// eligible; the caller fails closed otherwise instead of sending the raw
+  /// snapshot text as user text.
+  List<ReasoningExecutionResult> _contextualToolResultExecutionResults() {
+    final result = widget.contextualToolResult;
+    if (result == null) return const [];
+    final snapshotId = widget.contextRef['snapshotId']?.trim() ?? '';
+    final invocationId = snapshotId.isNotEmpty
+        ? 'contextual-$snapshotId'
+        : 'contextual-tool-result';
+    final projected = ToolResultReasoningProjection.tryProject(
+      result: result,
+      invocationId: invocationId,
+    );
+    return projected == null
+        ? const <ReasoningExecutionResult>[]
+        : <ReasoningExecutionResult>[projected];
+  }
+
   Future<void> _send() async {
     if (_modelControlBusy) {
       if (mounted) {
@@ -8935,6 +8962,20 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         (_statusUnknown && !cloudMediaAttachmentReady) ||
         (!_textRuntimeReady && !cloudMediaAttachmentReady) ||
         (text.isEmpty && imagePath == null)) {
+      return;
+    }
+
+    // The anchored contextual tool result travels only as request-local
+    // executionResults. A non-success or source-less result cannot be
+    // projected and must not fall back to sending the raw snapshot text.
+    final contextualExecutionResults = _contextualToolResultExecutionResults();
+    if (widget.contextualToolResult != null &&
+        contextualExecutionResults.isEmpty) {
+      if (mounted) {
+        setState(
+          () => _error = '工具结果状态不是成功或缺少来源标识，未提交 AI 解释。',
+        );
+      }
       return;
     }
 
@@ -10788,6 +10829,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             ? ReasoningAttachmentType.image
             : null,
         cloudMediaTaskSelected: cloudMediaTaskSelected,
+        executionResults: contextualExecutionResults,
       );
       final reply = turnResponse.text;
       cloudInferenceReturned = cloudRemoteTurn;

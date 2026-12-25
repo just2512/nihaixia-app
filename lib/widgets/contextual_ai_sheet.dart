@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/assistant_conversation_store.dart';
 import '../models/ai_context_ref.dart';
+import '../models/assistant_tool_result.dart';
 import '../screens/assistant_tool_router.dart';
 import '../screens/local_ai_interview_screen.dart';
 import '../utils/fold_aware_routes.dart';
@@ -127,6 +128,7 @@ Future<void> showContextualAiSheet({
   required AssistantMode initialMode,
   String? contextualTitle,
   bool contextualExplanationOnly = true,
+  AssistantToolResult? contextualToolResult,
 }) {
   final restoredContextRef = AiContextRef.fromMetadata(contextRef.toMetadata());
   final normalizedRef = restoredContextRef?.toMetadata() ?? const <String, String>{};
@@ -148,6 +150,7 @@ Future<void> showContextualAiSheet({
         initialMode: initialMode,
         contextualTitle: contextualTitle,
         contextualExplanationOnly: contextualExplanationOnly,
+        contextualToolResult: contextualToolResult,
         conversationStore:
             ContextualAiConversationStoreScope.maybeOf(context),
         contextRef: normalizedRef,

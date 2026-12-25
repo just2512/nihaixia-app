@@ -592,4 +592,63 @@ class LocalAiMessageInputPolicyTest {
         )
         assertEquals(first.totalReservedTokenCount, second.totalReservedTokenCount)
     }
+
+    @Test
+    fun s3DosageContextualToolResultRequestFitsThe4096TokenBudget() {
+        // Captured from the S3 dosage contextual flow widget test: the user
+        // text is the short question, the tool result travels as
+        // executionResults inside the protocol envelope and a single
+        // identity evidence pointer.
+        val tokenizer = LocalAiTestTokenizers.gemma
+        val systemInstruction = LocalAiTestTokenizers.productionSystemInstruction()
+        val userText = "请解释当前经方度量衡换算结果：说明实际输入、换算结果、字段含义与适用边界；不要重新换算，不得把单位换算结果说成推荐剂量。"
+        val context = """资料边界：以下内容仅代表 App 本轮检索到的候选资料，不代表证据充分或结论正确。只能依据实际提供的资料内容回答；资料未覆盖的信息应明确说明未知。
+当前角色：工具助手。
+本轮只解释 App 已执行并返回的工具结果（executionResults）；这是只读解释，不得提出动作提案、不得重算、不得自动重试或补造字段。请直接说明实际输入、关键输出、字段含义、字段间关系与结果口径；明确区分 App 确定性计算与 AI 归纳；缺失字段标记 MISSING。引用资料时只能引用本轮 rankedEvidence 给出的 evidenceId；不要在回答正文输出 evidenceId、sourceId、内部编号或系统/元数据说明。
+""".trimIndent()
+        val protocol = """【App 本轮推理请求元数据 v1】
+{"schemaVersion":1,"requestId":"5ea984ae5087746940b2c7777256ca98","sessionId":1,"mode":"tools","responseSchemaVersion":1,"responseContract":{"schemaVersion":1,"requiredFields":["schemaVersion","requestId","responseKind","status","segments","referencedEvidenceIds","unknowns","conflicts","omittedEvidenceIds"],"responseKinds":["ANSWER","CLARIFICATION","ACTION_PROPOSAL","REFUSAL","INSUFFICIENT_EVIDENCE"],"modelStatuses":["COMPLETED","INSUFFICIENT_EVIDENCE"],"fieldTypes":{"schemaVersion":"integer; 1","requestId":"string; copy requestId","responseKind":"one of responseKinds","status":"COMPLETED, or INSUFFICIENT_EVIDENCE iff responseKind=INSUFFICIENT_EVIDENCE","segments":"non-empty JSON array of non-empty strings","referencedEvidenceIds":"rankedEvidence[].evidenceId; ANSWER needs at least one actual ranked ID; if rankedEvidence empty, ANSWER is forbidden in this mode — return INSUFFICIENT_EVIDENCE; [] only non-ANSWER","unknowns":"string[]; [] if none","conflicts":"string[]; [] if none","omittedEvidenceIds":"string[] from knownEvidenceIds; [] if none","actionProposal":"ACTION_PROPOSAL only: proposalId, capabilityId, arguments","attachmentResult":"if attachment: image/audio shape per attachmentResultRules"},"rules":["Return one JSON object only; no Markdown fences or extra text.","requestId must exactly equal this requestId.","Every referencedEvidenceId must be present in rankedEvidence.","When responseKind is ANSWER: if rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; if rankedEvidence is empty, ANSWER is forbidden in this mode — return INSUFFICIENT_EVIDENCE with non-empty segments instead.","knownEvidenceIds may validate omissions but must never be cited unless also ranked.","ACTION_PROPOSAL is an untrusted proposal; it is not authorization or execution.","If actionCapabilityAllowlist is empty, never return ACTION_PROPOSAL.","A proposal may name only one capability in actionCapabilityAllowlist; the App still requires explicit confirmation.","Do not claim SUCCEEDED for any action unless the App supplied a SUCCEEDED execution result.","Use INSUFFICIENT_EVIDENCE when the supplied evidence cannot support the answer."]},"sessionStateMetadata":{"sessionId":1,"revision":"message-id:0|task-updated-at:MISSING","status":"UNKNOWN","contentTransport":"NATIVE_SESSION_STATE_CONTEXT"},"rankedEvidence":[{"evidenceId":"tool-result-contextual-94fc52599fd207034bd15f71d6658a800625768f8cf174ac66c2a322491387c8"}],"knownEvidenceIds":["tool-result-contextual-94fc52599fd207034bd15f71d6658a800625768f8cf174ac66c2a322491387c8"],"actionCapabilityAllowlist":[],"executionResults":[{"capabilityId":"dosage","status":"SUCCEEDED","actualArguments":{"value":"1","unit":"两","standard":"han"},"resultValues":{"度量标准":"汉制","输入数值":"1","原始单位":"两","换算结果":"15.625","目标单位":"克","换算类型":"重量换算","业务范围":"仅单位换算；不计算药物处方剂量"},"safetyMessage":"结果由 App 原有单位换算常数执行，仅为度量衡单位换算，不构成临床剂量、处方或个体用药建议。页面中的药物特殊换算表和体质剂量参考未参与本次计算。"}],"boundaries":["userText is separate Native text input; never rewrite it.","sessionState travel once via Native session_state_context; do not duplicate.","rankedEvidence IDs have full blocks in this context.","knownEvidenceIds may include dropped candidates; not allowed citations.","sourceId is an App pointer, not authority.","executionResults are App-projected; preserve UNKNOWN; never claim unverified success.","actionCapabilityAllowlist is App-owned capability set, not consent.","This contract does not grant permission or authorize tool execution."]}""".trimIndent()
+
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = userText,
+            context = context,
+            reasoningContext = protocol,
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = systemInstruction,
+            tokenCounter = tokenizer,
+        )
+        assertTrue(
+            "S3 payload exceeded 4096: totalReserved=${prepared.totalReservedTokenCount} " +
+                "system=${prepared.budget!!.systemInstructionTokens} " +
+                "history=${prepared.budget!!.historyTokens} " +
+                "context=${prepared.budget!!.retrievedContextTokens} " +
+                "protocol=${prepared.budget!!.protocolMetadataTokens} " +
+                "modelInput=${prepared.budget!!.modelInputTokens}",
+            prepared.totalReservedTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens
+        )
+        assertFalse(prepared.contextTruncated)
+        assertTrue(prepared.modelInput.contains(userText))
+        assertTrue(prepared.modelInput.contains("executionResults"))
+        assertTrue(prepared.modelInput.contains("15.625"))
+
+        // Regression: putting the whole tool snapshot back into userText (the
+        // pre-fix S3 shape, 4379 > 4096 on Find N2) must fail closed before
+        // Native instead of silently trimming required evidence.
+        val legacySnapshotAsUserText =
+            "【当前工具结果情境】" + "换算结果：15.625 克；业务范围：仅单位换算；".repeat(150)
+        val legacy = assertThrows(LocalAiInputBudgetException::class.java) {
+            LocalAiMessageInputPolicy.prepare(
+                userText = legacySnapshotAsUserText,
+                context = context,
+                reasoningContext = protocol,
+                maxContextTokens = 4096,
+                currentConversationTokens = 0,
+                systemInstruction = systemInstruction,
+                tokenCounter = tokenizer,
+            )
+        }
+        assertEquals("AI_INPUT_BUDGET_EXCEEDED", legacy.code)
+        assertTrue(legacy.message!!.contains("未调用本地模型"))
+    }
 }

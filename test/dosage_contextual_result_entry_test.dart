@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:nihaisha_app/models/ai_context_ref.dart';
+import 'package:nihaisha_app/models/assistant_tool_result.dart';
 import 'package:nihaisha_app/screens/assistant_tool_router.dart';
 import 'package:nihaisha_app/screens/dosage_converter_screen.dart';
 import 'package:nihaisha_app/screens/local_ai_interview_screen.dart';
@@ -245,9 +246,28 @@ void main() {
         expect(widget.contextRef['moduleId'], 'dosage');
         expect(widget.contextRef['snapshotId'], hasLength(64));
         expect(widget.contextRef['sourceId'], DosageToolExecutor.sourceId);
-        expect(widget.initialPrompt, contains('15.625'));
-        expect(widget.initialPrompt, contains('不得把单位换算结果说成推荐剂量'));
-        expect(widget.initialPrompt, isNot(contains('小孩：半钱')));
+        // The full conversion snapshot is carried as a validated tool result,
+        // never prefilled as the user-visible prompt text.
+        expect(widget.initialPrompt, isNull);
+        expect(widget.autoSendInitialMessage, isTrue);
+        expect(widget.initialUserMessage, contains('不得把单位换算结果说成推荐剂量'));
+        expect(widget.initialUserMessage, isNot(contains('15.625')));
+        final toolResult = widget.contextualToolResult;
+        expect(toolResult, isNotNull);
+        expect(toolResult!.toolId, 'dosage');
+        expect(toolResult.status, AssistantToolExecutionStatus.succeeded);
+        expect(toolResult.values['换算结果'], '15.625');
+        expect(toolResult.values['目标单位'], '克');
+        expect(toolResult.arguments, const {
+          'value': '1',
+          'unit': '两',
+          'standard': 'han',
+        });
+        expect(toolResult.sourceIds, [
+          DosageToolExecutor.sourceId,
+          DosageToolExecutor.factorsSourceId,
+        ]);
+        expect(toolResult.values.toString(), isNot(contains('小孩：半钱')));
         expect(tester.takeException(), isNull);
 
         Navigator.of(tester.element(assistant), rootNavigator: true).pop();
