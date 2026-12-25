@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
@@ -19,6 +20,7 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.ModelInfo
@@ -150,6 +152,25 @@ class MainActivity : FlutterActivity() {
             return null
         }
         return conversationId
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Debug/local-only measurement switch. Must run before any LiteRT-LM
+        // Engine.initialize(); default is off and Release/CI cannot enable it.
+        if (LocalAiBenchmarkPolicy.shouldEnable(
+                debuggableBuild = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
+                requested = resources.getBoolean(R.bool.local_ai_benchmark_enabled)
+            )
+        ) {
+            enableLocalAiBenchmark()
+        }
+    }
+
+    @OptIn(ExperimentalApi::class)
+    private fun enableLocalAiBenchmark() {
+        ExperimentalFlags.enableBenchmark = true
+        LocalAiBenchmarkRuntime.markEnabled()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -1255,7 +1276,7 @@ class MainActivity : FlutterActivity() {
                     cacheDir = cachePath
                 )
             )
-            candidate.initialize()
+            initializeEngine(candidate, "cpu")
             loadedEngine = candidate
             activeBackend = "cpu"
             backendFallbackReason = null
@@ -1279,7 +1300,7 @@ class MainActivity : FlutterActivity() {
                         cacheDir = cachePath
                     )
                 )
-                candidate.initialize()
+                initializeEngine(candidate, "gpu")
                 loadedEngine = candidate
                 activeBackend = "gpu"
                 backendFallbackReason = null
@@ -1298,7 +1319,7 @@ class MainActivity : FlutterActivity() {
                     )
                 )
                 try {
-                    candidate.initialize()
+                    initializeEngine(candidate, "cpu")
                     loadedEngine = candidate
                     activeBackend = "cpu"
                     backendFallbackReason =
@@ -1430,7 +1451,8 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun recreateCurrentConversationFromHistory() {
+    private fun recreateCurrentConversationFromHistory(trigger: String) {
+        val rebuildStarted = System.nanoTime()
         aiModelAccessGate.requireAccess()
         val engine = aiEngine ?: throw IllegalStateException("本地模型引擎不可用")
         val previousConversation = aiConversation
@@ -1451,6 +1473,11 @@ class MainActivity : FlutterActivity() {
             val replacement = createConversationWithHistory(engine)
             aiConversation = replacement
             observeConversationTokenCount(replacement)
+            LocalAiBenchmarkRuntime.log(
+                "conversation_rebuild",
+                "trigger" to trigger,
+                "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(rebuildStarted)
+            )
         } catch (error: Exception) {
             try {
                 releaseRuntimePreservingConversationState()
@@ -1473,7 +1500,7 @@ class MainActivity : FlutterActivity() {
         ) {
             return
         }
-        recreateCurrentConversationFromHistory()
+        recreateCurrentConversationFromHistory("ephemeral_cleanup")
     }
 
     private var localAiTokenCounter: LocalAiTokenCounter? = null
@@ -1570,7 +1597,7 @@ class MainActivity : FlutterActivity() {
         )
         if (prepared.keptHistoryTurns.size < historyBeforeBudget.turns.size) {
             conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
-            recreateCurrentConversationFromHistory()
+            recreateCurrentConversationFromHistory("budget_history_eviction")
         }
         android.util.Log.i(
             "LocalAiContextTokens",
@@ -1589,18 +1616,27 @@ class MainActivity : FlutterActivity() {
         // This structured request is ephemeral in the live KV cache. Mark
         // before inference so a failed first-turn retry is also cleaned later.
         conversationContainsEphemeralContext = true
+        val nativeSendStarted = System.nanoTime()
         val rawReply = try {
             sendWithFirstTurnGpuFallback(
                 userMessageText = text,
                 commitToHistory = false,
                 preserveRawReply = true
             ) { conversation ->
+                val sendStarted = System.nanoTime()
                 val rawReply = conversation.sendMessage(
                     prepared.modelInput,
                     responseFormat = ResponseFormat.json(
                         StructuredReasoningResponseSchemaPolicy.schemaFor(requestId)
                     )
                 ).toString()
+                val sendMs = LocalAiBenchmarkRuntime.elapsedMs(sendStarted)
+                LocalAiBenchmarkRuntime.log(
+                    "native_send",
+                    "requestId" to requestId,
+                    "attachment" to false,
+                    "durationMs" to sendMs
+                )
                 val benchmarkResult = runCatching {
                     conversation.getBenchmarkInfo()
                 }
@@ -1608,11 +1644,14 @@ class MainActivity : FlutterActivity() {
                 if (benchmark != null) {
                     android.util.Log.i(
                         "LocalAiContextTokens",
-                        "reasoning_actual prefillTokens=${benchmark.lastPrefillTokenCount} " +
-                            "decodeTokens=${benchmark.lastDecodeTokenCount} " +
+                        "reasoning_actual requestId=$requestId " +
+                            "initSeconds=${benchmark.initTimeInSecond} " +
                             "ttftSeconds=${benchmark.timeToFirstTokenInSecond} " +
+                            "prefillTokens=${benchmark.lastPrefillTokenCount} " +
+                            "decodeTokens=${benchmark.lastDecodeTokenCount} " +
                             "prefillTps=${benchmark.lastPrefillTokensPerSecond} " +
                             "decodeTps=${benchmark.lastDecodeTokensPerSecond} " +
+                            "sendMs=$sendMs " +
                             "inputTokens=${prepared.inputTokenCount} " +
                             "totalReserved=${prepared.totalReservedTokenCount} " +
                             "backend=$activeBackend"
@@ -1631,13 +1670,19 @@ class MainActivity : FlutterActivity() {
             conversationContainsEphemeralContext = true
             throw error
         }
+        LocalAiBenchmarkRuntime.log(
+            "native_send_total",
+            "requestId" to requestId,
+            "attachment" to false,
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(nativeSendStarted)
+        )
         check(conversationHistory.snapshot() == before) {
             "REASONING_PENDING_MUTATED_COMPLETED_HISTORY"
         }
         // LiteRT-LM's live KV cache contains the raw JSON after generation.
         // Rebuild it from the old successful transcript before exposing the
         // pending response to Dart, so the raw envelope cannot leak into turn N+1.
-        recreateCurrentConversationFromHistory()
+        recreateCurrentConversationFromHistory("post_send_cleanup")
         pendingTurnHolder.setPendingTurn(
             LocalAiReasoningTurnPolicy.createPendingTurn(
                 requestId = requestId,
@@ -1687,7 +1732,7 @@ class MainActivity : FlutterActivity() {
         )
         if (prepared.keptHistoryTurns.size < historyBeforeBudget.turns.size) {
             conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
-            recreateCurrentConversationFromHistory()
+            recreateCurrentConversationFromHistory("attachment_budget_history_eviction")
         }
         android.util.Log.i(
             "LocalAiContextTokens",
@@ -1714,13 +1759,15 @@ class MainActivity : FlutterActivity() {
         val attachmentLabel = "照片"
         val historyUserText = "【此前发送过" + attachmentLabel + "附件】\n" + text
         conversationContainsEphemeralContext = true
+        val nativeSendStarted = System.nanoTime()
         val rawReply = try {
             sendWithFirstTurnGpuFallback(
                 userMessageText = historyUserText,
                 commitToHistory = false,
                 preserveRawReply = true
             ) { conversation ->
-                conversation.sendMessage(
+                val sendStarted = System.nanoTime()
+                val rawReply = conversation.sendMessage(
                     contents,
                     responseFormat = ResponseFormat.json(
                         StructuredReasoningResponseSchemaPolicy.schemaFor(
@@ -1729,16 +1776,29 @@ class MainActivity : FlutterActivity() {
                         )
                     )
                 ).toString()
+                LocalAiBenchmarkRuntime.log(
+                    "native_send",
+                    "requestId" to requestId,
+                    "attachment" to true,
+                    "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(sendStarted)
+                )
+                rawReply
             }
         } catch (error: Exception) {
             conversationContainsEphemeralContext = true
             throw error
         }
+        LocalAiBenchmarkRuntime.log(
+            "native_send_total",
+            "requestId" to requestId,
+            "attachment" to true,
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(nativeSendStarted)
+        )
         check(conversationHistory.snapshot() == before) {
             "REASONING_PENDING_MUTATED_COMPLETED_HISTORY"
         }
         // Binary attachment bytes and the raw structured envelope never enter the replay transcript.
-        recreateCurrentConversationFromHistory()
+        recreateCurrentConversationFromHistory("attachment_post_send_cleanup")
         pendingTurnHolder.setPendingTurn(
             LocalAiReasoningTurnPolicy.createPendingTurn(
                 requestId = requestId,
@@ -1787,8 +1847,9 @@ class MainActivity : FlutterActivity() {
         }
 
         conversationHistory.appendSuccessfulTurn(pending.userText, normalizedAnswer)
+        val finalizeRebuildStarted = System.nanoTime()
         try {
-            recreateCurrentConversationFromHistory()
+            recreateCurrentConversationFromHistory("finalize_commit")
         } catch (error: Exception) {
             conversationHistory.restore(pending.previousHistory)
             pendingTurnHolder.completePendingTurn(
@@ -1801,6 +1862,11 @@ class MainActivity : FlutterActivity() {
                 error
             )
         }
+        LocalAiBenchmarkRuntime.log(
+            "finalize_rebuild",
+            "requestId" to requestId,
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(finalizeRebuildStarted)
+        )
         val photoAttachmentMarker = "【此前发送过照片附件】"
         val audioAttachmentMarker = "【此前发送过录音附件】"
         when {
@@ -1986,6 +2052,17 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun initializeEngine(engine: Engine, backend: String, recovery: Boolean = false) {
+        val started = System.nanoTime()
+        engine.initialize()
+        LocalAiBenchmarkRuntime.log(
+            "engine_init",
+            "backend" to backend,
+            "recovery" to recovery,
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(started)
+        )
+    }
+
     private fun createConversationWithHistory(engine: Engine): Conversation {
         aiModelAccessGate.requireAccess()
         val historySnapshot = conversationHistory.snapshot()
@@ -1997,6 +2074,7 @@ class MainActivity : FlutterActivity() {
                 LocalAiTranscriptRole.MODEL -> Message.model(transcriptMessage.text)
             }
         }
+        val createStarted = System.nanoTime()
         val conversation = engine.createConversation(
             ConversationConfig(
                 systemInstruction = Contents.of(
@@ -2008,6 +2086,10 @@ class MainActivity : FlutterActivity() {
                 initialMessages = initialMessages,
                 enableResponseFormat = true
             )
+        )
+        LocalAiBenchmarkRuntime.log(
+            "conversation_create",
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(createStarted)
         )
         // The replacement contains only the clean bounded transcript.
         conversationContainsEphemeralContext = false
@@ -2064,7 +2146,7 @@ class MainActivity : FlutterActivity() {
         )
 
         try {
-            cpuEngine.initialize()
+            initializeEngine(cpuEngine, "cpu", recovery = true)
         } catch (error: Exception) {
             // LiteRT-LM forbids closing an Engine whose initialize() failed.
             error.addSuppressed(originalError)
