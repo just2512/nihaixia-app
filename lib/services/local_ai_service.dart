@@ -41,6 +41,23 @@ String? aiAccessFailureMessage(PlatformException error) {
   }
 }
 
+/// Native exact-tokenizer input-budget rejections. Every code is raised by the
+/// Native pre-send budget gate before any LiteRT-LM Conversation is touched,
+/// so the request is definitively REJECTED with the original code and must
+/// never be recorded as an execution-state UNKNOWN.
+const Set<String> localAiInputBudgetRejectionCodes = {
+  'AI_INPUT_BUDGET_EXCEEDED',
+  'AI_INPUT_BUDGET_REQUIRED_EVIDENCE_EXCEEDED',
+  'AI_INPUT_BUDGET_TOKENIZER_UNAVAILABLE',
+  'AI_INPUT_BUDGET_USER_TEXT_EMPTY',
+  'AI_INPUT_BUDGET_LIMIT_INVALID',
+};
+
+/// Whether [error] is a definitive Native pre-dispatch input-budget rejection.
+bool isLocalAiInputBudgetRejection(Object error) =>
+    error is PlatformException &&
+    localAiInputBudgetRejectionCodes.contains(error.code);
+
 /// Sole owner of the Android Local AI MethodChannel for E4B and task-specific
 /// runtimes such as Local Embedding. Typed wrappers keep platform calls out
 /// of feature adapters and importer/repository services.

@@ -1578,6 +1578,7 @@ class MainActivity : FlutterActivity() {
                 "reasoning_budget observed=$observedTokensBeforeBudget " +
                     "historyKept=${prepared.keptHistoryTurns.size}/" +
                     "${historyBeforeBudget.turns.size} " +
+                    "historyBudgetEvicted=${historyBeforeBudget.budgetEvictedTurnCount} " +
                     "contextChars=${context.take(LocalAiMessageInputPolicy.legacyRetrievedContextCharacters).length}",
                 prepared
             )
@@ -1693,7 +1694,8 @@ class MainActivity : FlutterActivity() {
             reasoningBudgetLog(
                 "attachment_budget observed=$observedTokensBeforeBudget " +
                     "historyKept=${prepared.keptHistoryTurns.size}/" +
-                    "${historyBeforeBudget.turns.size}",
+                    "${historyBeforeBudget.turns.size} " +
+                    "historyBudgetEvicted=${historyBeforeBudget.budgetEvictedTurnCount}",
                 prepared
             )
         )

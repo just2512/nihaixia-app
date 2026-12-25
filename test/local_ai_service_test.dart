@@ -15,6 +15,41 @@ void main() {
     messenger.setMockMethodCallHandler(channel, null);
   });
 
+  test('classifies Native pre-dispatch input-budget rejections as definitive REJECTED', () {
+    expect(
+      localAiInputBudgetRejectionCodes,
+      const {
+        'AI_INPUT_BUDGET_EXCEEDED',
+        'AI_INPUT_BUDGET_REQUIRED_EVIDENCE_EXCEEDED',
+        'AI_INPUT_BUDGET_TOKENIZER_UNAVAILABLE',
+        'AI_INPUT_BUDGET_USER_TEXT_EMPTY',
+        'AI_INPUT_BUDGET_LIMIT_INVALID',
+      },
+    );
+    for (final code in localAiInputBudgetRejectionCodes) {
+      expect(
+        isLocalAiInputBudgetRejection(
+          PlatformException(code: code, message: '未调用本地模型'),
+        ),
+        isTrue,
+        reason: code,
+      );
+    }
+    expect(
+      isLocalAiInputBudgetRejection(
+        PlatformException(code: 'LOCAL_AI_ERROR', message: '推理失败'),
+      ),
+      isFalse,
+    );
+    expect(
+      isLocalAiInputBudgetRejection(
+        PlatformException(code: 'AI_ACCESS_REQUIRED', message: '未授权'),
+      ),
+      isFalse,
+    );
+    expect(isLocalAiInputBudgetRejection(StateError('boom')), isFalse);
+  });
+
   group('LocalAiService natural-language TCM answer contract', () {
     const traceId = '0123456789abcdef0123456789abcdef';
     const questionId = 'ten:sleep';

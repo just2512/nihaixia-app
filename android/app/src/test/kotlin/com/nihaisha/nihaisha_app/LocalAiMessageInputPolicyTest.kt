@@ -438,4 +438,158 @@ class LocalAiMessageInputPolicyTest {
             prepared.budget!!.systemInstructionTokens
         )
     }
+
+    @Test
+    fun requiredContextFailsClosedWhenCompleteEvidenceCannotFit() {
+        val error = assertThrows(LocalAiInputBudgetException::class.java) {
+            LocalAiMessageInputPolicy.prepare(
+                userText = "请基于当前方剂条目深入解读：桂枝汤",
+                context = "必需证据".repeat(2000),
+                maxContextTokens = 4096,
+                currentConversationTokens = 0,
+                systemInstruction = fixedSystemInstruction,
+                requiredContext = true,
+                tokenCounter = tokenizer
+            )
+        }
+
+        assertEquals("AI_INPUT_BUDGET_REQUIRED_EVIDENCE_EXCEEDED", error.code)
+        assertTrue(error.message!!.contains("未调用本地模型"))
+        assertTrue(error.message!!.contains("必需证据="))
+        assertTrue(error.message!!.contains("不会基于被截断的证据猜测"))
+    }
+
+    @Test
+    fun requiredContextRefusesUnknownConversationTokenFloor() {
+        val error = assertThrows(LocalAiInputBudgetException::class.java) {
+            LocalAiMessageInputPolicy.prepare(
+                userText = "请基于当前方剂条目深入解读：桂枝汤",
+                context = "必需证据",
+                maxContextTokens = 4096,
+                currentConversationTokens = null,
+                systemInstruction = fixedSystemInstruction,
+                requiredContext = true,
+                tokenCounter = tokenizer
+            )
+        }
+
+        assertEquals("AI_INPUT_BUDGET_REQUIRED_EVIDENCE_EXCEEDED", error.code)
+    }
+
+    @Test
+    fun requiredContextKeepsWholeEvidenceAndDropsOlderHistoryFirst() {
+        val evidence = "【桂枝汤】组成：桂枝、芍药、生姜、大枣、炙甘草。"
+        val olderTurn = LocalAiCompletedTurn("上一轮问题", "上一轮回答。".repeat(1000))
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = "请基于当前方剂条目深入解读：桂枝汤",
+            context = evidence,
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = fixedSystemInstruction,
+            historyTurns = listOf(olderTurn),
+            requiredContext = true,
+            tokenCounter = tokenizer
+        )
+
+        assertTrue(prepared.modelInput.contains(evidence))
+        assertFalse(prepared.contextTruncated)
+        assertEquals(0, prepared.keptHistoryTurns.size)
+        assertTrue(prepared.totalReservedTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
+    }
+
+    @Test
+    fun repeatedSameSessionRequiredRequestsDoNotInflateTheSystemInstruction() {
+        val baseSystem = "你是本地助手。"
+        val history = LocalAiConversationHistory()
+        val earlierAnswer = buildString {
+            append("上一轮回答：")
+            for (index in 1..60) {
+                append("第${index}段说明桂枝汤配伍与营卫关系。")
+            }
+        }
+        history.appendSuccessfulTurn("上一轮问题", earlierAnswer)
+        val piece = "桂枝汤方剂组成与配伍证据。"
+        val pieceTokens = tokenizer.countTokens(piece)
+        val emptySnapshot = LocalAiConversationHistorySnapshot(
+            turns = emptyList(),
+            omittedTurnCount = 0,
+            omittedCharacterCount = 0L,
+            successfulTurnCount = 0L
+        )
+        fun prepareWith(
+            snapshot: LocalAiConversationHistorySnapshot,
+            context: String
+        ) = LocalAiMessageInputPolicy.prepare(
+            userText = "请基于当前方剂条目深入解读：桂枝汤",
+            context = context,
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = baseSystem,
+            historyTurns = snapshot.turns,
+            omittedHistoryTurnCount = snapshot.omittedTurnCount,
+            omittedHistoryCharacterCount = snapshot.omittedCharacterCount,
+            requiredContext = true,
+            tokenCounter = tokenizer
+        )
+
+        val withoutContext = prepareWith(emptySnapshot, "")
+        val room = LocalAiMessageInputPolicy.enforcedContextTokens -
+            withoutContext.totalReservedTokenCount
+        var repeats = room / pieceTokens
+        assertTrue(repeats > 0)
+        lateinit var baseline: LocalAiPreparedMessage
+        while (true) {
+            try {
+                baseline = prepareWith(emptySnapshot, piece.repeat(repeats))
+                break
+            } catch (_: LocalAiInputBudgetException) {
+                repeats -= 1
+                assertTrue(repeats > 0)
+            }
+        }
+        val slack = LocalAiMessageInputPolicy.enforcedContextTokens -
+            baseline.totalReservedTokenCount
+        val boundarySystem = LocalAiConversationHistoryPolicy.systemInstruction(
+            baseSystem,
+            LocalAiConversationHistorySnapshot(
+                turns = emptyList(),
+                omittedTurnCount = 1,
+                omittedCharacterCount = 0L,
+                successfulTurnCount = 1L
+            )
+        )
+        val boundaryTokens =
+            tokenizer.countTokens(boundarySystem) - tokenizer.countTokens(baseSystem)
+        assertTrue(boundaryTokens > 0)
+        // The old code added this restore-boundary note for a budget-dropped
+        // turn and pushed the same-session request over 4096 tokens.
+        assertTrue(slack < boundaryTokens)
+
+        val first = prepareWith(history.snapshot(), piece.repeat(repeats))
+        assertTrue(first.keptHistoryTurns.isEmpty())
+        assertEquals(baseline.totalReservedTokenCount, first.totalReservedTokenCount)
+        assertEquals(
+            tokenizer.countTokens(baseSystem),
+            first.budget!!.systemInstructionTokens
+        )
+
+        history.retainNewestTurns(first.keptHistoryTurns.size)
+        val afterEviction = history.snapshot()
+        assertEquals(1, afterEviction.budgetEvictedTurnCount)
+        assertEquals(0, afterEviction.omittedTurnCount)
+        assertEquals(1L, afterEviction.successfulTurnCount)
+        assertEquals(
+            tokenizer.countTokens(baseSystem),
+            tokenizer.countTokens(
+                LocalAiConversationHistoryPolicy.systemInstruction(baseSystem, afterEviction)
+            )
+        )
+
+        val second = prepareWith(history.snapshot(), piece.repeat(repeats))
+        assertEquals(
+            first.budget!!.systemInstructionTokens,
+            second.budget!!.systemInstructionTokens
+        )
+        assertEquals(first.totalReservedTokenCount, second.totalReservedTokenCount)
+    }
 }

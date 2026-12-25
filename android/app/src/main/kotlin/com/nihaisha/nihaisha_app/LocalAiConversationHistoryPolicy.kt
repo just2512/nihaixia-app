@@ -21,7 +21,13 @@ internal data class LocalAiTranscriptMessage(
  * Bounded snapshot of the successful Native conversation transcript.
  *
  * [omittedCharacterCount] counts UTF-16 code units from whole turns that were
- * omitted. It is a transcript-size measure, not a model-token estimate.
+ * omitted because the bounded recovery transcript could not retain them; it is
+ * a transcript-size measure, not a model-token estimate, and drives the
+ * system-instruction history boundary note.
+ * [budgetEvictedTurnCount] counts turns dropped only to fit one request's
+ * measured 4096-token budget (see [LocalAiConversationHistory.retainNewestTurns]).
+ * They stay inside the successful-turn accounting but never inflate the system
+ * instruction with the restore-boundary note.
  * [successfulTurnCount] survives eviction so a long-running conversation is
  * never misclassified as a first turn by GPU fallback policy.
  */
@@ -29,7 +35,8 @@ internal data class LocalAiConversationHistorySnapshot(
     val turns: List<LocalAiCompletedTurn>,
     val omittedTurnCount: Int,
     val omittedCharacterCount: Long,
-    val successfulTurnCount: Long
+    val successfulTurnCount: Long,
+    val budgetEvictedTurnCount: Int = 0
 )
 
 /**
@@ -247,6 +254,7 @@ internal class LocalAiConversationHistory(
     private var omittedTurnCount = 0
     private var omittedCharacterCount = 0L
     private var successfulTurnCount = 0L
+    private var budgetEvictedTurnCount = 0
 
     init {
         require(maxRetainedTurns > 0) { "maxRetainedTurns must be positive" }
@@ -278,16 +286,18 @@ internal class LocalAiConversationHistory(
     }
 
     /**
-     * Drops whole oldest turns to keep only the newest [count] turns. The
-     * omission counters keep the replay transcript invariant intact; the
-     * complete UI/SQLite history remains owned by Flutter.
+     * Drops whole oldest turns to keep only the newest [count] turns for one
+     * measured 4096-token request. Budget-evicted turns remain accounted as
+     * successful turns but are NOT restore omissions: the system instruction
+     * boundary note describes only transcript-restore omissions, so repeated
+     * same-session requests never grow the system prompt by evicting history.
+     * The complete UI/SQLite history remains owned by Flutter.
      */
     fun retainNewestTurns(count: Int) {
         require(count in 0..turns.size) { "retained turn count out of range" }
         while (turns.size > count) {
-            val removed = turns.removeAt(0)
-            omittedTurnCount += 1
-            omittedCharacterCount += characterCount(removed)
+            turns.removeAt(0)
+            budgetEvictedTurnCount += 1
         }
     }
 
@@ -296,7 +306,8 @@ internal class LocalAiConversationHistory(
             turns = Collections.unmodifiableList(ArrayList(turns)),
             omittedTurnCount = omittedTurnCount,
             omittedCharacterCount = omittedCharacterCount,
-            successfulTurnCount = successfulTurnCount
+            successfulTurnCount = successfulTurnCount,
+            budgetEvictedTurnCount = budgetEvictedTurnCount
         )
 
     fun restore(snapshot: LocalAiConversationHistorySnapshot) {
@@ -304,11 +315,16 @@ internal class LocalAiConversationHistory(
         require(snapshot.omittedCharacterCount >= 0L) {
             "omittedCharacterCount cannot be negative"
         }
+        require(snapshot.budgetEvictedTurnCount >= 0) {
+            "budgetEvictedTurnCount cannot be negative"
+        }
         require(
             snapshot.successfulTurnCount ==
-                snapshot.omittedTurnCount.toLong() + snapshot.turns.size.toLong()
+                snapshot.omittedTurnCount.toLong() +
+                snapshot.budgetEvictedTurnCount.toLong() +
+                snapshot.turns.size.toLong()
         ) {
-            "successfulTurnCount must equal retained plus omitted completed turns"
+            "successfulTurnCount must equal retained plus omitted and budget-evicted completed turns"
         }
         require(snapshot.turns.size <= maxRetainedTurns) {
             "Snapshot contains more turns than the configured limit"
@@ -322,6 +338,7 @@ internal class LocalAiConversationHistory(
         omittedTurnCount = snapshot.omittedTurnCount
         omittedCharacterCount = snapshot.omittedCharacterCount
         successfulTurnCount = snapshot.successfulTurnCount
+        budgetEvictedTurnCount = snapshot.budgetEvictedTurnCount
     }
 
     fun clear() {
@@ -329,6 +346,7 @@ internal class LocalAiConversationHistory(
         omittedTurnCount = 0
         omittedCharacterCount = 0L
         successfulTurnCount = 0L
+        budgetEvictedTurnCount = 0
     }
 
     fun hasSuccessfulTurn(): Boolean = successfulTurnCount > 0L
@@ -500,23 +518,22 @@ internal object LocalAiMessageInputPolicy {
             if (requiredContext) context else context.take(legacyRetrievedContextCharacters)
         val observedFloor = currentConversationTokens?.coerceAtLeast(0)
         val historySize = historyTurns.size
-        val droppedPrefixChars = LongArray(historySize + 1)
-        for (index in 0 until historySize) {
-            droppedPrefixChars[index + 1] =
-                droppedPrefixChars[index] + turnCharacterCount(historyTurns[index])
-        }
 
-        fun effectiveSystemInstruction(droppedTurns: Int): String {
-            val omittedTurns = omittedHistoryTurnCount + droppedTurns
-            if (omittedTurns == 0) return systemInstruction
-            val omittedChars = omittedHistoryCharacterCount + droppedPrefixChars[droppedTurns]
+        // The system-instruction boundary note describes only turns omitted by
+        // the bounded transcript restore (omittedHistoryTurnCount). Turns this
+        // request drops to fit the measured 4096-token budget are traced by
+        // keptHistoryTurns / contextTruncated and must never inflate the
+        // system prompt: that feedback loop pushed repeated same-session
+        // requests over budget (system 1281 -> 1382 tokens, 4166 > 4096).
+        fun effectiveSystemInstruction(): String {
+            if (omittedHistoryTurnCount == 0) return systemInstruction
             return LocalAiConversationHistoryPolicy.systemInstruction(
                 systemInstruction,
                 LocalAiConversationHistorySnapshot(
                     turns = emptyList(),
-                    omittedTurnCount = omittedTurns,
-                    omittedCharacterCount = omittedChars,
-                    successfulTurnCount = omittedTurns.toLong()
+                    omittedTurnCount = omittedHistoryTurnCount,
+                    omittedCharacterCount = omittedHistoryCharacterCount,
+                    successfulTurnCount = omittedHistoryTurnCount.toLong()
                 )
             )
         }
@@ -526,7 +543,7 @@ internal object LocalAiMessageInputPolicy {
             retrievedContext: String
         ): BudgetCalculation {
             val droppedTurns = historySize - keptHistory.size
-            val systemText = effectiveSystemInstruction(droppedTurns)
+            val systemText = effectiveSystemInstruction()
             val systemTokens = count(systemText)
             val historyTokens = keptHistory.sumOf {
                 count(it.userText) + count(it.modelText)
@@ -753,9 +770,6 @@ internal object LocalAiMessageInputPolicy {
             budget = breakdown
         )
     }
-
-    private fun turnCharacterCount(turn: LocalAiCompletedTurn): Long =
-        turn.userText.length.toLong() + turn.modelText.length.toLong()
 
     private fun buildModelInput(
         userText: String,

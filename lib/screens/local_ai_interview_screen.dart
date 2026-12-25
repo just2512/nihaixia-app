@@ -1969,6 +1969,21 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             // The pending durable claim will be reconciled conservatively on
             // the next history restore if SQLite remains unavailable.
           }
+        } else if (nativeRequestMayBePending && isLocalAiInputBudgetRejection(error)) {
+          // Native raised the exact-tokenizer budget rejection before any
+          // LiteRT-LM Conversation was touched. The request was never
+          // dispatched, so the terminal state is REJECTED with the explicit
+          // Native code; never poll a Native pending turn that does not exist
+          // and never record an execution-state UNKNOWN.
+          nativeRequestMayBePending = false;
+          try {
+            await reasoningLedger.recordTerminal(
+              conversationId: conversationId,
+              requestId: requestId,
+              status: AssistantReasoningTurnStatus.rejected,
+              failureCode: (error as PlatformException).code,
+            );
+          } catch (_) {}
         } else if (nativeRequestMayBePending) {
           try {
             await _service.rejectReasoningTurn(
@@ -2586,6 +2601,31 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               );
             }
           } catch (_) {}
+        } else if (nativeRequestMayBePending && isLocalAiInputBudgetRejection(error)) {
+          // The exact-tokenizer budget gate rejected this follow-up before the
+          // Native pending turn was claimed, so no inference ran. Record the
+          // definitive rejection instead of polling a pending turn that never
+          // existed and degrading to an execution-state UNKNOWN.
+          nativeRequestMayBePending = false;
+          final failureCode = (error as PlatformException).code;
+          try {
+            await reasoningLedger.recordTerminal(
+              conversationId: conversationId,
+              requestId: activeRequestId,
+              status: AssistantReasoningTurnStatus.rejected,
+              failureCode: failureCode,
+            );
+          } catch (_) {}
+          return _AssistantTurnResponse(
+            text: '工具助手本轮被本地输入预算拒绝，未调用本地模型。'
+                '已执行的工具结果仍以本地一次性记录为准，不会自动重放；'
+                '请精简问题或重新开始对话后再试。',
+            knowledgeStatus: 'TOOL_REASONING_BUDGET_REJECTED',
+            nativeInferenceStatus: AiTraceStatus.notStarted,
+            protocolValidated: false,
+            protocolFailureCode: failureCode,
+            reasoningRequestId: activeRequestId,
+          );
         } else if (nativeRequestMayBePending) {
           try {
             await rejectCurrent();

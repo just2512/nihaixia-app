@@ -353,7 +353,47 @@ class LocalAiConversationHistoryPolicyTest {
         assertEquals(0, snapshot.omittedTurnCount)
         assertEquals(0L, snapshot.omittedCharacterCount)
         assertEquals(0L, snapshot.successfulTurnCount)
+        assertEquals(0, snapshot.budgetEvictedTurnCount)
         assertFalse(history.hasSuccessfulTurn())
+    }
+
+    @Test
+    fun budgetEvictionKeepsSuccessAccountingWithoutInflatingSystemBoundary() {
+        val history = LocalAiConversationHistory()
+        history.appendSuccessfulTurn("问题一", "回答一")
+        history.appendSuccessfulTurn("问题二", "回答二")
+
+        history.retainNewestTurns(1)
+
+        val snapshot = history.snapshot()
+        assertEquals(listOf(LocalAiCompletedTurn("问题二", "回答二")), snapshot.turns)
+        assertEquals(0, snapshot.omittedTurnCount)
+        assertEquals(0L, snapshot.omittedCharacterCount)
+        assertEquals(1, snapshot.budgetEvictedTurnCount)
+        assertEquals(2L, snapshot.successfulTurnCount)
+        assertTrue(history.hasSuccessfulTurn())
+        // Budget eviction is not a restore omission: the system instruction
+        // must stay the base instruction instead of growing a boundary note.
+        assertEquals(
+            "base",
+            LocalAiConversationHistoryPolicy.systemInstruction("base", snapshot)
+        )
+
+        // The eviction-aware accounting still restores exactly across a
+        // rollback/rebuild boundary.
+        val restored = LocalAiConversationHistory()
+        restored.restore(snapshot)
+        assertEquals(snapshot, restored.snapshot())
+
+        history.retainNewestTurns(0)
+        val emptied = history.snapshot()
+        assertEquals(0, emptied.turns.size)
+        assertEquals(2, emptied.budgetEvictedTurnCount)
+        assertEquals(2L, emptied.successfulTurnCount)
+        assertEquals(
+            "base",
+            LocalAiConversationHistoryPolicy.systemInstruction("base", emptied)
+        )
     }
 
     @Test
