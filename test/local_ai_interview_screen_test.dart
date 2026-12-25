@@ -483,6 +483,7 @@ class _TextSendService extends LocalAiService {
   final sentContexts = <String>[];
   final sentSessionStateContexts = <String?>[];
   final sentSessionStateConversationIds = <int?>[];
+  final sentRequiredContexts = <bool>[];
   final sentTraceIds = <String>[];
   final sentAttachmentPaths = <String>[];
   final sentAttachmentTypes = <String>[];
@@ -580,9 +581,11 @@ class _TextSendService extends LocalAiService {
     required String reasoningContext,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool requiredContext = false,
   }) {
     sentSessionStateContexts.add(sessionStateContext);
     sentSessionStateConversationIds.add(sessionStateConversationId);
+    sentRequiredContexts.add(requiredContext);
     return _sendReasoningReply(
       text,
       conversationId: conversationId,
@@ -602,9 +605,11 @@ class _TextSendService extends LocalAiService {
     required String traceId,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool requiredContext = false,
   }) {
     sentSessionStateContexts.add(sessionStateContext);
     sentSessionStateConversationIds.add(sessionStateConversationId);
+    sentRequiredContexts.add(requiredContext);
     return _sendReasoningReply(
       text,
       conversationId: conversationId,
@@ -1109,6 +1114,7 @@ class _PostSendStatusFailureService extends _TextSendService {
     required String reasoningContext,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool requiredContext = false,
   }) => _sendStructured(
     text: text,
     conversationId: conversationId,
@@ -1127,6 +1133,7 @@ class _PostSendStatusFailureService extends _TextSendService {
     required String traceId,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool requiredContext = false,
   }) => _sendStructured(
     text: text,
     conversationId: conversationId,
@@ -1375,6 +1382,7 @@ class _TraceFailOnceTextSendService extends _FailOnceTextSendService {
     required String traceId,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool requiredContext = false,
   }) {
     attemptedTraceIds.add(traceId);
     // The inherited fake records successful Native replies; this list records attempts.
@@ -1387,6 +1395,7 @@ class _TraceFailOnceTextSendService extends _FailOnceTextSendService {
       traceId: traceId,
       sessionStateContext: sessionStateContext,
       sessionStateConversationId: sessionStateConversationId,
+      requiredContext: requiredContext,
     );
   }
 }
@@ -7435,6 +7444,104 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       reason: 'Native finalize 与 reject 回执都未知时，不得将该轮写成成功历史',
     );
     expect(find.textContaining('Native 提交确认状态未知'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('本地输入预算前置拒绝写入 REJECTED 而不轮询 Native 待处理轮次', (tester) async {
+    final store = _MemoryConversationStore();
+    final service = _TextSendService(
+      nativeInferenceFailure: PlatformException(
+        code: 'AI_INPUT_BUDGET_EXCEEDED',
+        message: '本轮输入超出本地模型 4096 token 预算；未调用本地模型。',
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          conversationStore: store,
+          service: service,
+          imagePicker: _EmptyLocalAiImagePicker(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '你好');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    // The Native budget gate rejects before a pending turn exists: no reject
+    // acknowledgement may be polled and nothing may be finalized.
+    expect(service.rejectedReasoningRequestIds, isEmpty);
+    expect(service.finalizedReasoningAnswers, isEmpty);
+    final toolRows = store._messages.values
+        .expand((rows) => rows)
+        .where((row) => row['role'] == 'tool')
+        .toList(growable: false);
+    expect(
+      toolRows.where((row) => row['content'] == 'REASONING_TURN_UNKNOWN'),
+      isEmpty,
+      reason: '前置预算拒绝不是执行状态未知，不得落 UNKNOWN',
+    );
+    final terminal = toolRows
+        .singleWhere((row) => row['content'] == 'REASONING_TURN_REJECTED');
+    final metadata =
+        jsonDecode(terminal['metadata'] as String) as Map<String, dynamic>;
+    expect(metadata['status'], 'REJECTED');
+    expect(metadata['failureCode'], 'AI_INPUT_BUDGET_EXCEEDED');
+    expect(
+      store._messages.values.expand((rows) => rows).where(
+            (row) => row['role'] == 'assistant',
+          ),
+      isEmpty,
+      reason: '预算拒绝不得写入成功历史',
+    );
+    expect(find.textContaining('4096 token 预算'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('非预算 Native 失败且拒绝回执未知时仍保留 UNKNOWN 状态', (tester) async {
+    final store = _MemoryConversationStore();
+    final service = _TextSendService(
+      nativeInferenceFailure: PlatformException(
+        code: 'LOCAL_AI_ERROR',
+        message: '本地模型推理失败，完成状态未确认。',
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          conversationStore: store,
+          service: service,
+          imagePicker: _EmptyLocalAiImagePicker(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '你好');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    final toolRows = store._messages.values
+        .expand((rows) => rows)
+        .where((row) => row['role'] == 'tool')
+        .toList(growable: false);
+    expect(
+      toolRows.where((row) => row['content'] == 'REASONING_TURN_REJECTED'),
+      isEmpty,
+      reason: '非预算 Native 失败不满足确定性前置拒绝，不得伪装成 REJECTED',
+    );
+    final unknown = toolRows.singleWhere(
+      (row) => row['content'] == 'REASONING_TURN_UNKNOWN',
+    );
+    final metadata =
+        jsonDecode(unknown['metadata'] as String) as Map<String, dynamic>;
+    expect(metadata['failureCode'], 'NATIVE_COMPLETION_ACK_UNKNOWN');
     expect(tester.takeException(), isNull);
   });
 

@@ -1471,3 +1471,7 @@ The existing Native ReasoningResponse v1 envelope is constrained at generation t
 
 - Changed paths: 1232 (1067 added, 165 modified, 15 deleted).
 - Classification: 707 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
+| android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiGemmaSentencePieceTokenizer.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiGemmaSentencePieceTokenizerTest.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiTestTokenizers.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+| test/reasoning_prompt_adapter_consistency_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |

@@ -8,44 +8,46 @@ import 'package:nihaisha_app/services/reasoning_request_prompt_formatter.dart';
 SessionStateSnapshot snapshot({
   int sessionId = 7,
   SessionStateStatus status = SessionStateStatus.restored,
-}) =>
-    SessionStateSnapshot(
-      sessionId: sessionId,
-      revision: 'rev-3',
-      status: status,
-      facts: [
-        SessionStateFact(
-          factId: 'fact-1',
-          key: '主诉',
-          value: {'text': '用户原话', 'tags': ['头痛', '怕冷']},
-          provenance: SessionFactProvenance.userConfirmed,
-          sourceIds: const ['local-session:fact-1'],
-        ),
-        SessionStateFact(
-          factId: 'fact-2',
-          key: '推断',
-          value: '待确认',
-          provenance: SessionFactProvenance.modelInferred,
-        ),
-      ],
-      evidenceReferences: const [
-        SessionEvidenceReference(
-          sourceId: 'source:existing',
-          sourceVersion: 'UNKNOWN',
-          evidenceId: 'evidence-old',
-        ),
-      ],
-      activeTaskId: 'task-1',
-    );
+}) => SessionStateSnapshot(
+  sessionId: sessionId,
+  revision: 'rev-3',
+  status: status,
+  facts: [
+    SessionStateFact(
+      factId: 'fact-1',
+      key: '主诉',
+      value: {
+        'text': '用户原话',
+        'tags': ['头痛', '怕冷'],
+      },
+      provenance: SessionFactProvenance.userConfirmed,
+      sourceIds: const ['local-session:fact-1'],
+    ),
+    SessionStateFact(
+      factId: 'fact-2',
+      key: '推断',
+      value: '待确认',
+      provenance: SessionFactProvenance.modelInferred,
+    ),
+  ],
+  evidenceReferences: const [
+    SessionEvidenceReference(
+      sourceId: 'source:existing',
+      sourceVersion: 'UNKNOWN',
+      evidenceId: 'evidence-old',
+    ),
+  ],
+  activeTaskId: 'task-1',
+);
 
 ReasoningExecutionResult successResult() => ReasoningExecutionResult(
-      invocationId: 'invoke-1',
-      capabilityId: 'dosage',
-      status: ReasoningExecutionStatus.succeeded,
-      actualArguments: const {'formulaId': 'formula-1'},
-      resultValues: const {'result': 'App 计算结果'},
-      sourceIds: const ['formula-engine:v1'],
-    );
+  invocationId: 'invoke-1',
+  capabilityId: 'dosage',
+  status: ReasoningExecutionStatus.succeeded,
+  actualArguments: const {'formulaId': 'formula-1'},
+  resultValues: const {'result': 'App 计算结果'},
+  sourceIds: const ['formula-engine:v1'],
+);
 
 ReasoningRequest request({
   List<ReasoningEvidenceReference> ranked = const [
@@ -60,31 +62,27 @@ ReasoningRequest request({
   List<String> allowedCapabilities = const [],
   ReasoningAttachmentType? attachmentType,
   bool attachmentPromptGenerated = false,
-}) =>
-    ReasoningRequest(
-      requestId: 'request-123',
-      sessionId: 7,
-      userText: '  用户原始问题：请解释这段原文。\n不要改写  ',
-      mode: allowedCapabilities.isEmpty ? 'learning' : 'tools',
-      responseSchemaVersion: 1,
-      sessionState: session ?? snapshot(),
-      rankedEvidence: ranked,
-      knownEvidenceIds: known,
-      executionResults: results,
-      allowedCapabilityIds: allowedCapabilities,
-      attachmentType: attachmentType,
-      attachmentPromptGenerated: attachmentPromptGenerated,
-    );
+}) => ReasoningRequest(
+  requestId: 'request-123',
+  sessionId: 7,
+  userText: '  用户原始问题：请解释这段原文。\n不要改写  ',
+  mode: allowedCapabilities.isEmpty ? 'learning' : 'tools',
+  responseSchemaVersion: 1,
+  sessionState: session ?? snapshot(),
+  rankedEvidence: ranked,
+  knownEvidenceIds: known,
+  executionResults: results,
+  allowedCapabilityIds: allowedCapabilities,
+  attachmentType: attachmentType,
+  attachmentPromptGenerated: attachmentPromptGenerated,
+);
 
 void main() {
   group('ReasoningRequest', () {
     test('preserves the exact user text and freezes its collections', () {
       final value = request(results: [successResult()]);
 
-      expect(
-        value.userText,
-        '  用户原始问题：请解释这段原文。\n不要改写  ',
-      );
+      expect(value.userText, '  用户原始问题：请解释这段原文。\n不要改写  ');
       expect(value.sessionId, 7);
       expect(value.rankedEvidenceIds, ['evidence-1']);
       expect(value.knownEvidenceIds, ['evidence-1', 'evidence-dropped']);
@@ -143,8 +141,10 @@ void main() {
       expect(() => session['status'] = 'UNKNOWN', throwsUnsupportedError);
       final facts = session['facts'] as List;
       expect(() => facts.clear(), throwsUnsupportedError);
-      expect(() => (facts.first as Map)['key'] = 'changed',
-          throwsUnsupportedError);
+      expect(
+        () => (facts.first as Map)['key'] = 'changed',
+        throwsUnsupportedError,
+      );
       final nestedValue = (facts.first as Map)['value'] as Map;
       expect(() => nestedValue['text'] = 'changed', throwsUnsupportedError);
       final evidenceReferences = session['evidenceReferences'] as List;
@@ -160,10 +160,7 @@ void main() {
         invocationId: 'invoke-yuxiaji',
         capabilityId: 'yuxiaji_omen',
         status: ReasoningExecutionStatus.succeeded,
-        resultValues: const {
-          '当前时辰': '午时',
-          '数据范围': '本地时辰条目',
-        },
+        resultValues: const {'当前时辰': '午时', '数据范围': '本地时辰条目'},
         sourceIds: const ['local-data:yuxiaji-omen'],
       );
       final value = request(results: [noArgumentResult]);
@@ -174,48 +171,50 @@ void main() {
       );
       expect(value.executionResults.single.actualArguments, isEmpty);
       expect(value.executionResults.single.resultValues, isNotEmpty);
-      expect(
-        value.executionResults.single.sourceIds,
-        ['local-data:yuxiaji-omen'],
-      );
+      expect(value.executionResults.single.sourceIds, [
+        'local-data:yuxiaji-omen',
+      ]);
     });
 
-    test('rejects invalid request identity, session scope and schema version', () {
-      expect(
-        () => ReasoningRequest(
-          requestId: ' ',
-          sessionId: 7,
-          userText: '问题',
-          mode: 'learning',
-          responseSchemaVersion: 1,
-        ),
-        throwsArgumentError,
-      );
-      expect(
-        () => request(session: snapshot(sessionId: 8)),
-        throwsArgumentError,
-      );
-      expect(
-        () => ReasoningRequest(
-          requestId: 'request-1',
-          sessionId: 0,
-          userText: '问题',
-          mode: 'learning',
-          responseSchemaVersion: 1,
-        ),
-        throwsArgumentError,
-      );
-      expect(
-        () => ReasoningRequest(
-          requestId: 'request-1',
-          sessionId: 7,
-          userText: '问题',
-          mode: 'learning',
-          responseSchemaVersion: 2,
-        ),
-        throwsArgumentError,
-      );
-    });
+    test(
+      'rejects invalid request identity, session scope and schema version',
+      () {
+        expect(
+          () => ReasoningRequest(
+            requestId: ' ',
+            sessionId: 7,
+            userText: '问题',
+            mode: 'learning',
+            responseSchemaVersion: 1,
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => request(session: snapshot(sessionId: 8)),
+          throwsArgumentError,
+        );
+        expect(
+          () => ReasoningRequest(
+            requestId: 'request-1',
+            sessionId: 0,
+            userText: '问题',
+            mode: 'learning',
+            responseSchemaVersion: 1,
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => ReasoningRequest(
+            requestId: 'request-1',
+            sessionId: 7,
+            userText: '问题',
+            mode: 'learning',
+            responseSchemaVersion: 2,
+          ),
+          throwsArgumentError,
+        );
+      },
+    );
 
     test('requires ranked IDs to be unique members of known candidates', () {
       expect(
@@ -250,107 +249,113 @@ void main() {
       );
     });
 
-    test('does not expose facts from UNKNOWN or mismatched session snapshots', () {
-      final unknown = request(
-        session: snapshot(status: SessionStateStatus.unknown),
-      );
-      final unknownMap = unknown.toMap()['sessionState'] as Map;
-      expect(unknownMap['facts'], isEmpty);
-      expect(unknownMap['evidenceReferences'], isEmpty);
-      expect(unknownMap.containsKey('activeTaskId'), isFalse);
+    test(
+      'does not expose facts from UNKNOWN or mismatched session snapshots',
+      () {
+        final unknown = request(
+          session: snapshot(status: SessionStateStatus.unknown),
+        );
+        final unknownMap = unknown.toMap()['sessionState'] as Map;
+        expect(unknownMap['facts'], isEmpty);
+        expect(unknownMap['evidenceReferences'], isEmpty);
+        expect(unknownMap.containsKey('activeTaskId'), isFalse);
 
-      final mismatched = request(
-        session: snapshot(status: SessionStateStatus.sessionMismatch),
-      );
-      final mismatchedMap = mismatched.toMap()['sessionState'] as Map;
-      expect(mismatchedMap['facts'], isEmpty);
-      expect(mismatchedMap['evidenceReferences'], isEmpty);
-      expect(mismatchedMap.containsKey('activeTaskId'), isFalse);
-    });
+        final mismatched = request(
+          session: snapshot(status: SessionStateStatus.sessionMismatch),
+        );
+        final mismatchedMap = mismatched.toMap()['sessionState'] as Map;
+        expect(mismatchedMap['facts'], isEmpty);
+        expect(mismatchedMap['evidenceReferences'], isEmpty);
+        expect(mismatchedMap.containsKey('activeTaskId'), isFalse);
+      },
+    );
 
-    test('keeps UNKNOWN execution state and rejects unsubstantiated success', () {
-      final unknown = ReasoningExecutionResult(
-        invocationId: 'invoke-unknown',
-        capabilityId: 'dosage',
-        status: ReasoningExecutionStatus.unknown,
-        actualArguments: const {'formulaId': 'formula-1'},
-        failureCode: 'EXECUTION_RESULT_LOST',
-      );
-      final value = request(results: [unknown, successResult()]);
-      expect(value.executionResults.first.status, ReasoningExecutionStatus.unknown);
-      expect(
-        value.executionResults.first.toMap()['status'],
-        'UNKNOWN',
-      );
-
-      expect(
-        () => ReasoningExecutionResult(
-          invocationId: 'invoke-invalid',
-          capabilityId: 'dosage',
-          status: ReasoningExecutionStatus.succeeded,
-          actualArguments: const {'formulaId': 'formula-1'},
-        ),
-        throwsArgumentError,
-      );
-      expect(
-        () => ReasoningExecutionResult(
-          invocationId: 'invoke-invalid',
-          capabilityId: 'dosage',
-          status: ReasoningExecutionStatus.notStarted,
-          resultValues: const {'result': '伪结果'},
-        ),
-        throwsArgumentError,
-      );
-      expect(
-        () => ReasoningExecutionResult(
-          invocationId: 'invoke-invalid',
+    test(
+      'keeps UNKNOWN execution state and rejects unsubstantiated success',
+      () {
+        final unknown = ReasoningExecutionResult(
+          invocationId: 'invoke-unknown',
           capabilityId: 'dosage',
           status: ReasoningExecutionStatus.unknown,
-          resultValues: const {'result': '未验证结果'},
+          actualArguments: const {'formulaId': 'formula-1'},
           failureCode: 'EXECUTION_RESULT_LOST',
-        ),
-        throwsArgumentError,
-      );
-      expect(
-        () => ReasoningExecutionResult(
-          invocationId: 'invoke-invalid',
-          capabilityId: 'dosage',
-          status: ReasoningExecutionStatus.failed,
-        ),
-        throwsArgumentError,
-      );
-      expect(
-        () => ReasoningExecutionResult(
-          invocationId: 'invoke-invalid',
-          capabilityId: 'dosage',
-          status: ReasoningExecutionStatus.failed,
-          failureCode: '   ',
-        ),
-        throwsArgumentError,
-      );
-      expect(
-        () => ReasoningExecutionResult(
-          invocationId: 'invoke-invalid',
-          capabilityId: 'dosage',
-          status: ReasoningExecutionStatus.unknown,
-          failureCode: ' EXECUTION_RESULT_LOST ',
-        ),
-        throwsArgumentError,
-      );
-      expect(
-        () => ReasoningExecutionResult(
-          invocationId: 'invoke-invalid',
-          capabilityId: 'dosage',
-          status: ReasoningExecutionStatus.notStarted,
-          actualArguments: const {'formulaId': 'formula-1'},
-        ),
-        throwsArgumentError,
-      );
-      expect(
-        () => request(results: [successResult(), successResult()]),
-        throwsArgumentError,
-      );
-    });
+        );
+        final value = request(results: [unknown, successResult()]);
+        expect(
+          value.executionResults.first.status,
+          ReasoningExecutionStatus.unknown,
+        );
+        expect(value.executionResults.first.toMap()['status'], 'UNKNOWN');
+
+        expect(
+          () => ReasoningExecutionResult(
+            invocationId: 'invoke-invalid',
+            capabilityId: 'dosage',
+            status: ReasoningExecutionStatus.succeeded,
+            actualArguments: const {'formulaId': 'formula-1'},
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => ReasoningExecutionResult(
+            invocationId: 'invoke-invalid',
+            capabilityId: 'dosage',
+            status: ReasoningExecutionStatus.notStarted,
+            resultValues: const {'result': '伪结果'},
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => ReasoningExecutionResult(
+            invocationId: 'invoke-invalid',
+            capabilityId: 'dosage',
+            status: ReasoningExecutionStatus.unknown,
+            resultValues: const {'result': '未验证结果'},
+            failureCode: 'EXECUTION_RESULT_LOST',
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => ReasoningExecutionResult(
+            invocationId: 'invoke-invalid',
+            capabilityId: 'dosage',
+            status: ReasoningExecutionStatus.failed,
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => ReasoningExecutionResult(
+            invocationId: 'invoke-invalid',
+            capabilityId: 'dosage',
+            status: ReasoningExecutionStatus.failed,
+            failureCode: '   ',
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => ReasoningExecutionResult(
+            invocationId: 'invoke-invalid',
+            capabilityId: 'dosage',
+            status: ReasoningExecutionStatus.unknown,
+            failureCode: ' EXECUTION_RESULT_LOST ',
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => ReasoningExecutionResult(
+            invocationId: 'invoke-invalid',
+            capabilityId: 'dosage',
+            status: ReasoningExecutionStatus.notStarted,
+            actualArguments: const {'formulaId': 'formula-1'},
+          ),
+          throwsArgumentError,
+        );
+        expect(
+          () => request(results: [successResult(), successResult()]),
+          throwsArgumentError,
+        );
+      },
+    );
 
     test('deep-freezes App result maps and nested session facts', () {
       final appResult = successResult();
@@ -364,79 +369,81 @@ void main() {
       );
       final value = request();
       final factValue = value.sessionState!.facts.first.value as Map;
-      expect(
-        () => factValue['text'] = 'changed',
-        throwsUnsupportedError,
-      );
+      expect(() => factValue['text'] = 'changed', throwsUnsupportedError);
       final nestedTags = factValue['tags'] as List;
-      expect(
-        () => nestedTags.add('new'),
-        throwsUnsupportedError,
-      );
+      expect(() => nestedTags.add('new'), throwsUnsupportedError);
     });
   });
 
   group('ReasoningRequestPromptFormatter', () {
-    test('keeps original text separate and formats bounded request metadata', () {
-      final value = request(
-        results: [
-          successResult(),
-          ReasoningExecutionResult(
-            invocationId: 'invoke-unknown',
-            capabilityId: 'almanac',
-            status: ReasoningExecutionStatus.unknown,
-            failureCode: 'NATIVE_RESULT_UNKNOWN',
+    test(
+      'keeps original text separate and formats bounded request metadata',
+      () {
+        final value = request(
+          results: [
+            successResult(),
+            ReasoningExecutionResult(
+              invocationId: 'invoke-unknown',
+              capabilityId: 'almanac',
+              status: ReasoningExecutionStatus.unknown,
+              failureCode: 'NATIVE_RESULT_UNKNOWN',
+            ),
+          ],
+        );
+        final formatted =
+            ReasoningRequestPromptFormatter.formatSupplementalContext(value);
+
+        expect(formatted, startsWith(ReasoningRequestPromptFormatter.header));
+        final envelope = jsonDecode(
+          formatted.substring(
+            ReasoningRequestPromptFormatter.header.length + 1,
           ),
-        ],
-      );
-      final formatted =
-          ReasoningRequestPromptFormatter.formatSupplementalContext(value);
+        ) as Map<String, dynamic>;
 
-      expect(formatted, startsWith(ReasoningRequestPromptFormatter.header));
-      final envelope = jsonDecode(
-        formatted.substring(ReasoningRequestPromptFormatter.header.length + 1),
-      ) as Map<String, dynamic>;
-
-      expect(envelope['requestId'], 'request-123');
-      expect(envelope['sessionId'], 7);
-      expect(envelope['mode'], 'learning');
-      expect(envelope['responseSchemaVersion'], 1);
-      expect(envelope.containsKey('userText'), isFalse);
-      expect(formatted, isNot(contains('用户原始问题：')));
-      final sessionMetadata =
-          envelope['sessionStateMetadata'] as Map<String, dynamic>;
-      expect(sessionMetadata['sessionId'], 7);
-      expect(sessionMetadata['revision'], 'rev-3');
-      expect(sessionMetadata['status'], 'RESTORED');
-      expect(
-        sessionMetadata['contentTransport'],
-        'NATIVE_SESSION_STATE_CONTEXT',
-      );
-      // Facts/source references are already passed via the Native-owned
-      // session_state_context field and must not be duplicated here.
-      expect(formatted, isNot(contains('用户原话')));
-      expect(formatted, isNot(contains('待确认')));
-      expect(formatted, isNot(contains('source:existing')));
-      expect(envelope['rankedEvidence'], [
-        {'evidenceId': 'evidence-1'},
-      ]);
-      expect(formatted, isNot(contains('source:one')),
-          reason: 'sourceId is an App-owned lookup pointer and is not exposed to the model');
-      expect(envelope['knownEvidenceIds'], [
-        'evidence-1',
-        'evidence-dropped',
-      ]);
-      final results = envelope['executionResults'] as List;
-      expect((results[0] as Map)['status'], 'SUCCEEDED');
-      expect((results[1] as Map)['status'], 'UNKNOWN');
-      expect((results[0] as Map).containsKey('invocationId'), isFalse);
-      expect((results[0] as Map).containsKey('sourceIds'), isFalse);
-      expect((results[0] as Map).containsKey('failureCode'), isFalse);
-      expect(formatted, isNot(contains('invoke-1')));
-      expect(formatted, isNot(contains('formula-engine:v1')));
-      expect(formatted, contains('not allowed citations'));
-      expect(formatted, contains('does not grant permission'));
-    });
+        expect(envelope['requestId'], 'request-123');
+        expect(envelope['sessionId'], 7);
+        expect(envelope['mode'], 'learning');
+        expect(envelope['responseSchemaVersion'], 1);
+        expect(envelope.containsKey('userText'), isFalse);
+        expect(formatted, isNot(contains('用户原始问题：')));
+        final sessionMetadata =
+            envelope['sessionStateMetadata'] as Map<String, dynamic>;
+        expect(sessionMetadata['sessionId'], 7);
+        expect(sessionMetadata['revision'], 'rev-3');
+        expect(sessionMetadata['status'], 'RESTORED');
+        expect(
+          sessionMetadata['contentTransport'],
+          'NATIVE_SESSION_STATE_CONTEXT',
+        );
+        // Facts/source references are already passed via the Native-owned
+        // session_state_context field and must not be duplicated here.
+        expect(formatted, isNot(contains('用户原话')));
+        expect(formatted, isNot(contains('待确认')));
+        expect(formatted, isNot(contains('source:existing')));
+        expect(envelope['rankedEvidence'], [
+          {'evidenceId': 'evidence-1'},
+        ]);
+        expect(
+          formatted,
+          isNot(contains('source:one')),
+          reason: 'sourceId is an App-owned lookup pointer and is not exposed to the model',
+        );
+        expect(envelope['knownEvidenceIds'], [
+          'evidence-1',
+          'evidence-dropped',
+        ]);
+        final results = envelope['executionResults'] as List;
+        expect((results[0] as Map)['status'], 'SUCCEEDED');
+        expect((results[1] as Map)['status'], 'UNKNOWN');
+        expect((results[0] as Map).containsKey('invocationId'), isFalse);
+        expect((results[0] as Map).containsKey('sourceIds'), isFalse);
+        expect((results[0] as Map).containsKey('failureCode'), isFalse);
+        expect(formatted, isNot(contains('invoke-1')));
+        expect(formatted, isNot(contains('formula-engine:v1')));
+        expect(formatted, contains('not allowed citations'));
+        expect(formatted, contains('does not grant permission'));
+      },
+    );
 
     test('binds an immutable action allowlist to tool mode only', () {
       final value = request(
@@ -517,24 +524,30 @@ void main() {
       expect(formatted, contains('If actionCapabilityAllowlist is empty'));
     });
 
-    test('rejects supplemental metadata that exceeds its explicit character bound', () {
-      final largeResult = ReasoningExecutionResult(
-        invocationId: 'invoke-large',
-        capabilityId: 'dosage',
-        status: ReasoningExecutionStatus.succeeded,
-        actualArguments: const {'formulaId': 'formula-1'},
-        resultValues: {'result': 'x' * 25000},
-        sourceIds: const ['formula-engine:v1'],
-      );
-      final largeRequest = request(results: [largeResult]);
-      expect(
-        () => ReasoningRequestPromptFormatter.formatSupplementalContext(largeRequest),
-        throwsStateError,
-      );
-    });
+    test(
+      'rejects supplemental metadata that exceeds its explicit character bound',
+      () {
+        final largeResult = ReasoningExecutionResult(
+          invocationId: 'invoke-large',
+          capabilityId: 'dosage',
+          status: ReasoningExecutionStatus.succeeded,
+          actualArguments: const {'formulaId': 'formula-1'},
+          resultValues: {'result': 'x' * 25000},
+          sourceIds: const ['formula-engine:v1'],
+        );
+        final largeRequest = request(results: [largeResult]);
+        expect(
+          () => ReasoningRequestPromptFormatter.formatSupplementalContext(
+            largeRequest,
+          ),
+          throwsStateError,
+        );
+      },
+    );
 
     test('includes strict response schema and action/evidence boundaries', () {
-      final formatted = ReasoningRequestPromptFormatter.formatSupplementalContext(request());
+      final formatted =
+          ReasoningRequestPromptFormatter.formatSupplementalContext(request());
       final envelope = jsonDecode(
         formatted.substring(ReasoningRequestPromptFormatter.header.length + 1),
       ) as Map<String, dynamic>;
@@ -543,46 +556,63 @@ void main() {
       expect(contract['requiredFields'], contains('referencedEvidenceIds'));
       expect(contract['responseKinds'], contains('ACTION_PROPOSAL'));
       expect(contract['modelStatuses'], ['COMPLETED', 'INSUFFICIENT_EVIDENCE']);
-      expect(contract['rules'], contains('ACTION_PROPOSAL is an untrusted proposal; it is not authorization or execution.'));
       expect(
         contract['rules'],
         contains(
-          'When responseKind is ANSWER and rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; an empty referencedEvidenceIds array is allowed only when no ranked evidence exists.',
+          'ACTION_PROPOSAL is an untrusted proposal; it is not authorization or execution.',
+        ),
+      );
+      expect(
+        contract['rules'],
+        contains(
+          'When responseKind is ANSWER: if rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; if rankedEvidence is empty, ANSWER is forbidden in this mode — return INSUFFICIENT_EVIDENCE with non-empty segments instead.',
         ),
       );
       final fieldTypes = contract['fieldTypes'] as Map<String, dynamic>;
       expect(fieldTypes['schemaVersion'], contains('integer'));
       expect(fieldTypes['segments'], contains('non-empty JSON array'));
       expect(fieldTypes['referencedEvidenceIds'], contains('rankedEvidence'));
-      expect(fieldTypes['referencedEvidenceIds'], contains('at least one actual ranked ID'));
+      expect(
+        fieldTypes['referencedEvidenceIds'],
+        contains('at least one actual ranked ID'),
+      );
       expect(fieldTypes['omittedEvidenceIds'], contains('knownEvidenceIds'));
       expect(fieldTypes['attachmentResult'], contains('image/audio'));
     });
 
-    test('declares image attachment provenance and requires typed observations', () {
-      final value = request(
-        attachmentType: ReasoningAttachmentType.image,
-        attachmentPromptGenerated: true,
-      );
-      final formatted = ReasoningRequestPromptFormatter.formatSupplementalContext(value);
-      final envelope = jsonDecode(
-        formatted.substring(ReasoningRequestPromptFormatter.header.length + 1),
-      ) as Map<String, dynamic>;
-      final attachment = envelope['attachment'] as Map<String, dynamic>;
-      final contract = envelope['responseContract'] as Map<String, dynamic>;
+    test(
+      'declares image attachment provenance and requires typed observations',
+      () {
+        final value = request(
+          attachmentType: ReasoningAttachmentType.image,
+          attachmentPromptGenerated: true,
+        );
+        final formatted =
+            ReasoningRequestPromptFormatter.formatSupplementalContext(value);
+        final envelope = jsonDecode(
+          formatted.substring(
+            ReasoningRequestPromptFormatter.header.length + 1,
+          ),
+        ) as Map<String, dynamic>;
+        final attachment = envelope['attachment'] as Map<String, dynamic>;
+        final contract = envelope['responseContract'] as Map<String, dynamic>;
 
-      expect(attachment['type'], 'image');
-      expect(attachment['userTextOrigin'], 'APP_ATTACHMENT_PROMPT');
-      expect(attachment['responseShape'], containsPair('type', 'image'));
-      expect(contract['requiredFields'], contains('attachmentResult'));
-      expect(contract['attachmentResultRules'], contains('directly visible details'));
-    });
+        expect(attachment['type'], 'image');
+        expect(attachment['userTextOrigin'], 'APP_ATTACHMENT_PROMPT');
+        expect(attachment['responseShape'], containsPair('type', 'image'));
+        expect(contract['requiredFields'], contains('attachmentResult'));
+        expect(
+          contract['attachmentResultRules'],
+          contains('directly visible details'),
+        );
+      },
+    );
 
     test('audio ASR instructions transcribe only current audio in Chinese', () {
       final instructions =
           ReasoningRequestPromptFormatter.attachmentInstructionsFor(
-        ReasoningAttachmentType.audio,
-      );
+            ReasoningAttachmentType.audio,
+          );
 
       expect(instructions, contains('语音识别（ASR）'));
       expect(instructions, contains('简体中文文本'));
@@ -598,10 +628,9 @@ void main() {
     });
 
     test('declares audio transcript as an unconfirmed draft', () {
-      final value = request(
-        attachmentType: ReasoningAttachmentType.audio,
-      );
-      final formatted = ReasoningRequestPromptFormatter.formatSupplementalContext(value);
+      final value = request(attachmentType: ReasoningAttachmentType.audio);
+      final formatted =
+          ReasoningRequestPromptFormatter.formatSupplementalContext(value);
       final envelope = jsonDecode(
         formatted.substring(ReasoningRequestPromptFormatter.header.length + 1),
       ) as Map<String, dynamic>;
@@ -634,5 +663,60 @@ void main() {
       expect(metadata['contentTransport'], 'NATIVE_SESSION_STATE_CONTEXT');
       expect(formatted, isNot(contains('结构化事实：未提供')));
     });
+
+    test('bounds model-visible knownEvidenceIds when retrieval candidates are large', () {
+      final rankedIds = List<String>.generate(
+        3,
+        (i) => 'ranked-evidence-$i-${'r' * 120}',
+      );
+      final knownIds = <String>[
+        ...rankedIds,
+        ...List<String>.generate(37, (i) => 'known-evidence-$i-${'k' * 120}'),
+      ];
+      final value = request(
+        ranked: [
+          for (final id in rankedIds)
+            ReasoningEvidenceReference(evidenceId: id, sourceId: 'source:x'),
+        ],
+        known: knownIds,
+      );
+      final formatted =
+          ReasoningRequestPromptFormatter.formatSupplementalContext(value);
+      final envelope = jsonDecode(
+        formatted.substring(ReasoningRequestPromptFormatter.header.length + 1),
+      ) as Map<String, dynamic>;
+
+      expect(envelope['knownEvidenceIds'], rankedIds);
+      expect(value.knownEvidenceIds, knownIds);
+      expect(formatted.length, lessThan(24000));
+    });
+
+    test(
+      'automatic mode keeps the mode-neutral empty-ranked-evidence ANSWER rule',
+      () {
+        final value = ReasoningRequest(
+          requestId: 'request-neutral',
+          sessionId: 7,
+          userText: '用户原话',
+          mode: 'automatic',
+          responseSchemaVersion: 1,
+          sessionState: snapshot(),
+        );
+        final formatted =
+            ReasoningRequestPromptFormatter.formatSupplementalContext(value);
+        final envelope = jsonDecode(
+          formatted.substring(
+            ReasoningRequestPromptFormatter.header.length + 1,
+          ),
+        ) as Map<String, dynamic>;
+        final contract = envelope['responseContract'] as Map<String, dynamic>;
+        expect(
+          contract['rules'],
+          contains(
+            'When responseKind is ANSWER and rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; an empty referencedEvidenceIds array is allowed only when no ranked evidence exists.',
+          ),
+        );
+      },
+    );
   });
 }

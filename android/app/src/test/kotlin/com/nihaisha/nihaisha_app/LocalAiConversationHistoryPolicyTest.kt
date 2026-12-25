@@ -119,7 +119,8 @@ class LocalAiConversationHistoryPolicyTest {
             userText = userText,
             context = retrievedContext,
             sessionStateContext = sessionMemory,
-            currentConversationTokens = 0
+            currentConversationTokens = 0,
+            tokenCounter = LocalAiTestTokenizers.gemma
         )
 
         assertTrue(prepared.modelInput.contains(retrievedContext))
@@ -141,7 +142,11 @@ class LocalAiConversationHistoryPolicyTest {
     @Test
     fun preservesPlainUserTextWhenNoRetrievedContextExists() {
         val userText = "你好"
-        val prepared = LocalAiMessageInputPolicy.prepare(userText, "")
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText,
+            "",
+            tokenCounter = LocalAiTestTokenizers.gemma
+        )
 
         assertEquals(userText, prepared.modelInput)
         assertEquals(userText, prepared.historyUserText)
@@ -348,7 +353,47 @@ class LocalAiConversationHistoryPolicyTest {
         assertEquals(0, snapshot.omittedTurnCount)
         assertEquals(0L, snapshot.omittedCharacterCount)
         assertEquals(0L, snapshot.successfulTurnCount)
+        assertEquals(0, snapshot.budgetEvictedTurnCount)
         assertFalse(history.hasSuccessfulTurn())
+    }
+
+    @Test
+    fun budgetEvictionKeepsSuccessAccountingWithoutInflatingSystemBoundary() {
+        val history = LocalAiConversationHistory()
+        history.appendSuccessfulTurn("问题一", "回答一")
+        history.appendSuccessfulTurn("问题二", "回答二")
+
+        history.retainNewestTurns(1)
+
+        val snapshot = history.snapshot()
+        assertEquals(listOf(LocalAiCompletedTurn("问题二", "回答二")), snapshot.turns)
+        assertEquals(0, snapshot.omittedTurnCount)
+        assertEquals(0L, snapshot.omittedCharacterCount)
+        assertEquals(1, snapshot.budgetEvictedTurnCount)
+        assertEquals(2L, snapshot.successfulTurnCount)
+        assertTrue(history.hasSuccessfulTurn())
+        // Budget eviction is not a restore omission: the system instruction
+        // must stay the base instruction instead of growing a boundary note.
+        assertEquals(
+            "base",
+            LocalAiConversationHistoryPolicy.systemInstruction("base", snapshot)
+        )
+
+        // The eviction-aware accounting still restores exactly across a
+        // rollback/rebuild boundary.
+        val restored = LocalAiConversationHistory()
+        restored.restore(snapshot)
+        assertEquals(snapshot, restored.snapshot())
+
+        history.retainNewestTurns(0)
+        val emptied = history.snapshot()
+        assertEquals(0, emptied.turns.size)
+        assertEquals(2, emptied.budgetEvictedTurnCount)
+        assertEquals(2L, emptied.successfulTurnCount)
+        assertEquals(
+            "base",
+            LocalAiConversationHistoryPolicy.systemInstruction("base", emptied)
+        )
     }
 
     @Test
@@ -491,11 +536,12 @@ class LocalAiConversationHistoryPolicyTest {
 
     @Test
     fun keepsReasoningProtocolMetadataInItsOwnUntruncatedInputSection() {
-        val metadata = "x".repeat(LocalAiReasoningTurnPolicy.maxSupplementalContextCharacters)
+        val metadata = "x".repeat(4_000)
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = "原始问题",
             context = "knowledge".repeat(1_000),
-            reasoningContext = metadata
+            reasoningContext = metadata,
+            tokenCounter = LocalAiTestTokenizers.gemma
         )
 
         assertTrue(prepared.modelInput.contains(metadata))
@@ -512,7 +558,8 @@ class LocalAiConversationHistoryPolicyTest {
                 context = "",
                 reasoningContext = "x".repeat(
                     LocalAiReasoningTurnPolicy.maxSupplementalContextCharacters + 1
-                )
+                ),
+                tokenCounter = LocalAiTestTokenizers.gemma
             )
         }
     }
@@ -583,7 +630,8 @@ class LocalAiConversationHistoryPolicyTest {
             sessionStateContext = "",
             reasoningContext = "",
             maxContextTokens = null,
-            currentConversationTokens = null
+            currentConversationTokens = null,
+            tokenCounter = LocalAiTestTokenizers.gemma
         )
 
         assertEquals("", bounded)
@@ -598,18 +646,21 @@ class LocalAiConversationHistoryPolicyTest {
             sessionStateContext = "",
             reasoningContext = "",
             maxContextTokens = null,
-            currentConversationTokens = 0
+            currentConversationTokens = 0,
+            tokenCounter = LocalAiTestTokenizers.gemma
         )
-        val fixedTokens = (userText.length / LocalAiMessageInputPolicy.metadataCharactersPerToken).toInt()
-        val expectedCharacters = (
-            (LocalAiMessageInputPolicy.fallbackContextTokens -
-                LocalAiMessageInputPolicy.outputReserveTokens -
-                fixedTokens) *
-                LocalAiMessageInputPolicy.assumedCharactersPerToken
-            ).toInt()
-
-        assertEquals(expectedCharacters, bounded.length)
+        assertTrue(bounded.isNotEmpty())
         assertTrue(bounded.length < LocalAiMessageInputPolicy.legacyRetrievedContextCharacters)
+        val overBudget = LocalAiMessageInputPolicy.prepare(
+            userText = userText,
+            context = bounded + "超出".repeat(200),
+            maxContextTokens = null,
+            currentConversationTokens = 0,
+            tokenCounter = LocalAiTestTokenizers.gemma
+        )
+        assertTrue(overBudget.estimatedInputTokens <= LocalAiMessageInputPolicy.enforcedContextTokens)
+        assertTrue(overBudget.modelInput.contains(userText))
+        assertTrue(overBudget.contextTruncated)
     }
 
     @Test
@@ -620,7 +671,8 @@ class LocalAiConversationHistoryPolicyTest {
             sessionStateContext = "",
             reasoningContext = "",
             maxContextTokens = 512,
-            currentConversationTokens = 0
+            currentConversationTokens = 0,
+            tokenCounter = LocalAiTestTokenizers.gemma
         )
 
         assertEquals("", bounded)
