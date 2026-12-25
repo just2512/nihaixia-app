@@ -1409,3 +1409,9 @@ Files:
  test/reasoning_prompt_adapter_consistency_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Dart regression proving structured prompt evidence rules match the adapter evidence gate for neutral, learning and tool-result modes. Ownership evidence remains required.
+
+Files:
+ lib/services/formula_classic_mentions.dart
+ test/formula_deep_analysis_prompt_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored shared formula classic-clause extraction and focused deep-analysis prompt regressions; ownership evidence remains required.
