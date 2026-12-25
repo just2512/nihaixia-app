@@ -1475,3 +1475,16 @@ The existing Native ReasoningResponse v1 envelope is constrained at generation t
 | android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiGemmaSentencePieceTokenizerTest.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiTestTokenizers.kt | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
 | test/reasoning_prompt_adapter_consistency_test.dart | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+## 2026-12-25 — Repository-level Claude Code workspace governance
+
+| Path | Status | Classification | SPDX | Rights |
+|---|---|---|---|---|
+| CLAUDE.md | added | FORK_COMMERCIAL | LicenseRef-Nihaixia-Fork-Commercial | OWNERSHIP_EVIDENCE_REQUIRED |
+
+The repository-level execution contract standardizes the canonical checkout, the single worktree root, D-drive-only project configuration/cache/temp paths, Agent file ownership, the single integration owner for license metadata, and safe per-run cleanup. It changes no application runtime behavior. Ownership evidence remains required. The existing `.gitignore` is updated to exclude the new `output/cache/` and `output/temp/` directories.
+
+## Latest inventory totals — workspace governance
+
+- Changed paths: 1243 (1078 added, 165 modified, 15 deleted).
+- Classification: 718 Fork Commercial, 159 Apache 2.0 + Fork Commercial, 363 knowledge-base excluded and 3 third-party excluded.
