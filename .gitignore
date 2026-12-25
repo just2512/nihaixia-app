@@ -45,6 +45,8 @@ app.*.map.json
 /android/app/release
 
 # Local APK builds and temp files
+/output/cache/
+/output/temp/
 *.apk
 *_check*.txt
 *_result*.txt
