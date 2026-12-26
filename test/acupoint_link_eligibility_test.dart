@@ -49,4 +49,16 @@ void main() {
       expect(names.contains(keep), isTrue, reason: '「$keep」应仍可自动链接');
     }
   });
+
+  test('「消渴」病名不再误链到奇穴「消渴穴」', () {
+    expect(AcupointRepository.kShortNameLinkForm['消渴'], '消渴穴');
+    final names = AcupointRepository.allNames;
+    expect(names.contains('消渴'), isFalse,
+        reason: '2 字「消渴」会把伤寒厥阴提纲等病名语境误链到奇穴');
+    expect(names.contains('消渴穴'), isTrue,
+        reason: '3 字「消渴穴」的正当引用仍须可链接');
+    const legit = '第八椎下有经外奇穴消渴穴，可灸';
+    expect(names.any((n) => legit.contains(n) && n == '消渴穴'), isTrue,
+        reason: '「消渴穴」3 字仍应被自动链接');
+  });
 }
