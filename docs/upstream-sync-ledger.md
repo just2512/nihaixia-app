@@ -576,3 +576,66 @@ PR #193 仅新增本文件；本节落到当前 master 2a9929fa 后，分支必�
 - Find N2 真机：讲稿打开、药材详情反向跳转、板书图片显示、内屏/外屏/半折叠布局、助手对话中真实工具执行后的跨轮解释及 Native E4B 多轮/恢复。以上属于设备侧验证，云端不可代替。
 - 除上述设备侧验收或出现可复现的软件缺陷外，本轮同步计划不再追加新功能、整库复核或泛化测试。
 
+
+## 22. 2026-12-26 upstream 旧 master 34 commits 审计与「消渴穴」切片
+
+### 22.1 基线
+
+| 项目 | 值 |
+|---|---|
+| 本仓库基线 | `origin/master` = `67706317ab8a3eb0125e78dde45526751bc93027` |
+| 本轮审计对象 | `jangviktor-web/nihaixia-app:master` = `7d9cb8989e7ca3ef073ac4dfaebdf6ab3a8096e5` |
+| 共同祖先 | `c0f14e77a7fb721fc332576d21fef5f100392d0b` |
+| 分叉 | 本仓库领先 2717 / 落后 34（GitHub Compare API 复核） |
+| 上游默认分支 | `main` = `64e00c8828d2a508a456cb91b6e0439ba29c18a0`（2026-12-11）；相对旧 master 领先 709 / 落后 4 |
+
+- §1 约定唯一上游源为 upstream `main`。旧 `master` 停在 2026-11-07，已非活动分支；其最后 4 个提交（`5e3974d3`、`81c2c495`、`cb45fc9a`、`7d9cb898`）涉及的 `lib/screens/symptom_check_screen.dart`、`assets/data/formula_index.json`、`tool/build_formula_index.py`、`lib/data/formula_mention_index.dart` 在 upstream `main` 中均已存在。
+- 本轮只审计与分类，不 merge、不整体 cherry-pick。
+- 方法：GitHub API 读取 34 个提交与逐提交文件清单（1,411 个文件路径），与本地 `origin/master` blob、既有实现及 2026-11-06 同步审计、2026-11-16 同步台账对照分类。
+
+### 22.2 逐提交分类
+
+分类：`APPLY` / `ALREADY_PRESENT` / `CONFLICT_REDESIGN` / `REJECT` / `UNKNOWN`。
+
+| # | upstream commit | 内容 | 分类 | 依据 |
+|---|---|---|---|---|
+| 1 | `7b3d9b45` | 药名归一表修正 | ALREADY_PRESENT | 2026-11-06 已选择性吸收（`0edd7f1b`、`74a58b3b`）；本地 `herb_repository.dart` 含 菥蓂子→析蓂子、庵闾子→奄闾子、山羊角→羖羊角 等 |
+| 2 | `b120bc04` | 本草讲稿 335 篇 + 双向联动 | ALREADY_PRESENT | 2026-11-16 已集成（PR #199/#201）；本地 `assets/bencao_lecture/` 336 文件 |
+| 3 | `12ad0ab4` | README 截图更新 | REJECT | fork 保留自有 README、截图与版本线（2026-11-06 审计 SKIP） |
+| 4 | `d1792b24` | gitee-sync 工作流 + 上传脚本 | REJECT | 与 fork 更新隔离矛盾；本地 `.github/workflows/gitee-sync.yml` 不存在 |
+| 5 | `63e4f0e2` | 金匮讲稿 30 篇 + 版本 bump | REJECT | 上游随后由 #7 撤回；本地无 `assets/jingui_lecture/` |
+| 6 | `ef17b6d7` | 方剂「见于经典」预索引 | ALREADY_PRESENT | fork 自有运行时实现 `lib/services/formula_classic_mentions.dart`；不引入上游 `formula_index.json` 第二套索引 |
+| 7 | `066f0baa` | revert 金匮讲稿 | ALREADY_PRESENT | 上游撤回提交；fork 未吸收 #5，无影响 |
+| 8 | `1ac79321` | 条文 381 编号撞号修正 | REJECT | fork 采用 1955-chongqing-398 条号体系；本地 `assets/shanghan/clause_380.md` 为「三八〇 哕」条文，与上游不同 |
+| 9 | `688d6b30` | 条文讲解覆盖/问答卡/医案简体化/药材索引 | CONFLICT_REDESIGN | 整批语料改写与 fork 自有底本冲突；仅按 11-16 白名单吸收金匮 2 篇与伤寒 15 篇 |
+| 10 | `9be168f7` | 繁体输入可搜 + 异体字规范化 | CONFLICT_REDESIGN | fork 已有 `lib/data/chinese_convert.dart` 简繁归一；不覆盖自有检索实现 |
+| 11 | `fe6dcf2f` | 繁体显示开关（OpenCC） | REJECT | 新依赖与包体；版本线不继承 |
+| 12 | `e2f86fd9` | 繁体显示共享服务 | REJECT | 依赖 #11，fork 未采用 |
+| 13 | `ed07329e` | 繁体切换按钮 | REJECT | 依赖 #11 |
+| 14 | `65e80314` | release v1.11.30+8043 | REJECT | 版本号由本仓库单独管理（当前 `2.0.0+8053`） |
+| 15 | `00ff0d03` | README 回填包体积 | REJECT | 同上 |
+| 16 | `a0380f2a` | 839 条文卡补原文引用块 | CONFLICT_REDESIGN | fork 条文资产独立校订，不批量覆盖（11-06 HOLD） |
+| 17 | `5a2f79a2` | 条文原文补齐清单 | REJECT | 上游审计材料，不引入 |
+| 18 | `f9f0d059` | 全库标点统一 | REJECT | 格式批量改写，可能覆盖 fork 校订 |
+| 19 | `6e6374e8` | 条文格式审计报告+工具 | REJECT | 上游审计材料，不引入 |
+| 20 | `7db994f4` | 统一解读标记 | CONFLICT_REDESIGN | fork 自有解读标签；11-06 HOLD |
+| 21 | `415279c7` | 条号标注检查清单 | REJECT | 上游审计材料 |
+| 22 | `516378ee` | 宋本 398 条对照库 | REJECT | 与 fork `docs/classic-rule-source-manifest.json` 的 1955-chongqing-398 口径不兼容，不得作权威 |
+| 23 | `050635c6` | 宋本标注方案预览+工具 | REJECT | 依赖 #22 |
+| 24 | `3faa6328` | changelog | REJECT | 不继承上游版本记录 |
+| 25 | `bc57dce0` | 抵当丸「见于经典」补关联 | REJECT | 属上游 `formula_index.json` 管线，本仓库未采用；fork 走运行时匹配 |
+| 26 | `91c07d0f` | 26 处原文改引用块 | CONFLICT_REDESIGN | fork 自有条文资产，不批量覆盖 |
+| 27 | `ffff7ba4` | 伤寒论条文卡全面校订 + 补录 11 条 | CONFLICT_REDESIGN | 仅 11-16 白名单采纳 15 篇 upstream-only 文件（`clause_380`–`clause_390` + 附录）；其余不覆盖 |
+| 28 | `741afaa6` | 伤寒论切换宋本统一版 release | REJECT | 会改变 fork 条文 ID、文件结构与规则映射 |
+| 29 | `e29610fd` | 繁中/英文 README | REJECT | fork README 自有 |
+| 30 | `266674c0` | 隐私政策、三语 README、商店资料 | REJECT | fork 文档自有；本地无 `PRIVACY.md` |
+| 31 | `5e3974d3` | 方剂「见于经典」书名号拆词修复 | REJECT | 属上游 `formula_index.json` / `tool/build_formula_index.py` 管线，本地无这两个文件 |
+| 32 | `81c2c495` | LOCAL_ARM64_ONLY 本地单包开关 | ALREADY_PRESENT | fork 已有 `ciArm64Only` Gradle 开关（`build-apk.sh:70` 用 `-PciArm64Only=true`，CI 用 `--target-platform android-arm64`） |
+| 33 | `cb45fc9a` | 穴位「消渴穴」与病名「消渴」撞词 | **APPLY** | 本地 `kShortNameLinkForm` 缺 `'消渴': '消渴穴'`，病名「消渴」会被误链；本轮已在隔离分支移植 |
+| 34 | `7d9cb898` | 症状自查（十问一页勾选） | CONFLICT_REDESIGN | fork 无该页面；ChatScreen/问诊 UI 已分化，是否新增需产品决策；`zhenJiaClueKeys` 归位属可选整理（§20.1），不移植 |
+
+### 22.3 本轮实际引入
+
+- `lib/data/acupoint_repository.dart`：`kShortNameLinkForm` 增加 `'消渴': '消渴穴'`（来源 `cb45fc9a`）。
+- `test/acupoint_link_eligibility_test.dart`：新增「消渴」病名不误链、`消渴穴` 正当引用仍链接的回归用例。
+- 其余 33 项不引入，原因见 22.2。
