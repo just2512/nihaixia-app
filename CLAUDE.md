@@ -32,7 +32,7 @@
 1. 不得在 `D:\app\worktrees`、D 盘根目录、`D:\app-acceptance`、`D:\app-worktrees` 以外新建 clone/worktree。
 2. 不得为只读 Agent 创建 clone 或 worktree。
 3. 不得把代码、构建产物、临时文件、Claude Code 项目会话、项目专用缓存写入 C 盘。
-4. 启动 Claude Code 前，将 `CLAUDE_CONFIG_DIR` 指向 D 盘的项目专用路径；将 `TEMP`、`TMP`、`GRADLE_USER_HOME`、`PUB_CACHE`、`ANDROID_USER_HOME` 指向 D 盘。若无法确认配置生效，停止写操作并报告，禁止继续向 C 盘写入。
+4. 启动 Claude Code 前，将 `CLAUDE_CONFIG_DIR` 指向 D 盘的项目专用路径；将 `CLAUDE_CODE_TMPDIR`、`TEMP`、`TMP`、`GRADLE_USER_HOME`、`PUB_CACHE`、`ANDROID_USER_HOME` 指向 D 盘。`CLAUDE_CONFIG_DIR` 同时重定向 Claude 的 `~/.claude` 与 `~/.claude.json`；`.claude.json` 必须位于 `$CLAUDE_CONFIG_DIR\.claude.json`，不能只放在其父级缓存目录。若无法确认配置生效，停止写操作并报告，禁止继续向 C 盘写入。
 5. Claude Code 自身的配置、会话历史和插件需要迁移时，先复制并核验，再切换 `CLAUDE_CONFIG_DIR`；不得直接删除 C 盘旧目录。确认新路径正常使用且旧数据已完整迁移后，才可清理旧的项目专用副本。
 6. Android SDK、JDK、Flutter SDK 等共享工具链若在 C 盘，不得直接删除或盲目迁移；先确认目录是否被其他项目共用。只迁移本项目专属文件和缓存。
 7. `D:\app\output` 中的验收报告、基线、日志、APK、SHA-256 和必要取证必须保留，不得被临时清理脚本删除。
@@ -52,6 +52,7 @@ $claudeConfig = Join-Path $cache "claude"
 New-Item -ItemType Directory -Force $cache, $temp, $claudeConfig | Out-Null
 
 $env:CLAUDE_CONFIG_DIR = $claudeConfig
+$env:CLAUDE_CODE_TMPDIR = Join-Path $temp "claude"
 $env:TEMP = $temp
 $env:TMP = $temp
 $env:GRADLE_USER_HOME = Join-Path $cache "gradle"
@@ -66,7 +67,7 @@ if ((git rev-parse --show-toplevel).Trim() -ne $root) {
 }
 ```
 
-若原有 Claude Code 配置仍在 C 盘，首次使用前先把 `%USERPROFILE%\.claude` 和 `%USERPROFILE%\.claude.json` 复制到 D 盘目标目录，保留文件属性并比较文件数/哈希；不要用空目录覆盖现有配置。启动后确认 Claude Code 状态显示使用 D 盘的配置目录。
+若原有 Claude Code 配置仍在 C 盘，必须在所有旧 Claude 进程正常退出后再做最终同步：将 `%USERPROFILE%\.claude` 的内容复制到 `$claudeConfig`，将 `%USERPROFILE%\.claude.json` 复制到 `$claudeConfig\.claude.json`；保留文件属性并比较文件数/哈希。当前运行中的会话文件先归档/同步，不得直接覆盖或删除。`D:\app\output\cache\.claude.json` 只是历史镜像副本，不能替代 `$claudeConfig\.claude.json`。启动全新会话时不得使用指向 C 盘旧 transcript 的 `--resume` 路径。交互会话中通过 `/status` 确认配置来源，并验证新会话记录写入 D 盘。
 
 ## 2. 主线基线与分支命名
 
@@ -188,7 +189,7 @@ if ($temp -and $temp.StartsWith("D:\app\output\temp\") -and (Test-Path $temp)) {
 
 ## 7. C 盘迁移和清理规则
 
-- 用户要求项目相关文件只保存在 D 盘。启动 Claude Code 前必须先设置 D 盘 `CLAUDE_CONFIG_DIR`、TEMP/TMP、Gradle、Pub 和 Android user cache 路径。
+- 用户要求项目相关文件只保存在 D 盘。启动 Claude Code 前必须先设置 D 盘 `CLAUDE_CONFIG_DIR`、`CLAUDE_CODE_TMPDIR`、TEMP/TMP、Gradle、Pub 和 Android user cache 路径。
 - 迁移前先对 C 盘项目专用数据做清单、大小、文件数、SHA-256；复制到 D 盘后做同样核验；验证新路径可用后再删除旧的项目专用副本。
 - 不得删除整个 `%TEMP%`、`%USERPROFILE%\.gradle`、`%LOCALAPPDATA%`、Android SDK、Flutter SDK 或共享缓存。
 - C 盘目录若可能被其他项目共用，先归类为 SHARED / UNKNOWN，不得删除。只迁移/清理可明确归属 nihaixia-app 的内容。
