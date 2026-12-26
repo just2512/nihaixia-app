@@ -32,7 +32,7 @@
 1. 不得在 `D:\app\worktrees`、D 盘根目录、`D:\app-acceptance`、`D:\app-worktrees` 以外新建 clone/worktree。
 2. 不得为只读 Agent 创建 clone 或 worktree。
 3. 不得把代码、构建产物、临时文件、Claude Code 项目会话、项目专用缓存写入 C 盘。
-4. 启动 Claude Code 前，将 `CLAUDE_CONFIG_DIR` 指向 D 盘的项目专用路径；将 `CLAUDE_CODE_TMPDIR`、`TEMP`、`TMP`、`GRADLE_USER_HOME`、`PUB_CACHE`、`ANDROID_USER_HOME` 指向 D 盘。`CLAUDE_CONFIG_DIR` 同时重定向 Claude 的 `~/.claude` 与 `~/.claude.json`；`.claude.json` 必须位于 `$CLAUDE_CONFIG_DIR\.claude.json`，不能只放在其父级缓存目录。若无法确认配置生效，停止写操作并报告，禁止继续向 C 盘写入。
+4. 启动 Claude Code 前，将 `CLAUDE_CONFIG_DIR` 指向 D 盘的项目专用路径；将 `CLAUDE_CODE_TMPDIR`、`TEMP`、`TMP`、`GRADLE_USER_HOME`、`PUB_CACHE`、`ANDROID_USER_HOME` 指向 D 盘。Windows 下 Claude Code 会在 `CLAUDE_CODE_TMPDIR` 指定目录后自动追加 `\claude\`，因此该变量直接指向本轮 `$temp`，不得手动再追加一层 `claude`。`CLAUDE_CONFIG_DIR` 同时重定向 Claude 的 `~/.claude` 与 `~/.claude.json`；`.claude.json` 必须位于 `$CLAUDE_CONFIG_DIR\.claude.json`，不能只放在其父级缓存目录。若无法确认配置生效，停止写操作并报告，禁止继续向 C 盘写入。
 5. Claude Code 自身的配置、会话历史和插件需要迁移时，先复制并核验，再切换 `CLAUDE_CONFIG_DIR`；不得直接删除 C 盘旧目录。确认新路径正常使用且旧数据已完整迁移后，才可清理旧的项目专用副本。
 6. Android SDK、JDK、Flutter SDK 等共享工具链若在 C 盘，不得直接删除或盲目迁移；先确认目录是否被其他项目共用。只迁移本项目专属文件和缓存。
 7. `D:\app\output` 中的验收报告、基线、日志、APK、SHA-256 和必要取证必须保留，不得被临时清理脚本删除。
@@ -52,7 +52,7 @@ $claudeConfig = Join-Path $cache "claude"
 New-Item -ItemType Directory -Force $cache, $temp, $claudeConfig | Out-Null
 
 $env:CLAUDE_CONFIG_DIR = $claudeConfig
-$env:CLAUDE_CODE_TMPDIR = Join-Path $temp "claude"
+$env:CLAUDE_CODE_TMPDIR = $temp
 $env:TEMP = $temp
 $env:TMP = $temp
 $env:GRADLE_USER_HOME = Join-Path $cache "gradle"
