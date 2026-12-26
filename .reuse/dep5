@@ -123,6 +123,7 @@ Files:
  release_notes/v1.11.27.md
  release_notes/v1.11.28.md
  release_notes/v1.11.29.md
+ test/acupoint_link_eligibility_test.dart
  test/bazi_service_location_test.dart
  test/chaoshan_omen_test.dart
  test/chenggu_smoke_test.dart

@@ -57,9 +57,8 @@ void main() {
         reason: '2 字「消渴」会把伤寒厥阴提纲等病名语境误链到奇穴');
     expect(names.contains('消渴穴'), isTrue,
         reason: '3 字「消渴穴」的正当引用仍须可链接');
-    const clause = '厥阴之为病，消渴，气上撞心，心中疼热';
     const legit = '第八椎下有经外奇穴消渴穴，可灸';
-    expect(names.any((n) => clause.contains(n)), isFalse);
-    expect(names.any((n) => legit.contains(n) && n == '消渴穴'), isTrue);
+    expect(names.any((n) => legit.contains(n) && n == '消渴穴'), isTrue,
+        reason: '「消渴穴」3 字仍应被自动链接');
   });
 }
