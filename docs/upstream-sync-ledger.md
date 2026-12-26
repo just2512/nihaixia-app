@@ -634,6 +634,8 @@ PR #193 仅新增本文件；本节落到当前 master 2a9929fa 后，分支必�
 | 33 | `cb45fc9a` | 穴位「消渴穴」与病名「消渴」撞词 | **APPLY** | 本地 `kShortNameLinkForm` 缺 `'消渴': '消渴穴'`，病名「消渴」会被误链；本轮已在隔离分支移植 |
 | 34 | `7d9cb898` | 症状自查（十问一页勾选） | CONFLICT_REDESIGN | fork 无该页面；ChatScreen/问诊 UI 已分化，是否新增需产品决策；`zhenJiaClueKeys` 归位属可选整理（§20.1），不移植 |
 
+分类计数：APPLY 1（#33）；ALREADY_PRESENT 5（#1 #2 #6 #7 #32）；CONFLICT_REDESIGN 7（#9 #10 #16 #20 #26 #27 #34）；REJECT 21。
+
 ### 22.3 本轮实际引入
 
 - `lib/data/acupoint_repository.dart`：`kShortNameLinkForm` 增加 `'消渴': '消渴穴'`（来源 `cb45fc9a`）。
