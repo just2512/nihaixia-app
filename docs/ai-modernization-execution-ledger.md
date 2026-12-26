@@ -6528,3 +6528,12 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **资源：** ON 推断后 PSS 3,618,704 KB（单轮）/4,200,711 KB（二轮）；OFF 单轮 2,662,488 KB（最接近同相位对照约 +0.96 GB / +36%）。温度 ON 23.8/24.8 °C、OFF 25.7 °C，无过热信号。内存升高信号明显，需匹配相位复测与 Native 分配分析。
 - **判定：** 速度有改进信号，但“内存无可接受回归”未满足；**PR #898 保持 OPEN，不合并**。未测 prefill/decode 拆分、token 数、GPU 路径、同会话多轮压力与长时间稳定性。
 - **设备恢复：** 对照完成后已重装官方 master `6126dbb9` 构建的 2.0.0+8054（MTP 未合并代码不留设备），随后再核 Token/模型/ACTIVE。
+
+## 252. 2026-12-26 工具执行结果只投影一次，避免重复占用 Native Token 预算
+
+- **基线：** `master@67706317ab8a3eb0125e78dde45526751bc93027`；任务分支：`work/tool-result-single-projection-20261226`。本节只处理既有 Headless 工具执行后的只读解释输入，不扩展产品能力。
+- **真实缺陷：** `lib/screens/local_ai_interview_screen.dart` 的工具提案执行完成路径，把 `execution.actualArguments` 和 `execution.resultValues` 拼入 `resultKnowledge.text`；随后又通过 `ReasoningRequest.executionResults` 投影同一组参数与结果。`invokeNative` 分别将前者作为 Native `context`、后者序列化进 `reasoningContext`，导致同一结果字段在一次请求中重复发送。该重复不仅增加上下文，还会无谓挤压固定 4096-token 输入预算。
+- **修复：** `resultKnowledge.text` 仅保留本轮真实检索到的 `knowledge.text`；工具结果、实际参数、状态和安全信息仍通过唯一的结构化 `executionResults` 传递。保留原有 evidenceId/sourceId 绑定、只读解释、无能力重放、状态校验、最终 V1 结构化验证和 no-replay 语义。
+- **回归：** 更新 Core-5 工具执行后解释测试：`executionResults.resultValues` 仍必须包含真实 `签文=第七签`；同一轮送入 Native 的自由文本 `context` 不得再包含 `第七签`。修复前该断言应失败，修复后通过。
+- **变更范围：** 仅 `lib/screens/local_ai_interview_screen.dart`、`test/local_ai_interview_screen_test.dart` 与本台账；不改工具执行器、权限、业务计算、持久化、模型、Token 上限或用户可见结果。
+- **验收：** PR 最终 HEAD 必须满足五项门禁 SUCCESS；Find N2 实测仍需以脱敏 TRACE 确认 `MODEL_INPUT` 输入字段没有重复。CI 不代替设备测量。

@@ -6227,6 +6227,11 @@ void main() {
       (resultEnvelope['executionResults'] as List).single['resultValues'],
       containsPair('签文', '第七签'),
     );
+    expect(
+      service.sentContexts.last,
+      isNot(contains('第七签')),
+      reason: '真实工具结果只通过 executionResults 进入 Native；不得再次拼入自由文本上下文',
+    );
 
     final rows = await store.getAssistantMessages(
       conversationId: conversationId,

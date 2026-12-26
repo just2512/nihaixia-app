@@ -2482,20 +2482,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final invocationId = execution.invocationId;
         final evidenceId = 'tool-result-$invocationId';
         final sourceId = 'assistant-tool-invocation:$invocationId';
-        final toolResultContext = [
-          '【App 工具实际执行结果】',
-          '工具：${tool.title}',
-          '执行状态：SUCCEEDED',
-          '实际执行参数：${execution.actualArguments.entries.map((entry) => '${entry.key}=${entry.value}').join('；')}',
-          ...execution.resultValues.entries.map(
-            (entry) => '${entry.key}：${entry.value}',
-          ),
-        ].join('\n');
+        // Tool parameters and values are already carried by the typed
+        // executionResults envelope. Keep this knowledge context limited to
+        // retrieved evidence; duplicating the tool result here sends every
+        // result field twice to Native and consumes the 4096-token input budget.
         final resultKnowledge = AssistantKnowledgeContextResult(
-          text: [
-            knowledge.text,
-            toolResultContext,
-          ].where((item) => item.trim().isNotEmpty).join('\n\n'),
+          text: knowledge.text,
           sources: [
             ...knowledge.sources,
             AssistantKnowledgeSourceReference(
