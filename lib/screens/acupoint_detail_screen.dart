@@ -515,8 +515,9 @@ class _AcupointDetailScreenState extends State<AcupointDetailScreen> {
                       fontSize: AppType.caption, color: colorScheme.onSurfaceVariant),
                 ),
                 onTap: () {
-                  Navigator.pop(sheetCtx);
                   final asset = ZhenJiuLectureIndex.assetOf(h.seq);
+                  if (asset.isEmpty) return; // seq 越界：数据损坏时不跳转、不崩
+                  Navigator.pop(sheetCtx);
                   Navigator.push(
                     context,
                     FoldAwareMaterialPageRoute(sourceContext: context,
