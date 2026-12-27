@@ -892,8 +892,6 @@ class LocalAiMessageInputPolicyTest {
         assertEquals(0, prepared.keptHistoryTurns.size)
         assertTrue(prepared.sessionStateTruncated)
     }
-ssage!!.contains("未调用本地模型"))
-    }
 
     /** One character == one token, so boundary tests can be built exactly. */
     private class FixedLengthTokenCounter : LocalAiTokenCounter {
