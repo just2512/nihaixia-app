@@ -28,8 +28,10 @@ Files:
  docs/testing.md
  lib/data/acupoint_repository.dart
  lib/data/database_helper.dart
+ lib/data/formula_repository.dart
  lib/data/herb_repository.dart
  lib/data/settings_repository.dart
+ lib/data/zhenjiu_lecture_index.dart
  lib/engine/diagnostic_engine.dart
  lib/engine/diagnostic_rules.dart
  lib/main.dart
@@ -97,6 +99,7 @@ Files:
  lib/utils/chart_export.dart
  lib/widgets/bazi_location_picker.dart
  lib/widgets/bazi_paipan_widgets.dart
+ lib/widgets/formula_rich_text.dart
  lib/widgets/meridian_map.dart
  lib/widgets/solar_term_card.dart
  lib/widgets/text_scale_slider.dart
@@ -129,8 +132,10 @@ Files:
  test/city_search_dialog_test.dart
  test/classic_lecture_assets_test.dart
  test/classic_search_test.dart
+ test/data/formula_repository_test.dart
  test/engine/diagnostic_engine_test.dart
  test/folk_tools_test.dart
+ test/formula_rich_text_bold_test.dart
  test/guji_data_test.dart
  test/herb_alias_search_test.dart
  test/herb_backlinks_test.dart
