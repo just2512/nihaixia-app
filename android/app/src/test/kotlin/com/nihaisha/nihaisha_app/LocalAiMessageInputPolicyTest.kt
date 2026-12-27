@@ -891,59 +891,214 @@ class LocalAiMessageInputPolicyTest {
         assertEquals(0, prepared.keptHistoryTurns.size)
         assertTrue(prepared.sessionStateTruncated)
     }
-    @Test
-    fun singleShotPromptsAreGatedByTheSameTokenizerBudgetBeforeNative() {
-        val system = "你是严格受限的本地意图分类器。"
-        val small = "用户原文：请解读麻黄汤"
-        LocalAiMessageInputPolicy.requireSingleShotBudget(
-            label = "本地意图判别",
-            prompt = small,
-            systemInstruction = system,
-            tokenCounter = tokenizer
-        )
+ssage!!.contains("未调用本地模型"))
+    }
 
+    /** One character == one token, so boundary tests can be built exactly. */
+    private class FixedLengthTokenCounter : LocalAiTokenCounter {
+        override fun countTokens(text: String): Int = text.length
+    }
+
+    private data class SingleShotSendProbe(
+        val error: LocalAiInputBudgetException?,
+        val created: Int,
+        val sent: Int,
+        val closed: Int
+    )
+
+    /**
+     * Drives the production single-shot wrapper with a counting fake Native
+     * Conversation so tests can assert whether Native was actually called.
+     * The prompt/system lengths are chosen so the policy's exact count equals
+     * [targetInputTokens] (content tokens + the policy's template reserve).
+     */
+    private fun probeSingleShotSend(
+        targetInputTokens: Int,
+        systemTokens: Int = 0,
+        outputReserveTokens: Int = LocalAiMessageInputPolicy.outputReserveTokens
+    ): SingleShotSendProbe {
+        val contentPromptTokens = targetInputTokens -
+            LocalAiMessageInputPolicy.templateOverheadReserveTokens -
+            systemTokens
+        require(contentPromptTokens >= 0)
+        var created = 0
+        var sent = 0
+        var closed = 0
+        val error = try {
+            LocalAiSingleShotPromptBudgetPolicy.sendChecked(
+                label = "边界测试",
+                prompt = "候".repeat(contentPromptTokens),
+                systemInstruction = "系".repeat(systemTokens),
+                tokenCounter = FixedLengthTokenCounter(),
+                createConversation = {
+                    created += 1
+                    "fake-native-conversation"
+                },
+                send = {
+                    sent += 1
+                    "{\"ok\":true}"
+                },
+                close = { closed += 1 },
+                outputReserveTokens = outputReserveTokens
+            )
+            null
+        } catch (failure: LocalAiInputBudgetException) {
+            failure
+        }
+        return SingleShotSendProbe(error, created, sent, closed)
+    }
+
+    @Test
+    fun singleShotNativeSendGateAllows4095AndBlocks4096_4097_4242BeforeNative() {
+        // Isolate the LiteRT-LM prefill ceiling: Native rejects
+        // `num_tokens >= max_num_tokens` (4096), so 4095 is the largest input
+        // that Native accepts. 4096 is the real boundary of the 4242 report.
+        val allowed = probeSingleShotSend(4095, outputReserveTokens = 0)
+        assertNull(allowed.error)
+        assertEquals(1, allowed.created)
+        assertEquals(1, allowed.sent)
+        assertEquals(1, allowed.closed)
+
+        for (target in listOf(4096, 4097, 4242)) {
+            val blocked = probeSingleShotSend(target, outputReserveTokens = 0)
+            assertEquals("AI_INPUT_BUDGET_EXCEEDED", blocked.error?.code)
+            assertTrue(blocked.error!!.message!!.contains("input=$target"))
+            assertTrue(blocked.error!!.message!!.contains("未调用本地模型"))
+            assertEquals("conversation must not be created for $target", 0, blocked.created)
+            assertEquals("native send must not run for $target", 0, blocked.sent)
+            assertEquals(0, blocked.closed)
+        }
+    }
+
+    @Test
+    fun singleShotDefaultContractReservesOutputTokensBeforeNative() {
+        val maxAllowedInput = LocalAiMessageInputPolicy.enforcedContextTokens -
+            LocalAiMessageInputPolicy.outputReserveTokens
+        assertEquals(3584, maxAllowedInput)
+
+        val atLimit = probeSingleShotSend(maxAllowedInput)
+        assertNull(atLimit.error)
+        assertEquals(1, atLimit.created)
+        assertEquals(1, atLimit.sent)
+
+        val overLimit = probeSingleShotSend(maxAllowedInput + 1)
+        assertEquals("AI_INPUT_BUDGET_EXCEEDED", overLimit.error?.code)
+        assertEquals(0, overLimit.created)
+        assertEquals(0, overLimit.sent)
+
+        // 4095 is Native-acceptable input alone, but the same 512-token output
+        // reserve contract as prepare() keeps completion room: it is rejected
+        // before any conversation is created or sent.
+        val at4095 = probeSingleShotSend(4095)
+        assertEquals("AI_INPUT_BUDGET_EXCEEDED", at4095.error?.code)
+        assertEquals(0, at4095.created)
+        assertEquals(0, at4095.sent)
+    }
+
+    @Test
+    fun singleShotBudgetCountsPromptAndSystemInstructionWithExactTokenizer() {
+        val system = "你是受限问诊槽位理解器。只处理给定单题和白名单选项。绝不作医学诊断或规则计算。"
+        var created = 0
+        var sent = 0
         val error = assertThrows(LocalAiInputBudgetException::class.java) {
-            LocalAiMessageInputPolicy.requireSingleShotBudget(
-                label = "本地意图判别",
+            LocalAiSingleShotPromptBudgetPolicy.sendChecked(
+                label = "问诊槽位理解",
                 prompt = "候选列表".repeat(3000),
                 systemInstruction = system,
-                tokenCounter = tokenizer
+                tokenCounter = tokenizer,
+                createConversation = {
+                    created += 1
+                    "fake"
+                },
+                send = {
+                    sent += 1
+                    ""
+                },
+                close = {}
             )
         }
         assertEquals("AI_INPUT_BUDGET_EXCEEDED", error.code)
+        assertTrue(error.message!!.contains("问诊槽位理解"))
         assertTrue(error.message!!.contains("未调用本地模型"))
-        assertTrue(error.message!!.contains("本地意图判别"))
+        assertEquals(0, created)
+        assertEquals(0, sent)
 
-        // Boundary: the largest prompt that fits the enforced ceiling plus the
-        // same template reserve passes; one piece more is rejected.
-        val cap = LocalAiMessageInputPolicy.enforcedContextTokens -
-            LocalAiMessageInputPolicy.templateOverheadReserveTokens -
-            tokenizer.countTokens(system)
-        val piece = "候选"
-        val pieceTokens = tokenizer.countTokens(piece)
-        var count = cap / pieceTokens
-        assertTrue(count > 0)
-        while (true) {
-            try {
-                LocalAiMessageInputPolicy.requireSingleShotBudget(
-                    label = "本地意图判别",
-                    prompt = piece.repeat(count),
-                    systemInstruction = system,
-                    tokenCounter = tokenizer
-                )
-                break
-            } catch (_: LocalAiInputBudgetException) {
-                count -= 1
-                assertTrue(count > 0)
-            }
-        }
-        assertThrows(LocalAiInputBudgetException::class.java) {
-            LocalAiMessageInputPolicy.requireSingleShotBudget(
-                label = "本地意图判别",
-                prompt = piece.repeat(count + 10),
-                systemInstruction = system,
-                tokenCounter = tokenizer
+        val budget = LocalAiSingleShotPromptBudgetPolicy.evaluate(
+            label = "问诊槽位理解",
+            prompt = "用户原文：请解读麻黄汤",
+            systemInstruction = system,
+            tokenCounter = tokenizer
+        )
+        assertEquals(tokenizer.countTokens("用户原文：请解读麻黄汤"), budget.promptTokens)
+        assertEquals(tokenizer.countTokens(system), budget.systemInstructionTokens)
+        assertEquals(
+            budget.promptTokens + budget.systemInstructionTokens +
+                LocalAiMessageInputPolicy.templateOverheadReserveTokens,
+            budget.inputTokenCount
+        )
+        assertEquals(
+            budget.inputTokenCount + LocalAiMessageInputPolicy.outputReserveTokens,
+            budget.totalReservedTokenCount
+        )
+    }
+
+    @Test
+    fun singleShotBudgetAcceptsNormalPromptAndInvokesNativeOnce() {
+        var created = 0
+        var sent = 0
+        var closed = 0
+        val reply = LocalAiSingleShotPromptBudgetPolicy.sendChecked(
+            label = "本地意图判别",
+            prompt = "用户原文：请解读麻黄汤",
+            systemInstruction = "你是严格受限的本地意图分类器。",
+            tokenCounter = tokenizer,
+            createConversation = {
+                created += 1
+                "fake"
+            },
+            send = {
+                sent += 1
+                "{\"action\":\"none\",\"tool_id\":null}"
+            },
+            close = { closed += 1 }
+        )
+        assertEquals("{\"action\":\"none\",\"tool_id\":null}", reply)
+        assertEquals(1, created)
+        assertEquals(1, sent)
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun oversizedRealTokenizerSingleShotPromptIsBlockedBeforeNativeSend() {
+        // The symptom extraction channel allows a 10,000-character source
+        // text plus the question schema on top of its fixed prompt; with the
+        // real tokenizer this is far beyond 4096 and previously reached Native
+        // as INVALID_ARGUMENT: ... 4242 >= 4096.
+        val prompt = "用户输入记录：\n" + "患者自述发热恶寒头身疼痛无汗而喘。".repeat(500)
+        assertTrue(tokenizer.countTokens(prompt) > LocalAiMessageInputPolicy.enforcedContextTokens)
+        var created = 0
+        var sent = 0
+        val error = assertThrows(LocalAiInputBudgetException::class.java) {
+            LocalAiSingleShotPromptBudgetPolicy.sendChecked(
+                label = "问诊输入整理",
+                prompt = prompt,
+                systemInstruction = "你只整理应用提供的用户输入记录。不要诊断、辨证、开方或提供剂量。",
+                tokenCounter = tokenizer,
+                createConversation = {
+                    created += 1
+                    "fake"
+                },
+                send = {
+                    sent += 1
+                    ""
+                },
+                close = {}
             )
         }
+        assertEquals("AI_INPUT_BUDGET_EXCEEDED", error.code)
+        assertTrue(error.message!!.contains("问诊输入整理"))
+        assertTrue(error.message!!.contains("未调用本地模型"))
+        assertEquals(0, created)
+        assertEquals(0, sent)
     }
 }

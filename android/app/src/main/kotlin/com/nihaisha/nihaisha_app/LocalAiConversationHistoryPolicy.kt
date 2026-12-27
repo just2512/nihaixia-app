@@ -833,33 +833,6 @@ internal object LocalAiMessageInputPolicy {
         )
     }
 
-    /**
-     * Gates the single-shot Native prompts (intent classification, slot and
-     * symptom extraction) that do not go through [prepare]: they are plain
-     * messages with a small dedicated system instruction, previously guarded
-     * only by character limits. Count the complete prompt with the same real
-     * SentencePiece tokenizer and the same template reserve before any
-     * conversation is created, so an oversized request fails closed before
-     * LiteRT-LM instead of surfacing as an engine INVALID_ARGUMENT.
-     */
-    fun requireSingleShotBudget(
-        label: String,
-        prompt: String,
-        systemInstruction: String,
-        tokenCounter: LocalAiTokenCounter
-    ) {
-        val promptTokens = tokenCounter.countTokens(prompt)
-        val systemTokens = tokenCounter.countTokens(systemInstruction)
-        val total = promptTokens + systemTokens + templateOverheadReserveTokens
-        if (total > enforcedContextTokens) {
-            throw LocalAiInputBudgetException(
-                "AI_INPUT_BUDGET_EXCEEDED",
-                "$label 输入超出本地模型 4096 token 预算（真实 tokenizer 计数 " +
-                    "$total > $enforcedContextTokens，提示=$promptTokens，系统=$systemTokens，" +
-                    "模板预留=$templateOverheadReserveTokens）；未调用本地模型。"
-            )
-        }
-    }
 
     private fun buildModelInput(
         userText: String,
@@ -962,6 +935,113 @@ internal object LocalAiMessageInputPolicy {
             }
         }
         return best
+    }
+}
+
+/** Exact token accounting for a single-shot Native prompt before send. */
+internal data class LocalAiSingleShotBudget(
+    val label: String,
+    val promptTokens: Int,
+    val systemInstructionTokens: Int,
+    val templateReserveTokens: Int,
+    val outputReserveTokens: Int,
+    val inputTokenCount: Int,
+    val totalReservedTokenCount: Int
+)
+
+/**
+ * Pre-send token budget gate for the single-shot Native prompts (intent
+ * classification, bazi slot extraction, TCM interview slot understanding,
+ * symptom extraction). These prompts do not pass through
+ * [LocalAiMessageInputPolicy.prepare]; without this gate their only bound was a
+ * character limit, so a large prompt could reach LiteRT-LM and surface as
+ * `INVALID_ARGUMENT: Input token ids are too long ... >= 4096`.
+ *
+ * LiteRT-LM rejects prefill at `num_tokens >= max_num_tokens` (4096), so the
+ * estimated Native input (content plus the same template reserve as prepare())
+ * must stay below 4096; the output reserve keeps completion room under the
+ * same 4096-token contract as prepare(). Anything that does not fit fails
+ * closed with AI_INPUT_BUDGET_EXCEEDED before a Native Conversation is created
+ * or sendMessage is called.
+ */
+internal object LocalAiSingleShotPromptBudgetPolicy {
+    const val maxNativeAcceptedInputTokenIds =
+        LocalAiMessageInputPolicy.enforcedContextTokens - 1
+
+    fun evaluate(
+        label: String,
+        prompt: String,
+        systemInstruction: String,
+        tokenCounter: LocalAiTokenCounter,
+        outputReserveTokens: Int = LocalAiMessageInputPolicy.outputReserveTokens
+    ): LocalAiSingleShotBudget {
+        require(outputReserveTokens >= 0) { "outputReserveTokens cannot be negative" }
+        val promptTokens = tokenCounter.countTokens(prompt)
+        val systemTokens = tokenCounter.countTokens(systemInstruction)
+        val inputTokens = promptTokens + systemTokens +
+            LocalAiMessageInputPolicy.templateOverheadReserveTokens
+        return LocalAiSingleShotBudget(
+            label = label,
+            promptTokens = promptTokens,
+            systemInstructionTokens = systemTokens,
+            templateReserveTokens = LocalAiMessageInputPolicy.templateOverheadReserveTokens,
+            outputReserveTokens = outputReserveTokens,
+            inputTokenCount = inputTokens,
+            totalReservedTokenCount = inputTokens + outputReserveTokens
+        )
+    }
+
+    fun requireWithinBudget(budget: LocalAiSingleShotBudget) {
+        val limit = LocalAiMessageInputPolicy.enforcedContextTokens
+        if (budget.inputTokenCount > maxNativeAcceptedInputTokenIds ||
+            budget.inputTokenCount >= limit ||
+            budget.totalReservedTokenCount > limit
+        ) {
+            throw LocalAiInputBudgetException(
+                "AI_INPUT_BUDGET_EXCEEDED",
+                "${budget.label}输入超出本地模型 4096 token 预算" +
+                    "（真实 tokenizer 计数 input=${budget.inputTokenCount}，" +
+                    "prompt=${budget.promptTokens}，" +
+                    "system=${budget.systemInstructionTokens}，" +
+                    "模板预留=${budget.templateReserveTokens}，" +
+                    "输出预留=${budget.outputReserveTokens}，" +
+                    "totalReserved=${budget.totalReservedTokenCount} > $limit）；未调用本地模型。"
+            )
+        }
+    }
+
+    /**
+     * The production send shape for every single-shot prompt: evaluate the
+     * budget (and expose it for logging), enforce the ceiling, then create the
+     * Native Conversation and call sendMessage. A rejected budget never
+     * invokes [createConversation] or [send].
+     */
+    fun <T> sendChecked(
+        label: String,
+        prompt: String,
+        systemInstruction: String,
+        tokenCounter: LocalAiTokenCounter,
+        createConversation: () -> T,
+        send: (T) -> String,
+        close: (T) -> Unit,
+        outputReserveTokens: Int = LocalAiMessageInputPolicy.outputReserveTokens,
+        onBudgetEvaluated: (LocalAiSingleShotBudget) -> Unit = {}
+    ): String {
+        val budget = evaluate(
+            label = label,
+            prompt = prompt,
+            systemInstruction = systemInstruction,
+            tokenCounter = tokenCounter,
+            outputReserveTokens = outputReserveTokens
+        )
+        onBudgetEvaluated(budget)
+        requireWithinBudget(budget)
+        val conversation = createConversation()
+        return try {
+            send(conversation)
+        } finally {
+            close(conversation)
+        }
     }
 }
 
