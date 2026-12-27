@@ -52,6 +52,15 @@ void main() {
       final formula = FormulaRepository.getByName('不存在的方剂xyz');
       expect(formula, isNull);
     });
+
+    test('别名精确匹配：复脉汤→炙甘草汤、白散→三物小白散', () {
+      final fm = FormulaRepository.getByName('复脉汤');
+      expect(fm, isNotNull);
+      expect(fm!.name, '炙甘草汤');
+      final bs = FormulaRepository.getByName('白散');
+      expect(bs, isNotNull);
+      expect(bs!.name, '三物小白散');
+    });
   });
 
   group('search 搜索', () {
