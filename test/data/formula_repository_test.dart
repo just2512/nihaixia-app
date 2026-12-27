@@ -52,6 +52,26 @@ void main() {
       final formula = FormulaRepository.getByName('不存在的方剂xyz');
       expect(formula, isNull);
     });
+
+    test('别名精确匹配：复脉汤→炙甘草汤、白散→三物小白散', () {
+      final fm = FormulaRepository.getByName('复脉汤');
+      expect(fm, isNotNull);
+      expect(fm!.name, '炙甘草汤');
+      final bs = FormulaRepository.getByName('白散');
+      expect(bs, isNotNull);
+      expect(bs!.name, '三物小白散');
+    });
+
+    test('多目标别名 fail-closed：救逆汤、肾着汤各命中两条记录时返回 null', () {
+      List<String> namesForAlias(String alias) => FormulaRepository.getAll()
+          .where((f) => f.alias.split(',').map((e) => e.trim()).contains(alias))
+          .map((f) => f.name)
+          .toList();
+      expect(namesForAlias('救逆汤'), hasLength(2));
+      expect(namesForAlias('肾着汤'), hasLength(2));
+      expect(FormulaRepository.getByName('救逆汤'), isNull);
+      expect(FormulaRepository.getByName('肾着汤'), isNull);
+    });
   });
 
   group('search 搜索', () {

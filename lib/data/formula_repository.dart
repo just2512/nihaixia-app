@@ -25,6 +25,63 @@ class FormulaRepository {
     return _formulas ?? [];
   }
 
+  /// 可作为正文自动成链候选的方剂别名（异名、旧名、简称）。
+  ///
+  /// alias 字段混装了不止一类内容：
+  /// 1. 真正的方名异写（如「复脉汤」「大乌头煎」）；
+  /// 2. 称号/合方描述（虫剂、群方之魁、回阳救逆第一方、苇茎汤加大承气汤）；
+  /// 3. 治法/手法名（蜜煎导——「导法」外治之名，方是蜜煎方）；
+  /// 4. 多写法串在一个字段里（桂附八味丸/金匮肾气丸）。
+  /// 2、3、4 一旦进入候选词表，正文会被误链成方剂，故按下列规则过滤：
+  /// ≥3 字、以剂型字（汤丸散膏丹煎）结尾、无括注/斜杠、不以其它正名开头、
+  /// 不与任何正名重复（重复者已由正名候选覆盖）。
+  ///
+  /// 例外由 [_linkWhitelist] 手工维护。
+  ///
+  /// 多目标别名（同一个别名登记在两条方剂上，如「救逆汤」「肾着汤」）无法
+  /// 唯一确定方剂，fail-closed 不进入自动成链候选；`getByName` 同样返回 null。
+  static List<String> get aliasNames {
+    final all = _formulas;
+    if (all == null) return const [];
+    final names = {for (final f in all) f.name};
+    final suffix = RegExp(r'[汤丸散膏丹煎]$');
+    final aliasTargets = <String, Set<String>>{};
+    for (final f in all) {
+      if (f.alias.isEmpty) continue;
+      for (final raw in f.alias.split(',')) {
+        final a = raw.trim();
+        if (a.isEmpty) continue;
+        aliasTargets.putIfAbsent(a, () => <String>{}).add(f.id);
+      }
+    }
+    final out = <String>{};
+    for (final entry in aliasTargets.entries) {
+      // 多目标别名歧义：不能静默按数组顺序选一条，排除出成链候选。
+      if (entry.value.length != 1) continue;
+      final a = entry.key;
+      final forced = _linkWhitelist.contains(a);
+      // 长度、剂型字、括注三条规则可被白名单绕过；重复与前缀规则另判。
+      if (!forced && a.length < 3) continue;
+      if (!forced && !suffix.hasMatch(a)) continue;
+      if (!forced && (a.contains('（') || a.contains('(') || a.contains('/'))) {
+        continue;
+      }
+      if (names.contains(a)) continue;
+      if (!forced && names.any(a.startsWith)) continue;
+      out.add(a);
+    }
+    return out.toList();
+  }
+
+  /// 必须成链的例外别名，可绕过「长度 ≥3」「剂型字结尾」「不以正名开头」三条规则。
+  static const Set<String> _linkWhitelist = {
+    '木防己汤去石膏加茯苓芒硝汤',
+    '白通汤加猪胆汁汤',
+    '白通汤加猪胆汁',
+    '桂枝汤去芍药方中加附子汤',
+    '白散',
+  };
+
   static Formula? getById(String id) {
     try {
       return _formulas!.firstWhere((f) => f.id == id);
@@ -39,7 +96,21 @@ class FormulaRepository {
     for (final f in _formulas!) {
       if (f.name == name) return f;
     }
-    // 2. 模糊包含兜底
+    // 2. 别名精确匹配：异体字/旧名（如「大乌头煎」）登记在 alias 字段，
+    //    resolveFormula 早已支持，此处补齐 getByName 的调用方，避免点开落空。
+    //    多目标别名（如「救逆汤」「肾着汤」）无法唯一确定方剂：fail-closed 返回 null。
+    final aliasMatches = <Formula>[];
+    for (final f in _formulas!) {
+      if (f.alias.isEmpty) continue;
+      final hit = f.alias
+          .split(',')
+          .map((e) => e.trim())
+          .any((a) => a.isNotEmpty && a == name);
+      if (hit) aliasMatches.add(f);
+    }
+    if (aliasMatches.length == 1) return aliasMatches.single;
+    if (aliasMatches.length > 1) return null;
+    // 3. 模糊包含兜底
     for (final f in _formulas!) {
       if (name.contains(f.name) || f.name.contains(name)) {
         return f;

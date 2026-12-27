@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart' show rootBundle;
 
 import 'zhenjiu_lecture_data.dart';
@@ -90,8 +91,17 @@ class ZhenJiuLectureIndex {
           ? kZhenJiuLectures[seq].name
           : '第${seq + 1}篇';
 
-  /// 篇 seq → 资产路径。
-  static String assetOf(int seq) => kZhenJiuLectures[seq].asset;
+  /// 篇 seq → 资产路径；越界返回空串（数据损坏时调用方跳过跳转，不崩）。
+  static String assetOf(int seq) => seq >= 0 && seq < kZhenJiuLectures.length
+      ? kZhenJiuLectures[seq].asset
+      : '';
+
+  /// 测试用：清空已加载实例，以便用构造的索引 JSON 验证边界行为。
+  @visibleForTesting
+  static void resetForTests() {
+    _instance = null;
+    _loading = false;
+  }
 }
 
 /// 讲稿命中条目。

@@ -2,8 +2,9 @@
 // 运行：flutter test test/zhenjiu_lecture_test.dart
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show CachingAssetBundle, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:nihaisha_app/data/zhenjiu_lecture_data.dart';
@@ -94,6 +95,53 @@ void main() {
             await rootBundle.loadString(kZhenJiuLectures[hit['s'] as int].asset);
         expect(body.contains(name), isTrue,
             reason: '$name 命中篇 ${hit['s']} 正文里应有该穴名');
+      }
+    });
+
+    test('越界 seq：nameOf 降级、assetOf 返回空串且不抛错（损坏/陈旧索引边界）', () {
+      final outOfRange = kZhenJiuLectures.length;
+      expect(ZhenJiuLectureIndex.nameOf(outOfRange), '第${outOfRange + 1}篇');
+      expect(ZhenJiuLectureIndex.assetOf(outOfRange), '');
+      expect(ZhenJiuLectureIndex.nameOf(-1), '第0篇');
+      expect(ZhenJiuLectureIndex.assetOf(-1), '');
+    });
+
+    test('索引 JSON 含越界 seq 时：hitsFor 返回该条目、nameOf 降级、assetOf 返回空串不崩', () async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMessageHandler('flutter/assets', (message) async {
+        final bytes = message!.buffer.asUint8List(
+          message.offsetInBytes,
+          message.lengthInBytes,
+        );
+        final key = utf8.decode(bytes);
+        if (key == 'assets/zhenjiu_lecture/acupoint_index.json') {
+          final crafted = jsonEncode(<String, Object>{
+            '_excluded': <String>['太阳', '光明', '子宫'],
+            '越界': <Map<String, Object>>[
+              {'s': kZhenJiuLectures.length, 'n': 2},
+            ],
+          });
+          return ByteData.sublistView(utf8.encode(crafted));
+        }
+        return null;
+      });
+      (rootBundle as CachingAssetBundle).clear();
+      ZhenJiuLectureIndex.resetForTests();
+      try {
+        final craftedIdx = await ZhenJiuLectureIndex.load();
+        final hits = craftedIdx.hitsFor('越界');
+        expect(hits, hasLength(1));
+        expect(hits.single.seq, kZhenJiuLectures.length);
+        expect(
+          ZhenJiuLectureIndex.nameOf(hits.single.seq),
+          '第${kZhenJiuLectures.length + 1}篇',
+        );
+        expect(ZhenJiuLectureIndex.assetOf(hits.single.seq), '');
+      } finally {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMessageHandler('flutter/assets', null);
+        (rootBundle as CachingAssetBundle).clear();
+        ZhenJiuLectureIndex.resetForTests();
       }
     });
   });
