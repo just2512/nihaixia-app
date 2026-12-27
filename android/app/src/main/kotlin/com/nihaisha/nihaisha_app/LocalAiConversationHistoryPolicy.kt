@@ -397,6 +397,7 @@ internal data class LocalAiPreparedMessage(
     val inputTokenCount: Int = 0,
     val totalReservedTokenCount: Int = 0,
     val contextTruncated: Boolean = false,
+    val sessionStateTruncated: Boolean = false,
     val budget: LocalAiInputBudgetBreakdown? = null
 ) {
     /** Historical test/telemetry alias; now an exact tokenizer count. */
@@ -442,6 +443,9 @@ internal object LocalAiMessageInputPolicy {
 
     const val contextOmissionMarker =
         "【提示：本地检索资料因本地模型输入预算被裁剪，后续条目未提供。】"
+
+    const val sessionStateOmissionMarker =
+        "【提示：本地会话结构化记忆因本地模型输入预算被裁剪，后续条目未提供。】"
 
     const val requiredEvidenceExceededCode =
         "AI_INPUT_BUDGET_REQUIRED_EVIDENCE_EXCEEDED"
@@ -495,7 +499,7 @@ internal object LocalAiMessageInputPolicy {
             "omittedHistoryCharacterCount cannot be negative"
         }
         LocalAiReasoningTurnPolicy.validateSupplementalContext(reasoningContext)
-        val boundedSessionState = sessionStateContext.take(
+        var boundedSessionState = sessionStateContext.take(
             LocalAiSessionStateInputPolicy.maxContextCharacters
         )
         val limit = minOf(
@@ -540,7 +544,8 @@ internal object LocalAiMessageInputPolicy {
 
         fun calculate(
             keptHistory: List<LocalAiCompletedTurn>,
-            retrievedContext: String
+            retrievedContext: String,
+            sessionStateText: String = boundedSessionState
         ): BudgetCalculation {
             val droppedTurns = historySize - keptHistory.size
             val systemText = effectiveSystemInstruction()
@@ -553,13 +558,13 @@ internal object LocalAiMessageInputPolicy {
             } else {
                 systemTokens + historyTokens
             }
-            val sessionTokens = if (boundedSessionState.isBlank()) 0 else count(boundedSessionState)
+            val sessionTokens = if (sessionStateText.isBlank()) 0 else count(sessionStateText)
             val contextTokens = if (retrievedContext.isBlank()) 0 else count(retrievedContext)
             val protocolTokens = if (reasoningContext.isBlank()) 0 else count(reasoningContext)
             val userTokens = count(userText)
             val modelInput = buildModelInput(
                 userText = userText,
-                sessionStateContext = boundedSessionState,
+                sessionStateContext = sessionStateText,
                 retrievedContext = retrievedContext,
                 reasoningContext = reasoningContext
             )
@@ -675,14 +680,67 @@ internal object LocalAiMessageInputPolicy {
             return best ?: (empty to "")
         }
 
+        // Optional structured-memory snapshot: once history is gone and the
+        // fixed sections plus the required evidence still do not fit, the
+        // App-provided session memory is the next compressible section. Keep
+        // the largest whole-line prefix that fits and append an explicit
+        // omission marker; a line is never cut in the middle.
+        fun fitSessionState(
+            history: List<LocalAiCompletedTurn>,
+            context: String
+        ): Pair<BudgetCalculation, String>? {
+            if (boundedSessionState.isBlank()) return null
+            val marker = sessionStateOmissionMarker
+            val lines = boundedSessionState.split('\n')
+            if (lines.size > 1) {
+                var low = 1
+                var high = lines.size - 1
+                var best: Pair<BudgetCalculation, String>? = null
+                while (low <= high) {
+                    val middle = (low + high) / 2
+                    val candidate = lines.take(middle).joinToString("\n") +
+                        "\n" + marker
+                    val calculation = calculate(history, context, candidate)
+                    if (calculation.totalReservedTokenCount <= limit) {
+                        best = calculation to candidate
+                        low = middle + 1
+                    } else {
+                        high = middle - 1
+                    }
+                }
+                if (best != null) return best
+            }
+            val markerOnly = calculate(history, context, marker)
+            if (markerOnly.totalReservedTokenCount <= limit) return markerOnly to marker
+            // Even the notice does not fit: omit the optional snapshot entirely
+            // (the composed input then has no session-memory section at all).
+            val omitted = calculate(history, context, "")
+            return if (omitted.totalReservedTokenCount <= limit) omitted to "" else null
+        }
+
+        var sessionStateTruncated = false
+        fun compressSessionStateIfNeeded() {
+            if (calculation.totalReservedTokenCount <= limit) return
+            if (boundedSessionState.isBlank()) return
+            val fitted = fitSessionState(keptHistory, boundedContext) ?: return
+            val (fittedCalculation, fittedState) = fitted
+            if (fittedState != boundedSessionState) {
+                boundedSessionState = fittedState
+                calculation = fittedCalculation
+                sessionStateTruncated = true
+            }
+        }
+
         if (calculation.totalReservedTokenCount > limit && requiredContext) {
             // Required evidence is never silently trimmed: history is compressed
-            // first (all remaining turns), then the request fails closed before
-            // Native send if the complete evidence still cannot fit.
+            // first (all remaining turns), then optional session memory is
+            // compressed, then the request fails closed before Native send if
+            // the complete evidence still cannot fit.
             if (keptHistory.isNotEmpty()) {
                 keptHistory = emptyList()
                 calculation = calculate(keptHistory, boundedContext)
             }
+            compressSessionStateIfNeeded()
             if (calculation.totalReservedTokenCount > limit) {
                 throw LocalAiInputBudgetException(
                     requiredEvidenceExceededCode,
@@ -727,6 +785,9 @@ internal object LocalAiMessageInputPolicy {
         }
 
         if (calculation.totalReservedTokenCount > limit) {
+            compressSessionStateIfNeeded()
+        }
+        if (calculation.totalReservedTokenCount > limit) {
             throw LocalAiInputBudgetException(
                 "AI_INPUT_BUDGET_EXCEEDED",
                 "本轮输入超出本地模型 4096 token 预算（真实 tokenizer 计数 " +
@@ -767,8 +828,37 @@ internal object LocalAiMessageInputPolicy {
             inputTokenCount = calculation.inputTokenCount,
             totalReservedTokenCount = calculation.totalReservedTokenCount,
             contextTruncated = contextTruncated,
+            sessionStateTruncated = sessionStateTruncated,
             budget = breakdown
         )
+    }
+
+    /**
+     * Gates the single-shot Native prompts (intent classification, slot and
+     * symptom extraction) that do not go through [prepare]: they are plain
+     * messages with a small dedicated system instruction, previously guarded
+     * only by character limits. Count the complete prompt with the same real
+     * SentencePiece tokenizer and the same template reserve before any
+     * conversation is created, so an oversized request fails closed before
+     * LiteRT-LM instead of surfacing as an engine INVALID_ARGUMENT.
+     */
+    fun requireSingleShotBudget(
+        label: String,
+        prompt: String,
+        systemInstruction: String,
+        tokenCounter: LocalAiTokenCounter
+    ) {
+        val promptTokens = tokenCounter.countTokens(prompt)
+        val systemTokens = tokenCounter.countTokens(systemInstruction)
+        val total = promptTokens + systemTokens + templateOverheadReserveTokens
+        if (total > enforcedContextTokens) {
+            throw LocalAiInputBudgetException(
+                "AI_INPUT_BUDGET_EXCEEDED",
+                "$label 输入超出本地模型 4096 token 预算（真实 tokenizer 计数 " +
+                    "$total > $enforcedContextTokens，提示=$promptTokens，系统=$systemTokens，" +
+                    "模板预留=$templateOverheadReserveTokens）；未调用本地模型。"
+            )
+        }
     }
 
     private fun buildModelInput(
