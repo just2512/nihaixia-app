@@ -1521,7 +1521,8 @@ class MainActivity : FlutterActivity() {
             "outputReserve=${budget?.outputReserveTokens} " +
             "additionalReserve=${budget?.additionalReservedTokens} " +
             "observedFloor=${budget?.observedConversationTokenFloor} " +
-            "contextTruncated=${prepared.contextTruncated}"
+            "contextTruncated=${prepared.contextTruncated} " +
+            "sessionStateTruncated=${prepared.sessionStateTruncated}"
     }
 
     /**
@@ -2170,11 +2171,17 @@ class MainActivity : FlutterActivity() {
             $userRequestJson
         """.trimIndent()
 
+        val classifierSystemInstruction =
+            "你是严格受限的本地意图分类器。只按当前任务输出允许的 JSON，不执行工具，不增加候选，不提供领域结论。"
+        LocalAiMessageInputPolicy.requireSingleShotBudget(
+            label = "本地意图判别",
+            prompt = prompt,
+            systemInstruction = classifierSystemInstruction,
+            tokenCounter = requireLocalAiTokenCounter()
+        )
         val decisionConversation = engine.createConversation(
             ConversationConfig(
-                systemInstruction = Contents.of(
-                    "你是严格受限的本地意图分类器。只按当前任务输出允许的 JSON，不执行工具，不增加候选，不提供领域结论。"
-                )
+                systemInstruction = Contents.of(classifierSystemInstruction)
             )
         )
         return try {
@@ -2246,11 +2253,17 @@ class MainActivity : FlutterActivity() {
             $userRequestJson
         """.trimIndent()
 
+        val baziExtractionSystemInstruction =
+            "你是受约束的出生参数抽取器。只输出固定 JSON；不推测、不补造、不执行排盘。"
+        LocalAiMessageInputPolicy.requireSingleShotBudget(
+            label = "八字参数抽取",
+            prompt = prompt,
+            systemInstruction = baziExtractionSystemInstruction,
+            tokenCounter = requireLocalAiTokenCounter()
+        )
         val extractionConversation = engine.createConversation(
             ConversationConfig(
-                systemInstruction = Contents.of(
-                    "你是受约束的出生参数抽取器。只输出固定 JSON；不推测、不补造、不执行排盘。"
-                )
+                systemInstruction = Contents.of(baziExtractionSystemInstruction)
             )
         )
         return try {
@@ -2348,11 +2361,17 @@ class MainActivity : FlutterActivity() {
             $normalizedCurrentText
         """.trimIndent()
 
+        val interviewSlotSystemInstruction =
+            "你是受限问诊槽位理解器。只处理给定单题和白名单选项。绝不作医学诊断或规则计算。"
+        LocalAiMessageInputPolicy.requireSingleShotBudget(
+            label = "问诊槽位理解",
+            prompt = prompt,
+            systemInstruction = interviewSlotSystemInstruction,
+            tokenCounter = requireLocalAiTokenCounter()
+        )
         val conversation = engine.createConversation(
             ConversationConfig(
-                systemInstruction = Contents.of(
-                    "你是受限问诊槽位理解器。只处理给定单题和白名单选项。绝不作医学诊断或规则计算。"
-                )
+                systemInstruction = Contents.of(interviewSlotSystemInstruction)
             )
         )
         return try {
@@ -2474,11 +2493,17 @@ class MainActivity : FlutterActivity() {
             用户输入记录：
             $userInputContext
         """.trimIndent()
+        val symptomExtractionSystemInstruction =
+            "你只整理应用提供的用户输入记录。不要诊断、辨证、开方或提供剂量。"
+        LocalAiMessageInputPolicy.requireSingleShotBudget(
+            label = "问诊输入整理",
+            prompt = prompt,
+            systemInstruction = symptomExtractionSystemInstruction,
+            tokenCounter = requireLocalAiTokenCounter()
+        )
         val extractionConversation = engine.createConversation(
             ConversationConfig(
-                systemInstruction = Contents.of(
-                    "你只整理应用提供的用户输入记录。不要诊断、辨证、开方或提供剂量。"
-                )
+                systemInstruction = Contents.of(symptomExtractionSystemInstruction)
             )
         )
         return try {
