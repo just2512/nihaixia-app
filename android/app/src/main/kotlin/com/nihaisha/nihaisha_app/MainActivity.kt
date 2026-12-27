@@ -1524,6 +1524,17 @@ class MainActivity : FlutterActivity() {
             "contextTruncated=${prepared.contextTruncated}"
     }
 
+    private fun singleShotBudgetLog(
+        label: String,
+        budget: LocalAiSingleShotBudget
+    ): String = "single_shot_budget label=$label " +
+        "inputTokens=${budget.inputTokenCount} " +
+        "totalReserved=${budget.totalReservedTokenCount} " +
+        "prompt=${budget.promptTokens} " +
+        "system=${budget.systemInstructionTokens} " +
+        "templateReserve=${budget.templateReserveTokens} " +
+        "outputReserve=${budget.outputReserveTokens}"
+
     /**
      * Best-effort current KV-cache size used only as an extra conservative
      * floor for the App-provided text budget. A failed probe falls back to the
@@ -2170,27 +2181,38 @@ class MainActivity : FlutterActivity() {
             $userRequestJson
         """.trimIndent()
 
-        val decisionConversation = engine.createConversation(
-            ConversationConfig(
-                systemInstruction = Contents.of(
-                    "你是严格受限的本地意图分类器。只按当前任务输出允许的 JSON，不执行工具，不增加候选，不提供领域结论。"
-                )
+        val classifierSystemInstruction =
+            "你是严格受限的本地意图分类器。只按当前任务输出允许的 JSON，不执行工具，不增加候选，不提供领域结论。"
+        val decision = stripSimpleMarkdown(
+            LocalAiSingleShotPromptBudgetPolicy.sendChecked(
+                label = "本地意图判别",
+                prompt = prompt,
+                systemInstruction = classifierSystemInstruction,
+                tokenCounter = requireLocalAiTokenCounter(),
+                onBudgetEvaluated = { budget ->
+                    android.util.Log.i(
+                        "LocalAiContextTokens",
+                        singleShotBudgetLog("本地意图判别", budget)
+                    )
+                },
+                createConversation = {
+                    engine.createConversation(
+                        ConversationConfig(
+                            systemInstruction = Contents.of(classifierSystemInstruction)
+                        )
+                    )
+                },
+                send = { conversation -> conversation.sendMessage(prompt).toString() },
+                close = { conversation -> conversation.close() }
             )
         )
-        return try {
-            val decision = stripSimpleMarkdown(
-                decisionConversation.sendMessage(prompt).toString()
-            )
-            if (decision.isBlank()) {
-                throw IllegalStateException("本地意图判别没有返回有效内容")
-            }
-            mapOf(
-                "decision" to decision,
-                "backend" to activeBackend
-            )
-        } finally {
-            decisionConversation.close()
+        if (decision.isBlank()) {
+            throw IllegalStateException("本地意图判别没有返回有效内容")
         }
+        return mapOf(
+            "decision" to decision,
+            "backend" to activeBackend
+        )
     }
 
     private fun extractBaziSlots(
@@ -2246,27 +2268,38 @@ class MainActivity : FlutterActivity() {
             $userRequestJson
         """.trimIndent()
 
-        val extractionConversation = engine.createConversation(
-            ConversationConfig(
-                systemInstruction = Contents.of(
-                    "你是受约束的出生参数抽取器。只输出固定 JSON；不推测、不补造、不执行排盘。"
-                )
+        val baziExtractionSystemInstruction =
+            "你是受约束的出生参数抽取器。只输出固定 JSON；不推测、不补造、不执行排盘。"
+        val draft = stripSimpleMarkdown(
+            LocalAiSingleShotPromptBudgetPolicy.sendChecked(
+                label = "八字参数抽取",
+                prompt = prompt,
+                systemInstruction = baziExtractionSystemInstruction,
+                tokenCounter = requireLocalAiTokenCounter(),
+                onBudgetEvaluated = { budget ->
+                    android.util.Log.i(
+                        "LocalAiContextTokens",
+                        singleShotBudgetLog("八字参数抽取", budget)
+                    )
+                },
+                createConversation = {
+                    engine.createConversation(
+                        ConversationConfig(
+                            systemInstruction = Contents.of(baziExtractionSystemInstruction)
+                        )
+                    )
+                },
+                send = { conversation -> conversation.sendMessage(prompt).toString() },
+                close = { conversation -> conversation.close() }
             )
         )
-        return try {
-            val draft = stripSimpleMarkdown(
-                extractionConversation.sendMessage(prompt).toString()
-            )
-            if (draft.isBlank()) {
-                throw IllegalStateException("本地模型没有返回有效的八字参数候选")
-            }
-            mapOf(
-                "draft" to draft,
-                "backend" to activeBackend
-            )
-        } finally {
-            extractionConversation.close()
+        if (draft.isBlank()) {
+            throw IllegalStateException("本地模型没有返回有效的八字参数候选")
         }
+        return mapOf(
+            "draft" to draft,
+            "backend" to activeBackend
+        )
     }
 
     private fun understandTcmInterviewAnswer(
@@ -2348,27 +2381,38 @@ class MainActivity : FlutterActivity() {
             $normalizedCurrentText
         """.trimIndent()
 
-        val conversation = engine.createConversation(
-            ConversationConfig(
-                systemInstruction = Contents.of(
-                    "你是受限问诊槽位理解器。只处理给定单题和白名单选项。绝不作医学诊断或规则计算。"
-                )
+        val interviewSlotSystemInstruction =
+            "你是受限问诊槽位理解器。只处理给定单题和白名单选项。绝不作医学诊断或规则计算。"
+        val draft = stripSimpleMarkdown(
+            LocalAiSingleShotPromptBudgetPolicy.sendChecked(
+                label = "问诊槽位理解",
+                prompt = prompt,
+                systemInstruction = interviewSlotSystemInstruction,
+                tokenCounter = requireLocalAiTokenCounter(),
+                onBudgetEvaluated = { budget ->
+                    android.util.Log.i(
+                        "LocalAiContextTokens",
+                        singleShotBudgetLog("问诊槽位理解", budget)
+                    )
+                },
+                createConversation = {
+                    engine.createConversation(
+                        ConversationConfig(
+                            systemInstruction = Contents.of(interviewSlotSystemInstruction)
+                        )
+                    )
+                },
+                send = { conversation -> conversation.sendMessage(prompt).toString() },
+                close = { conversation -> conversation.close() }
             )
         )
-        return try {
-            val draft = stripSimpleMarkdown(
-                conversation.sendMessage(prompt).toString()
-            )
-            if (draft.isBlank()) {
-                throw IllegalStateException("本地模型没有返回问诊候选或澄清问题")
-            }
-            mapOf(
-                "draft" to draft,
-                "backend" to activeBackend
-            )
-        } finally {
-            conversation.close()
+        if (draft.isBlank()) {
+            throw IllegalStateException("本地模型没有返回问诊候选或澄清问题")
         }
+        return mapOf(
+            "draft" to draft,
+            "backend" to activeBackend
+        )
     }
 
     private fun extractSymptoms(
@@ -2474,22 +2518,34 @@ class MainActivity : FlutterActivity() {
             用户输入记录：
             $userInputContext
         """.trimIndent()
-        val extractionConversation = engine.createConversation(
-            ConversationConfig(
-                systemInstruction = Contents.of(
-                    "你只整理应用提供的用户输入记录。不要诊断、辨证、开方或提供剂量。"
+        val symptomExtractionSystemInstruction =
+            "你只整理应用提供的用户输入记录。不要诊断、辨证、开方或提供剂量。"
+        val draft = LocalAiSingleShotPromptBudgetPolicy.sendChecked(
+            label = "问诊输入整理",
+            prompt = prompt,
+            systemInstruction = symptomExtractionSystemInstruction,
+            tokenCounter = requireLocalAiTokenCounter(),
+            onBudgetEvaluated = { budget ->
+                android.util.Log.i(
+                    "LocalAiContextTokens",
+                    singleShotBudgetLog("问诊输入整理", budget)
                 )
-            )
+            },
+            createConversation = {
+                engine.createConversation(
+                    ConversationConfig(
+                        systemInstruction = Contents.of(symptomExtractionSystemInstruction)
+                    )
+                )
+            },
+            send = { conversation -> conversation.sendMessage(prompt).toString() },
+            close = { conversation -> conversation.close() }
         )
-        return try {
-            mapOf(
-                "draft" to extractionConversation.sendMessage(prompt).toString(),
-                "sourceTruncated" to sourceWasTruncated,
-                "backend" to activeBackend
-            )
-        } finally {
-            extractionConversation.close()
-        }
+        return mapOf(
+            "draft" to draft,
+            "sourceTruncated" to sourceWasTruncated,
+            "backend" to activeBackend
+        )
     }
 
 
