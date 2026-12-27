@@ -37,28 +37,38 @@ class FormulaRepository {
   /// 不与任何正名重复（重复者已由正名候选覆盖）。
   ///
   /// 例外由 [_linkWhitelist] 手工维护。
+  ///
+  /// 多目标别名（同一个别名登记在两条方剂上，如「救逆汤」「肾着汤」）无法
+  /// 唯一确定方剂，fail-closed 不进入自动成链候选；`getByName` 同样返回 null。
   static List<String> get aliasNames {
     final all = _formulas;
     if (all == null) return const [];
     final names = {for (final f in all) f.name};
     final suffix = RegExp(r'[汤丸散膏丹煎]$');
-    final out = <String>{};
+    final aliasTargets = <String, Set<String>>{};
     for (final f in all) {
       if (f.alias.isEmpty) continue;
       for (final raw in f.alias.split(',')) {
         final a = raw.trim();
         if (a.isEmpty) continue;
-        final forced = _linkWhitelist.contains(a);
-        // 长度、剂型字、括注三条规则可被白名单绕过；重复与前缀规则另判。
-        if (!forced && a.length < 3) continue;
-        if (!forced && !suffix.hasMatch(a)) continue;
-        if (!forced && (a.contains('（') || a.contains('(') || a.contains('/'))) {
-          continue;
-        }
-        if (names.contains(a)) continue;
-        if (!forced && names.any(a.startsWith)) continue;
-        out.add(a);
+        aliasTargets.putIfAbsent(a, () => <String>{}).add(f.id);
       }
+    }
+    final out = <String>{};
+    for (final entry in aliasTargets.entries) {
+      // 多目标别名歧义：不能静默按数组顺序选一条，排除出成链候选。
+      if (entry.value.length != 1) continue;
+      final a = entry.key;
+      final forced = _linkWhitelist.contains(a);
+      // 长度、剂型字、括注三条规则可被白名单绕过；重复与前缀规则另判。
+      if (!forced && a.length < 3) continue;
+      if (!forced && !suffix.hasMatch(a)) continue;
+      if (!forced && (a.contains('（') || a.contains('(') || a.contains('/'))) {
+        continue;
+      }
+      if (names.contains(a)) continue;
+      if (!forced && names.any(a.startsWith)) continue;
+      out.add(a);
     }
     return out.toList();
   }
@@ -88,12 +98,18 @@ class FormulaRepository {
     }
     // 2. 别名精确匹配：异体字/旧名（如「大乌头煎」）登记在 alias 字段，
     //    resolveFormula 早已支持，此处补齐 getByName 的调用方，避免点开落空。
+    //    多目标别名（如「救逆汤」「肾着汤」）无法唯一确定方剂：fail-closed 返回 null。
+    final aliasMatches = <Formula>[];
     for (final f in _formulas!) {
       if (f.alias.isEmpty) continue;
-      for (final a in f.alias.split(',').map((e) => e.trim())) {
-        if (a.isNotEmpty && a == name) return f;
-      }
+      final hit = f.alias
+          .split(',')
+          .map((e) => e.trim())
+          .any((a) => a.isNotEmpty && a == name);
+      if (hit) aliasMatches.add(f);
     }
+    if (aliasMatches.length == 1) return aliasMatches.single;
+    if (aliasMatches.length > 1) return null;
     // 3. 模糊包含兜底
     for (final f in _formulas!) {
       if (name.contains(f.name) || f.name.contains(name)) {
