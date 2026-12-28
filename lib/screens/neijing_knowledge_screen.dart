@@ -22,7 +22,13 @@ class NeijingKnowledgeScreen extends StatelessWidget {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('黄帝内经 · 速查'),
+          titleSpacing: 8,
+          // 右侧 4 个入口按钮占宽，窄屏下按比例缩小标题，避免「黄帝内经 · 速查」被省略。
+          title: const FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text('黄帝内经 · 速查'),
+          ),
           actions: [
             IconButton(
               tooltip: '结构化条目（十维度）',

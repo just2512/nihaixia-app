@@ -595,4 +595,33 @@ void main() {
   );
 
 
+
+  testWidgets(
+    'landscape short window rail scrolls instead of overflowing',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      // Find N2 landscape logical height (~384) is shorter than the
+      // NavigationRail intrinsic height with five destinations + logo.
+      tester.view.physicalSize = const Size(900, 360);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AdaptiveHomeNavigation(
+            currentIndex: 0,
+            onDestinationSelected: (_) {},
+            destinations: _destinations,
+            screens: _screens(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(NavigationRail), findsOneWidget);
+      expect(find.byTooltip('切换深色模式'), findsOneWidget);
+      // With scrollable rail there is no RenderFlex bottom overflow.
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
