@@ -16,6 +16,7 @@ import 'dream_screen.dart';
 import 'guansha_screen.dart';
 import 'saved_charts_screen.dart';
 import 'solar_term_section_screen.dart';
+import 'symptom_check_screen.dart';
 import 'chenggu_bone_screen.dart';
 import 'shousheng_debt_screen.dart';
 import 'huangdi_siji_screen.dart';
@@ -137,6 +138,17 @@ class ToolsScreen extends StatelessWidget {
                 onTap: () => Navigator.push(
                   context,
                   FoldAwareMaterialPageRoute(sourceContext: context, builder: (_) => const SolarTermSectionScreen()),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              _ToolCard(
+                icon: Icons.checklist_rtl,
+                title: '症状自查（一页勾选）',
+                subtitle: '寒热总纲 + 十问一页勾选 · 本地规则引擎辨证',
+                color: colorScheme.primary,
+                onTap: () => Navigator.push(
+                  context,
+                  FoldAwareMaterialPageRoute(sourceContext: context, builder: (_) => const SymptomCheckScreen()),
                 ),
               ),
             ],
