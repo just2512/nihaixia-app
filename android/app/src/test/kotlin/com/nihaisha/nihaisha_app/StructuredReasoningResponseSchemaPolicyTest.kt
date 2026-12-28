@@ -26,6 +26,25 @@ class StructuredReasoningResponseSchemaPolicyTest {
         )
         assertEquals("array", (properties["segments"] as Map<*, *>)["type"])
         assertEquals(1, (properties["segments"] as Map<*, *>)["minItems"])
+        assertEquals(
+            StructuredReasoningResponseSchemaPolicy.maxSegmentItems,
+            (properties["segments"] as Map<*, *>)["maxItems"]
+        )
+        assertEquals(
+            StructuredReasoningResponseSchemaPolicy.maxSegmentItemLength,
+            ((properties["segments"] as Map<*, *>)["items"] as Map<*, *>)["maxLength"]
+        )
+        for (field in listOf("unknowns", "conflicts")) {
+            val array = properties[field] as Map<*, *>
+            assertEquals(
+                StructuredReasoningResponseSchemaPolicy.maxNoteItems,
+                array["maxItems"]
+            )
+            assertEquals(
+                StructuredReasoningResponseSchemaPolicy.maxNoteItemLength,
+                (array["items"] as Map<*, *>)["maxLength"]
+            )
+        }
         // Uniqueness is checked by the unchanged Dart codec; do not emit
         // uniqueItems because it is outside LLGuidance's supported schema subset.
         for (field in listOf(
