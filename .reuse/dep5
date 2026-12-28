@@ -27,7 +27,9 @@ Files:
  docs/privacy.html
  docs/testing.md
  lib/data/acupoint_repository.dart
+ lib/data/chinese_convert.dart
  lib/data/database_helper.dart
+ lib/data/formula_repository.dart
  lib/data/herb_repository.dart
  lib/data/settings_repository.dart
  lib/engine/diagnostic_engine.dart
@@ -123,6 +125,7 @@ Files:
  release_notes/v1.11.27.md
  release_notes/v1.11.28.md
  release_notes/v1.11.29.md
+ test/acupoint_link_eligibility_test.dart
  test/bazi_service_location_test.dart
  test/chaoshan_omen_test.dart
  test/chenggu_smoke_test.dart
@@ -800,6 +803,9 @@ Files:
  tool/test_prewarmsqlite_android_assets.py
  assets/images/brand_mark.png
  企划书_研纪_v2.0.md
+ lib/screens/symptom_check_screen.dart
+ test/symptom_check_screen_test.dart
+ test/traditional_search_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-added implementation/brand/documentation/resources. Applies only to content whose copyright is owned by just2512 or for which sufficient sublicensing rights exist. Full terms: LICENSES/LicenseRef-Nihaixia-Fork-Commercial.md.
 
