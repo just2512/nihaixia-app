@@ -6,6 +6,7 @@ import '../engine/diagnostic_engine.dart';
 import '../engine/diagnostic_rules.dart';
 import '../models/diagnosis.dart';
 import '../utils/fold_aware_routes.dart';
+import '../theme/yanji_palette.dart';
 import 'formula_detail_screen.dart';
 
 /// 症状自查：把辨证引擎的「十问」做成一页式勾选表，一次出结果。
@@ -255,7 +256,8 @@ class _SymptomCheckScreenState extends State<SymptomCheckScreen> {
   Widget _pill(String text, Color color) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.16),
+          color: YanjiPalette.pillContainer(
+              color, dark: Theme.of(context).brightness == Brightness.dark),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(text,
