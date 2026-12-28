@@ -158,6 +158,8 @@ class _AdaptiveHomeNavigationState extends State<AdaptiveHomeNavigation> {
               onDestinationSelected: widget.onDestinationSelected,
               labelType: NavigationRailLabelType.none,
               extended: extended,
+              // 横屏/矮窗口下纵向空间不足时让目的地图标区可滚动，避免底部溢出。
+              scrollable: true,
               destinations: [
                 for (final destination in widget.destinations)
                   NavigationRailDestination(
