@@ -6538,3 +6538,11 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **变更范围：** `lib/screens/local_ai_interview_screen.dart`、`test/local_ai_interview_screen_test.dart` 与本台账；不改工具执行器、权限、业务计算、持久化、模型、Token 上限或用户可见结果。
 - **已核对已存在于 master 的旧 PR 内容：** #908（`b4c03698` 工具直达/结构化工具结果投影，`tool_result_reasoning_projection.dart` 等与 master 相同）、#905（`requiresEvidenceWhenRankedEmpty`、`isRecoverableFailureCode`、`StructuredReasoningResponsePromptPolicy` 文本已在 master）、#904 的 Dart 部分（`maxModelVisibleKnownEvidenceIdCharacters` 已在 master）、#909（`formula_classic_mentions.dart`、`ai_context_prompt_builder.dart` 等与 master 相同）。#904 的 Kotlin 预算实现与 #921 冲突，不移植。
 - **验收：** 定向 + 全量 Flutter + 静态分析 + license inventory + CI 五项门禁绑定最终 HEAD；Find N2 的 `MODEL_INPUT` 对照 TRACE 与工具闭环设备证据待设备验收。
+
+## 255. 2026-12-28 r12 工作流 C：知识页节气卡高度约束与统一品牌标记（移植 #910 未合并部分）
+
+- **基线：** `master@67706317ab8a3eb0125e78dde45526751bc93027`；分支 `fix/ai-tool-result-single-projection-20261228`（与 §254 同一 r12 集成分支）。
+- **已存在于 master 的 #910 部分：** `lib/utils/fold_aware_routes.dart`（route 级 MediaQuery 合并 live padding/viewPadding/viewInsets/systemGestureInsets，修复 push 路由状态栏 padding 丢失）与 `test/fold_aware_routes_test.dart` 已在 master，本轮不重复。
+- **本轮移植：** `lib/screens/knowledge_screen.dart` 增加 `resizeToAvoidBottomInset` 参数（嵌入 AdaptiveHomeNavigation 时传 false，避免 ColorOS 双重 inset）并用 `LayoutBuilder` 将节气卡限制在内容区 35% 高度内且可滚动；`lib/widgets/solar_term_card.dart` 紧凑布局；`lib/widgets/adaptive_home_navigation.dart` 顶部 Logo 改用已验证的 `assets/images/brand_mark.png`；`lib/screens/home_screen.dart` 传 `resizeToAvoidBottomInset: false`；Android `launch_background.xml`（含 v21）、`drawable-xxxhdpi/launch_brand_mark.png`、`web/favicon.png` 与 `web/icons/Icon-*.png` 统一为同一品牌标记；新增 `test/brand_logo_consistency_test.dart`、`test/knowledge_formula_layout_overflow_test.dart`；`.reuse/dep5` 与 `docs/fork-license-file-inventory.json` 登记 10 个新增/修改路径（counts changed 1252 / added 1080 / modified 172 / APACHE 166 / FORK 720）。
+- **变更范围：** 仅 UI 布局/品牌资源与测试、许可元数据；不改模型、授权、协议、数据库或工具执行。
+- **验收：** 定向与全量 Flutter 测试、静态分析、license inventory、CI 五项门禁绑定最终 HEAD；Find N2 全页面状态栏/溢出/折叠屏真机检查待设备验收。
