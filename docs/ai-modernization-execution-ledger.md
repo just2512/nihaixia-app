@@ -6565,3 +6565,33 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **本轮移植：** `lib/screens/knowledge_screen.dart` 增加 `resizeToAvoidBottomInset` 参数（嵌入 AdaptiveHomeNavigation 时传 false，避免 ColorOS 双重 inset）并用 `LayoutBuilder` 将节气卡限制在内容区 35% 高度内且可滚动；`lib/widgets/solar_term_card.dart` 紧凑布局；`lib/widgets/adaptive_home_navigation.dart` 顶部 Logo 改用已验证的 `assets/images/brand_mark.png`；`lib/screens/home_screen.dart` 传 `resizeToAvoidBottomInset: false`；Android `launch_background.xml`（含 v21）、`drawable-xxxhdpi/launch_brand_mark.png`、`web/favicon.png` 与 `web/icons/Icon-*.png` 统一为同一品牌标记；新增 `test/brand_logo_consistency_test.dart`、`test/knowledge_formula_layout_overflow_test.dart`；`.reuse/dep5` 与 `docs/fork-license-file-inventory.json` 登记 10 个新增/修改路径（counts changed 1252 / added 1080 / modified 172 / APACHE 166 / FORK 720）。
 - **变更范围：** 仅 UI 布局/品牌资源与测试、许可元数据；不改模型、授权、协议、数据库或工具执行。
 - **验收：** 定向与全量 Flutter 测试、静态分析、license inventory、CI 五项门禁绑定最终 HEAD；Find N2 全页面状态栏/溢出/折叠屏真机检查待设备验收。
+
+## 256. 2026-12-28 r14 Worker A：结构化回答输出长度上限，修复 4096 窗口截断导致的结构化拒绝
+
+- **基线：** `ca523425ade39654569cdc0de503104454812753`（PR #922 head）；分支 `work/r14-a-ai-chain-20261228`，commit `11fa3d15`。
+- **根因：** `outputReserveTokens=512` 仅发送前门禁（`inputTokens+512<=4096`），不是生成上限：Native `ConversationConfig`/`sendMessage` 未传 `maxOutputToken`，受约束 JSON schema 的 `segments`/`unknowns`/`conflicts` 无长度上限，模型自由生成直到 4096 KV 窗口截断（Find N2 桂枝汤 prefill 3255 + decode 841 = 4096 → `invalid json … Unterminated string likelyTruncated: true` → REJECTED ×2）。成功样本也普遍 >512 预留（麻黄附子细辛汤 636；麻黄汤 569–772）。
+- **修复：** `StructuredReasoningResponseSchemaPolicy` 的约束 schema 增加 `segments` maxItems=2 / items.maxLength=300，`unknowns` / `conflicts` maxItems=2 / items.maxLength=60；`ReasoningRequestPromptFormatter` 的 responseContract.fieldTypes 同步声明。未改 4096 门限、outputReserve 512、证据要求、required 字段/枚举、Dart fail-closed、DB schema、模型、LiteRT-LM、Benchmark 门控。
+- **测试：** Kotlin `StructuredReasoningResponseSchemaPolicyTest`、Dart `reasoning_request_prompt_formatter_test`（含 consistency）23 passed，相关套件 54 passed；真机验收待集成构建。
+- **风险：** 回答正文约 ≤600 字（2×300），超长方剂解释会更精炼；LLGuidance 真机是否执行 maxItems/maxLength 需真机验证。
+
+## 257. 2026-12-28 r14 Worker D：上游 34 commits 实际同步（3 项移植）
+
+- **基线：** 同上；分支 `work/r14-d-upstream-sync-20261228`，commits `0a327eca`（#33 消渴穴）、`19641f31`（#10 繁体输入可搜）、`905112b6`（#34 症状自查）、`372ced31`（docs §23）。
+- **范围核验（GitHub API）：** compare `c0f14e77…7d9cb898` ahead 34 / behind 0，与归档 TSV 一致（未变化）；upstream main `64e00c88`。
+- **同步结果（34 项）：** 已同步 3（#33 `lib/data/acupoint_repository.dart` 消渴穴撞词修复；#10 `lib/data/chinese_convert.dart` + `formula_repository`/`herb_repository`/`classic_search_service` 三处检索入口繁简归一；#34 `lib/screens/symptom_check_screen.dart` 十问一页勾选，入口挂 ToolsScreen 中医区（旧 ChatScreen 已退役））；已存在 6；BLOCKED 4（#9/#16/#26/#27 语料批处理）；REJECT 21。未整体 cherry-pick。详见 `docs/upstream-sync-ledger.md` §23。
+- **测试：** 13 个相关测试文件 60/60 通过；analyze 无 error/warning。新增/修改路径已在集成侧登记 license inventory（见 §259）。
+
+## 258. 2026-12-28 r14 Worker B：横屏 NavigationRail 溢出与内经标题省略修复
+
+- **基线：** 同上；分支 `work/r14-b-ui-pages-20261228`，commit `14e2ddfa`。
+- **修复：** `lib/widgets/adaptive_home_navigation.dart` NavigationRail `scrollable: true`（横屏逻辑高 ~384dp 时底部溢出 16px）；`lib/screens/neijing_knowledge_screen.dart` AppBar 标题 `titleSpacing: 8` + `FittedBox(scaleDown)`（4 个 action 把「黄帝内经 · 速查」挤成省略）；新增 `test/adaptive_home_navigation_test.dart` 短窗口回归。
+- **覆盖：** 60 文件矩阵 57 已进入（r13 MISSING 16 项补齐 + 40 页）、1 退役 chat_screen（MISSING）、2 非页面；字体缩放 1.3 / 键盘 / 横屏 / 深色模式实测（设备设置已恢复原值）；折叠屏 UNKNOWN。
+
+## 259. 2026-12-28 r14 集成与并行执行（Worker A/B/D 合入；C/E/F 只读/治理）
+
+- **合并：** `a7fc3dcb`（A）、`c6a5a549`（D）、`66a39a86`（B）、`48d3addd`（license registration）；分支 `work/r14-integration-20261228`（基于 ca523425）。
+- **License：** inventory changed 1260 / added 1085 / modified 175 / deleted 15；APACHE 169 / FORK 725 / KB 363 / TP 3；`python tool/check_fork_license_inventory.py` PASS。
+- **Worker C 性能分析（PARTIAL，无代码改动）：** TTFT 100% 来自 prefill（TTFT = prefillTokens/prefillTps + 0.10s，system instruction 占 prefill 39–40%）；sendMs = prefill + decode；backend=cpu 是用户偏好而非 GPU fallback，但 `reasoning_actual`/`engine_init` 日志不打印 preferredBackend/fallbackReason（日志盲区）；首问优先/后台静默索引/退出续建/原子切换成立（发现 I1/I2/I3 风险，未改）；无安全可落地优化。
+- **Worker E 治理（PASS）：** 删 WSL 遗留测试树 291 MiB；无可执行迁移；branch 55 / worktree 21 未变；0 分支删除；C 盘检查范围与 UNKNOWN 已记录。
+- **Worker F CI 监测（PASS）：** 17 个 open PR 基线；监测 17 轮无 head 变化；#913 历史失败为 docs-only 规则（.gitignore）。
+- **待办：** 集成构建真机验收、新 HEAD CI、PR #922 更新。
