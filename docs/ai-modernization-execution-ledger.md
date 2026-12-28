@@ -6528,3 +6528,13 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **资源：** ON 推断后 PSS 3,618,704 KB（单轮）/4,200,711 KB（二轮）；OFF 单轮 2,662,488 KB（最接近同相位对照约 +0.96 GB / +36%）。温度 ON 23.8/24.8 °C、OFF 25.7 °C，无过热信号。内存升高信号明显，需匹配相位复测与 Native 分配分析。
 - **判定：** 速度有改进信号，但“内存无可接受回归”未满足；**PR #898 保持 OPEN，不合并**。未测 prefill/decode 拆分、token 数、GPU 路径、同会话多轮压力与长时间稳定性。
 - **设备恢复：** 对照完成后已重装官方 master `6126dbb9` 构建的 2.0.0+8054（MTP 未合并代码不留设备），随后再核 Token/模型/ACTIVE。
+
+## 254. 2026-12-28 r12 工作流 A：工具执行结果只投影一次（r12 重做 #916）
+
+- **基线：** `master@67706317ab8a3eb0125e78dde45526751bc93027`；分支 `fix/ai-tool-result-single-projection-20261228`（r12 工作流 A）。编号说明：`## 252`/`## 253` 由待合并的 #921 集成 PR 占用，本条目接续其后编号。
+- **真实根因（同 #916）：** `lib/screens/local_ai_interview_screen.dart` 的工具提案执行完成路径把 `execution.actualArguments` 与 `execution.resultValues` 拼入 `resultKnowledge.text`（`【App 工具实际执行结果】…`）；同一组参数和结果又经 `ReasoningRequest.executionResults` 投影为 Native `reasoningContext`，同一结果在一次请求中重复进入 Native，浪费 4096-token 输入预算。
+- **修复：** 删除 `toolResultContext` 拼装，`resultKnowledge.text` 只保留本轮检索到的 `knowledge.text`；工具实际参数、结果、执行状态与安全信息只经唯一的结构化 `executionResults` 传递；evidenceId/sourceId 绑定、只读解释、状态校验、V1 结构化验证与 no-replay 语义不变。
+- **回归：** Core-5 工具执行后解释测试新增断言：`executionResults.resultValues` 仍含 `签文=第七签`，且同一轮 `sentContexts.last` 不得包含 `第七签`。
+- **变更范围：** `lib/screens/local_ai_interview_screen.dart`、`test/local_ai_interview_screen_test.dart` 与本台账；不改工具执行器、权限、业务计算、持久化、模型、Token 上限或用户可见结果。
+- **已核对已存在于 master 的旧 PR 内容：** #908（`b4c03698` 工具直达/结构化工具结果投影，`tool_result_reasoning_projection.dart` 等与 master 相同）、#905（`requiresEvidenceWhenRankedEmpty`、`isRecoverableFailureCode`、`StructuredReasoningResponsePromptPolicy` 文本已在 master）、#904 的 Dart 部分（`maxModelVisibleKnownEvidenceIdCharacters` 已在 master）、#909（`formula_classic_mentions.dart`、`ai_context_prompt_builder.dart` 等与 master 相同）。#904 的 Kotlin 预算实现与 #921 冲突，不移植。
+- **验收：** 定向 + 全量 Flutter + 静态分析 + license inventory + CI 五项门禁绑定最终 HEAD；Find N2 的 `MODEL_INPUT` 对照 TRACE 与工具闭环设备证据待设备验收。
