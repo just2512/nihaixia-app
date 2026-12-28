@@ -328,7 +328,35 @@ class AiEmbeddingIndexBuildService {
   final AiEmbeddingChunker _chunker;
   final DateTime Function() _clock;
 
+  /// Process-wide single-flight guard for one deterministic generation ID.
+  ///
+  /// More than one App entry point can own an independent retrieval
+  /// composition (for example the root assistant screen and a contextual
+  /// sheet). Two concurrent builders for the same staged generation would
+  /// race on the same rows and mark the shared generation FAILED. Reject the
+  /// second builder before it reads or writes any generation row.
+  static final Set<String> _inFlightGenerationIds = <String>{};
+
   Future<AiEmbeddingIndexBuildResult> build({
+    required String generationId,
+    required List<AiEmbeddingSourceDocument> sources,
+    AiEmbeddingIndexBuildProgressCallback? onProgress,
+  }) async {
+    if (!_inFlightGenerationIds.add(generationId)) {
+      throw StateError('AI_EMBEDDING_GENERATION_BUILD_IN_PROGRESS');
+    }
+    try {
+      return await _buildLocked(
+        generationId: generationId,
+        sources: sources,
+        onProgress: onProgress,
+      );
+    } finally {
+      _inFlightGenerationIds.remove(generationId);
+    }
+  }
+
+  Future<AiEmbeddingIndexBuildResult> _buildLocked({
     required String generationId,
     required List<AiEmbeddingSourceDocument> sources,
     AiEmbeddingIndexBuildProgressCallback? onProgress,
