@@ -643,3 +643,76 @@ PR #193 仅新增本文件；本节落到当前 master 2a9929fa 后，分支必�
 - `test/acupoint_link_eligibility_test.dart`：新增「消渴」病名不误链、`消渴穴` 正当引用仍链接的回归用例。
 - 其余 33 项不引入，原因见 22.2。
 
+
+## 23. 2026-12-28 r14 上游 34 commits 实际同步（Worker D）
+
+### 23.1 范围核验（GitHub API 实时复核）
+
+- 仓库：fork `just2512/nihaixia-app`，基线 `ca523425ade39654569cdc0de503104454812753`（r14 Worker D 分支 `work/r14-d-upstream-sync-20261228`）。
+- `compare c0f14e77a7fb721fc332576d21fef5f100392d0b...7d9cb8989e7ca3ef073ac4dfaebdf6ab3a8096e5`：ahead 34 / behind 0；34 个 SHA、日期、标题与归档 TSV（`upstream-34-commits.tsv`）逐行一致，范围未变化。
+- `compare 7d9cb898...67706317`（origin/master）：ahead 2717 / behind 34，merge-base `c0f14e77`（与 §22 一致）。
+- upstream 默认分支 `main` = `64e00c8828d2a508a456cb91b6e0439ba29c18a0`（2026-12-11）；相对 `7d9cb898` ahead 709 / behind 4。
+  - 旧 master 最后 4 个提交在 `main` 上以新 SHA 落地：`d3eefc0a`（消渴穴撞词）、`be4bf6b3`（症状自查，`lib/screens/symptom_check_screen.dart` blob 与 `7d9cb898` 相同 `038c07ae`）、`7f48c36d` 等；`5e3974d3`/`81c2c495` 对应功能亦在 main 存在。
+  - `main` 在 2026-11-07 后继续演进且触及本轮目标文件：`acupoint_repository.dart`（`d6912693`/`77d9c563`/`67ac903b`/`0fa22644`）、`symptom_check_screen.dart`（`b9909422`/`cb889805`/`1fdd2778`/`e319c2b0`/`d52293e8`/`a1ce0782`/`d714329b`/`5b6974e5`/`7f83d7dd`/`56cf262e`，2026-11-21~22）、`formula_repository.dart`/`herb_repository.dart`（11-08~09 异写与别名）、`classic_search_service.dart`（11-07 后问倪师 AI/医案检索等）。**记录不扩大范围**：本轮只同步 34 项。
+
+### 23.2 分批移植与 commit
+
+| 批次 | 项 | commit | 实际改动 | 回归 |
+|---|---|---|---|---|
+| 1 | #33 `cb45fc9a` 消渴穴撞词（APPLY） | `0a327eca` | `lib/data/acupoint_repository.dart` 增加 `'消渴': '消渴穴'`；`test/acupoint_link_eligibility_test.dart` 新增回归并修正旧标题；补 §22 | `flutter test --no-pub test/acupoint_link_eligibility_test.dart` 6/6 通过 |
+| 2 | #10 `9be168f7` 繁体输入可搜（CONFLICT_REDESIGN） | `19641f31` | `lib/data/chinese_convert.dart` +116 字（380→496）；`lib/data/formula_repository.dart`、`lib/data/herb_repository.dart`、`lib/services/classic_search_service.dart` 查询词过 `toSimplified`；新增 `test/traditional_search_test.dart` | `traditional_search_test` + `classic_search_test` + `herb_alias_search_test` + `search_tab_classic_test` 21/21 通过 |
+| 3 | #34 `7d9cb898` 症状自查（CONFLICT_REDESIGN） | `905112b6` | 新增 `lib/screens/symptom_check_screen.dart`（寒热总纲 + 寒热真假线索 + 十问一页勾选）；`DiagnosticRules.zhenJiaClueKeys` 归位、旧聊天页改引用；fork 适配：旧版辨证聊天页已退役，入口改为 `ToolsScreen` 中医区卡片；新增 `test/symptom_check_screen_test.dart` | 13 个测试文件合并回归 60/60 通过（含 `symptom_check_screen_test`、`chat_screen_retirement_audit_test`、`app_capability_registry_test`、`tools_screen_editorial_layout_test` 等） |
+
+- 未整体 cherry-pick 34 个 commits；#10 仅移植代码/测试与本轮需要的查询归一，不搬上游 166 个语料文件的批量异体字替换；#34 未新增 AI 工具路由（仅工具页入口）。
+
+### 23.3 34 项逐项最终状态
+
+状态口径：已同步 / 已存在 / BLOCKED / REJECT。总数 34。
+
+| # | upstream | 内容 | 最终状态 | 说明 |
+|---|---|---|---|---|
+| 1 | `7b3d9b45` | 药名归一表修正 | 已存在 | `lib/data/herb_repository.dart:126-129` 含 菥蓂子→析蓂子、庵闾子→奄闾子、山羊角→羖羊角 |
+| 2 | `b120bc04` | 本草讲稿 335 篇 + 双向联动 | 已存在 | `assets/bencao_lecture/` 336 文件；`lib/data/bencao_lecture_data.dart`、`lib/data/bencao_lecture_index.dart`、`lib/screens/herb_detail_screen.dart:17,44,558-630` 讲义入口 |
+| 3 | `12ad0ab4` | README 截图更新 | REJECT | fork README 自有（同 §22） |
+| 4 | `d1792b24` | gitee-sync 工作流/上传脚本 | REJECT | 同 §22 |
+| 5 | `63e4f0e2` | 金匮讲稿 30 篇 + bump | REJECT | 同 §22 |
+| 6 | `ef17b6d7` | 方剂「见于经典」预索引 | 已存在 | fork 运行时实现 `lib/services/formula_classic_mentions.dart`（`clauseIntroducesFormula`），不引入第二套索引 |
+| 7 | `066f0baa` | revert 金匮讲稿 | 已存在 | 未吸收 #5，本地无 `assets/jingui_lecture/` |
+| 8 | `1ac79321` | 条文 381 编号撞号 | REJECT | 同 §22 |
+| 9 | `688d6b30` | 条文卡讲解 100% + 问答卡合并 + 医案简体化 + 药材索引优化 | BLOCKED | 300 文件 +11694/-18665，含 `herbs.json`、`bencao_lecture/herb_index.json`、金匮条文卡与医案整库改写；fork 药材库 466 味/自有讲稿与 1955-chongqing-398 体系独立演进，整批覆盖会砸掉自有校订，无法安全拆成小补丁，需产品或数据专项决策 |
+| 10 | `9be168f7` | 繁体输入可搜 + 全库异体字规范化 | 已同步（代码/测试） | 见批次 2；上游 166 个语料文件的批量异体字替换未搬（fork 语料自有且索引为简体） |
+| 11 | `fe6dcf2f` | 繁体显示开关（OpenCC） | REJECT | 同 §22 |
+| 12 | `e2f86fd9` | 繁体显示共享服务 | REJECT | 依赖 #11 |
+| 13 | `ed07329e` | 繁体切换按钮 | REJECT | 依赖 #11 |
+| 14 | `65e80314` | release v1.11.30+8043 | REJECT | 同 §22 |
+| 15 | `00ff0d03` | README 包体积 | REJECT | 同 §22 |
+| 16 | `a0380f2a` | 839 张条文卡补原文引用块 | BLOCKED | 300 文件 +1495/-34；fork 条文资产（455 金匮 + 396 伤寒 + `classic_lecture_data.dart` 自有编号/结构，如 `assets/jingui/clause_017.md` 仅标题行）与上游宋本卡片不逐一对应，批量覆盖会破坏 fork 校订与搜索索引，需逐卡人工比对专项 |
+| 17 | `5a2f79a2` | 条文原文补齐清单 | REJECT | 同 §22 |
+| 18 | `f9f0d059` | 全库标点统一 | REJECT | 同 §22 |
+| 19 | `6e6374e8` | 条文格式审计报告+工具 | REJECT | 同 §22 |
+| 20 | `7db994f4` | 统一解读标记 16 张 | 已存在（等价） | fork `assets/` 中旧标记「倪师讲解（人纪讲稿节选）」0 处；解读标记已是「倪海厦解读」（228 处），无待改对象 |
+| 21 | `415279c7` | 条号标注检查清单 | REJECT | 同 §22 |
+| 22 | `516378ee` | 宋本 398 条对照库 | REJECT | 同 §22 |
+| 23 | `050635c6` | 宋本标注方案预览 | REJECT | 依赖 #22 |
+| 24 | `3faa6328` | changelog | REJECT | 同 §22 |
+| 25 | `bc57dce0` | 抵当丸补关联 | REJECT | 同 §22 |
+| 26 | `91c07d0f` | 26 处原文改引用块 | BLOCKED | 上游 20 文件补丁基于其宋本条文编号（如 `shanghan/clause_092.md`）；fork 同编号文件是 1955-chongqing 体系的不同条文（如 `clause_092.md` 首行「条文87：栀子厚朴枳实汤」），hunk 上下文不匹配，无法安全套用，需按 fork 编号重新定位 |
+| 27 | `ffff7ba4` | 伤寒论条文卡全面校订 + 补录 11 条 | BLOCKED | 240 文件 +3819/-605；11-16 已吸收 15 篇 upstream-only 文件（`clause_380`–`clause_390` + `clause_176_upstream.md`，见 `lib/data/classic_lecture_data.dart:412-430`），其余整库覆盖与 fork 底本/规则映射冲突 |
+| 28 | `741afaa6` | 伤寒论切换宋本 release | REJECT | 同 §22 |
+| 29 | `e29610fd` | 繁中/英文 README | REJECT | 同 §22 |
+| 30 | `266674c0` | 隐私政策、三语 README、商店资料 | REJECT | 同 §22 |
+| 31 | `5e3974d3` | 方剂「见于经典」书名号拆词 | REJECT | 同 §22 |
+| 32 | `81c2c495` | LOCAL_ARM64_ONLY | 已存在 | `build-apk.sh:70`、`android/app/build.gradle.kts:13,215,257-258`、CI workflows 已有 `ciArm64Only` |
+| 33 | `cb45fc9a` | 消渴穴撞词 | 已同步 | 见批次 1 |
+| 34 | `7d9cb898` | 症状自查（十问一页勾选） | 已同步（fork 适配入口） | 见批次 3；旧聊天页已退役，入口为工具页卡片 |
+
+**最终计数（34 项）**：已同步 3（#10 #33 #34）；已存在 6（#1 #2 #6 #7 #20 #32）；BLOCKED 4（#9 #16 #26 #27）；REJECT 21。
+
+### 23.4 未决与集成注意
+
+- 许可清单：本分支未改 `.reuse/dep5` 与 `docs/fork-license-file-inventory.json`（按 r14 任务分工由集成 Worker 登记）。需登记：
+  - 新增：`lib/screens/symptom_check_screen.dart`、`test/traditional_search_test.dart`、`test/symptom_check_screen_test.dart`。
+  - 修改：`lib/data/acupoint_repository.dart`、`test/acupoint_link_eligibility_test.dart`、`lib/data/chinese_convert.dart`、`lib/data/formula_repository.dart`、`lib/data/herb_repository.dart`、`lib/services/classic_search_service.dart`、`lib/engine/diagnostic_rules.dart`、`lib/screens/chat_screen.dart`、`lib/screens/tools_screen.dart`、`docs/upstream-sync-ledger.md`。
+- #34 未接入 `AssistantToolRouter` 统一助手工具路由，仅 `ToolsScreen` 中医区入口；如需 AI 对话内路由，需另行评估工具注册表与结果契约。
+- #9/#16/#26/#27 均为语料/数据批处理，未静默丢弃；BLOCKED 原因见 23.3，后续若要做需按 fork 条文编号与自有底本单独立项、逐卡核对并重建索引。
+- 本轮未使用真机；UI 回归以 widget 测试覆盖（工具页入口、自查页完整流程）。
