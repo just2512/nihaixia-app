@@ -13,7 +13,7 @@ void main() {
 
   setUpAll(() async => AcupointRepository.load());
 
-  test('形态表：只映射「子宫」，且不得收编本名即 2 字的常用穴位', () {
+  test('形态表：只映射「子宫」「消渴」，且不得收编本名即 2 字的常用穴位', () {
     // 本名就是 2 字的穴位在倪师讲义里有真实引用，改形态会砸掉真链接：
     //   肾关 ——「肾关在小腿内侧、阴陵泉下面两寸…它是董氏奇穴里面的要穴」
     //   肘尖 ——「灸肘尖百壮，瘰疬自消」
@@ -48,5 +48,17 @@ void main() {
     for (final keep in const ['肾关', '肘尖', '三毛', '金津', '鱼腰', '安眠']) {
       expect(names.contains(keep), isTrue, reason: '「$keep」应仍可自动链接');
     }
+  });
+
+  test('「消渴」病名不再误链到奇穴「消渴穴」', () {
+    expect(AcupointRepository.kShortNameLinkForm['消渴'], '消渴穴');
+    final names = AcupointRepository.allNames;
+    expect(names.contains('消渴'), isFalse,
+        reason: '2 字「消渴」会把伤寒厥阴提纲等病名语境误链到奇穴');
+    expect(names.contains('消渴穴'), isTrue,
+        reason: '3 字「消渴穴」的正当引用仍须可链接');
+    const legit = '第八椎下有经外奇穴消渴穴，可灸';
+    expect(names.any((n) => legit.contains(n) && n == '消渴穴'), isTrue,
+        reason: '「消渴穴」3 字仍应被自动链接');
   });
 }
