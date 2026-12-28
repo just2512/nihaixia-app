@@ -571,6 +571,9 @@ void main() {
       final fieldTypes = contract['fieldTypes'] as Map<String, dynamic>;
       expect(fieldTypes['schemaVersion'], contains('integer'));
       expect(fieldTypes['segments'], contains('non-empty JSON array'));
+      expect(fieldTypes['segments'], contains('max 2 items, each max 300 characters'));
+      expect(fieldTypes['unknowns'], contains('max 2 items, each max 60 characters'));
+      expect(fieldTypes['conflicts'], contains('max 2 items, each max 60 characters'));
       expect(fieldTypes['referencedEvidenceIds'], contains('rankedEvidence'));
       expect(
         fieldTypes['referencedEvidenceIds'],

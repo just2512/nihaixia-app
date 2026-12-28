@@ -20,6 +20,20 @@ internal object StructuredReasoningResponseSchemaPolicy {
         "omittedEvidenceIds"
     )
 
+    /**
+     * Completion budget for free-text answer fields. The 4096-token window is
+     * shared by prefill and decode: outputReserveTokens=512 is only a pre-send
+     * gate, not a generation limit, so an unbounded schema lets a verbose
+     * answer run until the KV window cuts the JSON mid-string (Find N2 桂枝汤:
+     * prefill 3255 + decode 841 = 4096, rejected as truncated JSON). Bounding
+     * segments/unknowns/conflicts keeps the complete envelope inside the
+     * budget already verified by LocalAiMessageInputPolicy.prepare.
+     */
+    internal const val maxSegmentItems = 2
+    internal const val maxSegmentItemLength = 300
+    internal const val maxNoteItems = 2
+    internal const val maxNoteItemLength = 60
+
     private val responseKinds = listOf(
         "ANSWER",
         "CLARIFICATION",
@@ -60,10 +74,20 @@ internal object StructuredReasoningResponseSchemaPolicy {
                 "type" to "string",
                 "enum" to modelStatuses
             ),
-            "segments" to stringArray(minItems = 1),
+            "segments" to stringArray(
+                minItems = 1,
+                itemMaxLength = maxSegmentItemLength,
+                maxItems = maxSegmentItems
+            ),
             "referencedEvidenceIds" to stringArray(),
-            "unknowns" to stringArray(),
-            "conflicts" to stringArray(),
+            "unknowns" to stringArray(
+                itemMaxLength = maxNoteItemLength,
+                maxItems = maxNoteItems
+            ),
+            "conflicts" to stringArray(
+                itemMaxLength = maxNoteItemLength,
+                maxItems = maxNoteItems
+            ),
             "omittedEvidenceIds" to stringArray(),
             "actionProposal" to actionProposalSchema()
         )
@@ -86,7 +110,8 @@ internal object StructuredReasoningResponseSchemaPolicy {
     // The existing Dart ReasoningResponseCodec remains the final uniqueness validator.
     private fun stringArray(
         minItems: Int? = null,
-        itemMaxLength: Int? = null
+        itemMaxLength: Int? = null,
+        maxItems: Int? = null
     ): Map<String, Any?> {
         val itemSchema = linkedMapOf<String, Any?>(
             "type" to "string",
@@ -98,6 +123,7 @@ internal object StructuredReasoningResponseSchemaPolicy {
             "items" to itemSchema
         ).apply {
             if (minItems != null) put("minItems", minItems)
+            if (maxItems != null) put("maxItems", maxItems)
         }
     }
 
