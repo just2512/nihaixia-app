@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/settings_repository.dart';
 import '../theme/app_tokens.dart';
+import '../theme/yanji_palette.dart';
 import 'adaptive_master_detail.dart';
 
 /// Top-level navigation that changes with the app window, not the device model.
@@ -53,22 +54,29 @@ class _AdaptiveHomeNavigationState extends State<AdaptiveHomeNavigation> {
   // 内屏展开态下，用户可点击顶部 logo 收起整个左侧菜单栏，让内容区全屏。
   bool _railCollapsed = false;
 
-  /// 顶部 app logo：与右侧页面标题同高，点击收起整个左侧菜单栏。
+  /// 顶部 app logo：使用与启动图标一致的官方品牌标记，点击收起整个左侧菜单栏。
   Widget _buildLogo() {
-    final scheme = Theme.of(context).colorScheme;
     return Tooltip(
       message: '收起菜单栏',
       child: InkWell(
         onTap: () => setState(() => _railCollapsed = true),
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: Container(
-          width: 40,
-          height: 40,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
-            color: scheme.primary,
+            color: YanjiPalette.coldWhite,
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
-          child: Icon(Icons.spa_outlined, color: scheme.onPrimary, size: 22),
+          clipBehavior: Clip.antiAlias,
+          child: Image.asset(
+            'assets/images/brand_mark.png',
+            width: 44,
+            height: 44,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.high,
+            semanticLabel: '研纪 Logo',
+          ),
         ),
       ),
     );

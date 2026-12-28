@@ -33,7 +33,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Widget> _buildScreens() => [
         LocalAiInterviewScreen(isActive: _currentIndex == 0),
         const ToolsScreen(),
-        const KnowledgeScreen(),
+        const KnowledgeScreen(resizeToAvoidBottomInset: false),
         const BookmarksScreen(),
         const SettingsScreen(resizeToAvoidBottomInset: false),
       ];
