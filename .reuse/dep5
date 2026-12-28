@@ -1439,3 +1439,9 @@ Files:
  web/icons/Icon-maskable-512.png
 License: Apache-2.0 AND LicenseRef-Nihaixia-Fork-Commercial
 Comment: Modified upstream-derived launch and web icon resources; upstream Apache-2.0 retained and Fork brand/launch changes remain under Fork commercial terms.
+
+Files:
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiBenchmarkPolicy.kt
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiBenchmarkPolicyTest.kt
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored Debug-only LiteRT-LM benchmark switch policy, timing event formatter and focused JVM regression; no model, prompt or authorization change. Ownership evidence remains required.

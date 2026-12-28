@@ -6529,9 +6529,28 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **判定：** 速度有改进信号，但“内存无可接受回归”未满足；**PR #898 保持 OPEN，不合并**。未测 prefill/decode 拆分、token 数、GPU 路径、同会话多轮压力与长时间稳定性。
 - **设备恢复：** 对照完成后已重装官方 master `6126dbb9` 构建的 2.0.0+8054（MTP 未合并代码不留设备），随后再核 Token/模型/ACTIVE。
 
+## 252. 2026-12-27 Native 输入预算：会话结构化记忆按精确 Token 预算压缩；单次 Native 提示统一预算门
+
+- **基线：** `master@67706317ab8a3eb0125e78dde45526751bc93027`；分支 `fix/ai-input-budget-session-state-20261227`。只改 Native 输入预算预检（Kotlin）与测试，不改模型、4096 上限、Schema、证据校验或 no-replay 语义。
+- **真实缺陷（Find N2，20261226-r2）：** 同一会话第 2 轮后再点「问 AI 解读当前方剂」，`SessionStateSnapshot` 随会话 user_original facts 增长（会话状态 136 → 293 → 402 tokens）；`requiredContext` 路径清空历史后仍 4117 / 4187 > 4096，被 `AI_INPUT_BUDGET_REQUIRED_EVIDENCE_EXCEEDED` 失败关闭，多轮对话被阻断。原因是 `LocalAiMessageInputPolicy.prepare` 只压缩 history 与检索 context，从不压缩可选会话记忆。
+- **修复：** `LocalAiMessageInputPolicy.prepare` 在历史清空后、必需证据仍无法完整进入预算时，用真实 SentencePiece tokenizer 对可选的 sessionState 做整行前缀压缩（保留头部与尽量多完整行，尾部追加显式 `sessionStateOmissionMarker` 提示；连提示都放不下则整节省略，不强塞 marker）。必需证据、当前问题、系统指令、结构化协议永不裁剪；仍放不下则保持 fail-closed。新增 `LocalAiPreparedMessage.sessionStateTruncated` 与 `reasoning_budget` 日志字段 `sessionStateTruncated=`。
+- **单次 Native 提示统一预算门：** `resolveAssistantIntent`、`extractBaziSlots`、`understandTcmInterviewAnswer`、`extractSymptoms` 四条只受字符上限约束的 Native 单次提示，在创建会话前用同一 tokenizer + 同一 `templateOverheadReserveTokens` 计 `prompt + systemInstruction`，超 4096 抛 `AI_INPUT_BUDGET_EXCEEDED`（未调用本地模型），不再依赖引擎 `INVALID_ARGUMENT`。
+- **测试：** `LocalAiMessageInputPolicyTest` 新增 requiredContext 会话记忆压缩（整节省略 / 整行前缀+marker / 超长事实行 / 可选路径 / 多轮 requiredContext / 单次提示门）用例；`gradle :app:testDebugUnitTest --no-daemon --offline` 全量 213 条通过、0 失败。
+- **验收：** 待 PR 五项门禁；Find N2 实测（同一会话多轮方剂解读不再被预算门拒绝、`sessionStateTruncated` 日志）仍为 MISSING，需设备验证。
+
+## 253. 2026-12-27 单次 Native 提示词的 4096-token 前置预算门禁
+
+- **主线程基线：** `origin/master` = `67706317ab8a3eb0125e78dde45526751bc93027`。该基线的主推理路径（`sendLocalReasoningMessage` / `sendLocalReasoningAttachmentMessage`）已用钉住的 Gemma SentencePiece tokenizer（`LocalAiGemmaSentencePieceTokenizer`，fixture sha256 `e594c8a9…`）在 `prepare()` 中按 system/history/sessionState/context/protocol/user 各段精确计数，加 `templateOverheadReserveTokens=320` 与 `outputReserveTokens=512`，`totalReserved > 4096` 或 `inputTokens > 4096` 时在 `sendMessage` 之前 fail-closed。
+- **缺陷：** 四个单次 Native 提示词（`resolveAssistantIntent`、`extractBaziSlots`、`understandTcmInterviewAnswer`、`extractSymptoms`）不经过 `prepare()`，此前只有字符上限，没有任何 token 预算检查；合法上限输入用真实 tokenizer 实测：意图分类 4221 tokens（template 412 + system 33 + 2000 汉字 1727 + 6 候选 JSON 2049）、问诊槽位 7060（含 5000 汉字 user_context 4166）、症状整理 12720（含 10000 汉字 source 8636 与十问 schema ≈1036）、八字参数 2274。前两者与历史设备值 `4242 >= 4096` 同类，超过后直接进入 `sendMessage` 由 LiteRT-LM prefill 以 `INVALID_ARGUMENT` 拒绝（`tasks.cc: num_tokens >= max_num_tokens(4096)`）。
+- **口径核对：** 4242 是 LiteRT-LM 自身 tokenizer 对完整输入（system + history + modelInput + chat template/约束 schema）的计数（prefill 报错原值）；App 侧精确 tokenizer 与 Native 实测一致（Find N2 r4：内容 3258 tokens → Native prefill 3271，差 13；旧校准差 304），320 模板预留与 512 输出预留提供余量。历史官方 8054（master `6126dbb9`）仍是 617 行字符启发式（`chars/2` 估固定段且不计 system 1281 tokens、无总和检查），是旧 APK 上 4242 类错误的口径来源。
+- **修正（本分支 `fix/ai-single-shot-budget-gate-20261227`）：** 新增 `LocalAiSingleShotPromptBudgetPolicy`：`evaluate()` 用同一真实 tokenizer 计 prompt + system 并加模板预留 320，`inputTokenCount >= 4096` 或 `inputTokenCount + 512 > 4096` 即抛 `AI_INPUT_BUDGET_EXCEEDED`；`sendChecked()` 是唯一生产发送形态——先计数/记日志（`single_shot_budget`），再 `createConversation`/`sendMessage`/`close`，超预算时不创建会话、不调用 send。四个单次路径全部改走 `sendChecked`。按 LiteRT-LM `>= 4096` 语义，4095 为 Native 可接受上界；默认合同额外保留 512 输出余量（有效上界 3584）。
+- **保留：** 不新增模型/依赖/配置/数据库字段/后台任务；不裁剪单次提示词内容、不降级结构化校验/证据绑定；推理路径 `prepare()` 合同与校验不变；Dart 侧已存在的 `AI_INPUT_BUDGET_EXCEEDED` 前置拒绝分类可处理该失败（意图分类回落确定性 L0，症状整理/问诊槽位/八字显示错误，无重试、无 pending）。
+- **回归：** `LocalAiMessageInputPolicyTest` 新增 5 条：4095 放行 / 4096、4097、4242 在创建会话与 send 前拦截（计数假 Native 断言 create=0、send=0）；默认 512 输出预留边界 3584/3585 且 4095 仍拦截；prompt+system 真实 tokenizer 计费与各字段守恒；正常提示词调用一次 Native；真实 tokenizer 超长症状整理提示词拦截。定向 29 tests / 0 failures；全量 Android JVM 单测 BUILD SUCCESSFUL。
+- **设备边界：** Find N2 真机复测（原始失败场景、正常长上下文场景）结果以本轮设备记录为准；CI 与单测不替代真机证据。
+
 ## 254. 2026-12-28 r12 工作流 A：工具执行结果只投影一次（r12 重做 #916）
 
-- **基线：** `master@67706317ab8a3eb0125e78dde45526751bc93027`；分支 `fix/ai-tool-result-single-projection-20261228`（r12 工作流 A）。编号说明：`## 252`/`## 253` 由待合并的 #921 集成 PR 占用，本条目接续其后编号。
+- **基线：** `master@67706317ab8a3eb0125e78dde45526751bc93027`；分支 `fix/ai-tool-result-single-projection-20261228`（r12 工作流 A）。编号说明：`## 252`/`## 253` 由本分支同时合入的 PR #921 提供；本条目按主线顺序接续编号。
 - **真实根因（同 #916）：** `lib/screens/local_ai_interview_screen.dart` 的工具提案执行完成路径把 `execution.actualArguments` 与 `execution.resultValues` 拼入 `resultKnowledge.text`（`【App 工具实际执行结果】…`）；同一组参数和结果又经 `ReasoningRequest.executionResults` 投影为 Native `reasoningContext`，同一结果在一次请求中重复进入 Native，浪费 4096-token 输入预算。
 - **修复：** 删除 `toolResultContext` 拼装，`resultKnowledge.text` 只保留本轮检索到的 `knowledge.text`；工具实际参数、结果、执行状态与安全信息只经唯一的结构化 `executionResults` 传递；evidenceId/sourceId 绑定、只读解释、状态校验、V1 结构化验证与 no-replay 语义不变。
 - **回归：** Core-5 工具执行后解释测试新增断言：`executionResults.resultValues` 仍含 `签文=第七签`，且同一轮 `sentContexts.last` 不得包含 `第七签`。
