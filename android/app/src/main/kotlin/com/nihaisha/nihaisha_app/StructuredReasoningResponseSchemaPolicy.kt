@@ -26,7 +26,7 @@ internal object StructuredReasoningResponseSchemaPolicy {
      * The window is shared by prefill and decode, and outputReserveTokens=512
      * is the smallest headroom the pre-send gate guarantees after a maximal
      * accepted input (inputTokens <= 4096 - 512). LiteRT-LM 0.18.0 supports a
-     * real decode cap (`Conversation.sendMessage(..., maxOutputToken = ...)`),
+     * real decode cap (the Conversation `sendMessage` `maxOutputToken` parameter),
      * so MainActivity passes `maxOutputTokenFor(prepared.inputTokenCount)`
      * instead of letting generation run into the KV window.
      *
