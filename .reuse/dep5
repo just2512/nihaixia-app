@@ -295,6 +295,7 @@ Files:
  docs/local-android-release-checklist.md
  docs/local-real-device-acceptance-handoff.md
  docs/parallel-execution-and-integration-spec.md
+ docs/parallel-execution-protocol.md
  docs/pro-edition-architecture-constraints.md
  docs/pro-edition-license-protocol.md
  docs/product-positioning-and-boundaries.md
