@@ -972,7 +972,7 @@ void main() {
         () async {
           final fixture = await contextualFormula('桂枝汤');
           final positioningOnly = decodeSegments(fixture, [
-            '桂枝汤调和营卫，是太阳中风常用解表方剂。',
+            '桂枝汤是太阳中风的解表方剂，整体结构严谨。',
           ]);
           expect(positioningOnly.isUsable, isFalse);
           expect(
@@ -987,6 +987,16 @@ void main() {
           expect(missingDosage.isUsable, isFalse);
           expect(
             missingDosage.failureCode,
+            'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
+          );
+
+          final missingSharedDosage = decodeSegments(fixture, [
+            '桂枝汤为太阳中风解表剂，主治发热、汗出、恶风、脉缓。古籍原文：太阳中风，阳浮而阴弱，阳浮者热自发，阴弱者汗自出，啬啬恶寒，淅淅恶风，翕翕发热，鼻鸣干呕，桂枝汤主之。',
+            '桂枝壮心阳、发汗解肌，芍药敛阴和营，生姜温胃散寒，大枣十二枚补脾生津，炙甘草二两调和诸药。水七升微火煮取三升，温服一升，啜热稀粥并温覆取微汗。脉浮紧、发热汗不出者及酒客、吐家不可与。',
+          ]);
+          expect(missingSharedDosage.isUsable, isFalse);
+          expect(
+            missingSharedDosage.failureCode,
             'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
           );
         },

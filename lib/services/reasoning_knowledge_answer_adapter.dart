@@ -200,10 +200,9 @@ class ReasoningKnowledgeAnswerAdapter {
   /// the local model covers every evidence-backed aspect instead of restating
   /// only the formula positioning.
   static const String _formulaCoverageChecklist =
-      '【本轮必达要点】按证据逐项覆盖：方剂定位与证候依据、每味药的证据角色、'
-      '原载剂量与比例、煎服法、禁忌与适用边界、条文对应；证据未载标 MISSING/UNKNOWN。'
-      '用证据实词与原载数值，不得只复述定位与泛泛配伍；'
-      '讲稿整理观点须注明“讲稿/条目解说”，不得写成古籍原文，不得补造现代生理、药理或机制说法。';
+      '【本轮必达要点】按证据逐项覆盖：方剂定位与证候、每味药角色、原载剂量比例、'
+      '煎服法、禁忌边界、条文对应；缺项标 MISSING/UNKNOWN。用证据实词与原载数值，'
+      '勿只复述定位；讲稿观点标“讲稿/条目解说”，不得写成古籍原文，不得补造现代生理药理机制。';
 
   static FormulaInterpretationEvidence? _buildFormulaInterpretationEvidence(
     AiResolvedKnowledgeEntry entry,
@@ -983,6 +982,8 @@ class ReasoningKnowledgeAnswerAdapter {
     }
 
     final dosages = <String>{};
+    final dosageCounts = <String, int>{};
+    final dosageOrder = <String>[];
     for (final component in components) {
       final dosage = component.dosage.trim();
       if (dosage.isEmpty ||
@@ -992,12 +993,27 @@ class ReasoningKnowledgeAnswerAdapter {
         continue;
       }
       final cleaned = _stripForFormulaMatch(dosage);
-      if (cleaned.isNotEmpty) dosages.add(cleaned);
+      if (cleaned.isEmpty) continue;
+      dosages.add(cleaned);
+      dosageCounts[cleaned] = (dosageCounts[cleaned] ?? 0) + 1;
+      if (!dosageOrder.contains(cleaned)) dosageOrder.add(cleaned);
     }
     if (dosages.isNotEmpty) {
       final requiredDosages = ((dosages.length + 1) ~/ 2).clamp(1, 2);
       final coveredDosages = dosages.where(answerClean.contains).length;
       if (coveredDosages < requiredDosages) return _incompleteFormulaCode;
+      // A dose shared by multiple components carries the formula's relative
+      // dosage structure; omitting it drops the ratio meaning.
+      String? sharedDosage;
+      for (final dosage in dosageOrder) {
+        if ((dosageCounts[dosage] ?? 0) >= 2) {
+          sharedDosage = dosage;
+          break;
+        }
+      }
+      if (sharedDosage != null && !answerClean.contains(sharedDosage)) {
+        return _incompleteFormulaCode;
+      }
     }
 
     final preparationClean = _stripForFormulaMatch(evidence.preparation);
