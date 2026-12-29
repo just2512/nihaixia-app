@@ -325,40 +325,47 @@ class _YuxiajiOmenScreenState extends State<YuxiajiOmenScreen> {
       anchorPoint: foldAwareRouteAnchorPoint(context),
       isScrollControlled: true,
       builder: (ctx) => Padding(
-        padding: EdgeInsets.fromLTRB(
-            16, 16, 16, MediaQuery.of(ctx).viewInsets.bottom + 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text('当前 $nowLabel',
-                style: const TextStyle(fontSize: 12, color: Colors.grey)),
-            const SizedBox(height: 8),
-            TextField(
-              controller: nameC,
-              decoration: const InputDecoration(labelText: '征兆名称（如：左眼跳 / 耳鸣）'),
+        padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('当前 $nowLabel',
+                    style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: nameC,
+                  decoration:
+                      const InputDecoration(labelText: '征兆名称（如：左眼跳 / 耳鸣）'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: noteC,
+                  maxLines: 4,
+                  decoration:
+                      const InputDecoration(labelText: '当时感受 / 备注（可选）'),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: () async {
+                    final n = nameC.text.trim();
+                    if (n.isEmpty) return;
+                    await DatabaseHelper.instance.insertBookmark(Bookmark(
+                      title: n,
+                      content: noteC.text.trim(),
+                      category: '身兆记录',
+                      source: '玉匣灵兆·$nowLabel',
+                    ));
+                    if (ctx.mounted) Navigator.pop(ctx);
+                  },
+                  child: const Text('保存'),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: noteC,
-              maxLines: 4,
-              decoration: const InputDecoration(labelText: '当时感受 / 备注（可选）'),
-            ),
-            const SizedBox(height: 12),
-            FilledButton(
-              onPressed: () async {
-                final n = nameC.text.trim();
-                if (n.isEmpty) return;
-                await DatabaseHelper.instance.insertBookmark(Bookmark(
-                  title: n,
-                  content: noteC.text.trim(),
-                  category: '身兆记录',
-                  source: '玉匣灵兆·$nowLabel',
-                ));
-                if (ctx.mounted) Navigator.pop(ctx);
-              },
-              child: const Text('保存'),
-            ),
-          ],
+          ),
         ),
       ),
     ).whenComplete(() {

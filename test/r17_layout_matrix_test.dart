@@ -7,6 +7,7 @@ import 'package:nihaisha_app/data/acupuncture_repository.dart';
 import 'package:nihaisha_app/data/database_helper.dart';
 import 'package:nihaisha_app/data/formula_repository.dart';
 import 'package:nihaisha_app/data/herb_repository.dart';
+import 'package:nihaisha_app/data/saved_chart_repository.dart';
 import 'package:nihaisha_app/data/zhenjiu_lecture_index.dart';
 import 'package:nihaisha_app/licensing/license_platform.dart';
 import 'package:nihaisha_app/licensing/license_verifier.dart';
@@ -602,5 +603,121 @@ void main() {
         });
       }
     }
+  });
+
+  group('底部弹层与大字号', () {
+    const shortDark = _LayoutScenario(
+      'short 360x640 200% + IME 300',
+      size: Size(360, 640),
+      scale: 2.0,
+      brightness: Brightness.dark,
+      bottomInset: 300,
+      topPadding: 32,
+      bottomPadding: 24,
+    );
+
+    testWidgets('玉匣灵兆记录弹层 + 键盘 + 200% 无溢出', (tester) async {
+      addTearDown(tester.view.reset);
+      await _pumpScene(tester, shortDark, const YuxiajiOmenScreen());
+      expect(tester.takeException(), isNull, reason: '页面初始');
+      await tester.tap(find.byTooltip('记录身体征兆'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('保存'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('解梦记录弹层 + 键盘 + 200% 无溢出', (tester) async {
+      addTearDown(tester.view.reset);
+      await _pumpScene(tester, shortDark, const DreamScreen());
+      expect(tester.takeException(), isNull, reason: '页面初始');
+      await tester.tap(find.byTooltip('记梦'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('保存'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('四柱命卦结果卡与卦象弹层 360x640 / 200% 无溢出', (tester) async {
+      addTearDown(tester.view.reset);
+      await _pumpScene(
+        tester,
+        const _LayoutScenario(
+          'portrait 360x640 200% dark',
+          size: Size(360, 640),
+          scale: 2.0,
+          brightness: Brightness.dark,
+        ),
+        const MingGuaCalculatorScreen(),
+      );
+      await tester.ensureVisible(find.text('排四柱命卦'));
+      await tester.tap(find.text('排四柱命卦'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.scrollUntilVisible(find.textContaining('山雷颐'), 300);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(tester.takeException(), isNull, reason: '结果卡');
+      final ink = find
+          .ancestor(
+            of: find.textContaining('山雷颐').first,
+            matching: find.byType(InkWell),
+          )
+          .first;
+      await tester.ensureVisible(ink);
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.tap(ink);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('卦详情（卦辞/爻辞/人间道）'), findsOneWidget);
+      expect(tester.takeException(), isNull, reason: '卦象弹层');
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
+
+    testWidgets('已存命盘排盘方式弹层横屏 200% 可滚动无溢出', (tester) async {
+      addTearDown(tester.view.reset);
+      await tester.runAsync(() async {
+        await SavedChartRepository.insert(SavedChart(
+          name: '用于验证大字号自然换行的较长命盘名称与家庭备注',
+          isMale: true,
+          solarIso: DateTime(1990, 6, 15, 8).toIso8601String(),
+          lng: 116.41,
+          lat: 39.9,
+          cityName: '北京市朝阳区一个较长的出生地点名称',
+          createdAt: 100,
+        ));
+      });
+      await _pumpScene(
+        tester,
+        const _LayoutScenario(
+          'landscape 890x402 200% dark',
+          size: Size(890, 402),
+          scale: 2.0,
+          brightness: Brightness.dark,
+        ),
+        const SavedChartsScreen(),
+      );
+      const longName = '用于验证大字号自然换行的较长命盘名称与家庭备注';
+      for (var frame = 0; frame < 30; frame++) {
+        if (find.text(longName).evaluate().isNotEmpty) break;
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 100)),
+        );
+        await tester.pump();
+      }
+      expect(find.text(longName), findsOneWidget);
+      await tester.tap(find.text(longName));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('紫微斗数排盘'), findsOneWidget);
+      expect(find.text('八字排盘'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    });
   });
 }
