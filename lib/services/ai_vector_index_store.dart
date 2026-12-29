@@ -108,6 +108,7 @@ class AiVectorIndexStore {
   static const String _generationsTable = 'ai_embedding_index_generations';
   static const String _vectorsTable = 'ai_embedding_vectors';
   static const double _l2Tolerance = 0.001;
+  static const double _float32Max = 3.4028234663852886e38;
   static const int _verificationPageSize = 256;
 
   final DatabaseHelper _databaseHelper;
@@ -775,13 +776,13 @@ class AiVectorIndexStore {
 
     final data = ByteData(values.length * 4);
     for (var index = 0; index < values.length; index++) {
-      final offset = index * 4;
-      data.setFloat32(offset, values[index], Endian.little);
+      final value = values[index];
       // A finite Dart double may overflow when rounded to IEEE-754 Float32.
-      // Validate the stored representation before any row can be committed.
-      if (!data.getFloat32(offset, Endian.little).isFinite) {
+      // Validate the range before any row can be committed.
+      if (value.abs() > _float32Max) {
         throw StateError('AI_EMBEDDING_VECTOR_FLOAT32_NON_FINITE');
       }
+      data.setFloat32(index * 4, value, Endian.little);
     }
     return data.buffer.asUint8List();
   }

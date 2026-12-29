@@ -349,10 +349,14 @@ void main() {
     expect(loaded, hasLength(chunkCount));
     expect(readCounters.maxVectorQueryRows, lessThanOrEqualTo(256));
 
+    final checksumWatch = Stopwatch()..start();
     final checksum = AiVectorIndexStore.computeManifestChecksum(
       generation: probeGeneration,
       vectors: records,
     );
+    checksumWatch.stop();
+    // ignore: avoid_print
+    print('PERF store compute_checksum_ms=${checksumWatch.elapsedMilliseconds}');
 
     events.clear();
     final markWatch = Stopwatch()..start();
