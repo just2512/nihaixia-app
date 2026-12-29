@@ -76,9 +76,7 @@ void main() {
   /// ListView 和 TabBarView 的 PageView 都是横向，不会误中）。
   /// ⚠️ 不能用「耳中」卡做锚点：ListView 会回收离屏卡，拖一两下锚点就没了，
   ///    drag 会因 finder 落空直接抛异常（B2/B4/B5 首跑即死于此）。
-  Finder earCardList() => find.byWidgetPredicate(
-        (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-      );
+  Finder earCardList() => find.byKey(const ValueKey('ear-point-card-list'));
 
   /// 把耳穴 tab 的列表滚到 name 那张卡可见（93 卡全列表场景）。
   Future<void> scrollToEarPoint(WidgetTester tester, String name) async {

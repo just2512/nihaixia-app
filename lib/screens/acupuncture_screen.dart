@@ -1059,6 +1059,7 @@ class _AcupunctureScreenState extends State<AcupunctureScreen>
           body: shown.isEmpty
               ? const Center(child: Text('无匹配结果'))
               : ListView.builder(
+                  key: const ValueKey('ear-point-card-list'),
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   itemCount: shown.length,
                   itemBuilder: (context, index) =>
