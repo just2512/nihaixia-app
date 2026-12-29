@@ -281,7 +281,7 @@ void main() {
     // every row (and decoding every vector) at once.
     expect(counters.maxVectorQueryRows, lessThanOrEqualTo(256));
     expect(counters.vectorInsertCount, chunkCount);
-    expect(counters.transactionCount, chunkCount + 2);
+    expect(counters.transactionCount, chunkCount + 3);
     expect(counters.vectorRowsRead, lessThanOrEqualTo(2 * chunkCount + 4));
 
     final chunkingEnd = phaseMarks['embedding']!.first;
