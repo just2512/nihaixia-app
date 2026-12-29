@@ -1680,10 +1680,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         attachmentPromptGenerated: attachmentPromptGenerated,
       );
       final supplementalContext =
-          ReasoningRequestPromptFormatter.formatSupplementalContext(request);
+          ReasoningRequestPromptFormatter.formatSupplementalContext(
+        request,
+        schemaConstrained: true,
+      );
       const evidencePresentationBoundary =
-          '资料边界：以下内容仅代表 App 本轮检索到的候选资料，不代表证据充分或结论正确。'
-          '只能依据实际提供的资料内容回答；资料未覆盖的信息应明确说明未知。';
+          '资料边界：以下仅为 App 本轮候选检索资料，不代表证据充分或结论正确。';
       final attachmentInstructions =
           ReasoningRequestPromptFormatter.attachmentInstructionsFor(
         attachmentType,
@@ -2112,6 +2114,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final supplementalContext =
             ReasoningRequestPromptFormatter.formatSupplementalContext(
           currentRequest,
+          schemaConstrained: true,
         );
         activeRequestId = currentRequest.requestId;
         final startStatus = await reasoningLedger.begin(
@@ -2849,7 +2852,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               '本轮只解释 App 已执行并返回的工具结果（executionResults）；这是只读解释，不得提出动作提案、不得重算、不得自动重试或补造字段。'
               '请直接说明实际输入、关键输出、字段含义、字段间关系与结果口径；明确区分 App 确定性计算与 AI 归纳；缺失字段标记 MISSING。'
               '引用资料时只能引用本轮 rankedEvidence 给出的 evidenceId；不要在回答正文输出 evidenceId、sourceId、内部编号或系统/元数据说明。\n'
-              '${knowledgeText.isEmpty ? '' : knowledgeText}';
+              '${knowledgeText.isEmpty ? '' : '以下为候选本地资料；只依据资料明确记载内容解释，未覆盖信息说明未知，不得补造。\n$knowledgeText'}';
           return sendStructuredAnswer(
             resultKnowledge,
             answerMode: AssistantMode.tools,

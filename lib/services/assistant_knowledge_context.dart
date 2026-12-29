@@ -307,12 +307,13 @@ class AssistantKnowledgeContextBuilder {
 
       if (value.startsWith('以下内容来自 App 内置知识库')) {
         output.add(
-          '以下是 App 本地知识库检索得到的资料摘录。只根据下方明确记载的内容回答；未覆盖的信息应说明未知。',
+          '以下为 App 本地知识库候选资料；只依据明确记载回答，未覆盖说明未知，不得补造。',
         );
         continue;
       }
       if (value.startsWith('不得补造未返回字段；保留资料类型')) {
-        output.add('不得补造资料未记载的事实；未覆盖的信息应明确说明未知。');
+        // The block header above already carries the same no-fabrication and
+        // unknown-when-uncovered boundary; do not repeat it in one block.
         continue;
       }
 

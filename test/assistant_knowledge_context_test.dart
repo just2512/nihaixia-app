@@ -79,6 +79,16 @@ void main() {
     expect(context, isNot(contains('克')));
   });
 
+  test('模型上下文每个资料块只保留一条边界提示', () {
+    final modelContext = AssistantKnowledgeContextBuilder.toModelContextText(
+      AssistantKnowledgeContextBuilder.build('桂枝汤的组成和适用条文是什么？'),
+    );
+    expect(modelContext, contains('以下为 App 本地知识库候选资料'));
+    expect(modelContext, contains('未覆盖说明未知'));
+    expect(modelContext, isNot(contains('以下是 App 本地知识库检索得到的资料摘录')));
+    expect(modelContext, isNot(contains('不得补造资料未记载的事实')));
+  });
+
   test('精确方剂查询不扩展到仅共享药味的其他方剂', () {
     final context = AssistantKnowledgeContextBuilder.build('桂枝汤的组成和适用条文是什么？');
     expect(context, contains('方名：桂枝汤'));
