@@ -108,6 +108,8 @@ class AiVectorIndexStore {
   static const String _generationsTable = 'ai_embedding_index_generations';
   static const String _vectorsTable = 'ai_embedding_vectors';
   static const double _l2Tolerance = 0.001;
+  static const double _float32Max = 3.4028234663852886e38;
+  static const int _verificationPageSize = 256;
 
   final DatabaseHelper _databaseHelper;
 
@@ -239,15 +241,28 @@ class AiVectorIndexStore {
           generation.status != AiEmbeddingIndexGenerationStatus.validating) {
         throw StateError('AI_EMBEDDING_GENERATION_NOT_RESUMABLE');
       }
-      final rows = await txn.query(
-        _vectorsTable,
-        where: 'generation_id = ?',
-        whereArgs: [generationId],
-        orderBy: 'chunk_id',
-      );
-      return rows
-          .map((row) => _vectorFromRow(row, generation))
-          .toList(growable: false);
+      final vectors = <AiEmbeddingVectorRecord>[];
+      String? lastChunkId;
+      while (true) {
+        final rows = await txn.query(
+          _vectorsTable,
+          where: lastChunkId == null
+              ? 'generation_id = ?'
+              : 'generation_id = ? AND chunk_id > ?',
+          whereArgs: lastChunkId == null
+              ? [generationId]
+              : [generationId, lastChunkId],
+          orderBy: 'chunk_id',
+          limit: _verificationPageSize,
+        );
+        if (rows.isEmpty) break;
+        for (final row in rows) {
+          vectors.add(_vectorFromRow(row, generation));
+          lastChunkId = row['chunk_id'] as String;
+        }
+        if (rows.length < _verificationPageSize) break;
+      }
+      return List<AiEmbeddingVectorRecord>.unmodifiable(vectors);
     });
   }
 
@@ -265,35 +280,50 @@ class AiVectorIndexStore {
     }
     final db = await _databaseHelper.database;
     await db.transaction((txn) async {
-      final generation = await _requireGeneration(txn, generationId);
-      if (generation.status != AiEmbeddingIndexGenerationStatus.building) {
-        throw StateError('AI_EMBEDDING_GENERATION_NOT_BUILDING');
-      }
+      final space = await _requireBuildingVectorSpace(txn, generationId);
+      final rows = <Map<String, Object?>>[];
       for (final vector in vectors) {
-        final bytes = _encodeVector(vector.values, generation);
+        final bytes = _encodeVector(
+          vector.values,
+          dimension: space.dimension,
+          normalization: space.normalization,
+        );
+        rows.add({
+          'generation_id': generationId,
+          'source_id': vector.sourceId,
+          'source_version': vector.sourceVersion,
+          'material_kind': vector.materialKind,
+          'title': vector.title,
+          'source_key': vector.sourceKey,
+          'source_label': vector.sourceLabel,
+          'asset_id': vector.assetId,
+          'chapter_path': vector.chapterPath,
+          'local_backlink': vector.localBacklink,
+          'has_local_backlink': vector.hasLocalBacklink ? 1 : 0,
+          'content_completeness': vector.contentCompleteness,
+          'chunk_id': vector.chunkId,
+          'content_hash': vector.contentHash,
+          'dimension': space.dimension,
+          'vector_f32le': bytes,
+        });
+      }
+      if (rows.length == 1) {
         await txn.insert(
           _vectorsTable,
-          {
-            'generation_id': generationId,
-            'source_id': vector.sourceId,
-            'source_version': vector.sourceVersion,
-            'material_kind': vector.materialKind,
-            'title': vector.title,
-            'source_key': vector.sourceKey,
-            'source_label': vector.sourceLabel,
-            'asset_id': vector.assetId,
-            'chapter_path': vector.chapterPath,
-            'local_backlink': vector.localBacklink,
-            'has_local_backlink': vector.hasLocalBacklink ? 1 : 0,
-            'content_completeness': vector.contentCompleteness,
-            'chunk_id': vector.chunkId,
-            'content_hash': vector.contentHash,
-            'dimension': generation.dimension,
-            'vector_f32le': bytes,
-          },
+          rows.single,
+          conflictAlgorithm: ConflictAlgorithm.abort,
+        );
+        return;
+      }
+      final batch = txn.batch();
+      for (final row in rows) {
+        batch.insert(
+          _vectorsTable,
+          row,
           conflictAlgorithm: ConflictAlgorithm.abort,
         );
       }
+      await batch.commit(noResult: true);
     });
   }
 
@@ -548,6 +578,43 @@ class AiVectorIndexStore {
     return generation;
   }
 
+  /// Reads only the vector-space columns needed to validate and encode one
+  /// batch. This avoids rebuilding and validating the full generation object
+  /// for every call while keeping the same fail-closed status check.
+  Future<({int dimension, AiEmbeddingNormalization normalization})>
+      _requireBuildingVectorSpace(
+    DatabaseExecutor executor,
+    String generationId,
+  ) async {
+    final rows = await executor.query(
+      _generationsTable,
+      columns: const ['status', 'dimension', 'normalization'],
+      where: 'generation_id = ?',
+      whereArgs: [generationId],
+      limit: 1,
+    );
+    if (rows.isEmpty) {
+      throw StateError('AI_EMBEDDING_GENERATION_NOT_FOUND');
+    }
+    final row = rows.single;
+    if (row['status'] != AiEmbeddingIndexGenerationStatus.building.name) {
+      throw StateError('AI_EMBEDDING_GENERATION_NOT_BUILDING');
+    }
+    final dimension = row['dimension'];
+    final normalization = row['normalization'];
+    if (dimension is! int || dimension <= 0 || normalization is! String) {
+      throw StateError('AI_EMBEDDING_GENERATION_IDENTITY_INVALID');
+    }
+    return (
+      dimension: dimension,
+      normalization: switch (normalization) {
+        'l2' => AiEmbeddingNormalization.l2,
+        'none' => AiEmbeddingNormalization.none,
+        _ => throw StateError('AI_EMBEDDING_GENERATION_IDENTITY_INVALID'),
+      },
+    );
+  }
+
   Future<AiEmbeddingIndexGeneration?> _loadGeneration(
     DatabaseExecutor executor,
     String generationId,
@@ -567,26 +634,73 @@ class AiVectorIndexStore {
     required int expectedVectorCount,
     required String expectedManifestChecksum,
   }) async {
-    final rows = await executor.query(
-      _vectorsTable,
-      where: 'generation_id = ?',
-      whereArgs: [generation.generationId],
-      orderBy: 'chunk_id',
+    final countRows = await executor.rawQuery(
+      'SELECT COUNT(*) AS count FROM $_vectorsTable WHERE generation_id = ?',
+      [generation.generationId],
     );
-    if (rows.length != expectedVectorCount) {
+    final storedCount = countRows.single['count'];
+    if (storedCount is! int || storedCount != expectedVectorCount) {
       throw StateError('AI_EMBEDDING_GENERATION_VECTOR_COUNT_MISMATCH');
     }
-    if (rows.isEmpty) {
+    if (expectedVectorCount == 0) {
       throw StateError('AI_EMBEDDING_GENERATION_VECTORS_INVALID');
     }
-    final vectors = rows
-        .map((row) => _vectorFromRow(row, generation))
-        .toList(growable: false);
-    final actualChecksum = computeManifestChecksum(
-      generation: generation,
-      vectors: vectors,
-    );
-    if (actualChecksum != expectedManifestChecksum) {
+
+    // Recompute the canonical manifest checksum in chunk_id order directly from
+    // the stored Float32 bytes. Paging keeps peak memory bounded by one page of
+    // rows; the bytes are never decoded back into doubles or re-encoded.
+    final builder = _ManifestChecksumBuilder(generation);
+    var verified = 0;
+    String? lastChunkId;
+    while (true) {
+      final rows = await executor.query(
+        _vectorsTable,
+        columns: const [
+          'source_id',
+          'source_version',
+          'material_kind',
+          'title',
+          'source_key',
+          'source_label',
+          'asset_id',
+          'chapter_path',
+          'local_backlink',
+          'has_local_backlink',
+          'content_completeness',
+          'chunk_id',
+          'content_hash',
+          'dimension',
+          'vector_f32le',
+        ],
+        where: lastChunkId == null
+            ? 'generation_id = ?'
+            : 'generation_id = ? AND chunk_id > ?',
+        whereArgs: lastChunkId == null
+            ? [generation.generationId]
+            : [generation.generationId, lastChunkId],
+        orderBy: 'chunk_id',
+        limit: _verificationPageSize,
+      );
+      if (rows.isEmpty) break;
+      for (final row in rows) {
+        final chunkId = row['chunk_id'];
+        final raw = row['vector_f32le'];
+        if (chunkId is! String ||
+            raw is! List<int> ||
+            row['dimension'] != generation.dimension ||
+            raw.length != generation.dimension * 4) {
+          throw StateError('AI_EMBEDDING_VECTOR_STORAGE_CORRUPT');
+        }
+        builder.addRow(row, raw);
+        lastChunkId = chunkId;
+        verified++;
+      }
+      if (rows.length < _verificationPageSize) break;
+    }
+    if (verified != expectedVectorCount) {
+      throw StateError('AI_EMBEDDING_GENERATION_VECTOR_COUNT_MISMATCH');
+    }
+    if (builder.close() != expectedManifestChecksum) {
       throw StateError('AI_EMBEDDING_GENERATION_MANIFEST_CHECKSUM_MISMATCH');
     }
   }
@@ -604,45 +718,19 @@ class AiVectorIndexStore {
     final ordered = List<AiEmbeddingVectorRecord>.of(vectors)
       ..sort((a, b) => a.chunkId.compareTo(b.chunkId));
     final seenChunkIds = <String>{};
-    final manifest = ordered.map((vector) {
+    final builder = _ManifestChecksumBuilder(generation);
+    for (final vector in ordered) {
       if (!seenChunkIds.add(vector.chunkId)) {
         throw ArgumentError('AI_EMBEDDING_MANIFEST_DUPLICATE_CHUNK_ID');
       }
-      final bytes = _encodeVector(vector.values, generation);
-      return <String, Object?>{
-        'sourceId': vector.sourceId,
-        'sourceVersion': vector.sourceVersion,
-        'materialKind': vector.materialKind,
-        'title': vector.title,
-        'sourceKey': vector.sourceKey,
-        'sourceLabel': vector.sourceLabel,
-        'assetId': vector.assetId,
-        'chapterPath': vector.chapterPath,
-        'localBacklink': vector.localBacklink,
-        'hasLocalBacklink': vector.hasLocalBacklink,
-        'contentCompleteness': vector.contentCompleteness,
-        'chunkId': vector.chunkId,
-        'contentHash': vector.contentHash,
-        'dimension': generation.dimension,
-        'vectorF32LeBase64': base64Encode(bytes),
-      };
-    }).toList(growable: false);
-    final generationManifest = <String, Object?>{
-      'generationId': generation.generationId,
-      'modelConfigId': generation.modelConfigId,
-      'modelFingerprint': generation.modelFingerprint,
-      'dimension': generation.dimension,
-      'normalization': generation.normalization.name,
-      'tokenizerId': generation.tokenizerId,
-      'tokenizerRevision': generation.tokenizerRevision,
-      'chunkingVersion': generation.chunkingVersion,
-      'sourceSnapshotHash': generation.sourceSnapshotHash,
-      'indexSchemaVersion': generation.indexSchemaVersion,
-      'vectors': manifest,
-    };
-    return sha256
-        .convert(utf8.encode(jsonEncode(generationManifest)))
-        .toString();
+      final bytes = _encodeVector(
+        vector.values,
+        dimension: generation.dimension,
+        normalization: generation.normalization,
+      );
+      builder.addRecord(vector, bytes);
+    }
+    return builder.close();
   }
 
   static final RegExp _sha256Pattern = RegExp(r'^[0-9a-f]{64}$');
@@ -665,10 +753,11 @@ class AiVectorIndexStore {
   }
 
   static Uint8List _encodeVector(
-    List<double> values,
-    AiEmbeddingIndexGeneration generation,
-  ) {
-    if (values.length != generation.dimension) {
+    List<double> values, {
+    required int dimension,
+    required AiEmbeddingNormalization normalization,
+  }) {
+    if (values.length != dimension) {
       throw StateError('AI_EMBEDDING_DIMENSION_MISMATCH');
     }
     var squaredNorm = 0.0;
@@ -678,7 +767,7 @@ class AiVectorIndexStore {
       }
       squaredNorm += value * value;
     }
-    if (generation.normalization == AiEmbeddingNormalization.l2) {
+    if (normalization == AiEmbeddingNormalization.l2) {
       final norm = math.sqrt(squaredNorm);
       if (norm == 0 || (norm - 1).abs() > _l2Tolerance) {
         throw StateError('AI_EMBEDDING_VECTOR_NORMALIZATION_MISMATCH');
@@ -687,13 +776,13 @@ class AiVectorIndexStore {
 
     final data = ByteData(values.length * 4);
     for (var index = 0; index < values.length; index++) {
-      final offset = index * 4;
-      data.setFloat32(offset, values[index], Endian.little);
+      final value = values[index];
       // A finite Dart double may overflow when rounded to IEEE-754 Float32.
-      // Validate the stored representation before any row can be committed.
-      if (!data.getFloat32(offset, Endian.little).isFinite) {
+      // Validate the range before any row can be committed.
+      if (value.abs() > _float32Max) {
         throw StateError('AI_EMBEDDING_VECTOR_FLOAT32_NON_FINITE');
       }
+      data.setFloat32(index * 4, value, Endian.little);
     }
     return data.buffer.asUint8List();
   }
@@ -708,14 +797,28 @@ class AiVectorIndexStore {
         raw.length != generation.dimension * 4) {
       throw StateError('AI_EMBEDDING_VECTOR_STORAGE_CORRUPT');
     }
-    final bytes = Uint8List.fromList(raw);
+    final bytes = raw is Uint8List ? raw : Uint8List.fromList(raw);
     final data = ByteData.sublistView(bytes);
-    final values = List<double>.generate(
+    final values = List<double>.filled(
       generation.dimension,
-      (index) => data.getFloat32(index * 4, Endian.little),
+      0,
       growable: false,
     );
-    _encodeVector(values, generation);
+    var squaredNorm = 0.0;
+    for (var index = 0; index < generation.dimension; index++) {
+      final value = data.getFloat32(index * 4, Endian.little);
+      if (!value.isFinite) {
+        throw StateError('AI_EMBEDDING_VECTOR_NON_FINITE');
+      }
+      squaredNorm += value * value;
+      values[index] = value;
+    }
+    if (generation.normalization == AiEmbeddingNormalization.l2) {
+      final norm = math.sqrt(squaredNorm);
+      if (norm == 0 || (norm - 1).abs() > _l2Tolerance) {
+        throw StateError('AI_EMBEDDING_VECTOR_NORMALIZATION_MISMATCH');
+      }
+    }
     final hasLocalBacklink = row['has_local_backlink'] == 1;
     return AiEmbeddingVectorRecord(
       sourceId: row['source_id'] as String,
@@ -772,4 +875,131 @@ class AiVectorIndexStore {
       'createdAt': row['created_at'],
     });
   }
+}
+
+/// Streams the canonical manifest JSON into one SHA-256 sink so sealing never
+/// materializes the whole corpus JSON string, base64 list or decoded vectors.
+class _ManifestChecksumBuilder {
+  _ManifestChecksumBuilder(this._generation) {
+    final metadata = <String, Object?>{
+      'generationId': _generation.generationId,
+      'modelConfigId': _generation.modelConfigId,
+      'modelFingerprint': _generation.modelFingerprint,
+      'dimension': _generation.dimension,
+      'normalization': _generation.normalization.name,
+      'tokenizerId': _generation.tokenizerId,
+      'tokenizerRevision': _generation.tokenizerRevision,
+      'chunkingVersion': _generation.chunkingVersion,
+      'sourceSnapshotHash': _generation.sourceSnapshotHash,
+      'indexSchemaVersion': _generation.indexSchemaVersion,
+    };
+    final prefix = jsonEncode(metadata);
+    _input.add(utf8.encode(prefix.substring(0, prefix.length - 1)));
+    _input.add(utf8.encode(',"vectors":['));
+  }
+
+  static const List<int> _comma = <int>[0x2c];
+  static const List<int> _closing = <int>[0x5d, 0x7d];
+
+  final AiEmbeddingIndexGeneration _generation;
+  final _DigestSink _output = _DigestSink();
+  late final ByteConversionSink _input =
+      sha256.startChunkedConversion(_output);
+  bool _hasEntry = false;
+
+  void addRecord(AiEmbeddingVectorRecord vector, List<int> vectorBytes) {
+    _add(
+      sourceId: vector.sourceId,
+      sourceVersion: vector.sourceVersion,
+      materialKind: vector.materialKind,
+      title: vector.title,
+      sourceKey: vector.sourceKey,
+      sourceLabel: vector.sourceLabel,
+      assetId: vector.assetId,
+      chapterPath: vector.chapterPath,
+      localBacklink: vector.localBacklink,
+      hasLocalBacklink: vector.hasLocalBacklink,
+      contentCompleteness: vector.contentCompleteness,
+      chunkId: vector.chunkId,
+      contentHash: vector.contentHash,
+      vectorBytes: vectorBytes,
+    );
+  }
+
+  void addRow(Map<String, Object?> row, List<int> vectorBytes) {
+    _add(
+      sourceId: row['source_id'] as String,
+      sourceVersion: row['source_version'] as String,
+      materialKind: row['material_kind'] as String,
+      title: row['title'] as String,
+      sourceKey: row['source_key'] as String,
+      sourceLabel: row['source_label'] as String,
+      assetId: row['asset_id'] as String?,
+      chapterPath: row['chapter_path'] as String?,
+      localBacklink: row['local_backlink'] as String,
+      hasLocalBacklink: row['has_local_backlink'] == 1,
+      contentCompleteness: row['content_completeness'] as String,
+      chunkId: row['chunk_id'] as String,
+      contentHash: row['content_hash'] as String,
+      vectorBytes: vectorBytes,
+    );
+  }
+
+  void _add({
+    required String sourceId,
+    required String sourceVersion,
+    required String materialKind,
+    required String title,
+    required String sourceKey,
+    required String sourceLabel,
+    required String? assetId,
+    required String? chapterPath,
+    required String localBacklink,
+    required bool hasLocalBacklink,
+    required String contentCompleteness,
+    required String chunkId,
+    required String contentHash,
+    required List<int> vectorBytes,
+  }) {
+    if (_hasEntry) {
+      _input.add(_comma);
+    }
+    _hasEntry = true;
+    final manifestEntry = <String, Object?>{
+      'sourceId': sourceId,
+      'sourceVersion': sourceVersion,
+      'materialKind': materialKind,
+      'title': title,
+      'sourceKey': sourceKey,
+      'sourceLabel': sourceLabel,
+      'assetId': assetId,
+      'chapterPath': chapterPath,
+      'localBacklink': localBacklink,
+      'hasLocalBacklink': hasLocalBacklink,
+      'contentCompleteness': contentCompleteness,
+      'chunkId': chunkId,
+      'contentHash': contentHash,
+      'dimension': _generation.dimension,
+      'vectorF32LeBase64': base64Encode(vectorBytes),
+    };
+    _input.add(utf8.encode(jsonEncode(manifestEntry)));
+  }
+
+  String close() {
+    _input.add(_closing);
+    _input.close();
+    return _output.value.toString();
+  }
+}
+
+class _DigestSink implements Sink<Digest> {
+  Digest? value;
+
+  @override
+  void add(Digest data) {
+    value = data;
+  }
+
+  @override
+  void close() {}
 }
