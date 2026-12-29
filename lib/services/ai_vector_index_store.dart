@@ -799,17 +799,19 @@ class AiVectorIndexStore {
     }
     final bytes = raw is Uint8List ? raw : Uint8List.fromList(raw);
     final data = ByteData.sublistView(bytes);
-    final values = List<double>.generate(
+    final values = List<double>.filled(
       generation.dimension,
-      (index) => data.getFloat32(index * 4, Endian.little),
+      0,
       growable: false,
     );
     var squaredNorm = 0.0;
-    for (final value in values) {
+    for (var index = 0; index < generation.dimension; index++) {
+      final value = data.getFloat32(index * 4, Endian.little);
       if (!value.isFinite) {
         throw StateError('AI_EMBEDDING_VECTOR_NON_FINITE');
       }
       squaredNorm += value * value;
+      values[index] = value;
     }
     if (generation.normalization == AiEmbeddingNormalization.l2) {
       final norm = math.sqrt(squaredNorm);

@@ -11,6 +11,7 @@ import 'package:nihaisha_app/services/ai_embedding_index_build_service.dart';
 import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
 import 'package:nihaisha_app/services/ai_vector_index_store.dart';
+// ignore: depend_on_referenced_packages
 import 'package:sqflite_common/sqflite_logger.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -209,6 +210,7 @@ void main() {
   setUp(() async {
     directory = await Directory.systemTemp.createTemp('ai-index-perf-');
     events = <SqfliteLoggerEvent>[];
+    // ignore: experimental_member_use
     final loggingFactory = SqfliteDatabaseFactoryLogger(
       databaseFactoryFfi,
       options: SqfliteLoggerOptions(log: events.add),
