@@ -898,6 +898,56 @@ void main() {
         final fourth = await retrieve('after-refresh');
         expect(fourth?.status, CandidateEvidenceBatchStatus.retrieved);
 
+        // An ACTIVE generation built under another index schema version is not
+        // a current index identity. Readiness compares metadata only and
+        // queues a rebuild instead of reusing the foreign generation.
+        final db = await DatabaseHelper.instance.database;
+        const foreignSchemaGenerationId = 'legacy-index-schema-2-generation';
+        final currentActiveGenerationId = thirdSnapshot.generation.generationId;
+        expect(currentActiveGenerationId, isNot(foreignSchemaGenerationId));
+        await db.transaction((txn) async {
+          await txn.update(
+            'ai_embedding_vectors',
+            {'generation_id': foreignSchemaGenerationId},
+            where: 'generation_id = ?',
+            whereArgs: [currentActiveGenerationId],
+          );
+          await txn.update(
+            'ai_embedding_index_generations',
+            {
+              'generation_id': foreignSchemaGenerationId,
+              'index_schema_version': 2,
+            },
+            where: 'generation_id = ?',
+            whereArgs: [currentActiveGenerationId],
+          );
+        });
+        final schemaRebuildCompleted = completedBuilds.stream.first;
+        final afterSchemaDrift = await retrieve('after-schema-drift');
+        expect(afterSchemaDrift, isNull);
+        app.startPendingIndexBuild();
+        await schemaRebuildCompleted.timeout(const Duration(seconds: 30));
+        final schemaSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
+        expect(schemaSnapshot, isNotNull);
+        expect(
+          schemaSnapshot!.generation.indexSchemaVersion,
+          AiEmbeddingIndexBuildService.indexSchemaVersion,
+        );
+        expect(
+          schemaSnapshot.generation.generationId,
+          isNot(foreignSchemaGenerationId),
+        );
+        expect(
+          (await AiVectorIndexStore().getGeneration(foreignSchemaGenerationId))
+              ?.status,
+          AiEmbeddingIndexGenerationStatus.retired,
+        );
+        final afterSchemaRebuild = await retrieve('after-schema-rebuild');
+        expect(
+          afterSchemaRebuild?.status,
+          CandidateEvidenceBatchStatus.retrieved,
+        );
+
         expect(methodCalls, contains('readEmbeddingTokenizerModel'));
         expect(embeddingDispatches, greaterThan(dispatchesAfterBuild + 1));
         expect(credentialStorage.values, isEmpty);

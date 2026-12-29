@@ -439,6 +439,41 @@ class AiVectorIndexStore {
     });
   }
 
+  /// Returns the ACTIVE generation identity without decoding vector payloads.
+  ///
+  /// Readiness checks that only compare generation metadata must not read the
+  /// full vector corpus; [loadActiveSnapshot] stays reserved for similarity
+  /// queries. This keeps the same fail-closed rules as [loadActiveSnapshot]:
+  /// more than one ACTIVE row, or an ACTIVE row with no vector rows, is an
+  /// error.
+  Future<AiEmbeddingIndexGeneration?> getActiveGeneration() async {
+    final db = await _databaseHelper.database;
+    return db.transaction((txn) async {
+      final activeRows = await txn.query(
+        _generationsTable,
+        where: 'status = ?',
+        whereArgs: [AiEmbeddingIndexGenerationStatus.active.name],
+        limit: 2,
+      );
+      if (activeRows.isEmpty) return null;
+      if (activeRows.length > 1) {
+        throw StateError('AI_EMBEDDING_MULTIPLE_ACTIVE_GENERATIONS');
+      }
+      final generation = _generationFromRow(activeRows.single);
+      final present = await txn.query(
+        _vectorsTable,
+        columns: ['chunk_id'],
+        where: 'generation_id = ?',
+        whereArgs: [generation.generationId],
+        limit: 1,
+      );
+      if (present.isEmpty) {
+        throw StateError('AI_EMBEDDING_ACTIVE_GENERATION_EMPTY');
+      }
+      return generation;
+    });
+  }
+
   /// Returns the current active generation and only its own vector rows.
   Future<AiActiveEmbeddingIndexSnapshot?> loadActiveSnapshot() async {
     final db = await _databaseHelper.database;

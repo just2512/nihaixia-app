@@ -1404,6 +1404,571 @@ void main() {
     },
   );
 
+  test(
+    'resumes a partial BUILDING generation after database reopen and keeps the prior ACTIVE until activation',
+    () async {
+      await _seedActiveGeneration(store, 'generation-old');
+      final localModel = _localResolved(maxBatchItems: 1);
+      final tokenCounter = _FixedTokenCounter(
+        tokenizerId: localModel.modelConfig!.tokenizerId!,
+        tokenizerRevision: localModel.modelConfig!.tokenizerRevision!,
+      );
+      const chunker = AiEmbeddingChunker(maxCodeUnits: 4);
+      final source = _source(sourceId: 'source-a');
+      final staged = await _stageResumableLocalGeneration(
+        store: store,
+        localModel: localModel,
+        tokenCounter: tokenCounter,
+        chunker: chunker,
+        source: source,
+      );
+      expect(staged.chunks, hasLength(2));
+      final prefix =
+          staged.chunks.first.chunk.toVectorRecord(const [0.6, 0.8]);
+      await store.addVectors(
+        generationId: staged.generation.generationId,
+        vectors: [prefix],
+      );
+
+      // Abrupt process exit: only committed SQLite batches survive.
+      await DatabaseHelper.closeTestDatabase();
+      DatabaseHelper.configureTestDatabase(
+        'index-build.db',
+        factory: databaseFactoryFfi,
+        directoryPath: directory.path,
+      );
+      store = AiVectorIndexStore();
+      expect(
+        (await store.getGeneration(staged.generation.generationId))?.status,
+        AiEmbeddingIndexGenerationStatus.building,
+      );
+      expect(await store.countVectors(staged.generation.generationId), 1);
+      expect(
+        (await store.loadActiveSnapshot())?.generation.generationId,
+        'generation-old',
+      );
+
+      final requests = <AiLocalEmbeddingRequest>[];
+      final builder = AiEmbeddingIndexBuildService(
+        store: store,
+        resolveEmbeddingModel: () async => localModel,
+        embedLocalBatch: ({required request}) async {
+          requests.add(request);
+          return _localResponse(request, resolved: localModel);
+        },
+        tokenCounter: tokenCounter,
+        chunker: chunker,
+      );
+      final result = await builder.build(
+        generationId: staged.generation.generationId,
+        sources: [source],
+      );
+
+      expect(result.generation.status, AiEmbeddingIndexGenerationStatus.active);
+      expect(result.generation.generationId, staged.generation.generationId);
+      expect(requests, hasLength(1));
+      expect(
+        requests.single.inputs.single.text,
+        staged.chunks.last.chunk.content,
+      );
+      final snapshot = await store.loadActiveSnapshot();
+      expect(snapshot?.generation.generationId,
+          staged.generation.generationId);
+      expect(snapshot?.vectors, hasLength(2));
+      expect(
+        (await store.getGeneration('generation-old'))?.status,
+        AiEmbeddingIndexGenerationStatus.retired,
+      );
+      expect(await store.countVectors('generation-old'), 1);
+    },
+  );
+
+  test(
+    'resumes a sealed VALIDATING generation after database reopen and retires the prior ACTIVE only on activation',
+    () async {
+      await _seedActiveGeneration(store, 'generation-old');
+      final localModel = _localResolved(maxBatchItems: 1);
+      final tokenCounter = _FixedTokenCounter(
+        tokenizerId: localModel.modelConfig!.tokenizerId!,
+        tokenizerRevision: localModel.modelConfig!.tokenizerRevision!,
+      );
+      const chunker = AiEmbeddingChunker(maxCodeUnits: 4);
+      final source = _source(sourceId: 'source-a');
+      final staged = await _stageResumableLocalGeneration(
+        store: store,
+        localModel: localModel,
+        tokenCounter: tokenCounter,
+        chunker: chunker,
+        source: source,
+      );
+      final vectors = [
+        for (final item in staged.chunks)
+          item.chunk.toVectorRecord(const [0.6, 0.8]),
+      ];
+      await store.addVectors(
+        generationId: staged.generation.generationId,
+        vectors: vectors,
+      );
+      await store.markValidating(
+        staged.generation.generationId,
+        expectedVectorCount: vectors.length,
+        expectedManifestChecksum: AiVectorIndexStore.computeManifestChecksum(
+          generation: staged.generation,
+          vectors: vectors,
+        ),
+      );
+
+      await DatabaseHelper.closeTestDatabase();
+      DatabaseHelper.configureTestDatabase(
+        'index-build.db',
+        factory: databaseFactoryFfi,
+        directoryPath: directory.path,
+      );
+      store = AiVectorIndexStore();
+      expect(
+        (await store.getGeneration(staged.generation.generationId))?.status,
+        AiEmbeddingIndexGenerationStatus.validating,
+      );
+      expect(
+        (await store.loadActiveSnapshot())?.generation.generationId,
+        'generation-old',
+      );
+
+      var embeddingCalls = 0;
+      final builder = AiEmbeddingIndexBuildService(
+        store: store,
+        resolveEmbeddingModel: () async => localModel,
+        embedLocalBatch: ({required request}) async {
+          embeddingCalls++;
+          return _localResponse(request, resolved: localModel);
+        },
+        tokenCounter: tokenCounter,
+        chunker: chunker,
+      );
+      final result = await builder.build(
+        generationId: staged.generation.generationId,
+        sources: [source],
+      );
+
+      expect(result.generation.status, AiEmbeddingIndexGenerationStatus.active);
+      expect(embeddingCalls, 0);
+      expect(
+        await store.getActiveGenerationId(),
+        staged.generation.generationId,
+      );
+      expect(
+        (await store.getGeneration('generation-old'))?.status,
+        AiEmbeddingIndexGenerationStatus.retired,
+      );
+      expect(await store.countVectors('generation-old'), 1);
+      final snapshot = await store.loadActiveSnapshot();
+      expect(snapshot?.vectors, hasLength(2));
+    },
+  );
+
+  test(
+    'resumable discovery prefers a complete legacy VALIDATING row over a newer partial deterministic BUILDING row',
+    () async {
+      final localModel = _localResolved(maxBatchItems: 1);
+      final tokenCounter = _FixedTokenCounter(
+        tokenizerId: localModel.modelConfig!.tokenizerId!,
+        tokenizerRevision: localModel.modelConfig!.tokenizerRevision!,
+      );
+      const chunker = AiEmbeddingChunker(maxCodeUnits: 4);
+      final source = _source(sourceId: 'source-a');
+      final identity =
+          AiLocalEmbeddingIndexModelIdentity.fromResolved(localModel);
+      final sourceSnapshotHash = computeAiEmbeddingSourceSnapshotHash([source]);
+      final chunks = await chunker.chunkWithinTokenBudget(
+        source: source,
+        maxInputTokens: localModel.modelConfig!.maxInputTokens!,
+        countTokens: tokenCounter.countTokens,
+      );
+      expect(chunks, hasLength(2));
+
+      final legacy = _localGeneration(
+        generationId: 'local-embedding-legacy-validating',
+        identity: identity,
+        sourceSnapshotHash: sourceSnapshotHash,
+        chunker: chunker,
+        createdAt: DateTime.utc(2026, 12, 1),
+      );
+      final fullVectors = [
+        for (final item in chunks)
+          item.chunk.toVectorRecord(const [0.6, 0.8]),
+      ];
+      await store.createGeneration(legacy);
+      await store.addVectors(
+        generationId: legacy.generationId,
+        vectors: fullVectors,
+      );
+      await store.markValidating(
+        legacy.generationId,
+        expectedVectorCount: fullVectors.length,
+        expectedManifestChecksum: AiVectorIndexStore.computeManifestChecksum(
+          generation: legacy,
+          vectors: fullVectors,
+        ),
+      );
+
+      final deterministic = _localGeneration(
+        generationId: AiEmbeddingIndexBuildService.stableLocalGenerationId(
+          model: identity,
+          sourceSnapshotHash: sourceSnapshotHash,
+          chunkingVersion: chunker.chunkingVersion,
+        ),
+        identity: identity,
+        sourceSnapshotHash: sourceSnapshotHash,
+        chunker: chunker,
+        createdAt: DateTime.utc(2026, 12, 2),
+      );
+      expect(deterministic.generationId, isNot(legacy.generationId));
+      await store.createGeneration(deterministic);
+      await store.addVectors(
+        generationId: deterministic.generationId,
+        vectors: [fullVectors.first],
+      );
+
+      final discovered = await store.findResumableGeneration(
+        modelConfigId: identity.modelConfigId,
+        modelFingerprint: identity.modelFingerprint,
+        dimension: identity.dimension,
+        normalization: identity.normalization,
+        tokenizerId: identity.tokenizerId,
+        tokenizerRevision: identity.tokenizerRevision,
+        chunkingVersion: chunker.chunkingVersion,
+        sourceSnapshotHash: sourceSnapshotHash,
+        indexSchemaVersion: AiEmbeddingIndexBuildService.indexSchemaVersion,
+      );
+      expect(discovered?.generationId, legacy.generationId);
+
+      var embeddingCalls = 0;
+      final builder = AiEmbeddingIndexBuildService(
+        store: store,
+        resolveEmbeddingModel: () async => localModel,
+        embedLocalBatch: ({required request}) async {
+          embeddingCalls++;
+          return _localResponse(request, resolved: localModel);
+        },
+        tokenCounter: tokenCounter,
+        chunker: chunker,
+      );
+      final result = await builder.build(
+        generationId: discovered!.generationId,
+        sources: [source],
+      );
+
+      expect(result.generation.status, AiEmbeddingIndexGenerationStatus.active);
+      expect(result.generation.generationId, legacy.generationId);
+      expect(embeddingCalls, 0);
+      expect(
+        (await store.getGeneration(deterministic.generationId))?.status,
+        AiEmbeddingIndexGenerationStatus.building,
+      );
+      expect(await store.countVectors(deterministic.generationId), 1);
+    },
+  );
+
+  test(
+    'a failed batch rebuilds cleanly after database reopen and never replaces the prior ACTIVE',
+    () async {
+      await _seedActiveGeneration(store, 'generation-old');
+      var calls = 0;
+      await expectLater(
+        service(
+          model: () => _resolved(maxBatchItems: 1),
+          executor: ({
+            required AiCloudEmbeddingRequest request,
+            required AiCloudEmbeddingDataScope dataScope,
+          }) async {
+            calls++;
+            if (calls == 2) {
+              throw StateError('TEST_TRANSIENT_BATCH_FAILURE');
+            }
+            return _response(request);
+          },
+        ).build(
+          generationId: 'generation-failed-recovery',
+          sources: [_source(sourceId: 'source-a')],
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'TEST_TRANSIENT_BATCH_FAILURE',
+          ),
+        ),
+      );
+      expect(calls, 2);
+      expect(
+        (await store.getGeneration('generation-failed-recovery'))?.status,
+        AiEmbeddingIndexGenerationStatus.failed,
+      );
+      expect(await store.countVectors('generation-failed-recovery'), 1);
+      expect(
+        (await store.loadActiveSnapshot())?.generation.generationId,
+        'generation-old',
+      );
+
+      await DatabaseHelper.closeTestDatabase();
+      DatabaseHelper.configureTestDatabase(
+        'index-build.db',
+        factory: databaseFactoryFfi,
+        directoryPath: directory.path,
+      );
+      store = AiVectorIndexStore();
+      expect(
+        (await store.getGeneration('generation-failed-recovery'))?.status,
+        AiEmbeddingIndexGenerationStatus.failed,
+      );
+      expect(
+        (await store.loadActiveSnapshot())?.generation.generationId,
+        'generation-old',
+      );
+
+      final retriedRequests = <String>[];
+      final result = await service(
+        executor: ({
+          required AiCloudEmbeddingRequest request,
+          required AiCloudEmbeddingDataScope dataScope,
+        }) async {
+          retriedRequests.addAll(request.inputs);
+          return _response(request);
+        },
+      ).build(
+        generationId: 'generation-failed-recovery',
+        sources: [_source(sourceId: 'source-a')],
+      );
+
+      expect(result.generation.status, AiEmbeddingIndexGenerationStatus.active);
+      expect(retriedRequests, hasLength(2));
+      expect(await store.countVectors('generation-failed-recovery'), 2);
+      expect(
+        (await store.getGeneration('generation-old'))?.status,
+        AiEmbeddingIndexGenerationStatus.retired,
+      );
+      expect(await store.countVectors('generation-old'), 1);
+    },
+  );
+
+  test(
+    'resume fails closed when a committed chunk content hash no longer matches',
+    () async {
+      final localModel = _localResolved(maxBatchItems: 1);
+      final tokenCounter = _FixedTokenCounter(
+        tokenizerId: localModel.modelConfig!.tokenizerId!,
+        tokenizerRevision: localModel.modelConfig!.tokenizerRevision!,
+      );
+      const chunker = AiEmbeddingChunker(maxCodeUnits: 4);
+      final source = _source(sourceId: 'source-a');
+      final staged = await _stageResumableLocalGeneration(
+        store: store,
+        localModel: localModel,
+        tokenCounter: tokenCounter,
+        chunker: chunker,
+        source: source,
+      );
+      final stored =
+          staged.chunks.first.chunk.toVectorRecord(const [0.6, 0.8]);
+      final tamperedContentHash = List<String>.filled(64, 'c').join();
+      expect(tamperedContentHash, isNot(stored.contentHash));
+      final tampered = AiEmbeddingVectorRecord(
+        sourceId: stored.sourceId,
+        sourceVersion: stored.sourceVersion,
+        materialKind: stored.materialKind,
+        title: stored.title,
+        sourceKey: stored.sourceKey,
+        sourceLabel: stored.sourceLabel,
+        assetId: stored.assetId,
+        chapterPath: stored.chapterPath,
+        localBacklink: stored.localBacklink,
+        hasLocalBacklink: stored.hasLocalBacklink,
+        contentCompleteness: stored.contentCompleteness,
+        chunkId: stored.chunkId,
+        contentHash: tamperedContentHash,
+        values: stored.values,
+      );
+      await store.addVectors(
+        generationId: staged.generation.generationId,
+        vectors: [tampered],
+      );
+
+      var embeddingCalls = 0;
+      final builder = AiEmbeddingIndexBuildService(
+        store: store,
+        resolveEmbeddingModel: () async => localModel,
+        embedLocalBatch: ({required request}) async {
+          embeddingCalls++;
+          return _localResponse(request, resolved: localModel);
+        },
+        tokenCounter: tokenCounter,
+        chunker: chunker,
+      );
+
+      await expectLater(
+        builder.build(
+          generationId: staged.generation.generationId,
+          sources: [source],
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'AI_EMBEDDING_RESUME_CHUNK_IDENTITY_MISMATCH',
+          ),
+        ),
+      );
+
+      expect(embeddingCalls, 0);
+      expect(
+        (await store.getGeneration(staged.generation.generationId))?.status,
+        AiEmbeddingIndexGenerationStatus.failed,
+      );
+      expect(await store.loadActiveSnapshot(), isNull);
+    },
+  );
+
+  test(
+    'a build abandoned at process death leaves its committed prefix resumable for the next process',
+    () async {
+      await _seedActiveGeneration(store, 'generation-old');
+      final localModel = _localResolved(maxBatchItems: 1);
+      final tokenCounter = _FixedTokenCounter(
+        tokenizerId: localModel.modelConfig!.tokenizerId!,
+        tokenizerRevision: localModel.modelConfig!.tokenizerRevision!,
+      );
+      const chunker = AiEmbeddingChunker(maxCodeUnits: 4);
+      final source = _source(sourceId: 'source-a');
+      final identity =
+          AiLocalEmbeddingIndexModelIdentity.fromResolved(localModel);
+      final sourceSnapshotHash = computeAiEmbeddingSourceSnapshotHash([source]);
+      final generationId =
+          AiEmbeddingIndexBuildService.stableLocalGenerationId(
+        model: identity,
+        sourceSnapshotHash: sourceSnapshotHash,
+        chunkingVersion: chunker.chunkingVersion,
+      );
+
+      final secondBatchStarted = Completer<void>();
+      final neverCompletes = Completer<AiLocalEmbeddingResponse>();
+      var deadProcessCalls = 0;
+      final deadProcessBuilder = AiEmbeddingIndexBuildService(
+        store: store,
+        resolveEmbeddingModel: () async => localModel,
+        embedLocalBatch: ({required request}) {
+          deadProcessCalls++;
+          if (deadProcessCalls == 1) {
+            return Future<AiLocalEmbeddingResponse>.value(
+              _localResponse(request, resolved: localModel),
+            );
+          }
+          secondBatchStarted.complete();
+          return neverCompletes.future;
+        },
+        tokenCounter: tokenCounter,
+        chunker: chunker,
+      );
+      final abandoned = deadProcessBuilder.build(
+        generationId: generationId,
+        sources: [source],
+      );
+      await secondBatchStarted.future;
+      expect(await store.countVectors(generationId), 1);
+      expect(
+        (await store.getGeneration(generationId))?.status,
+        AiEmbeddingIndexGenerationStatus.building,
+      );
+
+      // Process killed: in-memory single-flight state disappears with the
+      // process and the SQLite connection is reopened.
+      AiEmbeddingIndexBuildService.debugResetInFlightBuildsForTest();
+      await DatabaseHelper.closeTestDatabase();
+      DatabaseHelper.configureTestDatabase(
+        'index-build.db',
+        factory: databaseFactoryFfi,
+        directoryPath: directory.path,
+      );
+      store = AiVectorIndexStore();
+
+      final discovered = await store.findResumableGeneration(
+        modelConfigId: identity.modelConfigId,
+        modelFingerprint: identity.modelFingerprint,
+        dimension: identity.dimension,
+        normalization: identity.normalization,
+        tokenizerId: identity.tokenizerId,
+        tokenizerRevision: identity.tokenizerRevision,
+        chunkingVersion: chunker.chunkingVersion,
+        sourceSnapshotHash: sourceSnapshotHash,
+        indexSchemaVersion: AiEmbeddingIndexBuildService.indexSchemaVersion,
+      );
+      expect(discovered?.generationId, generationId);
+
+      final chunks = await chunker.chunkWithinTokenBudget(
+        source: source,
+        maxInputTokens: localModel.modelConfig!.maxInputTokens!,
+        countTokens: tokenCounter.countTokens,
+      );
+      final resumedRequests = <AiLocalEmbeddingRequest>[];
+      final nextProcessBuilder = AiEmbeddingIndexBuildService(
+        store: store,
+        resolveEmbeddingModel: () async => localModel,
+        embedLocalBatch: ({required request}) async {
+          resumedRequests.add(request);
+          return _localResponse(request, resolved: localModel);
+        },
+        tokenCounter: tokenCounter,
+        chunker: chunker,
+      );
+      final result = await nextProcessBuilder.build(
+        generationId: discovered!.generationId,
+        sources: [source],
+      );
+
+      expect(result.generation.status, AiEmbeddingIndexGenerationStatus.active);
+      expect(resumedRequests, hasLength(1));
+      expect(resumedRequests.single.inputs.single.text, chunks.last.chunk.content);
+      expect(await store.countVectors(generationId), 2);
+      expect(
+        (await store.getGeneration('generation-old'))?.status,
+        AiEmbeddingIndexGenerationStatus.retired,
+      );
+
+      final abandonedExpectation = expectLater(
+        abandoned,
+        throwsA(isA<StateError>()),
+      );
+      neverCompletes.completeError(StateError('PROCESS_DIED'));
+      await abandonedExpectation;
+      expect(
+        (await store.getGeneration(generationId))?.status,
+        AiEmbeddingIndexGenerationStatus.active,
+      );
+      expect(await store.countVectors(generationId), 2);
+    },
+  );
+}
+
+AiEmbeddingIndexGeneration _localGeneration({
+  required String generationId,
+  required AiLocalEmbeddingIndexModelIdentity identity,
+  required String sourceSnapshotHash,
+  required AiEmbeddingChunker chunker,
+  required DateTime createdAt,
+}) {
+  return AiEmbeddingIndexGeneration(
+    generationId: generationId,
+    modelConfigId: identity.modelConfigId,
+    modelFingerprint: identity.modelFingerprint,
+    dimension: identity.dimension,
+    normalization: AiEmbeddingNormalization.l2,
+    tokenizerId: identity.tokenizerId,
+    tokenizerRevision: identity.tokenizerRevision,
+    chunkingVersion: chunker.chunkingVersion,
+    sourceSnapshotHash: sourceSnapshotHash,
+    indexSchemaVersion: AiEmbeddingIndexBuildService.indexSchemaVersion,
+    status: AiEmbeddingIndexGenerationStatus.building,
+    createdAt: createdAt,
+  );
 }
 
 Future<

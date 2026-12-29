@@ -574,6 +574,180 @@ void main() {
     expect(await find('sha256-model-fingerprint'), isNotNull);
     expect(await find(List<String>.filled(64, 'f').join()), isNull);
   });
+
+  test('resumable discovery requires every vector-space identity field',
+      () async {
+    final generation = _buildingGeneration();
+    await store.createGeneration(generation);
+
+    Future<AiEmbeddingIndexGeneration?> find({
+      String modelConfigId = 'embedding-model-1',
+      String modelFingerprint = 'sha256-model-fingerprint',
+      int dimension = 2,
+      String normalization = 'l2',
+      String tokenizerId = 'sentencepiece',
+      String tokenizerRevision = 'rev-2026-12',
+      String chunkingVersion = 'core2-paragraph-v1',
+      String? sourceSnapshotHash,
+      int indexSchemaVersion = 1,
+    }) =>
+        store.findResumableGeneration(
+          modelConfigId: modelConfigId,
+          modelFingerprint: modelFingerprint,
+          dimension: dimension,
+          normalization: normalization,
+          tokenizerId: tokenizerId,
+          tokenizerRevision: tokenizerRevision,
+          chunkingVersion: chunkingVersion,
+          sourceSnapshotHash:
+              sourceSnapshotHash ?? List<String>.filled(64, 'a').join(),
+          indexSchemaVersion: indexSchemaVersion,
+        );
+
+    expect((await find())?.generationId, generation.generationId);
+    expect(await find(modelConfigId: 'embedding-model-2'), isNull);
+    expect(await find(modelFingerprint: 'sha256-other'), isNull);
+    expect(await find(dimension: 3), isNull);
+    expect(await find(normalization: 'none'), isNull);
+    expect(await find(tokenizerId: 'other-tokenizer'), isNull);
+    expect(await find(tokenizerRevision: 'rev-other'), isNull);
+    expect(await find(chunkingVersion: 'other-chunker'), isNull);
+    expect(
+      await find(sourceSnapshotHash: List<String>.filled(64, 'b').join()),
+      isNull,
+    );
+    expect(await find(indexSchemaVersion: 2), isNull);
+  });
+
+  test('getActiveGeneration reads ACTIVE metadata and rejects an empty ACTIVE',
+      () async {
+    expect(await store.getActiveGeneration(), isNull);
+
+    final active = _buildingGeneration(id: 'generation-active');
+    await _stageAndActivate(active, store, 'active-chunk');
+    final metadata = await store.getActiveGeneration();
+    expect(metadata?.generationId, active.generationId);
+    expect(metadata?.status, AiEmbeddingIndexGenerationStatus.active);
+    expect(metadata?.modelFingerprint, active.modelFingerprint);
+    expect(metadata?.sourceSnapshotHash, active.sourceSnapshotHash);
+    expect(metadata?.indexSchemaVersion, active.indexSchemaVersion);
+
+    final db = await DatabaseHelper.instance.database;
+    await db.delete(
+      'ai_embedding_vectors',
+      where: 'generation_id = ?',
+      whereArgs: [active.generationId],
+    );
+    await expectLater(
+      store.getActiveGeneration(),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_ACTIVE_GENERATION_EMPTY',
+        ),
+      ),
+    );
+  });
+
+  test(
+      'a failed later vector batch leaves the committed prefix durable across reopen',
+      () async {
+    final generation = _buildingGeneration();
+    await store.createGeneration(generation);
+    await store.addVectors(
+      generationId: generation.generationId,
+      vectors: [_vector('chunk-1', [0.6, 0.8])],
+    );
+
+    await expectLater(
+      store.addVectors(
+        generationId: generation.generationId,
+        vectors: [
+          _vector('chunk-2', [0.6, 0.8]),
+          _vector('chunk-3', [double.nan, 1.0]),
+        ],
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_VECTOR_NON_FINITE',
+        ),
+      ),
+    );
+    expect(await store.countVectors(generation.generationId), 1);
+
+    await DatabaseHelper.closeTestDatabase();
+    DatabaseHelper.configureTestDatabase(
+      'vector-index.db',
+      factory: databaseFactoryFfi,
+      directoryPath: directory.path,
+    );
+    store = AiVectorIndexStore();
+
+    expect(
+      (await store.getGeneration(generation.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.building,
+    );
+    final prefix = await store.loadGenerationVectors(generation.generationId);
+    expect(prefix.map((vector) => vector.chunkId).toList(), ['chunk-1']);
+    expect(prefix.single.values[0], closeTo(0.6, 1e-6));
+    expect(prefix.single.values[1], closeTo(0.8, 1e-6));
+    expect(await store.countVectors(generation.generationId), 1);
+  });
+
+  test(
+      'a sealed VALIDATING candidate preserves the prior ACTIVE across reopen until atomic activation',
+      () async {
+    final active = _buildingGeneration(id: 'generation-active');
+    await _stageAndActivate(active, store, 'active-chunk');
+
+    final candidate = _buildingGeneration(id: 'generation-candidate');
+    await store.createGeneration(candidate);
+    final vector = _vector('candidate-chunk', [0.6, 0.8]);
+    await store.addVectors(
+      generationId: candidate.generationId,
+      vectors: [vector],
+    );
+    await _markValidating(
+      candidate,
+      store,
+      expectedVectors: [vector],
+    );
+
+    await DatabaseHelper.closeTestDatabase();
+    DatabaseHelper.configureTestDatabase(
+      'vector-index.db',
+      factory: databaseFactoryFfi,
+      directoryPath: directory.path,
+    );
+    store = AiVectorIndexStore();
+
+    expect(
+      (await store.getGeneration(candidate.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.validating,
+    );
+    final before = await store.loadActiveSnapshot();
+    expect(before?.generation.generationId, active.generationId);
+    expect(before?.vectors.single.chunkId, 'active-chunk');
+
+    final activated = await store.activateGeneration(
+      candidate.generationId,
+      expectedActiveGenerationId: active.generationId,
+    );
+    expect(activated.status, AiEmbeddingIndexGenerationStatus.active);
+    expect(await store.getActiveGenerationId(), candidate.generationId);
+    expect(
+      (await store.getGeneration(active.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.retired,
+    );
+    expect(await store.countVectors(active.generationId), 1);
+    expect(await store.countVectors(candidate.generationId), 1);
+    final after = await store.loadActiveSnapshot();
+    expect(after?.generation.generationId, candidate.generationId);
+    expect(after?.vectors.single.chunkId, 'candidate-chunk');
+  });
 }
 
 Future<void> _markValidating(
