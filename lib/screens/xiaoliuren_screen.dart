@@ -324,6 +324,7 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
+                  flex: 3,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -334,9 +335,10 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
                             color: highlight ? cs.primary : cs.onSurfaceVariant),
                       ),
                       const SizedBox(height: 2),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.end,
                         children: [
                           Text(
                             hit.palace.name,
@@ -346,7 +348,6 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
                               color: highlight ? cs.primary : null,
                             ),
                           ),
-                          const SizedBox(width: 8),
                           Text(
                             '${hit.palace.deity}主事',
                             style: TextStyle(
@@ -357,10 +358,18 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
                     ],
                   ),
                 ),
-                if (lunar != null)
-                  Text(lunar,
+                if (lunar != null) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    flex: 2,
+                    child: Text(
+                      lunar,
+                      textAlign: TextAlign.end,
                       style:
-                          TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+                          TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                    ),
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 10),
