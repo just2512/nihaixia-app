@@ -6684,4 +6684,10 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 
 ## 272. 2026-12-29 r16 集成（A–E 全部合入）
 - 顺序：`6a49a545`(license: protocol 文档) → `5f2f0533`(merge C) → `52c71031`(merge E) → `6341c1b0`(merge A) → merge B → `eb0bc0c2`(merge D，2 冲突解决) → `6e9c08b4`(license: 新增 test) → 本 ledger 条目。
-- 代码交付率 5/5 = 100%。待补：全量测试/analyze/JVM/color/license 复跑、推送、精确 HEAD CI、设备窗口、最终报告。
+- 代码交付率 5/5 = 100%。后续复跑与设备窗口结果见 §273。
+## 273. 2026-12-29→30 r16 设备窗口、回归修复与最终集成验收
+- 集成续 commit（PR #922 分支 `work/r12-tool-result-and-ui-20261228`，最终头 `e3cd1230`）：`2d0e562d`(ledger §267–§272) → `0bb5fd73`(fix tools: 显式页面工具路由补记 toolExecution notStarted，恢复 Page Tool TRACE 契约) → `9f8170d8`(fix ai: 契约补「仅 ACTION_PROPOSAL 时包含 actionProposal」，真机证明无效) → `e3cd1230`(fix ai: grammar 级 allowlist 闸门) → 本条目。
+- 真机回归与根因：`0bb5fd73` 上 桂枝汤「问 AI 解读当前方剂」3/3 REJECTED `REASONING_RESPONSE_UNEXPECTED_ACTION_PROPOSAL`（r14 基线 FINALIZED）。调试构建抓取模型原始输出：responseKind=ANSWER 且 `actionProposal={"proposalId":"N/A","capabilityId":"N/A","arguments":{}}`（E4B 把可选字段填占位符）。`9f8170d8` 文本规则无效；`e3cd1230`：Dart 仅当 `allowedCapabilityIds` 非空传 `allow_action_proposal=true`；Native `schemaFor(..., allowActionProposal=false)` 移除 `actionProposal` 属性并把 responseKind 枚举去掉 ACTION_PROPOSAL。默认 true 保持旧 schema 形状。
+- 最终真机验证（`e3cd1230` int3.apk sha `69c6e61c…`，Find N2 b2b45b8f，CPU）：桂枝汤 FINALIZED（input 2508 / totalReserved 3532 / maxOutput 1588 / prefill 2458 / decode 321 / ttft 40.26s）；麻黄附子细辛汤 FINALIZED（2519/3543/1577/2469/317/40.51s）；经方换算「问 AI 解释当前换算」FINALIZED（tools，2188/3212/1908/2138/235/33.87s，引用真实结果 46.875 克）；「入口→五运六气推算」直接打开（无模型调用）PASS；EmbeddingGemma 系统文件选择器导入成功 + 坏文件拒绝且当前模型未破坏 PASS；standalone 两阶段索引验收 phase1 OK → force-stop → phase2 OK（续嵌 2、共 3 向量、checksum `758a119f…`，测试目录清理，生产 ACTIVE `local-embedding-4aa6172d…` 6838 向量不变）PASS。未在真机执行：D 的中文自由输入文本路由/缺参追问（adb 无法输入中文）→ PARTIAL（单测覆盖）。
+- 测试/门禁 @`e3cd1230`：full flutter test +3022 ~15 全过；flutter analyze 0 error / 0 warning（517 info）；gradle `:app:testDebugUnitTest` BUILD SUCCESSFUL；color audit PASS；fork license PASS（1588 changed paths）；CI 精确 SHA `e3cd1230…` 5/5 SUCCESS。
+- 设备收尾：恢复官方 8054（base.apk sha `2f25aafb…` 一致）、force-stop、`stay_on_while_plugged_in=0`、清理设备端本轮推送的测试文件。证据与报告：`D:\app\output\find-n2\20261229-r16\report.md`、`evidence/device/r16-device-verification.md`。
