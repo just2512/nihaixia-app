@@ -174,8 +174,16 @@ class _SqlCounters {
 
   int get vectorInsertCount {
     var total = 0;
-    for (final event in _sql) {
-      if (event.type == SqliteSqlCommandType.insert &&
+    for (final event in events) {
+      if (event is SqfliteLoggerBatchEvent) {
+        for (final operation in event.operations) {
+          if (operation.type == SqliteSqlCommandType.insert &&
+              operation.sql.contains('ai_embedding_vectors')) {
+            total++;
+          }
+        }
+      } else if (event is SqfliteLoggerSqlEvent &&
+          event.type == SqliteSqlCommandType.insert &&
           event.sql.contains('ai_embedding_vectors')) {
         total++;
       }
@@ -429,6 +437,7 @@ void main() {
     );
     bulkWatch.stop();
     final bulkCounters = _SqlCounters(events);
+    expect(bulkCounters.vectorInsertCount, chunkCount);
     // ignore: avoid_print
     print('PERF store add_bulk_ms=${bulkWatch.elapsedMilliseconds} '
         'transactions=${bulkCounters.transactionCount} '
