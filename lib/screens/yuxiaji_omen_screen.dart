@@ -334,7 +334,9 @@ class _YuxiajiOmenScreenState extends State<YuxiajiOmenScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text('当前 $nowLabel',
-                    style: const TextStyle(fontSize: 12, color: Colors.grey)),
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(ctx).colorScheme.onSurfaceVariant)),
                 const SizedBox(height: 8),
                 TextField(
                   controller: nameC,
