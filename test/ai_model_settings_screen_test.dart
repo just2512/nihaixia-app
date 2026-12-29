@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
@@ -633,8 +634,6 @@ void main() {
     expect(find.text('本地模型配置'), findsOneWidget);
     expect(find.text('云端供应商连接'), findsNothing);
     expect(find.byKey(const ValueKey('add-provider')), findsNothing);
-    expect(find.text('EmbeddingGemma 文件导入'), findsNothing);
-    expect(find.byKey(const ValueKey('import-local-embedding-model')), findsNothing);
     expect(find.byKey(const ValueKey('task-selection-embedding')), findsNothing);
     expect(find.byKey(const ValueKey('model-task-kind')), findsNothing);
     expect(find.text('EmbeddingGemma 2 Text 270M'), findsNothing);
@@ -647,6 +646,16 @@ void main() {
     );
     expect(find.byKey(const ValueKey('load-e4b-model')), findsOneWidget);
     expect(find.byType(PopupMenuButton<String>), findsNothing);
+    final localImportEntry =
+        find.byKey(const ValueKey('import-local-embedding-model'));
+    await tester.scrollUntilVisible(
+      localImportEntry,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _pumpUntilUiSettled(tester);
+    expect(find.text('EmbeddingGemma 文件导入'), findsOneWidget);
+    expect(localImportEntry, findsOneWidget);
     expect(
       (await _runRepositoryRead(
         tester,
@@ -1498,6 +1507,188 @@ void main() {
     expect(find.text('配置边界'), findsNothing);
     expect(find.text('云端 AI 数据提示'), findsNothing);
     expect(find.text('AI 模型与供应商'), findsOneWidget);
+  });
+
+  _boundedTestWidgets(
+      'Local Embedding file import persists the verified asset and fixed ModelConfig',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    const channel = MethodChannel('com.nihaisha.app/local_ai');
+    var importCalls = 0;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'getModelStatus':
+          return <String, Object?>{
+            'installed': false,
+            'fileExists': false,
+            'hashVerified': false,
+            'ready': false,
+            'modelPath': '/app/files/ai_models/gemma-4-E4B-it.litertlm',
+            'sizeBytes': 0,
+            'expectedSizeBytes': 3659530240,
+            'backend': 'not_loaded',
+            'preferredBackend': 'gpu',
+          };
+        case 'importEmbeddingModel':
+          importCalls++;
+          return <String, Object?>{
+            'local_asset_id': 'embeddinggemma2_text_270m_8c9f652',
+            'model_identifier':
+                'litert-community/embeddinggemma-2-text-270m-litert-lm',
+            'task_kind': 'embedding',
+            'asset_source': 'user_import',
+            'provisioning_source': 'local_file_import',
+            'runtime_adapter_id': 'litertlm_embedding_v1',
+            'model_format': 'litertlm',
+            'private_relative_path':
+                'ai_models/embeddinggemma-2-text-270m.litertlm',
+            'byte_length': 164626432,
+            'sha256':
+                '2d079ee2f6f066b1f368e8d7c819f55214eaef1d0513b312321901f30ab286fb',
+            'manifest_json':
+                '{"manifest_version":1,"provisioning_source":"local_file_import",'
+                    '"task_kind":"embedding","max_input_tokens":512}',
+            'install_status': 'installed',
+            'model_revision': '8c9f652b5233a80313d5c848f3656e492cf0397f',
+            'tokenizer_id': 'embeddinggemma_sentencepiece',
+            'tokenizer_revision': '8c9f652b5233a80313d5c848f3656e492cf0397f',
+            'max_input_tokens': 512,
+            'embedding_dimension': 768,
+            'embedding_normalization': 'l2',
+            'max_batch_items': 1,
+            'license_id': 'Apache-2.0',
+            'license_url': 'https://www.apache.org/licenses/LICENSE-2.0',
+            'notice': 'User-imported local file.',
+          };
+        default:
+          throw PlatformException(
+              code: 'unexpected_method', message: call.method);
+      }
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    try {
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        runtimeScope: AiRuntimeKind.local,
+        repository: repository,
+        credentialVault: vault,
+        asyncExecutor: <T>(operation) =>
+            _queueScreenOperation<T>(tester, operation),
+      ),
+    ));
+    await _pumpUntilUiSettled(tester);
+
+    final importButton =
+        find.byKey(const ValueKey('import-local-embedding-model'));
+    await tester.scrollUntilVisible(
+      importButton,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _pumpUntilUiSettled(tester);
+    await tester.tap(importButton);
+    await _pumpUntilUiSettled(tester);
+
+    expect(importCalls, 1);
+    final assets =
+        await _runRepositoryRead(tester, () => repository.listLocalAssets());
+    expect(assets, hasLength(1));
+    expect(assets.single.localAssetId, 'embeddinggemma2_text_270m_8c9f652');
+    expect(assets.single.taskKind, AiTaskKind.embedding);
+    expect(assets.single.installStatus, 'installed');
+    expect(assets.single.maxInputTokens, 512);
+    expect(assets.single.embeddingDimension, 768);
+    expect(assets.single.manifestJson, contains('local_file_import'));
+
+    final models =
+        await _runRepositoryRead(tester, () => repository.listModelConfigs());
+    expect(models, hasLength(1));
+    expect(models.single.modelConfigId,
+        'model_embeddinggemma2_text_270m_8c9f652');
+    expect(models.single.taskKind, AiTaskKind.embedding);
+    expect(models.single.runtimeKind, AiRuntimeKind.local);
+    expect(models.single.localAssetId, assets.single.localAssetId);
+    expect(models.single.modelFingerprint, assets.single.sha256);
+    expect(models.single.maxInputTokens, 512);
+    expect(
+      await _runOutsideFakeAsync(
+        tester,
+        () => repository.getTaskSelection(AiTaskKind.embedding),
+      ),
+      isNull,
+      reason: 'import must not silently assign the global Embedding task slot',
+    );
+    expect(tester.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
+  _boundedTestWidgets(
+      'Local Embedding file import surfaces the Native ai_access gate denial',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    const channel = MethodChannel('com.nihaisha.app/local_ai');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      switch (call.method) {
+        case 'getModelStatus':
+          return <String, Object?>{
+            'installed': false,
+            'fileExists': false,
+            'hashVerified': false,
+            'ready': false,
+            'modelPath': '/app/files/ai_models/gemma-4-E4B-it.litertlm',
+            'sizeBytes': 0,
+            'expectedSizeBytes': 3659530240,
+            'backend': 'not_loaded',
+            'preferredBackend': 'gpu',
+          };
+        case 'importEmbeddingModel':
+          throw PlatformException(
+            code: 'AI_ACCESS_REQUIRED',
+            message: 'AI_ACCESS_REQUIRED: 需要有效的研纪专业版 AI 授权',
+          );
+        default:
+          throw PlatformException(
+              code: 'unexpected_method', message: call.method);
+      }
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    try {
+    await tester.pumpWidget(MaterialApp(
+      home: AiModelSettingsScreen(
+        runtimeScope: AiRuntimeKind.local,
+        repository: repository,
+        credentialVault: vault,
+        asyncExecutor: <T>(operation) =>
+            _queueScreenOperation<T>(tester, operation),
+      ),
+    ));
+    await _pumpUntilUiSettled(tester);
+
+    final importButton =
+        find.byKey(const ValueKey('import-local-embedding-model'));
+    await tester.scrollUntilVisible(
+      importButton,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await _pumpUntilUiSettled(tester);
+    await tester.tap(importButton);
+    await _pumpUntilUiSettled(tester);
+
+    expect(find.textContaining('专业版授权'), findsOneWidget);
+    final assets =
+        await _runRepositoryRead(tester, () => repository.listLocalAssets());
+    expect(assets, isEmpty);
+    expect(tester.takeException(), isNull);
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 }
 

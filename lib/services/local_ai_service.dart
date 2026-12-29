@@ -82,6 +82,13 @@ class LocalAiService {
     return data;
   }
 
+  /// Opens the Android system document picker for the fixed EmbeddingGemma
+  /// asset and verifies the selected local file on-device. Returns null only
+  /// when the user cancels the picker. The Native side requires ai_access both
+  /// before the picker and after it returns.
+  Future<Map<String, dynamic>?> importEmbeddingModel() =>
+      _channel.invokeMapMethod<String, dynamic>('importEmbeddingModel');
+
   /// Loads the App-managed Local Embedding asset through MainActivity.
   Future<Map<Object?, Object?>?> loadEmbeddingModel(
     Map<String, Object?> identity,

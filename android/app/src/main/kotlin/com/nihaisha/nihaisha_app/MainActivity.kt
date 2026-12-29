@@ -38,7 +38,9 @@ class MainActivity : FlutterActivity() {
     private val expectedModelBytes = 3_659_530_240L
     private val expectedModelSha256 = "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0"
     private val modelImportRequestCode = 8427
+    private val embeddingModelImportRequestCode = 8428
     private var pendingModelImportResult: MethodChannel.Result? = null
+    private var pendingEmbeddingModelImportResult: MethodChannel.Result? = null
     private val localAiChannel = "com.nihaisha.app/local_ai"
     // Process-memory only. It starts closed after process death and survives Activity recreation.
     private val aiModelAccessGate = AiModelAccessGate.process
@@ -225,6 +227,7 @@ class MainActivity : FlutterActivity() {
                         runAiTask(result) { updateBackendPreference(requestedBackend) }
                     }
                     "importModel" -> beginModelImport(result)
+                    "importEmbeddingModel" -> beginEmbeddingModelImport(result)
                     "ensureBundledEmbeddingModel" -> runAiTask(
                         result,
                         requiresAiAccess = true,
@@ -701,33 +704,88 @@ class MainActivity : FlutterActivity() {
                 maxInputTokens = 512,
                 newAssetId = "embeddinggemma2_text_270m_8c9f652"
             )
-            return mapOf(
-                "local_asset_id" to asset.localAssetId,
-                "model_identifier" to LocalEmbeddingRuntimePolicy.MODEL_IDENTIFIER,
-                "task_kind" to "embedding",
-                // v10 has no App-managed source enum; preserve true origin in manifest/payload.
-                "asset_source" to "user_import",
-                "provisioning_source" to "app_managed_download",
-                "runtime_adapter_id" to "litertlm_embedding_v1",
-                "model_format" to "litertlm",
-                "private_relative_path" to asset.privateRelativePath,
-                "byte_length" to asset.byteLength,
-                "sha256" to asset.sha256,
-                "manifest_json" to asset.manifestJson,
-                "install_status" to "installed",
-                "model_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
-                "tokenizer_id" to "embeddinggemma_sentencepiece",
-                "tokenizer_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
-                "max_input_tokens" to asset.maxInputTokens,
-                "embedding_dimension" to asset.dimension,
-                "embedding_normalization" to "l2",
-                "max_batch_items" to asset.maxBatchItems,
-                "license_id" to "Apache-2.0",
-                "license_url" to "https://www.apache.org/licenses/LICENSE-2.0",
-                "notice" to "App-managed EmbeddingGemma 2 Text 270M. Source: LiteRT Community, revision ${LocalEmbeddingRuntimePolicy.MODEL_REVISION}; Apache-2.0."
+            return embeddingModelPayload(
+                asset = asset,
+                provisioningSource =
+                    LocalEmbeddingModelImporter.PROVISIONING_SOURCE_APP_MANAGED_DOWNLOAD,
+                notice = "App-managed EmbeddingGemma 2 Text 270M. Source: LiteRT Community, " +
+                    "revision ${LocalEmbeddingRuntimePolicy.MODEL_REVISION}; Apache-2.0."
             )
         } finally {
             connection?.disconnect()
+        }
+    }
+
+    private fun embeddingModelPayload(
+        asset: LocalEmbeddingImportedAsset,
+        provisioningSource: String,
+        notice: String
+    ): Map<String, Any> = mapOf(
+        "local_asset_id" to asset.localAssetId,
+        "model_identifier" to LocalEmbeddingRuntimePolicy.MODEL_IDENTIFIER,
+        "task_kind" to "embedding",
+        // v10 has no App-managed source enum; preserve true origin in manifest/payload.
+        "asset_source" to "user_import",
+        "provisioning_source" to provisioningSource,
+        "runtime_adapter_id" to "litertlm_embedding_v1",
+        "model_format" to "litertlm",
+        "private_relative_path" to asset.privateRelativePath,
+        "byte_length" to asset.byteLength,
+        "sha256" to asset.sha256,
+        "manifest_json" to asset.manifestJson,
+        "install_status" to "installed",
+        "model_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
+        "tokenizer_id" to "embeddinggemma_sentencepiece",
+        "tokenizer_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
+        "max_input_tokens" to asset.maxInputTokens,
+        "embedding_dimension" to asset.dimension,
+        "embedding_normalization" to "l2",
+        "max_batch_items" to asset.maxBatchItems,
+        "license_id" to "Apache-2.0",
+        "license_url" to "https://www.apache.org/licenses/LICENSE-2.0",
+        "notice" to notice
+    )
+
+    private fun beginEmbeddingModelImport(result: MethodChannel.Result) {
+        if (aiTasks.releaseFailure() != null) {
+            result.error(
+                "LOCAL_AI_RUNTIME_RELEASE_FAILED",
+                "上一 Activity 的本地模型资源释放失败。本进程已停止新的模型操作，请在系统设置中强行停止 App 进程后重新打开。",
+                null
+            )
+            return
+        }
+        if (embeddingProvisionTasks.isDestroyed()) {
+            result.error(
+                "LOCAL_AI_ACTIVITY_DESTROYED",
+                "Activity 正在销毁，无法导入 Embedding 模型",
+                null
+            )
+            return
+        }
+        if (pendingEmbeddingModelImportResult != null || pendingModelImportResult != null) {
+            result.error("MODEL_IMPORT_BUSY", "已有本地模型文件选择操作正在进行", null)
+            return
+        }
+        // Professional AI access and the unified AI switch must be open before
+        // the system picker is launched; the queued import re-checks the gate.
+        try {
+            aiModelAccessGate.requireAccess()
+        } catch (error: AiModelAccessDeniedException) {
+            result.error("AI_ACCESS_REQUIRED", error.message, null)
+            return
+        }
+        pendingEmbeddingModelImportResult = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivityForResult(intent, embeddingModelImportRequestCode)
+        } catch (error: Exception) {
+            pendingEmbeddingModelImportResult = null
+            result.error("MODEL_PICKER_UNAVAILABLE", error.message ?: "无法打开系统文件选择器", null)
         }
     }
 
@@ -2773,6 +2831,10 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Deprecated in Android, retained for FlutterActivity file-picker result compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == embeddingModelImportRequestCode) {
+            handleEmbeddingModelImportResult(resultCode, data)
+            return
+        }
         if (requestCode != modelImportRequestCode) return
 
         val pending = pendingModelImportResult
@@ -2839,6 +2901,104 @@ class MainActivity : FlutterActivity() {
         )
     }
 
+    private fun handleEmbeddingModelImportResult(resultCode: Int, data: Intent?) {
+        val pending = pendingEmbeddingModelImportResult
+        pendingEmbeddingModelImportResult = null
+        if (pending == null) return
+
+        val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+        if (uri == null) {
+            // User cancelled the system picker; nothing was modified.
+            pending.success(null)
+            return
+        }
+
+        embeddingProvisionTasks.submit(
+            task = {
+                try {
+                    // Access can be revoked while the system picker is open.
+                    aiModelAccessGate.requireAccess()
+                    val input = contentResolver.openInputStream(uri)
+                        ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_SOURCE_UNREADABLE")
+                    val asset = LocalEmbeddingModelImporter.install(
+                        source = input,
+                        filesDirectory = filesDir,
+                        maxInputTokens = 512,
+                        newAssetId = "embeddinggemma2_text_270m_8c9f652",
+                        provisioningSource =
+                            LocalEmbeddingModelImporter.PROVISIONING_SOURCE_LOCAL_FILE_IMPORT
+                    )
+                    val payload = embeddingModelPayload(
+                        asset = asset,
+                        provisioningSource =
+                            LocalEmbeddingModelImporter.PROVISIONING_SOURCE_LOCAL_FILE_IMPORT,
+                        notice = "User-imported local file for the pinned EmbeddingGemma 2 Text 270M. " +
+                            "Source: LiteRT Community, revision " +
+                            "${LocalEmbeddingRuntimePolicy.MODEL_REVISION}; Apache-2.0."
+                    )
+                    mainHandler.post {
+                        if (embeddingProvisionTasks.isDestroyed()) {
+                            pending.error(
+                                "MODEL_IMPORT_CANCELLED",
+                                "Activity 已销毁，导入结果不再可用",
+                                null
+                            )
+                        } else {
+                            pending.success(payload)
+                        }
+                    }
+                } catch (error: Throwable) {
+                    val code = when (error) {
+                        is AiModelAccessDeniedException -> "AI_ACCESS_REQUIRED"
+                        is AiModelAccessSyncSupersededException -> "AI_ACCESS_SYNC_SUPERSEDED"
+                        else -> error.message
+                            ?.takeIf { it.matches(Regex("^[A-Z0-9_]{1,96}$")) }
+                            ?: "AI_LOCAL_EMBEDDING_IMPORT_FAILED"
+                    }
+                    val message = when (code) {
+                        "AI_ACCESS_REQUIRED", "AI_ACCESS_SYNC_SUPERSEDED" ->
+                            error.message ?: "需要有效的研纪专业版 AI 授权"
+                        "AI_LOCAL_EMBEDDING_MODEL_SIZE_MISMATCH" ->
+                            "模型文件大小不正确：需要 164,626,432 bytes"
+                        "AI_LOCAL_EMBEDDING_MODEL_SIZE_EXCEEDED" ->
+                            "模型文件超过预期大小 164,626,432 bytes"
+                        "AI_LOCAL_EMBEDDING_MODEL_HASH_MISMATCH" ->
+                            "模型 SHA-256 校验失败：文件不是受支持的 EmbeddingGemma 2 Text 270M"
+                        "AI_LOCAL_EMBEDDING_MODEL_FORMAT_INVALID" ->
+                            "模型文件格式不正确：缺少 LITERTLM 容器头"
+                        "AI_LOCAL_EMBEDDING_TOKENIZER_HASH_MISMATCH",
+                        "AI_LOCAL_EMBEDDING_TOKENIZER_ASSET_MISSING",
+                        "AI_LOCAL_EMBEDDING_TOKENIZER_RANGE_INVALID",
+                        "AI_LOCAL_EMBEDDING_TOKENIZER_RANGE_OUT_OF_BOUNDS",
+                        "AI_LOCAL_EMBEDDING_TOKENIZER_SHA_INVALID" ->
+                            "模型 tokenizer 校验失败"
+                        else -> "Embedding 模型导入或元数据校验失败"
+                    }
+                    mainHandler.post {
+                        if (embeddingProvisionTasks.isDestroyed()) {
+                            pending.error(
+                                "MODEL_IMPORT_CANCELLED",
+                                "Activity 已销毁，导入结果不再可用",
+                                null
+                            )
+                        } else {
+                            pending.error(code, message, null)
+                        }
+                    }
+                }
+            },
+            onRejected = {
+                mainHandler.post {
+                    pending.error(
+                        "MODEL_IMPORT_CANCELLED",
+                        "Activity 正在销毁，模型导入未执行",
+                        null
+                    )
+                }
+            }
+        )
+    }
+
     override fun onDestroy() {
         pendingModelImportResult?.error(
             "MODEL_IMPORT_CANCELLED",
@@ -2846,6 +3006,12 @@ class MainActivity : FlutterActivity() {
             null
         )
         pendingModelImportResult = null
+        pendingEmbeddingModelImportResult?.error(
+            "MODEL_IMPORT_CANCELLED",
+            "Activity 已销毁，Embedding 模型导入选择已取消",
+            null
+        )
+        pendingEmbeddingModelImportResult = null
 
         // Do not shut down the process-wide executor. A recreated Activity
         // queues its work behind this release task and cannot race a live Engine.
