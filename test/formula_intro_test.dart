@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/classic_lecture_data.dart';
-import 'package:nihaisha_app/screens/formula_detail_screen.dart';
 import 'package:nihaisha_app/services/formula_classic_mentions.dart';
 
 /// 与运行时同源：全部方名按长优先拼成的正则（最长优先匹配）。
