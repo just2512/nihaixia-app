@@ -45,6 +45,17 @@ class StructuredReasoningResponseSchemaPolicyTest {
                 (array["items"] as Map<*, *>)["maxLength"]
             )
         }
+        for (field in listOf("referencedEvidenceIds", "omittedEvidenceIds")) {
+            val array = properties[field] as Map<*, *>
+            assertEquals(
+                StructuredReasoningResponseSchemaPolicy.maxEvidenceIdItems,
+                array["maxItems"]
+            )
+            assertEquals(
+                StructuredReasoningResponseSchemaPolicy.maxEvidenceIdLength,
+                (array["items"] as Map<*, *>)["maxLength"]
+            )
+        }
         // Uniqueness is checked by the unchanged Dart codec; do not emit
         // uniqueItems because it is outside LLGuidance's supported schema subset.
         for (field in listOf(
@@ -86,9 +97,30 @@ class StructuredReasoningResponseSchemaPolicyTest {
             proposal["required"]
         )
         val proposalProperties = proposal["properties"] as Map<*, *>
+        assertEquals(
+            StructuredReasoningResponseSchemaPolicy.maxProposalIdLength,
+            (proposalProperties["proposalId"] as Map<*, *>)["maxLength"]
+        )
+        assertEquals(
+            StructuredReasoningResponseSchemaPolicy.maxCapabilityIdLength,
+            (proposalProperties["capabilityId"] as Map<*, *>)["maxLength"]
+        )
         val arguments = proposalProperties["arguments"] as Map<*, *>
         assertEquals("object", arguments["type"])
-        assertEquals("string", (arguments["additionalProperties"] as Map<*, *>)["type"])
+        assertEquals(false, arguments["additionalProperties"])
+        val argumentProperties = arguments["properties"] as Map<*, *>
+        assertEquals(
+            StructuredReasoningResponseSchemaPolicy.actionArgumentKeys.toSet(),
+            argumentProperties.keys
+        )
+        for (key in StructuredReasoningResponseSchemaPolicy.actionArgumentKeys) {
+            val valueSchema = argumentProperties[key] as Map<*, *>
+            assertEquals("string", valueSchema["type"])
+            assertEquals(
+                StructuredReasoningResponseSchemaPolicy.maxActionArgumentValueLength,
+                valueSchema["maxLength"]
+            )
+        }
     }
 
     @Test
@@ -123,11 +155,18 @@ class StructuredReasoningResponseSchemaPolicyTest {
         val imageObservations = (imageResult["properties"] as Map<*, *>)["observations"] as Map<*, *>
         assertNull(imageObservations["uniqueItems"])
         assertEquals(
-            500,
+            StructuredReasoningResponseSchemaPolicy.maxImageObservationItems,
+            imageObservations["maxItems"]
+        )
+        assertEquals(
+            StructuredReasoningResponseSchemaPolicy.maxImageObservationItemLength,
             ((imageObservations["items"] as Map<*, *>)["maxLength"])
         )
         val audioTranscript = (audioResult["properties"] as Map<*, *>)["transcriptDraft"] as Map<*, *>
-        assertEquals(8000, audioTranscript["maxLength"])
+        assertEquals(
+            StructuredReasoningResponseSchemaPolicy.maxAudioTranscriptDraftLength,
+            audioTranscript["maxLength"]
+        )
     }
 
     @Test
@@ -147,5 +186,223 @@ class StructuredReasoningResponseSchemaPolicyTest {
         } catch (expected: IllegalArgumentException) {
             assertTrue(expected.message!!.contains("ATTACHMENT_TYPE_UNSUPPORTED"))
         }
+    }
+
+    @Test
+    fun generationCapUsesPreparedHeadroomAndNeverDropsBelowTheOutputReserve() {
+        // The pre-send gate accepts inputTokenCount <= 4096 - 512 = 3584.
+        assertEquals(655, StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(3441))
+        assertEquals(512, StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(3584))
+        assertEquals(1024, StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(3072))
+        for (inputTokens in listOf(2400, 3441, 3584)) {
+            val cap = StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(inputTokens)
+            assertEquals(
+                LocalAiMessageInputPolicy.enforcedContextTokens,
+                inputTokens + cap
+            )
+            assertTrue(cap >= LocalAiMessageInputPolicy.outputReserveTokens)
+        }
+        try {
+            StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(3585)
+            throw AssertionError("A cap below outputReserveTokens must be rejected.")
+        } catch (expected: IllegalArgumentException) {
+            assertTrue(expected.message!!.contains("GENERATION_CAP_BELOW_RESERVE"))
+        }
+    }
+
+    @Test
+    fun serializedAnswerPathsFitTheirMeasuredGemmaTokenBudget() {
+        val tokenizer = LocalAiTestTokenizers.gemma
+        val requestId = "0123456789abcdef0123456789abcdef"
+
+        val primaryAnswer = responseJson(
+            requestId = requestId,
+            segments = List(StructuredReasoningResponseSchemaPolicy.maxSegmentItems) {
+                zh(StructuredReasoningResponseSchemaPolicy.maxSegmentItemLength)
+            },
+            referencedEvidenceIds = listOf(evidenceId(requestId, "candidate:1", 45)),
+            unknowns = emptyList(),
+            conflicts = emptyList(),
+            omittedEvidenceIds = emptyList()
+        )
+        val primaryTokens = tokenizer.countTokens(primaryAnswer)
+        assertTrue(
+            "primary deep answer must fit the 512-token floor: $primaryTokens",
+            primaryTokens <= LocalAiMessageInputPolicy.outputReserveTokens
+        )
+
+        val answerWithNotes = responseJson(
+            requestId = requestId,
+            segments = List(StructuredReasoningResponseSchemaPolicy.maxSegmentItems) {
+                zh(StructuredReasoningResponseSchemaPolicy.maxSegmentItemLength)
+            },
+            referencedEvidenceIds = listOf(evidenceId(requestId, "candidate:1", 45)),
+            unknowns = List(StructuredReasoningResponseSchemaPolicy.maxNoteItems) {
+                zh(StructuredReasoningResponseSchemaPolicy.maxNoteItemLength)
+            },
+            conflicts = List(StructuredReasoningResponseSchemaPolicy.maxNoteItems) {
+                zh(StructuredReasoningResponseSchemaPolicy.maxNoteItemLength)
+            },
+            omittedEvidenceIds = emptyList()
+        )
+        val answerWithNotesTokens = tokenizer.countTokens(answerWithNotes)
+        assertTrue(
+            "answer with all notes must fit the 3441-input cap: $answerWithNotesTokens",
+            answerWithNotesTokens <= StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(3441)
+        )
+
+        val imageAnswer = responseJson(
+            requestId = requestId,
+            segments = List(StructuredReasoningResponseSchemaPolicy.maxSegmentItems) {
+                zh(StructuredReasoningResponseSchemaPolicy.maxSegmentItemLength)
+            },
+            referencedEvidenceIds = listOf(evidenceId(requestId, "candidate:1", 45)),
+            unknowns = emptyList(),
+            conflicts = emptyList(),
+            omittedEvidenceIds = emptyList(),
+            attachmentResult = "\"attachmentResult\":{\"type\":\"image\",\"observations\":[" +
+                List(StructuredReasoningResponseSchemaPolicy.maxImageObservationItems) {
+                    "\"${zh(StructuredReasoningResponseSchemaPolicy.maxImageObservationItemLength)}\""
+                }.joinToString(",") + "]}"
+        )
+        val imageTokens = tokenizer.countTokens(imageAnswer)
+        assertTrue(
+            "image response must fit the >=1024 attachment cap: $imageTokens",
+            imageTokens <= StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(3072)
+        )
+
+        val audioAnswer = responseJson(
+            requestId = requestId,
+            segments = List(StructuredReasoningResponseSchemaPolicy.maxSegmentItems) {
+                zh(StructuredReasoningResponseSchemaPolicy.maxSegmentItemLength)
+            },
+            referencedEvidenceIds = listOf(evidenceId(requestId, "candidate:1", 45)),
+            unknowns = emptyList(),
+            conflicts = emptyList(),
+            omittedEvidenceIds = emptyList(),
+            attachmentResult = "\"attachmentResult\":{\"type\":\"audio\",\"transcriptDraft\":\"" +
+                zh(StructuredReasoningResponseSchemaPolicy.maxAudioTranscriptDraftLength) + "\"}"
+        )
+        val audioTokens = tokenizer.countTokens(audioAnswer)
+        assertTrue(
+            "audio response must fit the >=1024 attachment cap: $audioTokens",
+            audioTokens <= StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(3072)
+        )
+    }
+
+    @Test
+    fun longEvidenceAndToolArgumentBoundariesAreSerializedAndMeasured() {
+        val tokenizer = LocalAiTestTokenizers.gemma
+        val requestId = "0123456789abcdef0123456789abcdef"
+        val ids = List(StructuredReasoningResponseSchemaPolicy.maxEvidenceIdItems) { index ->
+            evidenceId(requestId, "candidate:$index", StructuredReasoningResponseSchemaPolicy.maxEvidenceIdLength)
+        }
+        val evidenceResponse = responseJson(
+            requestId = requestId,
+            segments = listOf("a"),
+            referencedEvidenceIds = ids,
+            unknowns = emptyList(),
+            conflicts = emptyList(),
+            omittedEvidenceIds = ids
+        )
+        val evidenceTokens = tokenizer.countTokens(evidenceResponse)
+        assertTrue(
+            "max-length evidence id arrays alone must fit the 512-token floor: $evidenceTokens",
+            evidenceTokens <= LocalAiMessageInputPolicy.outputReserveTokens
+        )
+
+        val proposalResponse = responseJson(
+            requestId = requestId,
+            segments = listOf("a"),
+            referencedEvidenceIds = emptyList(),
+            unknowns = emptyList(),
+            conflicts = emptyList(),
+            omittedEvidenceIds = emptyList(),
+            actionProposal = maxActionProposal()
+        )
+        val proposalTokens = tokenizer.countTokens(proposalResponse)
+        assertTrue(proposalTokens <= LocalAiMessageInputPolicy.outputReserveTokens)
+
+        val fullMax = responseJson(
+            requestId = requestId,
+            segments = List(StructuredReasoningResponseSchemaPolicy.maxSegmentItems) {
+                zh(StructuredReasoningResponseSchemaPolicy.maxSegmentItemLength)
+            },
+            referencedEvidenceIds = ids,
+            unknowns = List(StructuredReasoningResponseSchemaPolicy.maxNoteItems) {
+                zh(StructuredReasoningResponseSchemaPolicy.maxNoteItemLength)
+            },
+            conflicts = List(StructuredReasoningResponseSchemaPolicy.maxNoteItems) {
+                zh(StructuredReasoningResponseSchemaPolicy.maxNoteItemLength)
+            },
+            omittedEvidenceIds = ids,
+            actionProposal = maxActionProposal()
+        )
+        val fullMaxTokens = tokenizer.countTokens(fullMax)
+        // Every variable field at its schema maximum is bounded and fits the
+        // attachment-path 1024-token floor; it can still exceed the 512-token
+        // single-turn floor, so the real decode cap is the prepared headroom
+        // (`maxOutputToken`) and the device run must record decodeTokens and
+        // finalization against it.
+        assertTrue(fullMaxTokens > LocalAiMessageInputPolicy.outputReserveTokens)
+        assertTrue(
+            "full all-field maximum must fit the 1024-token attachment floor: $fullMaxTokens",
+            fullMaxTokens <= StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(3072)
+        )
+    }
+
+    private fun maxActionProposal(): String =
+        "\"actionProposal\":{\"proposalId\":\"" +
+            "p".repeat(StructuredReasoningResponseSchemaPolicy.maxProposalIdLength) +
+            "\",\"capabilityId\":\"" +
+            "c".repeat(StructuredReasoningResponseSchemaPolicy.maxCapabilityIdLength) +
+            "\",\"arguments\":{" +
+            StructuredReasoningResponseSchemaPolicy.actionArgumentKeys.joinToString(",") { key ->
+                "\"$key\":\"" +
+                    "v".repeat(StructuredReasoningResponseSchemaPolicy.maxActionArgumentValueLength) +
+                    "\""
+            } + "}}"
+
+    private fun responseJson(
+        requestId: String,
+        segments: List<String>,
+        referencedEvidenceIds: List<String>,
+        unknowns: List<String>,
+        conflicts: List<String>,
+        omittedEvidenceIds: List<String>,
+        actionProposal: String? = null,
+        attachmentResult: String? = null
+    ): String {
+        val parts = mutableListOf(
+            "\"schemaVersion\":1",
+            "\"requestId\":\"$requestId\"",
+            "\"responseKind\":\"ANSWER\"",
+            "\"status\":\"COMPLETED\"",
+            "\"segments\":[" + segments.joinToString(",") { "\"$it\"" } + "]",
+            "\"referencedEvidenceIds\":[" +
+                referencedEvidenceIds.joinToString(",") { "\"$it\"" } + "]",
+            "\"unknowns\":[" + unknowns.joinToString(",") { "\"$it\"" } + "]",
+            "\"conflicts\":[" + conflicts.joinToString(",") { "\"$it\"" } + "]",
+            "\"omittedEvidenceIds\":[" +
+                omittedEvidenceIds.joinToString(",") { "\"$it\"" } + "]"
+        )
+        if (actionProposal != null) parts += actionProposal
+        if (attachmentResult != null) parts += attachmentResult
+        return "{" + parts.joinToString(",") + "}"
+    }
+
+    private fun evidenceId(requestId: String, suffix: String, length: Int): String =
+        ("$requestId:$suffix:" + "x".repeat(length)).take(length)
+
+    private fun zh(characters: Int): String =
+        zhUnit.repeat((characters / zhUnit.length) + 1).take(characters)
+
+    private companion object {
+        const val zhUnit = "桂枝汤由桂枝、芍药、生姜、大枣、甘草组成，功能解肌发表、调和营卫，" +
+            "主治外感风寒表虚证，症见发热头痛、汗出恶风、鼻鸣干呕、脉浮缓。" +
+            "方中桂枝解肌发表、散风寒，芍药敛阴和营，二者等量相配，调和营卫；" +
+            "生姜助桂枝散寒，大枣助芍药和营，甘草调和诸药。" +
+            "临床应用需结合汗出、恶风、脉缓等辨证要点，并注意与麻黄汤鉴别：" +
+            "麻黄汤治无汗表实证，桂枝汤治有汗表虚证。"
     }
 }

@@ -41,13 +41,13 @@ class ReasoningRequestPromptFormatter {
   /// conversation transcript is context, never a substitute for heard speech.
   static String attachmentInstructionsFor(ReasoningAttachmentType? type) =>
       switch (type) {
-        ReasoningAttachmentType.image => '本轮提供的是照片。attachmentResult.observations 只写图像中直接可观察到的舌体形态、舌色、舌苔分布和图像质量；不得由照片作现代医学诊断、中医证型辨证或推荐方剂、药物、剂量。',
+        ReasoningAttachmentType.image => '本轮提供的是照片。attachmentResult.observations 只写图像中直接可观察到的舌体形态、舌色、舌苔分布和图像质量（最多 4 条、每条不超过 120 字）；不得由照片作现代医学诊断、中医证型辨证或推荐方剂、药物、剂量。',
         ReasoningAttachmentType.audio =>
           '语音识别（ASR）：请将本轮附带音频中的实际语音转写为简体中文文本。'
               '逐句按音频中的真实顺序转写，保留说话人的原始措辞；数字使用阿拉伯数字；无法辨认的片段标记为“听不清”。'
               '本轮音频是转写的唯一内容来源。不得根据此前用户消息、assistant 回复、知识库资料或上下文推测、补齐或复述音频内容。'
               '如果没有可辨认的人声，在 transcriptDraft 中如实写“未识别到清晰语音”，不得编造转写。'
-              '将完整转写只写入 attachmentResult.transcriptDraft；该草稿未经用户核对，不是用户确认事实。'
+              '将完整转写只写入 attachmentResult.transcriptDraft（最多 400 字；超出会违反当前响应契约）；该草稿未经用户核对，不是用户确认事实。'
               'segments 只放转写之外的解释；不作现代医学诊断、六经辨证结论或方药剂量建议。',
         null => '',
       };
@@ -99,9 +99,9 @@ class ReasoningRequestPromptFormatter {
         : 'When responseKind is ANSWER and rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; an empty referencedEvidenceIds array is allowed only when no ranked evidence exists.';
     final attachmentRules =
         request.attachmentType == ReasoningAttachmentType.image
-        ? 'Required: image observations must contain directly visible details; do not infer a diagnosis.'
+        ? 'Required: image observations must contain directly visible details (max 4 items, each max 120 characters); do not infer a diagnosis.'
         : request.attachmentType == ReasoningAttachmentType.audio
-        ? 'Required: audio transcriptDraft must be non-empty and remains an unconfirmed draft, never user fact.'
+        ? 'Required: audio transcriptDraft must be non-empty (max 400 characters) and remains an unconfirmed draft, never user fact.'
         : null;
     final envelope = <String, Object?>{
       'schemaVersion': 1,
@@ -151,12 +151,15 @@ class ReasoningRequestPromptFormatter {
           'responseKind': 'one of responseKinds',
           'status': 'COMPLETED, or INSUFFICIENT_EVIDENCE iff responseKind=INSUFFICIENT_EVIDENCE',
           'segments':
-              'non-empty JSON array of non-empty strings; max 2 items, each max 300 characters; write a concise complete answer within these limits',
-          'referencedEvidenceIds': requiresEvidenceFieldRule,
-          'unknowns': 'string[]; [] if none; max 2 items, each max 60 characters',
-          'conflicts': 'string[]; [] if none; max 2 items, each max 60 characters',
-          'omittedEvidenceIds': 'string[] from knownEvidenceIds; [] if none',
-          'actionProposal': 'ACTION_PROPOSAL only: proposalId, capabilityId, arguments',
+              'non-empty JSON array of non-empty strings; max 2 items, each max 200 characters; use the full allowance for a complete, substantive answer (pathogenesis, treatment, formula composition/compatibility, key differentiations) rather than filler',
+          'referencedEvidenceIds':
+              '$requiresEvidenceFieldRule; max 4 items, each max 96 characters',
+          'unknowns': 'string[]; [] if none; max 2 items, each max 40 characters',
+          'conflicts': 'string[]; [] if none; max 2 items, each max 40 characters',
+          'omittedEvidenceIds':
+              'string[] from knownEvidenceIds; [] if none; max 4 items, each max 96 characters',
+          'actionProposal':
+              'ACTION_PROPOSAL only: proposalId (max 48 chars), capabilityId (max 32 chars), arguments (allowed keys only: value, unit, standard, term; each value non-empty max 32 chars)',
           'attachmentResult': 'if attachment: image/audio shape per attachmentResultRules',
         },
         if (attachmentRules != null) 'attachmentResultRules': attachmentRules,

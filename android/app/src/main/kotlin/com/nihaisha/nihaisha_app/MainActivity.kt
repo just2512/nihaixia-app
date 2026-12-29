@@ -1611,6 +1611,8 @@ class MainActivity : FlutterActivity() {
             conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
             recreateCurrentConversationFromHistory("budget_history_eviction")
         }
+        val maxOutputToken = StructuredReasoningResponseSchemaPolicy
+            .maxOutputTokenFor(prepared.inputTokenCount)
         android.util.Log.i(
             "LocalAiContextTokens",
             reasoningBudgetLog(
@@ -1618,6 +1620,7 @@ class MainActivity : FlutterActivity() {
                     "historyKept=${prepared.keptHistoryTurns.size}/" +
                     "${historyBeforeBudget.turns.size} " +
                     "historyBudgetEvicted=${historyBeforeBudget.budgetEvictedTurnCount} " +
+                    "maxOutputToken=$maxOutputToken " +
                     "contextChars=${context.take(LocalAiMessageInputPolicy.legacyRetrievedContextCharacters).length}",
                 prepared
             )
@@ -1638,6 +1641,7 @@ class MainActivity : FlutterActivity() {
                 val sendStarted = System.nanoTime()
                 val rawReply = conversation.sendMessage(
                     prepared.modelInput,
+                    maxOutputToken = maxOutputToken,
                     responseFormat = ResponseFormat.json(
                         StructuredReasoningResponseSchemaPolicy.schemaFor(requestId)
                     )
@@ -1666,6 +1670,7 @@ class MainActivity : FlutterActivity() {
                             "sendMs=$sendMs " +
                             "inputTokens=${prepared.inputTokenCount} " +
                             "totalReserved=${prepared.totalReservedTokenCount} " +
+                            "maxOutputToken=$maxOutputToken " +
                             "backend=$activeBackend"
                     )
                 } else {
@@ -1746,13 +1751,16 @@ class MainActivity : FlutterActivity() {
             conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
             recreateCurrentConversationFromHistory("attachment_budget_history_eviction")
         }
+        val maxOutputToken = StructuredReasoningResponseSchemaPolicy
+            .maxOutputTokenFor(prepared.inputTokenCount)
         android.util.Log.i(
             "LocalAiContextTokens",
             reasoningBudgetLog(
                 "attachment_budget observed=$observedTokensBeforeBudget " +
                     "historyKept=${prepared.keptHistoryTurns.size}/" +
                     "${historyBeforeBudget.turns.size} " +
-                    "historyBudgetEvicted=${historyBeforeBudget.budgetEvictedTurnCount}",
+                    "historyBudgetEvicted=${historyBeforeBudget.budgetEvictedTurnCount} " +
+                    "maxOutputToken=$maxOutputToken",
                 prepared
             )
         )
@@ -1781,6 +1789,7 @@ class MainActivity : FlutterActivity() {
                 val sendStarted = System.nanoTime()
                 val rawReply = conversation.sendMessage(
                     contents,
+                    maxOutputToken = maxOutputToken,
                     responseFormat = ResponseFormat.json(
                         StructuredReasoningResponseSchemaPolicy.schemaFor(
                             requestId = requestId,
