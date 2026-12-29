@@ -4279,7 +4279,8 @@ void main() {
       latestClarification,
       contains('已识别的信息：出生日期（公历）：1990-01-02'),
     );
-    expect(latestClarification, contains('目前还缺少：出生时间、性别、出生地点'));
+    expect(latestClarification, contains('目前还缺少：出生时间'));
+    expect(latestClarification, isNot(contains('目前还缺少：出生时间、')));
     expect(
       latestClarification,
       isNot(contains('目前还缺少：出生日期（公历）')),
@@ -4394,10 +4395,8 @@ void main() {
       latestClarification,
       contains('已识别的信息：出生日期（公历）：1990-01-02'),
     );
-    expect(
-      latestClarification,
-      contains('目前还缺少：出生时间、性别、出生地点'),
-    );
+    expect(latestClarification, contains('目前还缺少：出生时间'));
+    expect(latestClarification, isNot(contains('目前还缺少：出生时间、')));
     expect(pageOpened, isFalse);
     expect(service.sentTexts, isEmpty);
 
@@ -5373,10 +5372,8 @@ void main() {
     }
 
     await send('帮我用小六壬起课');
-    expect(
-      find.textContaining('目前还缺少：公历日期、时辰、起课口径'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('目前还缺少：公历日期'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：公历日期、'), findsNothing);
     expect(executedArguments, isEmpty);
     expect(service.sentTexts, isEmpty);
     expect(pageOpened, isFalse);
@@ -5386,7 +5383,8 @@ void main() {
       find.textContaining('已识别的信息：公历日期：2026-11-14'),
       findsOneWidget,
     );
-    expect(find.textContaining('目前还缺少：时辰、起课口径'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：时辰'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：时辰、'), findsNothing);
     expect(executedArguments, isEmpty);
     expect(service.sentTexts, isEmpty);
 
@@ -5479,7 +5477,8 @@ void main() {
     }
 
     await send('帮我用易经数字起卦');
-    expect(find.textContaining('目前还缺少：第一数、第二数'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：第一数'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：第一数、'), findsNothing);
     expect(executedArguments, isEmpty);
     expect(service.sentTexts, isEmpty);
     expect(pageOpened, isFalse);
@@ -5567,11 +5566,13 @@ void main() {
     }
 
     await send('帮我用易经手动选卦');
-    expect(find.textContaining('目前还缺少：上卦、下卦、动爻'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：上卦'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：上卦、'), findsNothing);
     expect(executedArguments, isEmpty);
 
     await send('上卦乾');
-    expect(find.textContaining('目前还缺少：下卦、动爻'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：下卦'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：下卦、'), findsNothing);
     await send('下卦坤，静卦');
     expect(executedArguments, hasLength(1));
     expect(executedArguments.single, const {
@@ -5697,7 +5698,8 @@ void main() {
     }
 
     await send('梅花易数数字起卦');
-    expect(find.textContaining('目前还缺少：第一数（上卦）、第二数（下卦）'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：第一数（上卦）'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：第一数（上卦）、'), findsNothing);
     expect(executedArguments, isEmpty);
     expect(pageOpened, isFalse);
 
@@ -5849,8 +5851,8 @@ void main() {
     }
 
     await send('帮我称骨');
-    expect(find.textContaining('出生日期（公历）'), findsOneWidget);
-    expect(find.textContaining('出生时间（当地钟表时间）'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：出生日期（公历）'), findsOneWidget);
+    expect(find.textContaining('出生时间（当地钟表时间）'), findsNothing);
     expect(executedArguments, isEmpty);
     expect(service.sentTexts, isEmpty,
         reason: '缺少简单参数时直接由确定性代码追问，不调用 E4B');
@@ -5954,8 +5956,8 @@ void main() {
     }
 
     await send('查询黄帝四季歌');
-    expect(find.textContaining('出生日期（公历）'), findsOneWidget);
-    expect(find.textContaining('出生时间（当地钟表时间）'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：出生日期（公历）'), findsOneWidget);
+    expect(find.textContaining('出生时间（当地钟表时间）'), findsNothing);
     expect(executedArguments, isEmpty);
     expect(service.sentTexts, isEmpty,
         reason: '缺少简单参数时由确定性代码追问，不调用 E4B');
@@ -7125,12 +7127,8 @@ void main() {
     }
 
     await send('帮我测算小儿关煞');
-    expect(
-      find.textContaining(
-        '目前还缺少：出生日期（公历）、出生时间（当地钟表时间）、性别、出生地点',
-      ),
-      findsOneWidget,
-    );
+    expect(find.textContaining('目前还缺少：出生日期（公历）'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：出生日期（公历）、'), findsNothing);
     expect(executedArguments, isEmpty);
     expect(service.sentTexts, isEmpty,
         reason: '参数缺失由确定性代码追问，不让 E4B 猜测出生资料');
@@ -7146,12 +7144,8 @@ void main() {
     expect(pending.toolArguments, isEmpty);
 
     await send('出生日期：1990年1月2日');
-    expect(
-      find.textContaining(
-        '目前还缺少：出生时间（当地钟表时间）、性别、出生地点',
-      ),
-      findsOneWidget,
-    );
+    expect(find.textContaining('目前还缺少：出生时间（当地钟表时间）'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：出生时间（当地钟表时间）、'), findsNothing);
     expect(find.textContaining('已识别的信息：出生日期（公历）：1990-01-02'), findsOneWidget);
     expect(executedArguments, isEmpty);
     expect(service.sentTexts, isEmpty);
@@ -7848,6 +7842,97 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
       );
       expect(find.textContaining('Embedding 知识检索未能完成'), findsOneWidget);
       expect(find.textContaining('未自动切换到其他检索方式或模型'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    '已执行工具结果在补充知识检索失败时仍进入解释，不丢失工具结果',
+    (tester) async {
+      final store = _MemoryConversationStore();
+      final service = _TextSendService();
+      final provider = AiProviderConfig(
+        providerId: 'failed-embedding-provider',
+        displayName: 'Failed Embedding Provider',
+        protocolAdapterId: AiOpenAiEmbeddingAdapter.adapterIdentity,
+        baseUrl: 'https://embedding.example.test/v1',
+      );
+      final model = AiModelConfig(
+        modelConfigId: 'failed-embedding-model',
+        displayName: 'Failed Cloud Embedding',
+        taskKind: AiTaskKind.embedding,
+        runtimeKind: AiRuntimeKind.cloud,
+        modelIdentifier: 'embedding-model',
+        providerId: provider.providerId,
+        apiProtocolId: AiOpenAiEmbeddingAdapter.protocolIdentity,
+        modelFingerprint: 'failed-embedding-fingerprint',
+        tokenizerId: AiCl100kBaseTokenizer.tokenizerId,
+        tokenizerRevision: AiCl100kBaseTokenizer.tokenizerRevision,
+        maxInputTokens: 8192,
+        embeddingDimension: 3,
+        embeddingNormalization: 'l2',
+        maxBatchItems: 16,
+      );
+      final resolvedModel = AiResolvedTaskModel(
+        requestedTaskKind: AiTaskKind.embedding,
+        selectionMode: AiTaskModelSelectionMode.explicit,
+        modelConfig: model,
+        provider: provider,
+      );
+      final cloudRetrieval = AiCloudEmbeddingAppRetrieval.forTesting(
+        resolveIfConfigured: () async => resolvedModel,
+        retrieve: ({
+          required String requestId,
+          required String originalQuery,
+          required String embeddingQuery,
+          required String queryId,
+          required int topK,
+        }) async {
+          throw const AiCloudEmbeddingAppRetrievalException(
+            'AI_CLOUD_EMBEDDING_TRANSPORT_FAILED',
+          );
+        },
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            conversationStore: store,
+            service: service,
+            imagePicker: _EmptyLocalAiImagePicker(),
+            testCloudEmbeddingRetrieval: cloudRetrieval,
+            testHeadlessToolExecutor: (arguments) => AssistantToolResult(
+              toolId: 'yunqi',
+              title: '五运六气推算',
+              values: const {'推算日期': '2026-11-06', '岁运': '水运太过'},
+              arguments: Map<String, String>.unmodifiable(arguments),
+              sourceIds: const ['local-engine:yunqi'],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byType(TextField).first,
+        '帮我推算五运六气，日期 2026-11-06',
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+
+      expect(
+        service.sentTexts,
+        hasLength(1),
+        reason: '补充知识检索失败不得丢弃已执行并通过校验的工具结果',
+      );
+      expect(find.textContaining('Embedding 知识检索未能完成'), findsNothing);
+      expect(find.textContaining('水运太过'), findsOneWidget);
+      expect(find.textContaining('已收到你的描述'), findsOneWidget);
+      final envelope = jsonDecode(
+        service.structuredReasoningContexts.single.split('\n').last,
+      ) as Map<String, dynamic>;
+      expect(envelope['executionResults'], hasLength(1));
       expect(tester.takeException(), isNull);
     },
   );

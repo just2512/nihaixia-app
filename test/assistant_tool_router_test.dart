@@ -149,6 +149,79 @@ void main() {
     );
   });
 
+  test('自然语言口语工具请求（打开/进入/用/帮我算/看一下）可匹配已登记工具', () {
+    final cases = <({String query, AssistantMode mode, String id})>[
+      (query: '帮我算一下五运六气', mode: AssistantMode.automatic, id: 'yunqi'),
+      (query: '看一下五运六气', mode: AssistantMode.automatic, id: 'yunqi'),
+      (query: '用紫微斗数排盘', mode: AssistantMode.metaphysics, id: 'ziwei'),
+      (query: '帮我算一下紫微斗数', mode: AssistantMode.automatic, id: 'ziwei'),
+      (query: '看一下八字', mode: AssistantMode.automatic, id: 'bazi'),
+      (
+        query: '帮我用易经起一卦',
+        mode: AssistantMode.metaphysics,
+        id: 'yijing'
+      ),
+      (
+        query: '帮我算一下小六壬',
+        mode: AssistantMode.metaphysics,
+        id: 'xiaoliuren'
+      ),
+      (
+        query: '看一下梅花易数起卦',
+        mode: AssistantMode.metaphysics,
+        id: 'meihua'
+      ),
+      (
+        query: '帮我查一下时辰开穴',
+        mode: AssistantMode.tools,
+        id: 'ziwu_liuzhu'
+      ),
+      (
+        query: '看一下经方剂量换算',
+        mode: AssistantMode.tools,
+        id: 'dosage'
+      ),
+    ];
+    for (final item in cases) {
+      expect(
+        AssistantToolRouter.match(item.query, item.mode)?.id,
+        item.id,
+        reason: item.query,
+      );
+    }
+
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '进入排盘工具',
+        AssistantMode.automatic,
+      ).map((tool) => tool.id),
+      ['ziwei', 'bazi'],
+    );
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '打开起卦工具',
+        AssistantMode.automatic,
+      ).map((tool) => tool.id),
+      ['yijing', 'xiaoliuren', 'meihua'],
+    );
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '排盘工具是什么',
+        AssistantMode.automatic,
+      ),
+      isEmpty,
+      reason: '没有显式导航动词时，类别词不触发工具打开',
+    );
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '打开八字排盘',
+        AssistantMode.automatic,
+      ).map((tool) => tool.id),
+      ['bazi'],
+      reason: '具体工具名优先于类别词，不得扩展成整个排盘组',
+    );
+  });
+
   test('玄学角色名称和子午流注工具回传配置一致', () {
     expect(AssistantMode.metaphysics.label, '玄学大师');
     final tool = AssistantToolRouter.match(

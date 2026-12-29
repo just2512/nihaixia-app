@@ -647,7 +647,7 @@ class AssistantToolRouter {
     description: '使用 App 本地黄历引擎计算指定日期；也可打开页面复核。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['黄历', '每日宜忌', '今日宜忌'],
-    actionWords: ['查询', '查看', '打开', '今天'],
+    actionWords: ['查询', '查一下', '查看', '看一下', '看看', '打开', '今天'],
     parameters: [
       AssistantToolParameter(
         key: 'date',
@@ -1007,8 +1007,11 @@ class AssistantToolRouter {
   static const Map<String, List<String>> navigationGroupAliases = {
     '排盘工具': ['ziwei', 'bazi'],
     '排盘页面': ['ziwei', 'bazi'],
+    '排盘': ['ziwei', 'bazi'],
     '起卦工具': ['yijing', 'xiaoliuren', 'meihua'],
     '起卦页面': ['yijing', 'xiaoliuren', 'meihua'],
+    '起卦': ['yijing', 'xiaoliuren', 'meihua'],
+    '开穴工具': ['ziwu_liuzhu'],
   };
 
   static bool _isExplicitNavigationPhrase(
@@ -1052,6 +1055,13 @@ class AssistantToolRouter {
         continue;
       }
       if (isExplicitNavigationTo(tool, normalized)) matchedIds.add(tool.id);
+    }
+    // Concrete tool names take precedence over generic category words so
+    // "打开八字排盘" never expands into the whole charting group.
+    if (matchedIds.isNotEmpty) {
+      return _all
+          .where((tool) => matchedIds.contains(tool.id))
+          .toList(growable: false);
     }
     for (final group in navigationGroupAliases.entries) {
       if (!_isExplicitNavigationPhrase(

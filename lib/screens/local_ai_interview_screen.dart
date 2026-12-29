@@ -4861,6 +4861,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     final response = presentation.responseText;
     final canInterpret = presentation.canInterpret;
     final autoInterpret = presentation.autoInterpret;
+    // Fail-closed: only a validated SUCCEEDED result may carry source IDs into
+    // the timeline/persistence. UNKNOWN/FAILED/CANCELLED results never become
+    // citable evidence.
+    final displaySourceIds =
+        result.status == AssistantToolExecutionStatus.succeeded
+            ? presentation.sourceIds
+            : const <String>[];
     final needsTcmKnowledge = _needsTcmKnowledgeForTool(mode, tool.id);
     final retrievalQuery = needsTcmKnowledge
         ? _tcmToolKnowledgeQueryForResult(userText, tool)
@@ -4874,7 +4881,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           text: response,
           isUser: false,
           includeInModelContext: false,
-          sourceIds: presentation.sourceIds,
+          sourceIds: displaySourceIds,
           actionLabel: canInterpret && !autoInterpret ? 'AI总结解读' : null,
           onAction: canInterpret && !autoInterpret
               ? () => unawaited(_requestAssistantResultInterpretation(
@@ -4883,7 +4890,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                     retrievalQuery: retrievalQuery,
                     toolId: presentation.needsDreamFollowUp ? null : tool.id,
                     toolStatus: presentation.needsDreamFollowUp ? null : presentation.toolStatusForPersistence,
-                    sourceIds: presentation.sourceIds,
+                    sourceIds: displaySourceIds,
                     toolResult: result,
                   ))
               : null,
@@ -4897,7 +4904,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       mode: mode,
       toolId: tool.id,
       toolStatus: presentation.toolStatusForPersistence,
-      sourceIds: presentation.sourceIds,
+      sourceIds: displaySourceIds,
       toolArguments: presentation.argumentsForPersistence,
       traceId: traceContext.traceId,
       assistantReplayable: false,
@@ -4907,7 +4914,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       stage: AiTraceStage.persistence,
       status: persisted ? AiTraceStatus.succeeded : AiTraceStatus.failed,
       toolId: tool.id,
-      sourceIds: presentation.sourceIds,
+      sourceIds: displaySourceIds,
       errorCode: persisted ? null : 'PERSISTENCE_FAILED',
     );
     await _traceRecorder.record(
@@ -4915,7 +4922,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       stage: AiTraceStage.finalRender,
       status: AiTraceStatus.succeeded,
       toolId: tool.id,
-      sourceIds: presentation.sourceIds,
+      sourceIds: displaySourceIds,
     );
     if (!_hasPendingHeadlessToolArguments()) _pendingToolOrigin = null;
     _scrollToBottom();
