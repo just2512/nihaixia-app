@@ -292,8 +292,9 @@ class AiCloudEmbeddingAppRetrieval {
               sourceSnapshotHash: sourceSnapshotHash,
               chunkingVersion: chunker.chunkingVersion,
             );
-        final active = await vectorIndexStore.loadActiveSnapshot();
-        final generation = active?.generation;
+        // Readiness only compares generation identity: never load every
+        // vector payload of the active index on each assistant turn.
+        final generation = await vectorIndexStore.getActiveGeneration();
         final existingMatches = generation != null &&
             generation.status == AiEmbeddingIndexGenerationStatus.active &&
             generation.modelConfigId == latestIdentity.modelConfigId &&
@@ -303,7 +304,9 @@ class AiCloudEmbeddingAppRetrieval {
             generation.tokenizerId == latestIdentity.tokenizerId &&
             generation.tokenizerRevision == latestIdentity.tokenizerRevision &&
             generation.chunkingVersion == chunker.chunkingVersion &&
-            generation.sourceSnapshotHash == sourceSnapshotHash;
+            generation.sourceSnapshotHash == sourceSnapshotHash &&
+            generation.indexSchemaVersion ==
+                AiEmbeddingIndexBuildService.indexSchemaVersion;
         if (existingMatches) return true;
       } on Object {
         reportIndexProgress(AiEmbeddingIndexBuildProgress(

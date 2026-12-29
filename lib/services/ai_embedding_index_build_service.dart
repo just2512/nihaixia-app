@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 
 
@@ -336,6 +337,13 @@ class AiEmbeddingIndexBuildService {
   /// race on the same rows and mark the shared generation FAILED. Reject the
   /// second builder before it reads or writes any generation row.
   static final Set<String> _inFlightGenerationIds = <String>{};
+
+  /// Test-only hook: process death discards the in-memory in-flight set, so
+  /// lifecycle tests rebuild the process boundary by clearing it.
+  @visibleForTesting
+  static void debugResetInFlightBuildsForTest() {
+    _inFlightGenerationIds.clear();
+  }
 
   Future<AiEmbeddingIndexBuildResult> build({
     required String generationId,
