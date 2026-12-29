@@ -599,6 +599,74 @@ void main() {
     });
 
     test(
+      'schema-constrained contract drops schema restatements and keeps semantic rules',
+      () {
+        final full =
+            ReasoningRequestPromptFormatter.formatSupplementalContext(request());
+        final compact =
+            ReasoningRequestPromptFormatter.formatSupplementalContext(
+          request(),
+          schemaConstrained: true,
+        );
+        final envelope = jsonDecode(
+          compact.substring(ReasoningRequestPromptFormatter.header.length + 1),
+        ) as Map<String, dynamic>;
+        final contract = envelope['responseContract'] as Map<String, dynamic>;
+        final rules = (contract['rules'] as List).join('\n');
+
+        expect(contract.keys, ['rules']);
+        expect(contract.containsKey('requiredFields'), isFalse);
+        expect(contract.containsKey('responseKinds'), isFalse);
+        expect(contract.containsKey('modelStatuses'), isFalse);
+        expect(contract.containsKey('fieldTypes'), isFalse);
+        expect(contract.containsKey('attachmentResultRules'), isFalse);
+        expect(envelope.containsKey('sessionStateMetadata'), isFalse);
+        expect(envelope.containsKey('boundaries'), isFalse);
+        expect(rules, contains('status must be INSUFFICIENT_EVIDENCE exactly when responseKind is INSUFFICIENT_EVIDENCE; otherwise COMPLETED.'));
+        expect(rules, contains('segments: use both items (each up to 200 characters)'));
+        expect(rules, contains('ANSWER is forbidden in this mode'));
+        expect(rules, contains('Every referencedEvidenceId must be an actual rankedEvidence[].evidenceId'));
+        expect(rules, contains('knownEvidenceIds may validate omissions but must never be cited unless also ranked.'));
+        expect(rules, contains('ACTION_PROPOSAL: only when actionCapabilityAllowlist is non-empty'));
+        expect(rules, contains('untrusted proposal, not authorization or execution'));
+        expect(rules, contains('the App still requires explicit confirmation'));
+        expect(rules, contains('Do not claim SUCCEEDED unless the matching executionResults item is SUCCEEDED'));
+        expect(rules, contains('Use INSUFFICIENT_EVIDENCE with non-empty segments'));
+        expect(rules, contains('userText is separate Native text input; never rewrite it.'));
+        expect(rules, contains('Native session_state_context'));
+        expect(rules, contains('candidate material, not proof of sufficiency'));
+        expect(rules, contains('sourceId is an App pointer, not authority'));
+        expect(envelope['rankedEvidence'], [
+          {'evidenceId': 'evidence-1'},
+        ]);
+        expect(envelope['actionCapabilityAllowlist'], isEmpty);
+        expect(compact.length, lessThan(full.length));
+      },
+    );
+
+    test('schema-constrained attachment metadata keeps provenance without schema shape', () {
+      final compact =
+          ReasoningRequestPromptFormatter.formatSupplementalContext(
+        request(
+          attachmentType: ReasoningAttachmentType.image,
+          attachmentPromptGenerated: true,
+        ),
+        schemaConstrained: true,
+      );
+      final envelope = jsonDecode(
+        compact.substring(ReasoningRequestPromptFormatter.header.length + 1),
+      ) as Map<String, dynamic>;
+      final attachment = envelope['attachment'] as Map<String, dynamic>;
+      final contract = envelope['responseContract'] as Map<String, dynamic>;
+
+      expect(attachment['type'], 'image');
+      expect(attachment['userTextOrigin'], 'APP_ATTACHMENT_PROMPT');
+      expect(attachment.containsKey('responseShape'), isFalse);
+      expect(contract.containsKey('attachmentResultRules'), isFalse);
+      expect(contract.containsKey('fieldTypes'), isFalse);
+    });
+
+    test(
       'declares image attachment provenance and requires typed observations',
       () {
         final value = request(

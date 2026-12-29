@@ -36,6 +36,60 @@ void main() {
     expect(text, contains('不包含来源正文'));
   });
 
+  test('omits repeated identity fields that duplicate factId or unknown version', () {
+    final snapshot = SessionStateSnapshot(
+      sessionId: 42,
+      revision: 'message-7',
+      status: SessionStateStatus.restored,
+      facts: [
+        SessionStateFact(
+          factId: 'message:7',
+          key: 'user_original',
+          value: '原话',
+          provenance: SessionFactProvenance.userOriginal,
+          sourceIds: const ['message:7'],
+        ),
+        SessionStateFact(
+          factId: 'confirmed-1',
+          key: 'main_complaint',
+          value: '咽部不适',
+          provenance: SessionFactProvenance.userConfirmed,
+          sourceIds: const ['message:5'],
+        ),
+      ],
+      evidenceReferences: const [
+        SessionEvidenceReference(
+          sourceId: 'formula:guizhi_tang',
+          sourceVersion: 'UNKNOWN',
+          evidenceId: 'context-entry-1',
+        ),
+      ],
+    );
+    final text = SessionStateSnapshotPromptFormatter.format(
+      snapshot,
+      expectedSessionId: 42,
+    );
+    expect(text, contains('sessionId=42 revision="message-7" status=RESTORED'));
+    expect(
+      text,
+      contains(
+        'factId="message:7"; key="user_original"; provenance=USER_ORIGINAL; value="原话"',
+      ),
+    );
+    expect(
+      text,
+      contains(
+        'factId="confirmed-1"; key="main_complaint"; provenance=USER_CONFIRMED; sourceIds=["message:5"]; value="咽部不适"',
+      ),
+    );
+    expect(text, isNot(contains('sourceIds=["message:7"]')));
+    expect(
+      text,
+      contains('sourceId="formula:guizhi_tang"; evidenceId="context-entry-1"'),
+    );
+    expect(text, isNot(contains('sourceVersion')));
+  });
+
   test('PARTIAL and omitted messages are not treated as negative facts', () {
     final snapshot = SessionStateSnapshot(
       sessionId: 42, revision: 'message-20',

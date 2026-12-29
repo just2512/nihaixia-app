@@ -68,9 +68,11 @@ void main() {
   Map<String, dynamic> contractFor(
     String mode, {
     List<ReasoningExecutionResult> executionResults = const [],
+    bool schemaConstrained = false,
   }) {
     final formatted = ReasoningRequestPromptFormatter.formatSupplementalContext(
       requestFor(mode, executionResults: executionResults),
+      schemaConstrained: schemaConstrained,
     );
     final envelope =
         jsonDecode(
@@ -175,6 +177,52 @@ void main() {
         ),
       );
       expect(rules, isNot(contains('ANSWER is forbidden in this mode')));
+    },
+  );
+
+  test(
+    'schema-constrained contract preserves the same mode-specific evidence rules',
+    () {
+      for (final mode in neutralModes) {
+        final contract = contractFor(mode, schemaConstrained: true);
+        final rules = (contract['rules'] as List).join('\n');
+        expect(
+          rules,
+          contains(
+            'an empty referencedEvidenceIds array is allowed only when no ranked evidence exists',
+          ),
+          reason: '$mode compact prompt must allow empty-ranked ANSWER',
+        );
+        expect(rules, isNot(contains('ANSWER is forbidden in this mode')));
+      }
+      final toolExecution = ReasoningExecutionResult(
+        invocationId: 'invoke-1',
+        capabilityId: 'dosage',
+        status: ReasoningExecutionStatus.succeeded,
+        actualArguments: const {'value': '3', 'unit': '两'},
+        resultValues: const {'result': '90'},
+        sourceIds: const ['dosage-engine:v1'],
+      );
+      for (final mode in evidenceRequiredModes) {
+        final contract = contractFor(
+          mode,
+          schemaConstrained: true,
+          executionResults: mode == 'tools' ? [toolExecution] : const [],
+        );
+        final rules = (contract['rules'] as List).join('\n');
+        expect(
+          rules,
+          contains('ANSWER is forbidden in this mode'),
+          reason: '$mode compact prompt must forbid empty-ranked ANSWER',
+        );
+      }
+      final planning = contractFor('tools', schemaConstrained: true);
+      expect(
+        (planning['rules'] as List).join('\n'),
+        contains(
+          'an empty referencedEvidenceIds array is allowed only when no ranked evidence exists',
+        ),
+      );
     },
   );
 }
