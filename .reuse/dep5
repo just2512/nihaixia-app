@@ -1779,3 +1779,43 @@ Files:
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiBenchmarkPolicyTest.kt
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Debug-only LiteRT-LM benchmark switch policy, timing event formatter and focused JVM regression; no model, prompt or authorization change. Ownership evidence remains required.
+
+Files:
+ assets/jingui/clause_052.md
+ assets/jingui/clause_081.md
+ assets/jingui/clause_099.md
+ assets/jingui/clause_177.md
+ assets/jingui/clause_267.md
+ assets/jingui/clause_282.md
+ assets/jingui/clause_365.md
+ assets/jingui/clause_395.md
+ assets/shanghan/clause_092.md
+ assets/shanghan/clause_134.md
+ assets/shanghan/clause_143.md
+ assets/shanghan/clause_152.md
+ assets/shanghan/clause_160.md
+ assets/shanghan/clause_169.md
+ assets/shanghan/clause_190.md
+ assets/shanghan/clause_191.md
+ assets/shanghan/clause_219.md
+ assets/shanghan/clause_226.md
+ assets/shanghan/clause_279.md
+ assets/shanghan/clause_281.md
+ assets/shanghan/clause_301.md
+ assets/shanghan/clause_309.md
+ assets/shanghan/clause_344.md
+License: NOASSERTION
+Comment: Knowledge-base/third-party excluded content; source-license review retained.
+
+Files:
+ test/formula_intro_test.dart
+License: Apache-2.0 AND LicenseRef-Nihaixia-Fork-Commercial
+Comment: Modified upstream-derived files. Upstream Apache-2.0 retained; Fork commercial terms apply to the changes owned by just2512.
+
+Files:
+ test/ai_embedding_index_perf_test.dart
+ test/classic_library_fulltext_search_test.dart
+ test/r17_layout_matrix_test.dart
+ test/shanghan_embedded_verse_quote_slice_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored r17 regression tests (index build perf harness, classic library fulltext search, embedded verse quote slice, layout matrix).
