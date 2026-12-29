@@ -8,15 +8,42 @@ import '../data/formula_repository.dart';
 /// 等弱信号，避免把对比/加减方条文也算进来。
 final RegExp _versePrescribe = RegExp(r'^\s*[」』】\]）)]?\s*主之');
 
+/// 方名被引号/链接标记拆开时先还原再匹配（上游 5e3974d3 书名号拆词修复）：
+/// `甘草「附子汤」` → `甘草附子汤`（否则只会误命中「附子汤」）、
+/// `[半夏散]及[汤]` → `半夏散及汤`。只删标记字符，保留内容。
+String normalizeFormulaMentionText(String text) =>
+    text.replaceAll(RegExp(r'[\[\]「」『』]'), '');
+
 bool _maximalHas(String text, RegExp nameRe, String name) =>
     nameRe.allMatches(text).any((m) => m.group(0) == name);
 
+/// 少数条文原文用「宜」而非「主之」，或原文夹在讲解段里不在引用块，
+/// 「XX主之」规则扫不到；按方名显式补挂资产。
+///
+/// 来源：上游 bc57dce0 的强制关联表（抵当丸 → shanghan/clause_134.md）；
+/// fork 为 1955 编号，抵当丸条文（一四〇「宜抵当丸」）同样嵌在
+/// `clause_134.md` 的讲解段内，故映射到该资产。
+const Map<String, List<String>> kForcedFormulaClauseAssets = {
+  '抵当丸': ['assets/shanghan/clause_134.md'],
+};
+
 /// 一条 伤寒论/金匮 资源是否专门介绍 [name]。
-bool clauseIntroducesFormula(String text, RegExp nameRe, String name) {
+///
+/// [asset] 用于强制关联表；不传时仅按正文规则判定。
+bool clauseIntroducesFormula(
+  String text,
+  RegExp nameRe,
+  String name, {
+  String? asset,
+}) {
+  if (asset != null &&
+      (kForcedFormulaClauseAssets[name]?.contains(asset) ?? false)) {
+    return true;
+  }
   final lines = text.split('\n');
   if (lines.isNotEmpty &&
       lines.first.trim().startsWith('#') &&
-      _maximalHas(lines.first, nameRe, name)) {
+      _maximalHas(normalizeFormulaMentionText(lines.first), nameRe, name)) {
     return true;
   }
   final b = StringBuffer();
@@ -32,7 +59,7 @@ bool clauseIntroducesFormula(String text, RegExp nameRe, String name) {
       inBq = false;
     }
   }
-  final region = b.toString();
+  final region = normalizeFormulaMentionText(b.toString());
   for (final m in nameRe.allMatches(region)) {
     if (m.group(0) != name) continue;
     final after = region.substring(m.end, (m.end + 5).clamp(0, region.length));
@@ -146,11 +173,12 @@ class FormulaClassicContextService {
     RegExp nameRe,
     String formulaName,
   ) {
-    for (final match in nameRe.allMatches(quote)) {
+    final normalized = normalizeFormulaMentionText(quote);
+    for (final match in nameRe.allMatches(normalized)) {
       if (match.group(0) != formulaName) continue;
-      final after = quote.substring(
+      final after = normalized.substring(
         match.end,
-        (match.end + 5).clamp(0, quote.length),
+        (match.end + 5).clamp(0, normalized.length),
       );
       if (_versePrescribe.hasMatch(after)) return true;
     }
