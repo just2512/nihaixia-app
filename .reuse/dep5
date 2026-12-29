@@ -226,6 +226,7 @@ Files:
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiWavPolicyTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalLiteRtEmbeddingApiContractTest.kt
  android/app/src/test/kotlin/com/nihaisha/nihaisha_app/UserReportedInputPolicyTest.kt
+ assets/images/brand_mark.png
  build-apk.sh
  docs/2026-11-04-unified-assistant-acceptance-audit.md
  docs/2026-11-06-execution-audit.md
@@ -390,6 +391,7 @@ Files:
  lib/screens/assistant_tool_router.dart
  lib/screens/bencao_library_screen.dart
  lib/screens/local_ai_interview_screen.dart
+ lib/screens/symptom_check_screen.dart
  lib/services/ai_cl100k_base_tokenizer.dart
  lib/services/ai_cl100k_embedding_token_counter.dart
  lib/services/ai_cl100k_reranker_token_counter.dart
@@ -673,6 +675,7 @@ Files:
  test/home_screen_entry_test.dart
  test/huangdi_siji_contextual_result_entry_test.dart
  test/huangdi_siji_tool_executor_test.dart
+ test/jingui_verse_quote_slice_test.dart
  test/knowledge_adaptive_master_detail_test.dart
  test/knowledge_editorial_layout_test.dart
  test/knowledge_foldable_reading_matrix_test.dart
@@ -715,6 +718,7 @@ Files:
  test/neijing_contextual_entry_test.dart
  test/phase2_core_detail_editorial_layout_test.dart
  test/phase2_remaining_half_fold_routes_test.dart
+ test/r15_layout_safety_test.dart
  test/readme_version_consistency_test.dart
  test/reasoning_action_proposal_adapter_test.dart
  test/reasoning_action_proposal_gate_test.dart
@@ -742,6 +746,7 @@ Files:
  test/source_aware_legacy_evidence_ranker_test.dart
  test/support/fake_ai_model_access_platform.dart
  test/support/in_memory_assistant_conversation_store.dart
+ test/symptom_check_screen_test.dart
  test/tcm_interview_adapter_test.dart
  test/tcm_interview_message_test.dart
  test/tcm_interview_task_state_test.dart
@@ -753,6 +758,7 @@ Files:
  test/tool_execution_plan_test.dart
  test/tool_foldable_layout_test.dart
  test/tools_screen_editorial_layout_test.dart
+ test/traditional_search_test.dart
  test/version_source_policy_contract_test.dart
  test/window_metrics_diagnostics_test.dart
  test/xiaoliuren_contextual_result_entry_test.dart
@@ -801,11 +807,7 @@ Files:
  tool/prewarm_sqlite_android_assets.py
  tool/reindex_zhenjiu_index.py
  tool/test_prewarmsqlite_android_assets.py
- assets/images/brand_mark.png
  企划书_研纪_v2.0.md
- lib/screens/symptom_check_screen.dart
- test/symptom_check_screen_test.dart
- test/traditional_search_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-added implementation/brand/documentation/resources. Applies only to content whose copyright is owned by just2512 or for which sufficient sublicensing rights exist. Full terms: LICENSES/LicenseRef-Nihaixia-Fork-Commercial.md.
 
@@ -1273,6 +1275,329 @@ License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored Stage 5 Local Embedding importer/runtime/Gateway implementation, resource lifecycle policy, fail-closed tokenizer contract, tests and task card. Exact SentencePiece token counting and Find N2 runtime acceptance remain MISSING.
 
 Files:
+ assets/guji/classic_index.json.gz
+ assets/jingui/clause_004.md
+ assets/jingui/clause_005.md
+ assets/jingui/clause_007.md
+ assets/jingui/clause_008.md
+ assets/jingui/clause_009.md
+ assets/jingui/clause_010.md
+ assets/jingui/clause_011.md
+ assets/jingui/clause_014.md
+ assets/jingui/clause_025.md
+ assets/jingui/clause_028.md
+ assets/jingui/clause_029.md
+ assets/jingui/clause_030.md
+ assets/jingui/clause_031.md
+ assets/jingui/clause_033.md
+ assets/jingui/clause_034.md
+ assets/jingui/clause_036.md
+ assets/jingui/clause_037.md
+ assets/jingui/clause_038.md
+ assets/jingui/clause_039.md
+ assets/jingui/clause_041.md
+ assets/jingui/clause_042.md
+ assets/jingui/clause_043.md
+ assets/jingui/clause_044.md
+ assets/jingui/clause_045.md
+ assets/jingui/clause_046.md
+ assets/jingui/clause_047.md
+ assets/jingui/clause_048.md
+ assets/jingui/clause_049.md
+ assets/jingui/clause_051.md
+ assets/jingui/clause_053.md
+ assets/jingui/clause_054.md
+ assets/jingui/clause_055.md
+ assets/jingui/clause_056.md
+ assets/jingui/clause_057.md
+ assets/jingui/clause_059.md
+ assets/jingui/clause_060.md
+ assets/jingui/clause_061.md
+ assets/jingui/clause_062.md
+ assets/jingui/clause_063.md
+ assets/jingui/clause_064.md
+ assets/jingui/clause_065.md
+ assets/jingui/clause_066.md
+ assets/jingui/clause_067.md
+ assets/jingui/clause_068.md
+ assets/jingui/clause_069.md
+ assets/jingui/clause_070.md
+ assets/jingui/clause_073.md
+ assets/jingui/clause_074.md
+ assets/jingui/clause_075.md
+ assets/jingui/clause_076.md
+ assets/jingui/clause_077.md
+ assets/jingui/clause_078.md
+ assets/jingui/clause_080.md
+ assets/jingui/clause_082.md
+ assets/jingui/clause_083.md
+ assets/jingui/clause_085.md
+ assets/jingui/clause_088.md
+ assets/jingui/clause_090.md
+ assets/jingui/clause_091.md
+ assets/jingui/clause_094.md
+ assets/jingui/clause_095.md
+ assets/jingui/clause_096.md
+ assets/jingui/clause_097.md
+ assets/jingui/clause_098.md
+ assets/jingui/clause_100.md
+ assets/jingui/clause_102.md
+ assets/jingui/clause_103.md
+ assets/jingui/clause_104.md
+ assets/jingui/clause_106.md
+ assets/jingui/clause_107.md
+ assets/jingui/clause_108.md
+ assets/jingui/clause_109.md
+ assets/jingui/clause_110.md
+ assets/jingui/clause_119.md
+ assets/jingui/clause_120.md
+ assets/jingui/clause_121.md
+ assets/jingui/clause_122.md
+ assets/jingui/clause_123.md
+ assets/jingui/clause_126.md
+ assets/jingui/clause_127.md
+ assets/jingui/clause_128.md
+ assets/jingui/clause_129.md
+ assets/jingui/clause_131.md
+ assets/jingui/clause_133.md
+ assets/jingui/clause_134.md
+ assets/jingui/clause_136.md
+ assets/jingui/clause_137.md
+ assets/jingui/clause_139.md
+ assets/jingui/clause_140.md
+ assets/jingui/clause_141.md
+ assets/jingui/clause_142.md
+ assets/jingui/clause_143.md
+ assets/jingui/clause_146.md
+ assets/jingui/clause_147.md
+ assets/jingui/clause_148.md
+ assets/jingui/clause_149.md
+ assets/jingui/clause_150.md
+ assets/jingui/clause_151.md
+ assets/jingui/clause_152.md
+ assets/jingui/clause_153.md
+ assets/jingui/clause_154.md
+ assets/jingui/clause_155.md
+ assets/jingui/clause_157.md
+ assets/jingui/clause_158.md
+ assets/jingui/clause_159.md
+ assets/jingui/clause_160.md
+ assets/jingui/clause_161.md
+ assets/jingui/clause_162.md
+ assets/jingui/clause_163.md
+ assets/jingui/clause_164.md
+ assets/jingui/clause_165.md
+ assets/jingui/clause_166.md
+ assets/jingui/clause_170.md
+ assets/jingui/clause_172.md
+ assets/jingui/clause_173.md
+ assets/jingui/clause_174.md
+ assets/jingui/clause_176.md
+ assets/jingui/clause_178.md
+ assets/jingui/clause_179.md
+ assets/jingui/clause_180.md
+ assets/jingui/clause_181.md
+ assets/jingui/clause_182.md
+ assets/jingui/clause_184.md
+ assets/jingui/clause_185.md
+ assets/jingui/clause_187.md
+ assets/jingui/clause_188.md
+ assets/jingui/clause_190.md
+ assets/jingui/clause_197.md
+ assets/jingui/clause_198.md
+ assets/jingui/clause_199.md
+ assets/jingui/clause_200.md
+ assets/jingui/clause_201.md
+ assets/jingui/clause_202.md
+ assets/jingui/clause_203.md
+ assets/jingui/clause_204.md
+ assets/jingui/clause_205.md
+ assets/jingui/clause_206.md
+ assets/jingui/clause_207.md
+ assets/jingui/clause_208.md
+ assets/jingui/clause_209.md
+ assets/jingui/clause_210.md
+ assets/jingui/clause_211.md
+ assets/jingui/clause_212.md
+ assets/jingui/clause_213.md
+ assets/jingui/clause_214.md
+ assets/jingui/clause_215.md
+ assets/jingui/clause_216.md
+ assets/jingui/clause_217.md
+ assets/jingui/clause_218.md
+ assets/jingui/clause_219.md
+ assets/jingui/clause_220.md
+ assets/jingui/clause_221.md
+ assets/jingui/clause_222.md
+ assets/jingui/clause_223.md
+ assets/jingui/clause_224.md
+ assets/jingui/clause_225.md
+ assets/jingui/clause_227.md
+ assets/jingui/clause_230.md
+ assets/jingui/clause_231.md
+ assets/jingui/clause_232.md
+ assets/jingui/clause_235.md
+ assets/jingui/clause_236.md
+ assets/jingui/clause_237.md
+ assets/jingui/clause_238.md
+ assets/jingui/clause_246.md
+ assets/jingui/clause_247.md
+ assets/jingui/clause_248.md
+ assets/jingui/clause_250.md
+ assets/jingui/clause_251.md
+ assets/jingui/clause_254.md
+ assets/jingui/clause_255.md
+ assets/jingui/clause_256.md
+ assets/jingui/clause_262.md
+ assets/jingui/clause_263.md
+ assets/jingui/clause_264.md
+ assets/jingui/clause_265.md
+ assets/jingui/clause_266.md
+ assets/jingui/clause_268.md
+ assets/jingui/clause_271.md
+ assets/jingui/clause_274.md
+ assets/jingui/clause_276.md
+ assets/jingui/clause_277.md
+ assets/jingui/clause_278.md
+ assets/jingui/clause_279.md
+ assets/jingui/clause_283.md
+ assets/jingui/clause_285.md
+ assets/jingui/clause_286.md
+ assets/jingui/clause_288.md
+ assets/jingui/clause_289.md
+ assets/jingui/clause_290.md
+ assets/jingui/clause_291.md
+ assets/jingui/clause_292.md
+ assets/jingui/clause_293.md
+ assets/jingui/clause_294.md
+ assets/jingui/clause_295.md
+ assets/jingui/clause_296.md
+ assets/jingui/clause_297.md
+ assets/jingui/clause_299.md
+ assets/jingui/clause_300.md
+ assets/jingui/clause_301.md
+ assets/jingui/clause_302.md
+ assets/jingui/clause_303.md
+ assets/jingui/clause_304.md
+ assets/jingui/clause_305.md
+ assets/jingui/clause_306.md
+ assets/jingui/clause_307.md
+ assets/jingui/clause_308.md
+ assets/jingui/clause_309.md
+ assets/jingui/clause_311.md
+ assets/jingui/clause_313.md
+ assets/jingui/clause_314.md
+ assets/jingui/clause_315.md
+ assets/jingui/clause_317.md
+ assets/jingui/clause_318.md
+ assets/jingui/clause_321.md
+ assets/jingui/clause_322.md
+ assets/jingui/clause_323.md
+ assets/jingui/clause_324.md
+ assets/jingui/clause_325.md
+ assets/jingui/clause_326.md
+ assets/jingui/clause_327.md
+ assets/jingui/clause_328.md
+ assets/jingui/clause_329.md
+ assets/jingui/clause_331.md
+ assets/jingui/clause_332.md
+ assets/jingui/clause_333.md
+ assets/jingui/clause_334.md
+ assets/jingui/clause_335.md
+ assets/jingui/clause_336.md
+ assets/jingui/clause_337.md
+ assets/jingui/clause_338.md
+ assets/jingui/clause_339.md
+ assets/jingui/clause_340.md
+ assets/jingui/clause_342.md
+ assets/jingui/clause_343.md
+ assets/jingui/clause_344.md
+ assets/jingui/clause_346.md
+ assets/jingui/clause_347.md
+ assets/jingui/clause_348.md
+ assets/jingui/clause_349.md
+ assets/jingui/clause_350.md
+ assets/jingui/clause_351.md
+ assets/jingui/clause_352.md
+ assets/jingui/clause_353.md
+ assets/jingui/clause_354.md
+ assets/jingui/clause_355.md
+ assets/jingui/clause_356.md
+ assets/jingui/clause_357.md
+ assets/jingui/clause_358.md
+ assets/jingui/clause_360.md
+ assets/jingui/clause_361.md
+ assets/jingui/clause_362.md
+ assets/jingui/clause_363.md
+ assets/jingui/clause_364.md
+ assets/jingui/clause_367.md
+ assets/jingui/clause_368.md
+ assets/jingui/clause_369.md
+ assets/jingui/clause_370.md
+ assets/jingui/clause_371.md
+ assets/jingui/clause_372.md
+ assets/jingui/clause_373.md
+ assets/jingui/clause_374.md
+ assets/jingui/clause_375.md
+ assets/jingui/clause_376.md
+ assets/jingui/clause_378.md
+ assets/jingui/clause_379.md
+ assets/jingui/clause_380.md
+ assets/jingui/clause_381.md
+ assets/jingui/clause_384.md
+ assets/jingui/clause_385.md
+ assets/jingui/clause_386.md
+ assets/jingui/clause_388.md
+ assets/jingui/clause_389.md
+ assets/jingui/clause_390.md
+ assets/jingui/clause_391.md
+ assets/jingui/clause_397.md
+ assets/jingui/clause_398.md
+ assets/jingui/clause_399.md
+ assets/jingui/clause_400.md
+ assets/jingui/clause_401.md
+ assets/jingui/clause_402.md
+ assets/jingui/clause_403.md
+ assets/jingui/clause_404.md
+ assets/jingui/clause_405.md
+ assets/jingui/clause_406.md
+ assets/jingui/clause_409.md
+ assets/jingui/clause_410.md
+ assets/jingui/clause_411.md
+ assets/jingui/clause_412.md
+ assets/jingui/clause_413.md
+ assets/jingui/clause_414.md
+ assets/jingui/clause_415.md
+ assets/jingui/clause_416.md
+ assets/jingui/clause_417.md
+ assets/jingui/clause_418.md
+ assets/jingui/clause_419.md
+ assets/jingui/clause_421.md
+ assets/jingui/clause_422.md
+ assets/jingui/clause_424.md
+ assets/jingui/clause_425.md
+ assets/jingui/clause_426.md
+ assets/jingui/clause_427.md
+ assets/jingui/clause_428.md
+ assets/jingui/clause_431.md
+ assets/jingui/clause_432.md
+ assets/jingui/clause_433.md
+ assets/jingui/clause_434.md
+ assets/jingui/clause_435.md
+ assets/jingui/clause_436.md
+ assets/jingui/clause_437.md
+ assets/jingui/clause_438.md
+ assets/jingui/clause_439.md
+ assets/jingui/clause_442.md
+ assets/jingui/clause_443.md
+ assets/jingui/clause_444.md
+ assets/jingui/clause_446.md
+ assets/jingui/clause_447.md
+ assets/jingui/clause_448.md
+ assets/jingui/clause_449.md
+ assets/jingui/clause_450.md
+ assets/jingui/clause_451.md
+ assets/jingui/clause_452.md
  test/fixtures/embeddinggemma2-tokenizer.model.gz
 License: NOASSERTION
 Comment: Third-party tokenizer test asset; excluded from Fork ownership claims pending source-license review.
