@@ -1,0 +1,377 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nihaisha_app/data/database_helper.dart';
+import 'package:nihaisha_app/models/ai_embedding_index_generation.dart';
+import 'package:nihaisha_app/models/ai_local_model_asset.dart';
+import 'package:nihaisha_app/models/ai_model_config.dart';
+import 'package:nihaisha_app/models/ai_task_model_selection.dart';
+import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
+import 'package:nihaisha_app/services/ai_embedding_index_build_service.dart';
+import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
+import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
+import 'package:nihaisha_app/services/ai_vector_index_store.dart';
+import 'package:sqflite_common/sqflite_logger.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+const String _fingerprint =
+    'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+class _CheapTokenCounter implements AiEmbeddingTokenCounter {
+  @override
+  String get tokenizerId => 'embeddinggemma_sentencepiece';
+
+  @override
+  String get tokenizerRevision => '8c9f652b5233a80313d5c848f3656e492cf0397f';
+
+  @override
+  Future<int> countTokens(String text) async => 1;
+}
+
+/// Deterministic unit vector that mirrors the production 768-dim L2 contract
+/// without paying for real native inference.
+List<double> _unitVector(int dimension) {
+  final vector = List<double>.filled(dimension, 0);
+  vector[0] = 0.6;
+  vector[1] = 0.8;
+  return vector;
+}
+
+AiResolvedTaskModel _localResolved({int dimension = 768}) {
+  final asset = AiLocalModelAsset(
+    localAssetId: 'local-embedding-asset',
+    modelIdentifier: 'local-embedding-model',
+    taskKind: AiTaskKind.embedding,
+    runtimeAdapterId: AiLocalEmbeddingGatewayAdapter.adapterIdentity,
+    modelFormat: AiLocalEmbeddingGatewayAdapter.protocolIdentity,
+    privateRelativePath: 'ai_models/embedding/model.litertlm',
+    byteLength: 1024,
+    sha256: _fingerprint,
+    manifestJson: '{}',
+    installStatus: 'installed',
+    modelRevision: '8c9f652b5233a80313d5c848f3656e492cf0397f',
+    tokenizerId: 'embeddinggemma_sentencepiece',
+    tokenizerRevision: '8c9f652b5233a80313d5c848f3656e492cf0397f',
+    maxInputTokens: 1500,
+    embeddingDimension: dimension,
+    embeddingNormalization: 'l2',
+    maxBatchItems: 1,
+  );
+  final model = AiModelConfig(
+    modelConfigId: 'local-embedding-config',
+    displayName: 'Local Embedding',
+    taskKind: AiTaskKind.embedding,
+    runtimeKind: AiRuntimeKind.local,
+    modelIdentifier: asset.modelIdentifier,
+    localAssetId: asset.localAssetId,
+    modelRevision: asset.modelRevision,
+    modelFingerprint: _fingerprint,
+    tokenizerId: asset.tokenizerId,
+    tokenizerRevision: asset.tokenizerRevision,
+    maxInputTokens: asset.maxInputTokens,
+    embeddingDimension: asset.embeddingDimension,
+    embeddingNormalization: asset.embeddingNormalization,
+    maxBatchItems: asset.maxBatchItems,
+  );
+  return AiResolvedTaskModel(
+    requestedTaskKind: AiTaskKind.embedding,
+    selectionMode: AiTaskModelSelectionMode.explicit,
+    modelConfig: model,
+    localAsset: asset,
+  );
+}
+
+AiLocalEmbeddingResponse _localResponse(
+  AiLocalEmbeddingRequest request,
+  AiResolvedTaskModel resolved,
+) {
+  final model = resolved.modelConfig!;
+  final dimension = model.embeddingDimension!;
+  final vector = _unitVector(dimension);
+  return AiLocalEmbeddingResponse(
+    modelConfigId: model.modelConfigId,
+    localAssetId: resolved.localAsset!.localAssetId,
+    modelFingerprint: resolved.localAsset!.sha256,
+    dimension: dimension,
+    normalization: model.embeddingNormalization!,
+    purpose: request.purpose,
+    vectors: List<List<double>>.generate(request.inputs.length, (_) => vector),
+  );
+}
+
+/// One source whose deterministic chunker output is exactly [chunkCount]
+/// 1200-code-unit chunks (each chunk ends on a newline break).
+AiEmbeddingSourceDocument _manyChunkSource(int chunkCount) {
+  const segment = '甲';
+  final content = List<String>.generate(
+    chunkCount,
+    (_) => '${segment * 1199}\n',
+  ).join();
+  return AiEmbeddingSourceDocument.create(
+    sourceId: 'source-many',
+    sourceVersion: 'source-v1',
+    materialKind: 'classic_text',
+    title: 'Perf source',
+    sourceKey: 'shanghan',
+    sourceLabel: '伤寒论讲稿',
+    localBacklink: 'shanghan:passage:assets/shanghan/clause_001.md',
+    hasLocalBacklink: true,
+    contentCompleteness: 'complete',
+    content: content,
+    assetId: 'assets/shanghan/clause_001.md',
+  );
+}
+
+class _SqlCounters {
+  _SqlCounters(this.events);
+
+  final List<SqfliteLoggerEvent> events;
+
+  Iterable<SqfliteLoggerSqlEvent<dynamic>> get _sql sync* {
+    for (final event in events) {
+      if (event is SqfliteLoggerSqlEvent) yield event;
+    }
+  }
+
+  int get vectorRowsRead {
+    var total = 0;
+    for (final event in _sql) {
+      if (event.type == SqliteSqlCommandType.query &&
+          event.sql.contains('ai_embedding_vectors')) {
+        final result = event.result;
+        if (result is List) total += result.length;
+      }
+    }
+    return total;
+  }
+
+  int get vectorSelectCount {
+    var total = 0;
+    for (final event in _sql) {
+      if (event.type == SqliteSqlCommandType.query &&
+          event.sql.contains('ai_embedding_vectors')) {
+        total++;
+      }
+    }
+    return total;
+  }
+
+  int get vectorInsertCount {
+    var total = 0;
+    for (final event in _sql) {
+      if (event.type == SqliteSqlCommandType.insert &&
+          event.sql.contains('ai_embedding_vectors')) {
+        total++;
+      }
+    }
+    return total;
+  }
+
+  int get transactionCount {
+    var total = 0;
+    for (final event in _sql) {
+      if (event.type == SqliteSqlCommandType.execute &&
+          event.sql.trimLeft().toUpperCase().startsWith('BEGIN')) {
+        total++;
+      }
+    }
+    return total;
+  }
+}
+
+void main() {
+  late Directory directory;
+  late List<SqfliteLoggerEvent> events;
+  late AiVectorIndexStore store;
+
+  const chunkCount = 300;
+  const dimension = 768;
+
+  setUpAll(() {
+    sqfliteFfiInit();
+  });
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('ai-index-perf-');
+    events = <SqfliteLoggerEvent>[];
+    final loggingFactory = SqfliteDatabaseFactoryLogger(
+      databaseFactoryFfi,
+      options: SqfliteLoggerOptions(log: events.add),
+    );
+    DatabaseHelper.configureTestDatabase(
+      'index-perf.db',
+      factory: loggingFactory,
+      directoryPath: directory.path,
+    );
+    store = AiVectorIndexStore();
+  });
+
+  tearDown(() async {
+    await DatabaseHelper.closeTestDatabase();
+    if (await directory.exists()) {
+      await directory.delete(recursive: true);
+    }
+  });
+
+  test('measures index build and seal phases on a production-shaped corpus',
+      () async {
+    final resolved = _localResolved(dimension: dimension);
+    final counter = _CheapTokenCounter();
+    final source = _manyChunkSource(chunkCount);
+    final identity = AiLocalEmbeddingIndexModelIdentity.fromResolved(resolved);
+    final sourceSnapshotHash = computeAiEmbeddingSourceSnapshotHash([source]);
+    final generationId = AiEmbeddingIndexBuildService.stableLocalGenerationId(
+      model: identity,
+      sourceSnapshotHash: sourceSnapshotHash,
+      chunkingVersion: AiEmbeddingChunker.defaultChunkingVersion,
+    );
+
+    var embedCalls = 0;
+    final buildWatch = Stopwatch()..start();
+    final phaseMarks = <String, List<int>>{};
+    void mark(String phase) {
+      phaseMarks.putIfAbsent(phase, () => <int>[]).add(
+            buildWatch.elapsedMicroseconds,
+          );
+    }
+
+    final builder = AiEmbeddingIndexBuildService(
+      store: store,
+      resolveEmbeddingModel: () async => resolved,
+      releaseLocalRuntime: () async {},
+      embedLocalBatch: ({required request}) async {
+        embedCalls++;
+        return _localResponse(request, resolved);
+      },
+      tokenCounter: counter,
+      chunker: const AiEmbeddingChunker(),
+    );
+
+    final rssBefore = ProcessInfo.currentRss;
+    final result = await builder.build(
+      generationId: generationId,
+      sources: [source],
+      onProgress: (progress) {
+        mark(progress.phase.name);
+      },
+    );
+    buildWatch.stop();
+    final rssAfter = ProcessInfo.currentRss;
+    final counters = _SqlCounters(events);
+
+    expect(result.chunkCount, chunkCount);
+    expect(result.batchCount, chunkCount);
+    expect(embedCalls, chunkCount);
+
+    final chunkingEnd = phaseMarks['embedding']!.first;
+    final chunkingStart = phaseMarks['chunking']!.first;
+    final sealingStart = phaseMarks['sealing']!.first;
+    final completed = phaseMarks['completed']!.last;
+
+    // ignore: avoid_print
+    print('PERF fresh_total_ms=${buildWatch.elapsedMilliseconds} '
+        'chunking_ms=${(chunkingEnd - chunkingStart) / 1000} '
+        'embed_and_write_ms=${(sealingStart - chunkingEnd) / 1000} '
+        'seal_and_activate_ms=${(completed - sealingStart) / 1000} '
+        'vector_rounds=${(counters.vectorInsertCount / chunkCount).toStringAsFixed(1)} '
+        'vector_rows_read=${counters.vectorRowsRead} '
+        'vector_selects=${counters.vectorSelectCount} '
+        'transactions=${counters.transactionCount} '
+        'rss_delta_mb=${((rssAfter - rssBefore) / (1024 * 1024)).toStringAsFixed(1)}');
+
+    // Store-level probes on separate generations.
+    final chunker = const AiEmbeddingChunker();
+    final bounded = await chunker.chunkWithinTokenBudget(
+      source: source,
+      maxInputTokens: resolved.modelConfig!.maxInputTokens!,
+      countTokens: counter.countTokens,
+    );
+    final records = [
+      for (final item in bounded)
+        item.chunk.toVectorRecord(_unitVector(dimension)),
+    ];
+    final probeGeneration = AiEmbeddingIndexGeneration(
+      generationId: 'perf-probe-generation',
+      modelConfigId: identity.modelConfigId,
+      modelFingerprint: identity.modelFingerprint,
+      dimension: dimension,
+      normalization: AiEmbeddingNormalization.l2,
+      tokenizerId: identity.tokenizerId,
+      tokenizerRevision: identity.tokenizerRevision,
+      chunkingVersion: chunker.chunkingVersion,
+      sourceSnapshotHash: sourceSnapshotHash,
+      indexSchemaVersion: AiEmbeddingIndexBuildService.indexSchemaVersion,
+      status: AiEmbeddingIndexGenerationStatus.building,
+      createdAt: DateTime.utc(2026, 12, 30),
+    );
+    await store.createGeneration(probeGeneration);
+
+    events.clear();
+    final addOneWatch = Stopwatch()..start();
+    for (final record in records) {
+      await store.addVectors(
+        generationId: probeGeneration.generationId,
+        vectors: [record],
+      );
+    }
+    addOneWatch.stop();
+    final addOneCounters = _SqlCounters(events);
+
+    events.clear();
+    final readWatch = Stopwatch()..start();
+    final loaded = await store.loadGenerationVectors(
+      probeGeneration.generationId,
+    );
+    readWatch.stop();
+    final readCounters = _SqlCounters(events);
+    expect(loaded, hasLength(chunkCount));
+
+    final checksum = AiVectorIndexStore.computeManifestChecksum(
+      generation: probeGeneration,
+      vectors: records,
+    );
+
+    events.clear();
+    final markWatch = Stopwatch()..start();
+    await store.markValidating(
+      probeGeneration.generationId,
+      expectedVectorCount: records.length,
+      expectedManifestChecksum: checksum,
+    );
+    markWatch.stop();
+    final markCounters = _SqlCounters(events);
+
+    events.clear();
+    final activateWatch = Stopwatch()..start();
+    await store.activateGeneration(
+      probeGeneration.generationId,
+      expectedActiveGenerationId: null,
+    );
+    activateWatch.stop();
+    final activateCounters = _SqlCounters(events);
+
+    events.clear();
+    final snapshotWatch = Stopwatch()..start();
+    final snapshot = await store.loadActiveSnapshot();
+    snapshotWatch.stop();
+    final snapshotCounters = _SqlCounters(events);
+    expect(snapshot?.vectors, hasLength(chunkCount));
+
+    // ignore: avoid_print
+    print('PERF store add_one_by_one_ms=${addOneWatch.elapsedMilliseconds} '
+        'transactions=${addOneCounters.transactionCount} '
+        'inserts=${addOneCounters.vectorInsertCount}');
+    // ignore: avoid_print
+    print('PERF store load_generation_vectors_ms=${readWatch.elapsedMilliseconds} '
+        'rows_read=${readCounters.vectorRowsRead}');
+    // ignore: avoid_print
+    print('PERF store mark_validating_ms=${markWatch.elapsedMilliseconds} '
+        'rows_read=${markCounters.vectorRowsRead}');
+    // ignore: avoid_print
+    print('PERF store activate_ms=${activateWatch.elapsedMilliseconds} '
+        'rows_read=${activateCounters.vectorRowsRead}');
+    // ignore: avoid_print
+    print('PERF store load_active_snapshot_ms=${snapshotWatch.elapsedMilliseconds} '
+        'rows_read=${snapshotCounters.vectorRowsRead}');
+  });
+}
