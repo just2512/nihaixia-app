@@ -185,21 +185,38 @@ class _SolarTermSectionScreenState extends State<SolarTermSectionScreen> {
             ),
             const SizedBox(height: 6),
             if (info.approxDate.isNotEmpty)
-              Row(
+              Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Icon(Icons.calendar_today_outlined,
-                      size: 14, color: cs.onSurfaceVariant),
-                  const SizedBox(width: 4),
-                  Text('约 ${info.approxDate}',
-                      style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-                  if (info.solarLongitude > 0) ...[
-                    const SizedBox(width: 12),
-                    Icon(Icons.wb_sunny_outlined,
-                        size: 14, color: cs.onSurfaceVariant),
-                    const SizedBox(width: 4),
-                    Text('太阳黄经 ${info.solarLongitude}°',
-                        style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-                  ],
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.calendar_today_outlined,
+                          size: 14, color: cs.onSurfaceVariant),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text('约 ${info.approxDate}',
+                            style: TextStyle(
+                                fontSize: 12, color: cs.onSurfaceVariant)),
+                      ),
+                    ],
+                  ),
+                  if (info.solarLongitude > 0)
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.wb_sunny_outlined,
+                            size: 14, color: cs.onSurfaceVariant),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text('太阳黄经 ${info.solarLongitude}°',
+                              style: TextStyle(
+                                  fontSize: 12, color: cs.onSurfaceVariant)),
+                        ),
+                      ],
+                    ),
                 ],
               ),
             const SizedBox(height: 8),
@@ -305,13 +322,20 @@ class _TermCardState extends State<_TermCard> {
                   ),
                   const SizedBox(height: 6),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.menu_book_outlined,
-                          size: 14, color: cs.onSurfaceVariant),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(Icons.menu_book_outlined,
+                            size: 14, color: cs.onSurfaceVariant),
+                      ),
                       const SizedBox(width: 4),
-                      Text(
-                        _expanded ? '收起详情' : '查看倪师解析·起居·食疗',
-                        style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                      Expanded(
+                        child: Text(
+                          _expanded ? '收起详情' : '查看倪师解析·起居·食疗',
+                          style:
+                              TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                        ),
                       ),
                     ],
                   ),

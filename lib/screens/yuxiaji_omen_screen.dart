@@ -100,17 +100,26 @@ class _YuxiajiOmenScreenState extends State<YuxiajiOmenScreen> {
           _buildDisclaimer(cs),
           const SizedBox(height: 12),
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.schedule, size: 18, color: cs.primary),
-              const SizedBox(width: 8),
-              const Text(
-                '十二时辰身兆占',
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(Icons.schedule, size: 18, color: cs.primary),
               ),
-              const Spacer(),
-              Text(
-                '当前 ${shiChenLabel(_hourIndex)}',
-                style: TextStyle(fontSize: 12, color: cs.primary),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  '十二时辰身兆占',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  '当前 ${shiChenLabel(_hourIndex)}',
+                  textAlign: TextAlign.end,
+                  style: TextStyle(fontSize: 12, color: cs.primary),
+                ),
               ),
             ],
           ),
@@ -174,8 +183,10 @@ class _YuxiajiOmenScreenState extends State<YuxiajiOmenScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
+                  flex: 3,
                   child: Text(
                     omen.name,
                     style: const TextStyle(
@@ -184,9 +195,14 @@ class _YuxiajiOmenScreenState extends State<YuxiajiOmenScreen> {
                     ),
                   ),
                 ),
-                Text(
-                  omen.target,
-                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                const SizedBox(width: 8),
+                Flexible(
+                  flex: 2,
+                  child: Text(
+                    omen.target,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                  ),
                 ),
               ],
             ),
@@ -232,8 +248,8 @@ class _YuxiajiOmenScreenState extends State<YuxiajiOmenScreen> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          SizedBox(
-                            width: 118,
+                          Expanded(
+                            flex: 2,
                             child: Text(
                               shiChenLabel(i),
                               style: TextStyle(
@@ -244,7 +260,9 @@ class _YuxiajiOmenScreenState extends State<YuxiajiOmenScreen> {
                               ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Expanded(
+                            flex: 3,
                             child: Text(
                               omen.duanByHour[i],
                               style: TextStyle(
