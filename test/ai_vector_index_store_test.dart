@@ -439,6 +439,99 @@ void main() {
     },
   );
 
+  test('a BUILDING generation cannot activate directly', () async {
+    final active = _buildingGeneration(id: 'generation-active');
+    await _stageAndActivate(active, store, 'active-chunk');
+
+    final building = _buildingGeneration(id: 'generation-building');
+    await store.createGeneration(building);
+    await store.addVectors(
+      generationId: building.generationId,
+      vectors: [_vector('building-chunk', [0.6, 0.8])],
+    );
+
+    await expectLater(
+      store.activateGeneration(
+        building.generationId,
+        expectedActiveGenerationId: active.generationId,
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_GENERATION_NOT_VALIDATING',
+        ),
+      ),
+    );
+
+    expect(
+      (await store.getGeneration(building.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.building,
+    );
+    expect(
+      (await store.getGeneration(active.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.active,
+    );
+    expect(
+      (await store.loadActiveSnapshot())?.generation.generationId,
+      active.generationId,
+    );
+  });
+
+  test(
+    'a sealed VALIDATING generation with missing stored vectors cannot activate and keeps the prior ACTIVE',
+    () async {
+      final active = _buildingGeneration(id: 'generation-active');
+      await _stageAndActivate(active, store, 'active-chunk');
+
+      final candidate = _buildingGeneration(id: 'generation-candidate');
+      await store.createGeneration(candidate);
+      await store.addVectors(
+        generationId: candidate.generationId,
+        vectors: [_vector('candidate-chunk', [0.6, 0.8])],
+      );
+      await _markValidating(
+        candidate,
+        store,
+        expectedVectors: [_vector('candidate-chunk', [0.6, 0.8])],
+      );
+
+      final db = await DatabaseHelper.instance.database;
+      final deleted = await db.delete(
+        'ai_embedding_vectors',
+        where: 'generation_id = ?',
+        whereArgs: [candidate.generationId],
+      );
+      expect(deleted, 1);
+
+      await expectLater(
+        store.activateGeneration(
+          candidate.generationId,
+          expectedActiveGenerationId: active.generationId,
+        ),
+        throwsA(
+          isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'AI_EMBEDDING_GENERATION_VECTOR_COUNT_MISMATCH',
+          ),
+        ),
+      );
+
+      expect(
+        (await store.getGeneration(candidate.generationId))?.status,
+        AiEmbeddingIndexGenerationStatus.validating,
+      );
+      expect(
+        (await store.getGeneration(active.generationId))?.status,
+        AiEmbeddingIndexGenerationStatus.active,
+      );
+      final snapshot = await store.loadActiveSnapshot();
+      expect(snapshot?.generation.generationId, active.generationId);
+      expect(snapshot?.vectors.single.chunkId, 'active-chunk');
+    },
+  );
+
   test('only failed or retired generations can be deleted', () async {
     final active = _buildingGeneration(id: 'generation-active');
     await _stageAndActivate(active, store, 'active-chunk');
