@@ -1119,6 +1119,54 @@ internal object LocalAiConversationEphemeralContextPolicy {
     ): Boolean = conversationContainsEphemeralContext
 }
 
+/** Source conversation used to branch one structured request. */
+internal enum class LocalAiRequestConversationSource {
+    /** Fixed system-instruction preface, prefilled once per Engine. */
+    PREFACE_CLONE,
+
+    /** Clean committed-history conversation of the current turn. */
+    CLEAN_CLONE
+}
+
+/**
+ * Selects how a structured request obtains its isolated Native Conversation.
+ *
+ * LiteRT-LM 0.20.x can prefill only the fixed preface once
+ * (`ConversationConfig.prefillPrefaceOnInit`) and branch a conversation with
+ * `Conversation.clone()`. The clone owns an isolated KV cache, so request
+ * payloads (RAG, session memory, raw structured JSON) never contaminate the
+ * clean base conversation. History turns can only be injected through
+ * `ConversationConfig.initialMessages` at creation time, therefore the
+ * prefilled preface clone is valid only for a first turn whose rendered system
+ * instruction is exactly the base instruction. Every later turn must clone the
+ * clean conversation built from the committed history. Any clone failure falls
+ * back to the pre-clone direct path (send on the clean conversation, then
+ * rebuild from history before exposing the pending reply).
+ */
+internal object LocalAiConversationRequestPolicy {
+    fun source(
+        snapshot: LocalAiConversationHistorySnapshot,
+        renderedSystemInstruction: String,
+        baseSystemInstruction: String
+    ): LocalAiRequestConversationSource =
+        if (snapshot.turns.isEmpty() &&
+            snapshot.omittedTurnCount == 0 &&
+            renderedSystemInstruction == baseSystemInstruction
+        ) {
+            LocalAiRequestConversationSource.PREFACE_CLONE
+        } else {
+            LocalAiRequestConversationSource.CLEAN_CLONE
+        }
+
+    /** A clone leaves the clean base untouched; only a direct send needs cleanup. */
+    fun requiresPostSendRebuild(sentOnClonedRequestConversation: Boolean): Boolean =
+        !sentOnClonedRequestConversation
+
+    /** A direct send pollutes the live base KV cache until it is rebuilt. */
+    fun marksBaseConversationEphemeral(sentOnClonedRequestConversation: Boolean): Boolean =
+        !sentOnClonedRequestConversation
+}
+
 /**
  * Binds the one in-memory LiteRT-LM Conversation to exactly one persisted
  * assistant conversation. Switching IDs must clear all native transcript and

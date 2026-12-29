@@ -96,6 +96,11 @@ class MainActivity : FlutterActivity() {
     // The active KV cache may contain request-scoped RAG, session memory or
     // multimodal payloads that are intentionally absent from the clean replay transcript.
     private var conversationContainsEphemeralContext = false
+    // LiteRT-LM 0.20.1 fixed-preface conversation: systemInstruction is prefilled
+    // once per Engine and every first-turn request sends on a clone of it.
+    private var prefaceConversation: Conversation? = null
+    private var prefaceConversationEngine: Engine? = null
+    private var prefaceConversationSystemInstruction: String? = null
     private val conversationHasSuccessfulTurn: Boolean
         get() = conversationHistory.hasSuccessfulTurn()
 
@@ -940,6 +945,12 @@ class MainActivity : FlutterActivity() {
         modelContextLimitObservation = LocalAiModelContextLimitObservationPolicy.unknown()
         activeBackend = "not_loaded"
         try {
+            releasePrefaceConversation()
+        } catch (_: Throwable) {
+            // Best-effort: primary integrity error takes precedence, even if
+            // native close throws an Error (e.g. UnsatisfiedLinkError).
+        }
+        try {
             ConversationResourceReleasePolicy.closeBoth(
                 closeConversation = { conversation?.close() },
                 closeEngine = { engine?.close() }
@@ -1048,18 +1059,31 @@ class MainActivity : FlutterActivity() {
         conversationTokenObservation = LocalAiConversationTokenObservationPolicy.unknown()
         modelContextLimitObservation = LocalAiModelContextLimitObservationPolicy.unknown()
         activeBackend = "not_loaded"
+        var releaseFailure: Throwable? = null
+        try {
+            releasePrefaceConversation()
+        } catch (error: Throwable) {
+            releaseFailure = error
+        }
         try {
             ConversationResourceReleasePolicy.closeBoth(
                 closeConversation = { conversation?.close() },
                 closeEngine = { engine?.close() }
             )
         } catch (error: Throwable) {
+            if (releaseFailure == null) {
+                releaseFailure = error
+            } else {
+                releaseFailure.addSuppressed(error)
+            }
+        }
+        if (releaseFailure != null) {
             // Never initialize a second Engine while release of the previous
             // Native runtime is uncertain. Require a process restart instead.
-            LocalAiProcessExecutor.health.markReleaseFailure(error)
+            LocalAiProcessExecutor.health.markReleaseFailure(releaseFailure)
             throw IllegalStateException(
                 "旧推理后端未能安全释放。为避免 Native 资源冲突，请强制停止 App 进程后重新打开。",
-                error
+                releaseFailure
             )
         }
     }
@@ -1552,6 +1576,116 @@ class MainActivity : FlutterActivity() {
     }
 
     /**
+     * Closes the engine-scoped fixed-preface conversation. Always called before
+     * the owning Engine is closed; the cache never outlives its Engine.
+     */
+    private fun releasePrefaceConversation() {
+        val preface = prefaceConversation
+        prefaceConversation = null
+        prefaceConversationEngine = null
+        prefaceConversationSystemInstruction = null
+        preface?.close()
+    }
+
+    private fun ensurePrefaceConversation(
+        engine: Engine,
+        renderedSystemInstruction: String,
+        systemTokens: Int?
+    ): Conversation {
+        val existing = prefaceConversation
+        if (existing != null &&
+            prefaceConversationEngine === engine &&
+            prefaceConversationSystemInstruction == renderedSystemInstruction
+        ) {
+            LocalAiBenchmarkRuntime.log(
+                "preface_prefill",
+                "reused" to true,
+                "systemTokens" to systemTokens,
+                "durationMs" to 0
+            )
+            return existing
+        }
+        if (existing != null) {
+            prefaceConversation = null
+            prefaceConversationEngine = null
+            prefaceConversationSystemInstruction = null
+            try {
+                existing.close()
+            } catch (error: Exception) {
+                throw IllegalStateException("旧固定前缀会话未能安全释放", error)
+            }
+        }
+        val prefillStarted = System.nanoTime()
+        val created = engine.createConversation(
+            ConversationConfig(
+                systemInstruction = Contents.of(renderedSystemInstruction),
+                prefillPrefaceOnInit = true,
+                enableResponseFormat = true
+            )
+        )
+        prefaceConversation = created
+        prefaceConversationEngine = engine
+        prefaceConversationSystemInstruction = renderedSystemInstruction
+        LocalAiBenchmarkRuntime.log(
+            "preface_prefill",
+            "reused" to false,
+            "systemTokens" to systemTokens,
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(prefillStarted)
+        )
+        return created
+    }
+
+    /**
+     * Creates the isolated request conversation for one structured send.
+     *
+     * Returns the conversation to send on plus whether it is a clone of the
+     * clean base. Clone failure fails closed to the pre-clone direct path
+     * (send on [aiConversation], rebuild from history after the send).
+     */
+    private fun createRequestConversationForSend(
+        renderedSystemInstruction: String,
+        historySnapshot: LocalAiConversationHistorySnapshot,
+        systemTokens: Int?
+    ): Pair<Conversation, Boolean> {
+        val engine = aiEngine ?: throw IllegalStateException("本地模型引擎不可用")
+        val base = aiConversation ?: throw IllegalStateException("本地模型会话不可用")
+        val source = LocalAiConversationRequestPolicy.source(
+            historySnapshot,
+            renderedSystemInstruction,
+            systemInstruction
+        )
+        val sourceLabel = when (source) {
+            LocalAiRequestConversationSource.PREFACE_CLONE -> "preface"
+            LocalAiRequestConversationSource.CLEAN_CLONE -> "clean"
+        }
+        val cloneStarted = System.nanoTime()
+        return try {
+            val sourceConversation = when (source) {
+                LocalAiRequestConversationSource.PREFACE_CLONE ->
+                    ensurePrefaceConversation(engine, renderedSystemInstruction, systemTokens)
+                LocalAiRequestConversationSource.CLEAN_CLONE -> base
+            }
+            val cloned = sourceConversation.clone()
+            LocalAiBenchmarkRuntime.log(
+                "conversation_clone",
+                "source" to sourceLabel,
+                "ok" to true,
+                "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(cloneStarted)
+            )
+            cloned to true
+        } catch (error: Exception) {
+            LocalAiBenchmarkRuntime.log(
+                "conversation_clone",
+                "source" to sourceLabel,
+                "ok" to false,
+                "error" to error.javaClass.simpleName,
+                "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(cloneStarted)
+            )
+            base to false
+        }
+    }
+
+    /**
      * Drop request-scoped context from the live LiteRT-LM KV cache before the
      * next request. The bounded transcript retains only the clean completed
      * user/assistant turn, not RAG, session snapshots or attachment payloads.
@@ -1649,6 +1783,7 @@ class MainActivity : FlutterActivity() {
         requiredContext: Boolean = false,
         allowActionProposal: Boolean = false
     ): Map<String, Any> {
+        val turnStarted = System.nanoTime()
         ensureActiveConversation(conversationId)
         refreshConversationBeforeNextTurnIfNeeded()
         check(!pendingTurnHolder.hasPendingTurn()) {
@@ -1691,17 +1826,39 @@ class MainActivity : FlutterActivity() {
         )
         val before = conversationHistory.snapshot()
         // Generate the structured envelope without committing it to the completed
-        // transcript. The old KV conversation is immediately replaced below.
-        // This structured request is ephemeral in the live KV cache. Mark
-        // before inference so a failed first-turn retry is also cleaned later.
+        // transcript. Send on an isolated clone so the clean committed-history
+        // conversation never holds the raw JSON envelope. If cloning is
+        // unavailable, fail closed to sending on the clean conversation and
+        // rebuilding it after the send.
+        val renderedSystemInstruction = LocalAiConversationHistoryPolicy.systemInstruction(
+            systemInstruction,
+            before
+        )
+        val (initialRequestConversation, requestCloneCreated) =
+            createRequestConversationForSend(
+                renderedSystemInstruction = renderedSystemInstruction,
+                historySnapshot = before,
+                systemTokens = prepared.budget?.systemInstructionTokens
+            )
+        var requestClone: Conversation? =
+            if (requestCloneCreated) initialRequestConversation else null
+        var sentOnClonedConversation = false
+        fun releaseRequestClone() {
+            val clone = requestClone ?: return
+            requestClone = null
+            clone.close()
+        }
         conversationContainsEphemeralContext = true
         val nativeSendStarted = System.nanoTime()
         val rawReply = try {
             sendWithFirstTurnGpuFallback(
                 userMessageText = text,
                 commitToHistory = false,
-                preserveRawReply = true
+                preserveRawReply = true,
+                initialConversation = initialRequestConversation,
+                releaseInitialConversation = { releaseRequestClone() }
             ) { conversation ->
+                sentOnClonedConversation = conversation === requestClone
                 val sendStarted = System.nanoTime()
                 val rawReply = conversation.sendMessage(
                     prepared.modelInput,
@@ -1752,6 +1909,16 @@ class MainActivity : FlutterActivity() {
             }
         } catch (error: Exception) {
             conversationContainsEphemeralContext = true
+            try {
+                releaseRequestClone()
+            } catch (releaseError: Exception) {
+                error.addSuppressed(releaseError)
+                try {
+                    releaseRuntimePreservingConversationState()
+                } catch (cleanupError: Exception) {
+                    error.addSuppressed(cleanupError)
+                }
+            }
             throw error
         }
         LocalAiBenchmarkRuntime.log(
@@ -1763,10 +1930,41 @@ class MainActivity : FlutterActivity() {
         check(conversationHistory.snapshot() == before) {
             "REASONING_PENDING_MUTATED_COMPLETED_HISTORY"
         }
-        // LiteRT-LM's live KV cache contains the raw JSON after generation.
-        // Rebuild it from the old successful transcript before exposing the
-        // pending response to Dart, so the raw envelope cannot leak into turn N+1.
-        recreateCurrentConversationFromHistory("post_send_cleanup")
+        val cleanupStarted = System.nanoTime()
+        val requiresPostSendRebuild =
+            LocalAiConversationRequestPolicy.requiresPostSendRebuild(sentOnClonedConversation)
+        if (requiresPostSendRebuild) {
+            // LiteRT-LM's live KV cache contains the raw JSON after a direct
+            // send. Rebuild it from the old successful transcript before
+            // exposing the pending response to Dart.
+            recreateCurrentConversationFromHistory("post_send_cleanup")
+        } else {
+            // The clone owned the raw JSON; closing it leaves the clean base
+            // conversation (committed history only) untouched.
+            try {
+                releaseRequestClone()
+            } catch (error: Exception) {
+                try {
+                    releaseRuntimePreservingConversationState()
+                } catch (releaseError: Exception) {
+                    error.addSuppressed(releaseError)
+                }
+                throw IllegalStateException("临时 Native 会话未能安全释放；当前运行时已释放", error)
+            }
+            if (!LocalAiConversationRequestPolicy.marksBaseConversationEphemeral(
+                    sentOnClonedConversation
+                )
+            ) {
+                conversationContainsEphemeralContext = false
+            }
+            aiConversation?.let { observeConversationTokenCount(it) }
+        }
+        LocalAiBenchmarkRuntime.log(
+            "post_send_cleanup",
+            "requestId" to requestId,
+            "mode" to (if (requiresPostSendRebuild) "rebuild" else "clone"),
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(cleanupStarted)
+        )
         pendingTurnHolder.setPendingTurn(
             LocalAiReasoningTurnPolicy.createPendingTurn(
                 requestId = requestId,
@@ -1774,6 +1972,12 @@ class MainActivity : FlutterActivity() {
                 userText = text,
                 previousHistory = before
             )
+        )
+        LocalAiBenchmarkRuntime.log(
+            "reasoning_turn_wall",
+            "requestId" to requestId,
+            "attachment" to false,
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(turnStarted)
         )
         return mapOf(
             "request_id" to requestId,
@@ -1793,6 +1997,7 @@ class MainActivity : FlutterActivity() {
         reasoningContext: String,
         allowActionProposal: Boolean = false
     ): Map<String, Any> {
+        val turnStarted = System.nanoTime()
         ensureActiveConversation(conversationId)
         refreshConversationBeforeNextTurnIfNeeded()
         check(!pendingTurnHolder.hasPendingTurn()) {
@@ -1846,14 +2051,35 @@ class MainActivity : FlutterActivity() {
         )
         val attachmentLabel = "照片"
         val historyUserText = "【此前发送过" + attachmentLabel + "附件】\n" + text
+        val renderedSystemInstruction = LocalAiConversationHistoryPolicy.systemInstruction(
+            systemInstruction,
+            before
+        )
+        val (initialRequestConversation, requestCloneCreated) =
+            createRequestConversationForSend(
+                renderedSystemInstruction = renderedSystemInstruction,
+                historySnapshot = before,
+                systemTokens = prepared.budget?.systemInstructionTokens
+            )
+        var requestClone: Conversation? =
+            if (requestCloneCreated) initialRequestConversation else null
+        var sentOnClonedConversation = false
+        fun releaseRequestClone() {
+            val clone = requestClone ?: return
+            requestClone = null
+            clone.close()
+        }
         conversationContainsEphemeralContext = true
         val nativeSendStarted = System.nanoTime()
         val rawReply = try {
             sendWithFirstTurnGpuFallback(
                 userMessageText = historyUserText,
                 commitToHistory = false,
-                preserveRawReply = true
+                preserveRawReply = true,
+                initialConversation = initialRequestConversation,
+                releaseInitialConversation = { releaseRequestClone() }
             ) { conversation ->
+                sentOnClonedConversation = conversation === requestClone
                 val sendStarted = System.nanoTime()
                 val rawReply = conversation.sendMessage(
                     contents,
@@ -1876,6 +2102,16 @@ class MainActivity : FlutterActivity() {
             }
         } catch (error: Exception) {
             conversationContainsEphemeralContext = true
+            try {
+                releaseRequestClone()
+            } catch (releaseError: Exception) {
+                error.addSuppressed(releaseError)
+                try {
+                    releaseRuntimePreservingConversationState()
+                } catch (cleanupError: Exception) {
+                    error.addSuppressed(cleanupError)
+                }
+            }
             throw error
         }
         LocalAiBenchmarkRuntime.log(
@@ -1887,8 +2123,39 @@ class MainActivity : FlutterActivity() {
         check(conversationHistory.snapshot() == before) {
             "REASONING_PENDING_MUTATED_COMPLETED_HISTORY"
         }
-        // Binary attachment bytes and the raw structured envelope never enter the replay transcript.
-        recreateCurrentConversationFromHistory("attachment_post_send_cleanup")
+        val cleanupStarted = System.nanoTime()
+        val requiresPostSendRebuild =
+            LocalAiConversationRequestPolicy.requiresPostSendRebuild(sentOnClonedConversation)
+        if (requiresPostSendRebuild) {
+            // Binary attachment bytes and the raw structured envelope never
+            // enter the replay transcript; rebuild from committed history.
+            recreateCurrentConversationFromHistory("attachment_post_send_cleanup")
+        } else {
+            try {
+                releaseRequestClone()
+            } catch (error: Exception) {
+                try {
+                    releaseRuntimePreservingConversationState()
+                } catch (releaseError: Exception) {
+                    error.addSuppressed(releaseError)
+                }
+                throw IllegalStateException("临时 Native 会话未能安全释放；当前运行时已释放", error)
+            }
+            if (!LocalAiConversationRequestPolicy.marksBaseConversationEphemeral(
+                    sentOnClonedConversation
+                )
+            ) {
+                conversationContainsEphemeralContext = false
+            }
+            aiConversation?.let { observeConversationTokenCount(it) }
+        }
+        LocalAiBenchmarkRuntime.log(
+            "post_send_cleanup",
+            "requestId" to requestId,
+            "attachment" to true,
+            "mode" to (if (requiresPostSendRebuild) "rebuild" else "clone"),
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(cleanupStarted)
+        )
         pendingTurnHolder.setPendingTurn(
             LocalAiReasoningTurnPolicy.createPendingTurn(
                 requestId = requestId,
@@ -1896,6 +2163,12 @@ class MainActivity : FlutterActivity() {
                 userText = historyUserText,
                 previousHistory = before
             )
+        )
+        LocalAiBenchmarkRuntime.log(
+            "reasoning_turn_wall",
+            "requestId" to requestId,
+            "attachment" to true,
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(turnStarted)
         )
         return mapOf(
             "request_id" to requestId,
@@ -2015,11 +2288,31 @@ class MainActivity : FlutterActivity() {
         userMessageText: String,
         commitToHistory: Boolean = true,
         preserveRawReply: Boolean = false,
+        initialConversation: Conversation? = null,
+        releaseInitialConversation: () -> Unit = {},
         send: (Conversation) -> String
     ): String {
         aiModelAccessGate.requireAccess()
-        val conversation = aiConversation
+        val conversation = initialConversation ?: aiConversation
             ?: throw IllegalStateException("本地模型尚未加载")
+
+        /** Closes a cloned request conversation before its owning runtime is released. */
+        fun releaseInitialBeforeRecovery(primaryError: Throwable) {
+            try {
+                releaseInitialConversation()
+            } catch (releaseError: Exception) {
+                releaseError.addSuppressed(primaryError)
+                try {
+                    releaseRuntimePreservingConversationState()
+                } catch (cleanupError: Exception) {
+                    releaseError.addSuppressed(cleanupError)
+                }
+                throw IllegalStateException(
+                    "临时 Native 会话未能安全释放；已停止在当前运行时上恢复",
+                    releaseError
+                )
+            }
+        }
 
         fun commitSuccessfulTurn(
             reply: String,
@@ -2040,6 +2333,7 @@ class MainActivity : FlutterActivity() {
         }
 
         fun restorePreviousSuccessfulTranscript(originalError: Exception) {
+            releaseInitialBeforeRecovery(originalError)
             try {
                 recreateCpuEngineForRecovery(originalError)
             } catch (recoveryError: Exception) {
@@ -2064,6 +2358,7 @@ class MainActivity : FlutterActivity() {
                     error
                 )
             ) {
+                releaseInitialBeforeRecovery(error)
                 recreateCpuEngineForRecovery(error)
                 val cpuConversation = aiConversation
                     ?: throw IllegalStateException("CPU 回退后没有创建有效会话")
@@ -2080,6 +2375,7 @@ class MainActivity : FlutterActivity() {
             } else {
                 // Multi-turn execution state is unknown after a Native failure. Restore
                 // only completed turns; never replay the in-flight request automatically.
+                releaseInitialBeforeRecovery(error)
                 try {
                     recreateCpuEngineForRecovery(error)
                 } catch (recoveryError: Exception) {
@@ -2103,6 +2399,7 @@ class MainActivity : FlutterActivity() {
                 // A generated-but-invalid turn is safe to retry once because this
                 // method performs language generation only; deterministic tools
                 // execute through a separate App-owned capability path.
+                releaseInitialBeforeRecovery(qualityError)
                 recreateCpuEngineForRecovery(qualityError)
                 val cpuConversation = aiConversation
                     ?: throw IllegalStateException("GPU 输出被拒绝后，CPU 恢复没有创建有效会话")
@@ -2203,9 +2500,18 @@ class MainActivity : FlutterActivity() {
 
         var releaseFailure: Exception? = null
         try {
-            previousConversation?.close()
+            releasePrefaceConversation()
         } catch (error: Exception) {
             releaseFailure = error
+        }
+        try {
+            previousConversation?.close()
+        } catch (error: Exception) {
+            if (releaseFailure == null) {
+                releaseFailure = error
+            } else {
+                releaseFailure.addSuppressed(error)
+            }
         }
         try {
             previousEngine?.close()
@@ -2776,7 +3082,10 @@ class MainActivity : FlutterActivity() {
                         createConversationWithHistory(engine)
                     }
                 },
-                closeEngine = { engine.close() },
+                closeEngine = {
+                    releasePrefaceConversation()
+                    engine.close()
+                },
                 onEngineReleaseFailure = { releaseError ->
                     LocalAiProcessExecutor.health.markReleaseFailure(releaseError)
                 }
@@ -2827,6 +3136,12 @@ class MainActivity : FlutterActivity() {
         userReportedInputsTruncated = false
         conversationHistory.clear()
         activeBackend = "not_loaded"
+        var releaseFailure: Throwable? = null
+        try {
+            releasePrefaceConversation()
+        } catch (error: Throwable) {
+            releaseFailure = error
+        }
         try {
             LocalAiModelResourceReleasePolicy.closeAll(
                 closeConversation = { conversation?.close() },
@@ -2834,8 +3149,15 @@ class MainActivity : FlutterActivity() {
                 closeEmbeddingEngine = { embeddingRuntime?.close() }
             )
         } catch (error: Throwable) {
-            LocalAiProcessExecutor.health.markReleaseFailure(error)
-            throw error
+            if (releaseFailure == null) {
+                releaseFailure = error
+            } else {
+                releaseFailure.addSuppressed(error)
+            }
+        }
+        if (releaseFailure != null) {
+            LocalAiProcessExecutor.health.markReleaseFailure(releaseFailure)
+            throw releaseFailure
         }
         return modelStatus()
     }
