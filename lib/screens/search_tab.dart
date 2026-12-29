@@ -284,98 +284,125 @@ class _SearchTabState extends State<SearchTab> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Column(
-      children: [
-        // 搜索框
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: TextField(
-            controller: _searchController,
-            focusNode: _focusNode,
-            decoration: InputDecoration(
-              hintText: '搜索方剂、药物、穴位、处方...',
-              prefixIcon: const Icon(Icons.search),
-              suffixIcon: _searchController.text.isNotEmpty
-                  ? IconButton(
-                      icon: const Icon(Icons.clear),
-                      onPressed: () {
-                        _searchController.clear();
-                        _executeSearch('');
-                        _updateSuggestions('');
-                      },
-                    )
-                  : null,
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
-            ),
-            onChanged: (v) {
-              _onSearchChanged(v);
-            },
-            onSubmitted: _onSubmitted,
-          ),
-        ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 短屏/横屏或系统键盘弹出时，搜索与高级筛选区在自身区域内滚动，
+        // 保证下方结果区始终保留可用高度。
+        final maxHeaderHeight = constraints.maxHeight > 0
+            ? constraints.maxHeight * 0.55
+            : 0.0;
+        return Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeaderHeight),
+              child: SingleChildScrollView(
+                key: const ValueKey('search-header-scroll'),
+                primary: false,
+                child: Column(
+                  children: [
+                    // 搜索框
+                    Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: TextField(
+                        controller: _searchController,
+                        focusNode: _focusNode,
+                        decoration: InputDecoration(
+                          hintText: '搜索方剂、药物、穴位、处方...',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _searchController.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    _executeSearch('');
+                                    _updateSuggestions('');
+                                  },
+                                )
+                              : null,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(AppRadius.md)),
+                        ),
+                        onChanged: (v) {
+                          _onSearchChanged(v);
+                        },
+                        onSubmitted: _onSubmitted,
+                      ),
+                    ),
 
-        // 高级筛选开关
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            children: [
-              FilterChip(
-                label: Text('高级筛选${_activeFilterCount > 0 ? ' ($_activeFilterCount)' : ''}'),
-                selected: _showFilters,
-                onSelected: (v) => setState(() => _showFilters = v),
-                avatar: _activeFilterCount > 0
-                    ? Badge(
-                        label: Text('$_activeFilterCount',
-                            style: const TextStyle(fontSize: AppType.micro)),
-                        child: const Icon(Icons.tune, size: 18),
-                      )
-                    : null,
-              ),
-              if (_activeFilterCount > 0) ...[
-                const SizedBox(width: 8),
-                TextButton(
-                  onPressed: _clearFilters,
-                  child: const Text('清除筛选'),
+                    // 高级筛选开关（大字体下自动换行，避免横向溢出）
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          FilterChip(
+                            label: Text(
+                                '高级筛选${_activeFilterCount > 0 ? ' ($_activeFilterCount)' : ''}'),
+                            selected: _showFilters,
+                            onSelected: (v) => setState(() => _showFilters = v),
+                            avatar: _activeFilterCount > 0
+                                ? Badge(
+                                    label: Text('$_activeFilterCount',
+                                        style: const TextStyle(
+                                            fontSize: AppType.micro)),
+                                    child: const Icon(Icons.tune, size: 18),
+                                  )
+                                : null,
+                          ),
+                          if (_activeFilterCount > 0)
+                            TextButton(
+                              onPressed: _clearFilters,
+                              child: const Text('清除筛选'),
+                            ),
+                        ],
+                      ),
+                    ),
+
+                    // 筛选面板
+                    if (_showFilters) _buildFilterPanel(cs),
+
+                    // 结果计数
+                    if (_currentQuery.isNotEmpty &&
+                        (_results.totalCount > 0 || _classicResults.total > 0))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 4),
+                        child: Text(
+                          '共 ${_results.totalCount + _classicResults.total} 条结果'
+                              '${_results.formulas.isNotEmpty ? " · 方剂 ${_results.formulas.length}" : ""}'
+                              '${_results.herbs.isNotEmpty ? " · 本草 ${_results.herbs.length}" : ""}'
+                              '${_results.acupunctureEntries.isNotEmpty ? " · 穴位处方 ${_results.acupunctureEntries.length}" : ""}'
+                              '${_results.penetrationEntries.isNotEmpty ? " · 透穴 ${_results.penetrationEntries.length}" : ""}'
+                              '${_results.acupointDetails.isNotEmpty ? " · 穴位 ${_results.acupointDetails.length}" : ""}'
+                              '${_classicResults.total > 0 ? " · 经典 ${_classicResults.total}" : ""}',
+                          style: TextStyle(
+                              fontSize: AppType.caption,
+                              color: cs.onSurfaceVariant),
+                        ),
+                      ),
+
+                    // 经典索引首次解压中
+                    if (_classicLoading)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 12),
+                        child: LinearProgressIndicator(minHeight: 2),
+                      ),
+
+                    // 联想建议
+                    if (_suggestions.isNotEmpty && _currentQuery.isNotEmpty)
+                      _buildSuggestions(),
+                  ],
                 ),
-              ],
-            ],
-          ),
-        ),
-
-        // 筛选面板
-        if (_showFilters) _buildFilterPanel(cs),
-
-        // 结果计数
-        if (_currentQuery.isNotEmpty &&
-            (_results.totalCount > 0 || _classicResults.total > 0))
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: Text(
-              '共 ${_results.totalCount + _classicResults.total} 条结果'
-                  '${_results.formulas.isNotEmpty ? " · 方剂 ${_results.formulas.length}" : ""}'
-                  '${_results.herbs.isNotEmpty ? " · 本草 ${_results.herbs.length}" : ""}'
-                  '${_results.acupunctureEntries.isNotEmpty ? " · 穴位处方 ${_results.acupunctureEntries.length}" : ""}'
-                  '${_results.penetrationEntries.isNotEmpty ? " · 透穴 ${_results.penetrationEntries.length}" : ""}'
-                  '${_results.acupointDetails.isNotEmpty ? " · 穴位 ${_results.acupointDetails.length}" : ""}'
-                  '${_classicResults.total > 0 ? " · 经典 ${_classicResults.total}" : ""}',
-              style: TextStyle(fontSize: AppType.caption, color: cs.onSurfaceVariant),
+              ),
             ),
-          ),
 
-        // 经典索引首次解压中
-        if (_classicLoading)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 12),
-            child: LinearProgressIndicator(minHeight: 2),
-          ),
-
-        // 联想建议
-        if (_suggestions.isNotEmpty && _currentQuery.isNotEmpty)
-          _buildSuggestions(),
-
-        // 主内容区域
-        Expanded(child: _buildBody()),
-      ],
+            // 主内容区域
+            Expanded(child: _buildBody()),
+          ],
+        );
+      },
     );
   }
 
@@ -447,24 +474,21 @@ class _SearchTabState extends State<SearchTab> {
                       if (_currentQuery.isNotEmpty) _results = _performSearch(_currentQuery);
                     }), scrollable: true),
             const SizedBox(height: 4),
-            SizedBox(
-              height: 40,
-              child: TextField(
-                controller: _formulaIndicationController,
-                decoration: InputDecoration(
-                  hintText: '主治症状关键词...',
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                  prefixIcon: const Icon(Icons.search, size: 18),
-                ),
-                onChanged: (v) {
-                  _formulaIndicationQuery = v;
-                  if (_currentQuery.isNotEmpty) {
-                    setState(() => _results = _performSearch(_currentQuery));
-                  }
-                },
+            TextField(
+              controller: _formulaIndicationController,
+              decoration: InputDecoration(
+                hintText: '主治症状关键词...',
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+                prefixIcon: const Icon(Icons.search, size: 18),
               ),
+              onChanged: (v) {
+                _formulaIndicationQuery = v;
+                if (_currentQuery.isNotEmpty) {
+                  setState(() => _results = _performSearch(_currentQuery));
+                }
+              },
             ),
           ],
         ],
@@ -474,60 +498,56 @@ class _SearchTabState extends State<SearchTab> {
 
   Widget _buildChipRow(String label, List<String> options, String selected,
       ValueChanged<String> onSelected, {bool scrollable = false}) {
-    return SizedBox(
-      height: 36,
-      child: Row(
-        children: [
-          Text('$label:', style: TextStyle(fontSize: AppType.caption, color: context.colors.onSurfaceVariant)),
-          const SizedBox(width: 4),
-          Expanded(
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              itemCount: options.length,
-              itemBuilder: (context, index) {
-                final opt = options[index];
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: ChoiceChip(
-                    label: Text(opt, style: const TextStyle(fontSize: AppType.micro)),
-                    selected: selected == opt,
-                    onSelected: (_) => onSelected(opt),
-                    visualDensity: VisualDensity.compact,
+    return Row(
+      children: [
+        Text('$label:', style: TextStyle(fontSize: AppType.caption, color: context.colors.onSurfaceVariant)),
+        const SizedBox(width: 4),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final opt in options)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: ChoiceChip(
+                      label: Text(opt, style: const TextStyle(fontSize: AppType.micro)),
+                      selected: selected == opt,
+                      onSelected: (_) => onSelected(opt),
+                      visualDensity: VisualDensity.compact,
+                    ),
                   ),
-                );
-              },
+              ],
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   // ── 联想建议 ──
   Widget _buildSuggestions() {
-    return SizedBox(
-      height: 40,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        itemCount: _suggestions.length,
-        itemBuilder: (context, index) {
-          final s = _suggestions[index];
-          return Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: ActionChip(
-              label: Text(s, style: const TextStyle(fontSize: AppType.caption)),
-              onPressed: () {
-                _searchController.text = s;
-                _searchController.selection = TextSelection.fromPosition(
-                  TextPosition(offset: s.length),
-                );
-                _executeSearch(s);
-                _onSubmitted(s);
-              },
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        children: [
+          for (final s in _suggestions)
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: ActionChip(
+                label: Text(s, style: const TextStyle(fontSize: AppType.caption)),
+                onPressed: () {
+                  _searchController.text = s;
+                  _searchController.selection = TextSelection.fromPosition(
+                    TextPosition(offset: s.length),
+                  );
+                  _executeSearch(s);
+                  _onSubmitted(s);
+                },
+              ),
             ),
-          );
-        },
+        ],
       ),
     );
   }

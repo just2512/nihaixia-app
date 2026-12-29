@@ -751,18 +751,22 @@ class _HerbTabState extends State<_HerbTab> {
   Widget _buildHerbPreviewPlaceholder(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.eco_outlined, size: 40, color: scheme.onSurfaceVariant),
-          const SizedBox(height: 12),
-          Text('选择一味本草', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text(
-            '在左侧筛选并选择条目，右侧显示内容摘要',
-            style: TextStyle(color: scheme.onSurfaceVariant),
-          ),
-        ],
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.eco_outlined, size: 40, color: scheme.onSurfaceVariant),
+            const SizedBox(height: 12),
+            Text('选择一味本草', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              '在左侧筛选并选择条目，右侧显示内容摘要',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -785,57 +789,88 @@ class _HerbTabState extends State<_HerbTab> {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 6,
-            children: [
-              Chip(label: Text(herb.category)),
-              Chip(label: Text('性类：${herb.natureCategory}')),
-              if (herb.flavor.isNotEmpty) Chip(label: Text('味：${herb.flavor}')),
-              if (herb.meridians.isNotEmpty)
-                Chip(label: Text('归经：${herb.meridians.join(" ")}')),
-            ],
+    final header = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            Chip(label: Text(herb.category)),
+            Chip(label: Text('性类：${herb.natureCategory}')),
+            if (herb.flavor.isNotEmpty) Chip(label: Text('味：${herb.flavor}')),
+            if (herb.meridians.isNotEmpty)
+              Chip(label: Text('归经：${herb.meridians.join(" ")}')),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Text(herb.name, style: Theme.of(context).textTheme.titleLarge),
+        const Divider(height: 24),
+      ],
+    );
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        section('主治与功效', herb.action),
+        section('性味', herb.nature),
+        section('本经原文', herb.original),
+        section('倪注', herb.niNote),
+        section('容川注', herb.rongchuan),
+        section('用量资料', herb.dosage),
+        section('禁忌资料', herb.contraindication),
+        section('临床资料', herb.clinicalNotes),
+      ],
+    );
+    final detailButton = Align(
+      alignment: Alignment.centerRight,
+      child: FilledButton.icon(
+        onPressed: () => Navigator.of(context, rootNavigator: true).push(
+          FoldAwareMaterialPageRoute(sourceContext: context,
+            builder: (_) => HerbDetailScreen(herb: herb),
           ),
-          const SizedBox(height: 8),
-          Text(herb.name, style: Theme.of(context).textTheme.titleLarge),
-          const Divider(height: 24),
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  section('主治与功效', herb.action),
-                  section('性味', herb.nature),
-                  section('本经原文', herb.original),
-                  section('倪注', herb.niNote),
-                  section('容川注', herb.rongchuan),
-                  section('用量资料', herb.dosage),
-                  section('禁忌资料', herb.contraindication),
-                  section('临床资料', herb.clinicalNotes),
-                ],
-              ),
+        ),
+        icon: const Icon(Icons.open_in_new, size: 18),
+        label: const Text('打开完整详情'),
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        // 矮窗口或超大字号时整块预览可滚动，避免固定的头部/按钮挤压溢出。
+        final compact = constraints.maxHeight < 240 * (0.8 + 0.35 * scale);
+        if (compact) {
+          return SingleChildScrollView(
+            key: const ValueKey('herb-preview-scroll'),
+            padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                header,
+                body,
+                const SizedBox(height: 12),
+                detailButton,
+              ],
             ),
-          ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton.icon(
-              onPressed: () => Navigator.of(context, rootNavigator: true).push(
-FoldAwareMaterialPageRoute(sourceContext: context, 
-                  builder: (_) => HerbDetailScreen(herb: herb),
+          );
+        }
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              header,
+              Expanded(
+                child: SingleChildScrollView(
+                  key: const ValueKey('herb-preview-body-scroll'),
+                  child: body,
                 ),
               ),
-              icon: const Icon(Icons.open_in_new, size: 18),
-              label: const Text('打开完整详情'),
-            ),
+              const SizedBox(height: 12),
+              detailButton,
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -852,7 +887,8 @@ FoldAwareMaterialPageRoute(sourceContext: context,
     final categories = HerbRepository.getCategories();
     final natures = HerbRepository.getNatureCategories();
 
-    return Column(
+    final headerControls = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         // 搜索框
         Padding(
@@ -886,47 +922,40 @@ FoldAwareMaterialPageRoute(sourceContext: context,
             }),
           ),
         ),
-        // Category filter
-        SizedBox(
-          height: 40,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            itemCount: categories.length,
-            itemBuilder: (context, index) {
-              final cat = categories[index];
-              final selected = cat == _selectedCategory;
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: FilterChip(
-                  label: Text(cat, style: const TextStyle(fontSize: AppType.caption)),
-                  selected: selected,
-                  onSelected: (_) => setState(() {
-                    _selectedCategory = cat;
-                    _selectedHerbName = null;
-                  }),
-                  visualDensity: VisualDensity.compact,
+        // Category filter（自然高度，随系统字体缩放撑开）
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              for (final cat in categories)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: FilterChip(
+                    label: Text(cat, style: const TextStyle(fontSize: AppType.caption)),
+                    selected: cat == _selectedCategory,
+                    onSelected: (_) => setState(() {
+                      _selectedCategory = cat;
+                      _selectedHerbName = null;
+                    }),
+                    visualDensity: VisualDensity.compact,
+                  ),
                 ),
-              );
-            },
+            ],
           ),
         ),
-        // Nature + Meridian filter
-        SizedBox(
-          height: 36,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            itemCount: natures.length + _meridians.length,
-            itemBuilder: (context, index) {
-              if (index < natures.length) {
-                final n = natures[index];
-                final selected = n == _selectedNature && _selectedMeridian == '全部';
-                return Padding(
+        // Nature + Meridian filter（自然高度）
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              for (final n in natures)
+                Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: ChoiceChip(
                     label: Text(n, style: const TextStyle(fontSize: AppType.caption)),
-                    selected: selected,
+                    selected: n == _selectedNature && _selectedMeridian == '全部',
                     onSelected: (_) => setState(() {
                       _selectedNature = n;
                       _selectedMeridian = '全部';
@@ -934,15 +963,13 @@ FoldAwareMaterialPageRoute(sourceContext: context,
                     }),
                     visualDensity: VisualDensity.compact,
                   ),
-                );
-              } else {
-                final m = _meridians[index - natures.length];
-                final selected = m == _selectedMeridian;
-                return Padding(
+                ),
+              for (final m in _meridians)
+                Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
                   child: ChoiceChip(
                     label: Text(m, style: const TextStyle(fontSize: AppType.caption)),
-                    selected: selected,
+                    selected: m == _selectedMeridian,
                     onSelected: (_) => setState(() {
                       _selectedMeridian = m;
                       _selectedNature = '全部';
@@ -950,9 +977,8 @@ FoldAwareMaterialPageRoute(sourceContext: context,
                     }),
                     visualDensity: VisualDensity.compact,
                   ),
-                );
-              }
-            },
+                ),
+            ],
           ),
         ),
         // Count + lecture entry
@@ -987,82 +1013,103 @@ FoldAwareMaterialPageRoute(
             ],
           ),
         ),
-        // 本草列表与详情摘要
-        Expanded(
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final useMasterDetail =
-                  constraints.maxWidth >= AdaptiveMasterDetail.compactBreakpoint;
-              return AdaptiveMasterDetail(
-                master: ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  itemCount: herbs.length,
-                  itemBuilder: (context, index) {
-                    final herb = herbs[index];
-                    final action = herb.action ?? '';
-                    final actionShort = action.length > 40
-                        ? '${action.substring(0, 40)}...'
-                        : action;
-                    return Card(
-                      margin: const EdgeInsets.symmetric(vertical: 3),
-                      child: Builder(
-                        builder: (itemContext) => ListTile(
-                        selected: useMasterDetail &&
-                            herb.name == _selectedHerbName,
-                        leading: CircleAvatar(
-                          backgroundColor:
-                              Theme.of(context).colorScheme.primaryContainer,
-                          child: Text(
-                            herb.name.substring(0, 1),
-                            style: TextStyle(
-                              color: Theme.of(context).colorScheme.primary,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        title: Row(
-                          children: [
-                            Text(
-                              herb.name,
-                              style: const TextStyle(fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(width: 6),
-                            Icon(herb.natureIcon, size: 14),
-                          ],
-                        ),
-                        subtitle: Text(
-                          '${herb.flavor.isNotEmpty ? "味${herb.flavor} " : ""}'
-                          '${herb.meridians.isNotEmpty ? "归${herb.meridians.join(" ")} " : ""}'
-                          '${herb.category}\n$actionShort',
-                          style: const TextStyle(fontSize: AppType.caption),
-                        ),
-                        isThreeLine: true,
-                        trailing: const Icon(Icons.chevron_right, size: 20),
-                        onTap: () {
-                          if (useMasterDetail) {
-                            setState(() => _selectedHerbName = herb.name);
-                          } else {
-                            Navigator.of(itemContext, rootNavigator: true).push(
-FoldAwareMaterialPageRoute(sourceContext: itemContext, 
-                                builder: (_) => HerbDetailScreen(herb: herb),
-                              ),
-                            );
-                          }
-                        },
-                      ),
-                      ),
-                    );
-                  },
-                ),
-                detail: selectedHerb == null
-                    ? _buildHerbPreviewPlaceholder(context)
-                    : _buildHerbPreview(context, selectedHerb),
-                masterWidthFactor: 0.4,
-              );
-            },
-          ),
-        ),
       ],
+    );
+
+    return LayoutBuilder(
+      builder: (context, outerConstraints) {
+        // 短屏/横屏/键盘弹出时，筛选区在自身区域内滚动，列表/详情始终保有高度。
+        final maxControlsHeight = outerConstraints.maxHeight > 0
+            ? outerConstraints.maxHeight * 0.45
+            : 0.0;
+        return Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxControlsHeight),
+              child: SingleChildScrollView(
+                key: const ValueKey('herb-controls-scroll'),
+                primary: false,
+                child: headerControls,
+              ),
+            ),
+            // 本草列表与详情摘要
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final useMasterDetail =
+                      constraints.maxWidth >= AdaptiveMasterDetail.compactBreakpoint;
+                  return AdaptiveMasterDetail(
+                    master: ListView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      itemCount: herbs.length,
+                      itemBuilder: (context, index) {
+                        final herb = herbs[index];
+                        final action = herb.action ?? '';
+                        final actionShort = action.length > 40
+                            ? '${action.substring(0, 40)}...'
+                            : action;
+                        return Card(
+                          margin: const EdgeInsets.symmetric(vertical: 3),
+                          child: Builder(
+                            builder: (itemContext) => ListTile(
+                            selected: useMasterDetail &&
+                                herb.name == _selectedHerbName,
+                            leading: CircleAvatar(
+                              backgroundColor:
+                                  Theme.of(context).colorScheme.primaryContainer,
+                              child: Text(
+                                herb.name.substring(0, 1),
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.primary,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            title: Row(
+                              children: [
+                                Text(
+                                  herb.name,
+                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                                const SizedBox(width: 6),
+                                Icon(herb.natureIcon, size: 14),
+                              ],
+                            ),
+                            subtitle: Text(
+                              '${herb.flavor.isNotEmpty ? "味${herb.flavor} " : ""}'
+                              '${herb.meridians.isNotEmpty ? "归${herb.meridians.join(" ")} " : ""}'
+                              '${herb.category}\n$actionShort',
+                              style: const TextStyle(fontSize: AppType.caption),
+                            ),
+                            isThreeLine: true,
+                            trailing: const Icon(Icons.chevron_right, size: 20),
+                            onTap: () {
+                              if (useMasterDetail) {
+                                setState(() => _selectedHerbName = herb.name);
+                              } else {
+                                Navigator.of(itemContext, rootNavigator: true).push(
+    FoldAwareMaterialPageRoute(sourceContext: itemContext,
+                                    builder: (_) => HerbDetailScreen(herb: herb),
+                                  ),
+                                );
+                              }
+                            },
+                          ),
+                          ),
+                        );
+                      },
+                    ),
+                    detail: selectedHerb == null
+                        ? _buildHerbPreviewPlaceholder(context)
+                        : _buildHerbPreview(context, selectedHerb),
+                    masterWidthFactor: 0.4,
+                  );
+                },
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

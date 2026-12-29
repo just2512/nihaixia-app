@@ -178,6 +178,37 @@ class _AcupunctureScreenState extends State<AcupunctureScreen>
     );
   }
 
+  /// 子 tab 通用骨架：顶部搜索/筛选区在矮窗口或键盘弹出时自身滚动，
+  /// 保证下方列表始终有可用高度；不固定 chip 行高，随系统字体缩放撑开。
+  Widget _buildScrollableTab({
+    required List<Widget> header,
+    required Widget body,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxHeaderHeight = constraints.maxHeight > 0
+            ? constraints.maxHeight * 0.45
+            : 0.0;
+        return Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeaderHeight),
+              child: SingleChildScrollView(
+                primary: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: header,
+                ),
+              ),
+            ),
+            Expanded(child: body),
+          ],
+        );
+      },
+    );
+  }
+
   /// Rebind a filtered entry only when its complete canonical record maps to
   /// one unique category. Equal numeric IDs or identical duplicate records in
   /// different categories remain ambiguous and do not expose an AI action.
@@ -241,8 +272,8 @@ class _AcupunctureScreenState extends State<AcupunctureScreen>
     final categories = AcupunctureRepository.getCategories();
     final entries = _getEntries();
 
-    return Column(
-      children: [
+    return _buildScrollableTab(
+      header: [
         // 搜索框
         Padding(
           padding: const EdgeInsets.all(8.0),
@@ -267,48 +298,41 @@ class _AcupunctureScreenState extends State<AcupunctureScreen>
           ),
         ),
 
-        // 分类过滤
-        SizedBox(
-          height: 40,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            itemCount: categories.length,
-            itemBuilder: (context, index) {
-              final cat = categories[index];
-              final isSelected = _selectedCategory == cat;
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: ChoiceChip(
-                  label: Text(cat),
-                  selected: isSelected,
-                  onSelected: (selected) {
-                    setState(() {
-                      _selectedCategory = cat;
-                      _searchQuery = '';
-                    });
-                  },
+        // 分类过滤（自然高度，随系统字体缩放撑开）
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              for (final cat in categories)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ChoiceChip(
+                    label: Text(cat),
+                    selected: _selectedCategory == cat,
+                    onSelected: (selected) {
+                      setState(() {
+                        _selectedCategory = cat;
+                        _searchQuery = '';
+                      });
+                    },
+                  ),
                 ),
-              );
-            },
+            ],
           ),
         ),
 
         const SizedBox(height: 8),
-
-        // 条目列表
-        Expanded(
-          child: entries.isEmpty
-              ? const Center(child: Text('无匹配结果'))
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  itemCount: entries.length,
-                  itemBuilder: (context, index) {
-                    return _buildEntryCard(entries[index]);
-                  },
-                ),
-        ),
       ],
+      body: entries.isEmpty
+          ? const Center(child: Text('无匹配结果'))
+          : ListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              itemCount: entries.length,
+              itemBuilder: (context, index) {
+                return _buildEntryCard(entries[index]);
+              },
+            ),
     );
   }
 
@@ -466,8 +490,8 @@ class _AcupunctureScreenState extends State<AcupunctureScreen>
   Widget _buildPenetrationTab() {
     final penetrations = _getPenetrations();
 
-    return Column(
-      children: [
+    return _buildScrollableTab(
+      header: [
         Padding(
           padding: const EdgeInsets.all(8.0),
           child: TextField(
@@ -484,18 +508,16 @@ class _AcupunctureScreenState extends State<AcupunctureScreen>
             },
           ),
         ),
-        Expanded(
-          child: penetrations.isEmpty
-              ? const Center(child: Text('无匹配结果'))
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  itemCount: penetrations.length,
-                  itemBuilder: (context, index) {
-                    return _buildPenetrationCard(penetrations[index]);
-                  },
-                ),
-        ),
       ],
+      body: penetrations.isEmpty
+          ? const Center(child: Text('无匹配结果'))
+          : ListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              itemCount: penetrations.length,
+              itemBuilder: (context, index) {
+                return _buildPenetrationCard(penetrations[index]);
+              },
+            ),
     );
   }
 
@@ -641,8 +663,8 @@ class _AcupunctureScreenState extends State<AcupunctureScreen>
     final meridians = ['全部', ...AcupointRepository.getMeridians()];
     final acupoints = _getAcupoints();
 
-    return Column(
-      children: [
+    return _buildScrollableTab(
+      header: [
         // 搜索框
         Padding(
           padding: const EdgeInsets.all(8.0),
@@ -666,30 +688,27 @@ class _AcupunctureScreenState extends State<AcupunctureScreen>
           ),
         ),
 
-        // 经络过滤
-        SizedBox(
-          height: 40,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            itemCount: meridians.length,
-            itemBuilder: (context, index) {
-              final m = meridians[index];
-              final isSelected = _selectedMeridian == m;
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: ChoiceChip(
-                  label: Text(m),
-                  selected: isSelected,
-                  onSelected: (selected) {
-                    setState(() {
-                      _selectedMeridian = m;
-                      _acupointSearch = '';
-                    });
-                  },
+        // 经络过滤（自然高度，随系统字体缩放撑开）
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              for (final m in meridians)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ChoiceChip(
+                    label: Text(m),
+                    selected: _selectedMeridian == m,
+                    onSelected: (selected) {
+                      setState(() {
+                        _selectedMeridian = m;
+                        _acupointSearch = '';
+                      });
+                    },
+                  ),
                 ),
-              );
-            },
+            ],
           ),
         ),
 
@@ -746,20 +765,16 @@ class _AcupunctureScreenState extends State<AcupunctureScreen>
         ),
 
         const SizedBox(height: 4),
-
-        // 穴位列表
-        Expanded(
-          child: acupoints.isEmpty
-              ? const Center(child: Text('无匹配结果'))
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  itemCount: acupoints.length,
-                  itemBuilder: (context, index) {
-                    return _buildAcupointCard(acupoints[index]);
-                  },
-                ),
-        ),
       ],
+      body: acupoints.isEmpty
+          ? const Center(child: Text('无匹配结果'))
+          : ListView.builder(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              itemCount: acupoints.length,
+              itemBuilder: (context, index) {
+                return _buildAcupointCard(acupoints[index]);
+              },
+            ),
     );
   }
 
@@ -962,8 +977,8 @@ class _AcupunctureScreenState extends State<AcupunctureScreen>
         final regions = ['全部', ...{for (final p in all) p.region}];
         final shown = _filterEarPoints(all);
 
-        return Column(
-          children: [
+        return _buildScrollableTab(
+          header: [
             Padding(
               padding: const EdgeInsets.all(8.0),
               child: TextField(
@@ -979,28 +994,26 @@ class _AcupunctureScreenState extends State<AcupunctureScreen>
                 onChanged: (v) => setState(() => _earQuery = v),
               ),
             ),
-            SizedBox(
-              height: 40,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                itemCount: regions.length,
-                itemBuilder: (context, index) {
-                  final r = regions[index];
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: ChoiceChip(
-                      label: Text(r),
-                      selected: _earRegion == r,
-                      onSelected: (_) => setState(() {
-                        _earRegion = r;
-                        _earQuery = '';
-                        // 同步清空输入框，避免状态与显示脱节
-                        _earSearchCtrl.clear();
-                      }),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  for (final r in regions)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: ChoiceChip(
+                        label: Text(r),
+                        selected: _earRegion == r,
+                        onSelected: (_) => setState(() {
+                          _earRegion = r;
+                          _earQuery = '';
+                          // 同步清空输入框，避免状态与显示脱节
+                          _earSearchCtrl.clear();
+                        }),
+                      ),
                     ),
-                  );
-                },
+                ],
               ),
             ),
             const SizedBox(height: 4),
@@ -1042,17 +1055,15 @@ class _AcupunctureScreenState extends State<AcupunctureScreen>
               ),
             ),
             const SizedBox(height: 4),
-            Expanded(
-              child: shown.isEmpty
-                  ? const Center(child: Text('无匹配结果'))
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      itemCount: shown.length,
-                      itemBuilder: (context, index) =>
-                          _buildEarPointCard(shown[index]),
-                    ),
-            ),
           ],
+          body: shown.isEmpty
+              ? const Center(child: Text('无匹配结果'))
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  itemCount: shown.length,
+                  itemBuilder: (context, index) =>
+                      _buildEarPointCard(shown[index]),
+                ),
         );
       },
     );
