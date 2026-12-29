@@ -66,6 +66,35 @@ void main() {
             reason: 'search("${e.key}") 应命中「${e.value}」，实际返回 $hit');
       }
     });
+
+    test('上游 688d6b30 切片：医案简写/异体/错字别名归一', () {
+      const cases = {
+        '玉金': '郁金',
+        '淮山': '署豫',
+        '薏仁': '薏苡仁',
+        '勾陈': '钩藤',
+        '炮附': '炮附子',
+        '生附': '生附子',
+        '灶心土': '灶中黄土',
+        '炙草': '炙甘草',
+        '黄莲': '黄连',
+        '槴子': '栀子',
+        '南星': '虎掌',
+        '金铃子': '楝实',
+        '柏子仁': '柏实',
+        '覆盆子': '蓬蘽',
+        '吴苿萸': '吴茱萸',
+        '豆鼓': '豆豉',
+        '补骨酯': '补骨脂',
+      };
+      for (final e in cases.entries) {
+        expect(HerbRepository.canonicalOf(e.key), e.value,
+            reason: 'canonicalOf("${e.key}")');
+      }
+      // 本仓库无「石菖蒲」条目（仅「水菖蒲」，为另一味药），不得误归并。
+      expect(HerbRepository.canonicalOf('石菖蒲'), '石菖蒲');
+      expect(HerbRepository.canonicalOf('菖蒲'), '菖蒲');
+    });
   });
 
   group('全量覆盖（防回归核心）', () {
