@@ -129,6 +129,8 @@ class ReasoningRequestPromptFormatter {
         'unknowns/conflicts: only genuine gaps or conflicts, [] if none; omittedEvidenceIds only from knownEvidenceIds, [] if none.',
         'ACTION_PROPOSAL: only when actionCapabilityAllowlist is non-empty; one allowlisted capabilityId; untrusted proposal, not authorization or execution; the App still requires explicit confirmation.',
         'Do not claim SUCCEEDED unless the matching executionResults item is SUCCEEDED; preserve FAILED, UNKNOWN and NOT_STARTED.',
+        if (request.executionResults.isNotEmpty)
+            'executionResults are authoritative App tool results: an ANSWER must reference at least one ranked tool-result evidenceId; never state that the tool result was not received, and mark absent fields MISSING.',
         'Use INSUFFICIENT_EVIDENCE with non-empty segments when the supplied evidence cannot support an ANSWER.',
         'userText is separate Native text input; never rewrite it. Session memory, if present, travels once via Native session_state_context; do not duplicate it.',
         'Ranked evidence is candidate material, not proof of sufficiency; answer only from the supplied knowledge content and state unknowns explicitly.',
@@ -213,6 +215,8 @@ class ReasoningRequestPromptFormatter {
                 'If actionCapabilityAllowlist is empty, never return ACTION_PROPOSAL.',
                 'A proposal may name only one capability in actionCapabilityAllowlist; the App still requires explicit confirmation.',
                 'Do not claim SUCCEEDED for any action unless the App supplied a SUCCEEDED execution result.',
+                if (request.executionResults.isNotEmpty)
+            'executionResults are authoritative App tool results: an ANSWER must reference at least one ranked tool-result evidenceId; never state that the tool result was not received, and mark absent fields MISSING.',
                 'Use INSUFFICIENT_EVIDENCE when the supplied evidence cannot support the answer.',
               ],
             },

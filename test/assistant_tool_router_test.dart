@@ -69,6 +69,56 @@ void main() {
     expect(() => tool!.builder(), throwsA(isA<StateError>()));
   });
 
+  test('显式打开/进入导航由确定性路由直接识别，不依赖模型或动作词组合', () {
+    expect(
+      AssistantToolRouter.match('打开五运六气', AssistantMode.tools)?.id,
+      'yunqi',
+    );
+    expect(
+      AssistantToolRouter.match('打开紫微斗数', AssistantMode.metaphysics)?.id,
+      'ziwei',
+    );
+    expect(
+      AssistantToolRouter.match('打开八字', AssistantMode.automatic)?.id,
+      'bazi',
+    );
+    expect(
+      AssistantToolRouter.match('打开易经', AssistantMode.metaphysics)?.id,
+      'yijing',
+    );
+    expect(
+      AssistantToolRouter.match('打开经方剂量换算器', AssistantMode.tools)?.id,
+      'dosage',
+    );
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '打开五运六气',
+        AssistantMode.tools,
+      ).map((tool) => tool.id),
+      ['yunqi'],
+    );
+    expect(
+      AssistantToolRouter.isExplicitNavigationTo(
+        AssistantToolRouter.bazi,
+        '进入八字排盘页面',
+      ),
+      isTrue,
+    );
+    expect(
+      AssistantToolRouter.isExplicitNavigationTo(
+        AssistantToolRouter.yunqi,
+        '介绍一下五运六气',
+      ),
+      isFalse,
+    );
+    // 待选工具澄清时的短答案「紫微」也必须命中已注册工具。
+    expect(
+      AssistantToolRouter.matchAliases('紫微', AssistantMode.metaphysics)
+          .map((tool) => tool.id),
+      contains('ziwei'),
+    );
+  });
+
   test('工具模式按明确动作路由五运六气和剂量换算', () {
     expect(
       AssistantToolRouter.match('帮我推算五运六气', AssistantMode.tools)?.id,

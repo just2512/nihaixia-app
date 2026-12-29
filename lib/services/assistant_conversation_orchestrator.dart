@@ -847,6 +847,44 @@ class AssistantConversationOrchestrator {
     return AssistantToolArguments(toolId: tool.id, values: values);
   }
 
+  /// Resolve an explicit navigation request ("打开五运六气", "进入经方剂量换算器")
+  /// before explanatory or model-routing cues. The model must never produce a
+  /// long explanation first when the user only asked the App to open a tool.
+  static AssistantDispatchDecision? _explicitNavigationDecision(
+    String text,
+    AssistantMode selectedMode,
+  ) {
+    final matches =
+        AssistantToolRouter.matchExplicitNavigation(text, selectedMode);
+    if (matches.isEmpty) return null;
+    if (matches.length == 1) {
+      final tool = matches.single;
+      final effectiveMode = selectedMode == AssistantMode.automatic
+          ? (tool.modes.contains(AssistantMode.metaphysics)
+              ? AssistantMode.metaphysics
+              : tool.modes.contains(AssistantMode.tools)
+                  ? AssistantMode.tools
+                  : AssistantMode.consultation)
+          : selectedMode;
+      return AssistantDispatchDecision(
+        mode: effectiveMode,
+        tool: tool,
+        toolArguments: argumentsFor(tool, text),
+      );
+    }
+    return AssistantDispatchDecision(
+      mode: selectedMode == AssistantMode.automatic
+          ? (matches.any((tool) => tool.modes.contains(AssistantMode.metaphysics))
+              ? AssistantMode.metaphysics
+              : AssistantMode.tools)
+          : selectedMode,
+      clarification:
+          '你同时提出了多个工具（${matches.map((tool) => tool.title).join('、')}），请先选择一个执行。',
+      expectsToolSelection: true,
+      candidateTools: _boundedCandidates(matches),
+    );
+  }
+
   static AssistantDispatchDecision resolve({
     required String query,
     required AssistantMode selectedMode,
@@ -942,6 +980,9 @@ class AssistantConversationOrchestrator {
           _learningCues.any(text.contains)) {
         return const AssistantDispatchDecision(mode: AssistantMode.learning);
       }
+      final explicitNavigation =
+          _explicitNavigationDecision(text, selectedMode);
+      if (explicitNavigation != null) return explicitNavigation;
       if (selectedMode == AssistantMode.metaphysics &&
           (text.contains('梅花易数') || text.contains('梅花')) &&
           (text.contains('时间起卦') ||
@@ -1053,6 +1094,10 @@ class AssistantConversationOrchestrator {
       }
       return AssistantDispatchDecision(mode: selectedMode);
     }
+
+    final explicitNavigation =
+        _explicitNavigationDecision(text, AssistantMode.automatic);
+    if (explicitNavigation != null) return explicitNavigation;
 
     // Resolve a clear deterministic action before explanatory cues. This keeps
     // compound requests such as "please chart and explain" on the App tool path.

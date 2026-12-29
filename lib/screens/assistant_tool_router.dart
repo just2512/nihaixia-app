@@ -222,7 +222,7 @@ class AssistantToolRouter {
     description: '使用 App 本地五运六气引擎直接推算；也可打开页面复核。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['五运六气', '运气推算', '岁运司天在泉'],
-    actionWords: ['推算', '计算', '算一下', '起算', '帮我算'],
+    actionWords: ['推算', '计算', '算一下', '起算', '帮我算', '打开'],
     parameters: [
       AssistantToolParameter(
         key: 'date',
@@ -241,8 +241,8 @@ class AssistantToolRouter {
     title: '紫微斗数排盘',
     description: '在当前对话收集明确的出生资料并调用 App 本地确定性紫微引擎；出生时间按出生地当地钟表时间输入，结果由 AI 进一步总结解释。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
-    aliases: ['紫微斗数', '紫薇斗数', '紫微排盘', '紫微命盘'],
-    actionWords: ['排盘', '起盘', '命盘', '帮我排'],
+    aliases: ['紫微斗数', '紫薇斗数', '紫微排盘', '紫微命盘', '紫微'],
+    actionWords: ['排盘', '起盘', '命盘', '帮我排', '打开'],
     builder: _buildZiwei,
     parameters: [
       AssistantToolParameter(
@@ -282,7 +282,7 @@ class AssistantToolRouter {
     description: '在当前对话收集出生资料并调用 App 本地确定性八字引擎；出生时间按出生地当地钟表时间输入，结果由 AI 进一步总结解释。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['八字', '四柱', '生辰八字'],
-    actionWords: ['排盘', '起盘', '命盘', '帮我排'],
+    actionWords: ['排盘', '起盘', '命盘', '帮我排', '打开'],
     builder: _buildBazi,
     parameters: [
       AssistantToolParameter(
@@ -322,7 +322,7 @@ class AssistantToolRouter {
     description: '在当前对话中调用 App 原有易经引擎，支持数字、当前时间、手动选卦和铜钱摇卦；计算结果由 AI 归纳解释。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['易经', '六十四卦', '周易'],
-    actionWords: ['起卦', '摇卦', '选卦', '占卦', '卜卦', '排卦'],
+    actionWords: ['起卦', '摇卦', '选卦', '占卦', '卜卦', '排卦', '打开'],
     builder: _buildYijing,
     parameters: [
       AssistantToolParameter(
@@ -377,7 +377,7 @@ class AssistantToolRouter {
     description: '在当前对话收集公历日期和时辰，调用 App 原有小六壬纯函数；两种既有起课口径由用户明确选择。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['小六壬', '小六壬起课', '六壬时课'],
-    actionWords: ['起课', '起卦', '推算', '算一下'],
+    actionWords: ['起课', '起卦', '推算', '算一下', '打开'],
     builder: _buildXiaoliuren,
     parameters: [
       AssistantToolParameter(
@@ -411,7 +411,7 @@ class AssistantToolRouter {
     description: '时间、数字和随机三种起卦均在当前对话中调用 App 原有本地算法。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['梅花易数', '梅花'],
-    actionWords: ['起卦', '推算', '算一下'],
+    actionWords: ['起卦', '推算', '算一下', '打开'],
     builder: _buildMeihua,
     parameters: [
       AssistantToolParameter(
@@ -484,7 +484,7 @@ class AssistantToolRouter {
     description: '在当前助手对话中调用 App 原有子午流注引擎，归纳纳子法、纳甲法、灵龟八法和飞腾八法的真实结果。',
     modes: {AssistantMode.tools},
     aliases: ['时辰开穴', '子午流注', '灵龟八法', '纳子法', '纳甲法'],
-    actionWords: ['计算', '开穴', '推算', '查穴', '查询'],
+    actionWords: ['计算', '开穴', '推算', '查穴', '查询', '打开'],
     builder: _buildZiwu,
     parameters: [
       AssistantToolParameter(
@@ -750,7 +750,7 @@ class AssistantToolRouter {
     description: '在当前对话中收集明确的公历出生日期、当地钟表时间和查询体系，复用 App 原有八字设置及本地受生债数据表；仅作道教文献与民俗文化参考，不构成现实债务、宗教或财务建议。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['受生债', '禄库受生经', '五斗金章'],
-    actionWords: ['查询', '计算', '测算', '帮我查', '算一下'],
+    actionWords: ['查询', '计算', '测算', '帮我查', '算一下', '打开'],
     builder: _buildShoushengDebt,
     parameters: [
       AssistantToolParameter(
@@ -885,6 +885,53 @@ class AssistantToolRouter {
       arguments: Map.unmodifiable(arguments.values),
       pageOwnsInput: pageOwnsInput,
     );
+  }
+
+  /// Navigation verbs that explicitly ask the App to open a tool page rather
+  /// than compute in the current conversation.
+  static const List<String> navigationVerbs = [
+    '打开',
+    '进入',
+    '跳转到',
+    '跳到',
+    '去到',
+    '切换到',
+  ];
+
+  /// True when [query] contains an explicit navigation verb immediately before
+  /// this tool's title or one of its aliases. Used by deterministic routing and
+  /// by the screen's Page Tool handoff so "打开五运六气" never waits for the
+  /// model to produce an explanation first.
+  static bool isExplicitNavigationTo(
+    AssistantToolDefinition tool,
+    String query,
+  ) {
+    final normalized = query.trim();
+    if (normalized.isEmpty) return false;
+    final names = <String>{
+      tool.title,
+      ...tool.aliases,
+    }.where((name) => name.trim().isNotEmpty).map(RegExp.escape).join('|');
+    if (names.isEmpty) return false;
+    final pattern = '(?:${navigationVerbs.join('|')})'
+        '[^，。；,.;!?！？\\n]{0,12}(?:$names)';
+    return RegExp(pattern).hasMatch(normalized);
+  }
+
+  /// Return tools explicitly named after a navigation verb. Callers must
+  /// clarify when more than one tool matches.
+  static List<AssistantToolDefinition> matchExplicitNavigation(
+    String query,
+    AssistantMode mode,
+  ) {
+    final normalized = query.trim();
+    if (normalized.isEmpty) return const [];
+    return _all.where((tool) {
+      if (mode != AssistantMode.automatic && !tool.modes.contains(mode)) {
+        return false;
+      }
+      return isExplicitNavigationTo(tool, normalized);
+    }).toList(growable: false);
   }
 
   /// Match a short answer to a prior tool-type clarification. Unlike [match],
