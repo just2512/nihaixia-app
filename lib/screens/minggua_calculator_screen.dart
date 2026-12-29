@@ -487,17 +487,28 @@ class _MingGuaCalculatorScreenState extends State<MingGuaCalculatorScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.insights_outlined, size: 16, color: cs.primary),
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child:
+                    Icon(Icons.insights_outlined, size: 16, color: cs.primary),
+              ),
               const SizedBox(width: 6),
-              const Text('八字详批',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-              const Spacer(),
-              Text('格局 · ${a.pattern}',
-                  style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: cs.primary)),
+              const Expanded(
+                child: Text('八字详批',
+                    style:
+                        TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text('格局 · ${a.pattern}',
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: cs.primary)),
+              ),
             ],
           ),
           const SizedBox(height: 6),

@@ -74,9 +74,10 @@ class _SavedChartsScreenState extends State<SavedChartsScreen> {
       context: context,
       anchorPoint: foldAwareRouteAnchorPoint(context),
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.lg, AppSpacing.lg, AppSpacing.xs),
               child: Row(
@@ -118,8 +119,9 @@ class _SavedChartsScreenState extends State<SavedChartsScreen> {
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.pop(ctx, 'bazi'),
             ),
-            const SizedBox(height: AppSpacing.sm),
-          ],
+              const SizedBox(height: AppSpacing.sm),
+            ],
+          ),
         ),
       ),
     );

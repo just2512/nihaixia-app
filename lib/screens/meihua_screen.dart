@@ -533,13 +533,15 @@ class _MeihuaScreenState extends State<MeihuaScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Chip(
                   label: Text(c.methodLabel),
                   visualDensity: VisualDensity.compact,
                 ),
-                const SizedBox(width: 8),
                 Text('动爻：第${c.movingYao}爻',
                     style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
               ],
