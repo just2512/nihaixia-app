@@ -2746,7 +2746,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         );
         final cloudEmbeddingFailure =
             configuredEmbeddingRetrievalFailureResponse(knowledge);
-        if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
+        // A verified tool result is authoritative for this turn; a supplementary
+        // knowledge retrieval failure must not drop the tool result explanation.
+        if (cloudEmbeddingFailure != null && executionResults.isEmpty) {
+          return cloudEmbeddingFailure;
+        }
         if (executionResults.isNotEmpty) {
           return sendToolResultAnswer(
             knowledge,
@@ -2814,7 +2818,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               );
         final cloudEmbeddingFailure =
             configuredEmbeddingRetrievalFailureResponse(knowledge);
-        if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
+        // A verified tool result is authoritative for this turn; a supplementary
+        // knowledge retrieval failure must not drop the tool result explanation.
+        if (cloudEmbeddingFailure != null && executionResults.isEmpty) {
+          return cloudEmbeddingFailure;
+        }
         if (executionResults.isNotEmpty) {
           return sendToolResultAnswer(
             knowledge,
@@ -2865,7 +2873,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         );
         final cloudEmbeddingFailure =
             configuredEmbeddingRetrievalFailureResponse(knowledge);
-        if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
+        // A verified tool result is authoritative for this turn; a supplementary
+        // knowledge retrieval failure must not drop the tool result explanation.
+        if (cloudEmbeddingFailure != null && executionResults.isEmpty) {
+          return cloudEmbeddingFailure;
+        }
         if (executionResults.isNotEmpty) {
           return sendToolResultAnswer(
             knowledge,
@@ -2894,7 +2906,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             : const AssistantKnowledgeContextResult(text: '');
         final cloudEmbeddingFailure =
             configuredEmbeddingRetrievalFailureResponse(knowledge);
-        if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
+        // A verified tool result is authoritative for this turn; a supplementary
+        // knowledge retrieval failure must not drop the tool result explanation.
+        if (cloudEmbeddingFailure != null && executionResults.isEmpty) {
+          return cloudEmbeddingFailure;
+        }
         if (executionResults.isNotEmpty) {
           return sendToolResultAnswer(
             knowledge,
@@ -4845,6 +4861,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     final response = presentation.responseText;
     final canInterpret = presentation.canInterpret;
     final autoInterpret = presentation.autoInterpret;
+    // Fail-closed: only a validated SUCCEEDED result may carry source IDs into
+    // the timeline/persistence. UNKNOWN/FAILED/CANCELLED results never become
+    // citable evidence.
+    final displaySourceIds =
+        result.status == AssistantToolExecutionStatus.succeeded
+            ? presentation.sourceIds
+            : const <String>[];
     final needsTcmKnowledge = _needsTcmKnowledgeForTool(mode, tool.id);
     final retrievalQuery = needsTcmKnowledge
         ? _tcmToolKnowledgeQueryForResult(userText, tool)
@@ -4858,7 +4881,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           text: response,
           isUser: false,
           includeInModelContext: false,
-          sourceIds: presentation.sourceIds,
+          sourceIds: displaySourceIds,
           actionLabel: canInterpret && !autoInterpret ? 'AI总结解读' : null,
           onAction: canInterpret && !autoInterpret
               ? () => unawaited(_requestAssistantResultInterpretation(
@@ -4867,7 +4890,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                     retrievalQuery: retrievalQuery,
                     toolId: presentation.needsDreamFollowUp ? null : tool.id,
                     toolStatus: presentation.needsDreamFollowUp ? null : presentation.toolStatusForPersistence,
-                    sourceIds: presentation.sourceIds,
+                    sourceIds: displaySourceIds,
                     toolResult: result,
                   ))
               : null,
@@ -4881,7 +4904,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       mode: mode,
       toolId: tool.id,
       toolStatus: presentation.toolStatusForPersistence,
-      sourceIds: presentation.sourceIds,
+      sourceIds: displaySourceIds,
       toolArguments: presentation.argumentsForPersistence,
       traceId: traceContext.traceId,
       assistantReplayable: false,
@@ -4891,7 +4914,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       stage: AiTraceStage.persistence,
       status: persisted ? AiTraceStatus.succeeded : AiTraceStatus.failed,
       toolId: tool.id,
-      sourceIds: presentation.sourceIds,
+      sourceIds: displaySourceIds,
       errorCode: persisted ? null : 'PERSISTENCE_FAILED',
     );
     await _traceRecorder.record(
@@ -4899,7 +4922,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       stage: AiTraceStage.finalRender,
       status: AiTraceStatus.succeeded,
       toolId: tool.id,
-      sourceIds: presentation.sourceIds,
+      sourceIds: displaySourceIds,
     );
     if (!_hasPendingHeadlessToolArguments()) _pendingToolOrigin = null;
     _scrollToBottom();
@@ -5231,6 +5254,44 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         allowWhileSending: true,
       );
     }
+  }
+
+  /// Build a concise parameter follow-up that asks only the single most
+  /// important missing field for [tool], with any already-recognized values and
+  /// invalid fields kept short. Used by in-chat headless tools so a missing
+  /// parameter never becomes a form-like list of every required field.
+  String _primaryMissingClarification({
+    required AssistantToolDefinition tool,
+    required AssistantToolArguments request,
+    required String lead,
+    List<String> suppliedParameters = const [],
+    List<String> invalidParameterErrors = const [],
+    List<String> extraNotes = const [],
+    String? forcedMissingLabel,
+    String? forcedMissingPrompt,
+  }) {
+    final primary = AssistantConversationOrchestrator.primaryMissingParameter(
+      tool,
+      request.values,
+    );
+    final missingLabel = forcedMissingLabel ?? primary?.label;
+    final missingPrompt = forcedMissingPrompt ??
+        (primary == null
+            ? null
+            : AssistantConversationOrchestrator.missingParameterPrompt(
+                tool,
+                primary,
+              ));
+    return [
+      lead,
+      if (suppliedParameters.isNotEmpty)
+        '已识别的信息：${suppliedParameters.join('；')}。',
+      if (invalidParameterErrors.isNotEmpty)
+        '以下信息需要更正：${invalidParameterErrors.join('；')}。',
+      if (missingLabel != null)
+        '目前还缺少：$missingLabel。${missingPrompt ?? ''}',
+      ...extraNotes,
+    ].join('\n');
   }
 
   Future<void> _requestTool(
@@ -5617,12 +5678,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingChengguArguments = null;
         _pendingHuangdiSijiArguments = null;
         _pendingXiaoliurenArguments = null;
-        final missingParameters = tool.parameters
-            .where((parameter) =>
-                parameter.isRequired &&
-                (request[parameter.key]?.trim().isEmpty ?? true))
-            .map((parameter) => parameter.label)
-            .toList(growable: false);
         final suppliedParameters = tool.parameters
             .where((parameter) =>
                 request[parameter.key]?.trim().isNotEmpty == true)
@@ -5634,21 +5689,18 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 !error.startsWith('缺少必填参数：') &&
                 !error.startsWith('未声明的参数：'))
             .toList(growable: false);
-        final clarification = [
-          '我会直接在当前对话中调用 App 原有的小儿关煞规则，不需要跳转工具页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：${suppliedParameters.join('；')}。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：${missingParameters.join('、')}。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：${invalidParameterErrors.join('；')}。',
-          if (userText.contains('农历') || userText.contains('阴历'))
-            '当前 App 规则页要求公历出生日期；农历日期不会被当作公历，也不会由 AI 猜算转换。',
-          '请提供公历日期（YYYY-MM-DD）、出生地当地钟表时间（24 小时制 HH:mm）、性别和出生地点。',
-          '出生地点必须能被 App 本地城市目录唯一识别；地点不明确时会继续追问，不使用默认经纬度。',
-          '出生日期、时间、性别或地点未齐全前不会执行测算；可以分多轮补充，发送“取消关煞”可结束。',
-          '关煞内容是传统民俗文化文本，不代表疾病、健康风险或未来事件，不是医学诊断或治疗建议。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会直接在当前对话中调用 App 原有的小儿关煞规则，不需要跳转工具页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (userText.contains('农历') || userText.contains('阴历'))
+              '当前 App 规则页要求公历出生日期；农历日期不会被当作公历，也不会由 AI 猜算转换。',
+            '关煞内容是传统民俗文化文本，不代表疾病、健康风险或未来事件，不是医学诊断或治疗建议。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -5723,12 +5775,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       final argumentErrors = request.validateAgainst(tool);
       if (argumentErrors.isNotEmpty) {
         _pendingShoushengDebtArguments = request;
-        final missingParameters = tool.parameters
-            .where((parameter) =>
-                parameter.isRequired &&
-                (request[parameter.key]?.trim().isEmpty ?? true))
-            .map((parameter) => parameter.label)
-            .toList(growable: false);
         final suppliedParameters = tool.parameters
             .where((parameter) =>
                 request[parameter.key]?.trim().isNotEmpty == true)
@@ -5740,20 +5786,19 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 !error.startsWith('缺少必填参数：') &&
                 !error.startsWith('未声明的参数：'))
             .toList(growable: false);
-        final clarification = [
-          '我会直接在当前对话中调用 App 原有受生债查询函数和本地数据表，不需要跳转工具页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：' + suppliedParameters.join('；') + '。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：' + missingParameters.join('、') + '。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：' + invalidParameterErrors.join('；') + '。',
-          if (userText.contains('农历') || userText.contains('阴历'))
-            '当前查询只接受公历出生日期；农历不会被当作公历，也不会由 AI 猜算或自动转换。',
-          '请提供公历出生日期（YYYY-MM-DD）、当地钟表时间（HH:mm，例如 20:30 或晚上8点半），并明确选择「禄库受生经」或「五斗金章受生经」。',
-          '两套本地表格口径不同；未明确选择前不会执行，也不会沿用页面默认体系。可以分多轮补充，发送“取消受生债查询”可结束本次操作。',
-          '这是传统道教文献与民俗表格查询，不代表现实中存在需要偿还的债务或金额，也不构成宗教、捐献或财务建议。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会直接在当前对话中调用 App 原有受生债查询函数和本地数据表，不需要跳转工具页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (userText.contains('农历') || userText.contains('阴历'))
+              '当前查询只接受公历出生日期；农历不会被当作公历，也不会由 AI 猜算或自动转换。',
+            '两套本地表格口径不同；未明确选择前不会执行，也不会沿用页面默认体系。',
+            '这是传统道教文献与民俗表格查询，不代表现实中存在需要偿还的债务或金额，也不构成宗教、捐献或财务建议。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -6040,19 +6085,22 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       final argumentErrors = request.validateAgainst(tool);
       final businessErrors =
           ToolArgumentSupport.validateDosageArguments(request.values);
+      final primaryMissing =
+          AssistantConversationOrchestrator.primaryMissingParameter(
+        tool,
+        request.values,
+      );
       final missingParameters = <String>[
-        if (request['value']?.trim().isNotEmpty != true) '换算数值',
-        if (request['unit']?.trim().isNotEmpty != true) '原始单位',
-        if (DosageConversionService.isWeightUnit(request['unit'] ?? '') &&
-            request['standard']?.trim().isNotEmpty != true)
-          '度量标准',
+        if (primaryMissing != null) primaryMissing.label,
       ];
       final allErrors = [...argumentErrors, ...businessErrors];
       final invalidParameterErrors = allErrors
           .where((error) =>
               !error.startsWith('缺少必填参数：') &&
               !error.startsWith('缺少换算数值') &&
-              !error.startsWith('缺少原始单位'))
+              !error.startsWith('缺少原始单位') &&
+              !(primaryMissing?.key == 'standard' &&
+                  error.contains('必须明确选择汉制')))
           .toSet()
           .toList(growable: false);
       if (allErrors.isNotEmpty || missingParameters.isNotEmpty) {
@@ -6075,19 +6123,17 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               request['standard'] != 'AMBIGUOUS_STANDARD_SELECTION')
             '度量标准：${DosageConversionService.standardLabel(request['standard']!)}',
         ];
-        final clarification = [
-          '我会在当前对话中调用 App 原有经方度量衡单位换算函数，不需要打开换算器页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：${suppliedParameters.join('；')}。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：${missingParameters.join('、')}。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要明确或更正：${invalidParameterErrors.join('；')}。',
-          if (missingParameters.contains('度量标准'))
-            '重量单位必须明确选择汉制、台制或唐制；容量和长度单位不依赖这三种重量标准。',
-          '支持重量单位：两、铢、斤、石、钱；容量单位：升、合、圭、撮；长度单位：尺、寸。',
-          '本工具只把单位换算为克、毫升或厘米，不计算处方、药物剂量或个人用药建议。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会在当前对话中调用 App 原有经方度量衡单位换算函数，不需要打开换算器页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: const [
+            '支持重量单位：两、铢、斤、石、钱；容量单位：升、合、圭、撮；长度单位：尺、寸。',
+            '本工具只把单位换算为克、毫升或厘米，不计算处方、药物剂量或个人用药建议。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -6176,12 +6222,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingGuanshaArguments = null;
         _pendingMeihuaArguments = null;
         _pendingChengguArguments = null;
-        final missingParameters = tool.parameters
-            .where((parameter) =>
-                parameter.isRequired &&
-                (request[parameter.key]?.trim().isEmpty ?? true))
-            .map((parameter) => parameter.label)
-            .toList(growable: false);
         final suppliedParameters = tool.parameters
             .where((parameter) =>
                 (request[parameter.key]?.trim().isNotEmpty ?? false))
@@ -6195,21 +6235,19 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             .toList(growable: false);
         final unsupportedLunarDate =
             request['birth_date'] == 'LUNAR_DATE_NOT_SUPPORTED';
-        final clarification = [
-          '我会在当前对话中调用 App 原有黄帝四季歌本地算法和数据表，不需要打开工具页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：' + suppliedParameters.join('；') + '。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：' + missingParameters.join('、') + '。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：' + invalidParameterErrors.join('；') + '。',
-          if (unsupportedLunarDate)
-            '现有页面按公历日期换算农历月份；请提供公历日期，不会把农历日期当作公历或自行猜测换算。',
-          '请补充出生日期（公历 YYYY-MM-DD）和出生地当地钟表时间（24 小时制 HH:mm），可以分多轮发送。',
-          '未提供的日期或时间不会使用页面示例值或默认值；结果会回显实际采用的农历月份、季节口径和时辰。',
-          '例如：出生日期：1990-01-02；出生时间：晚上8:30。',
-          '四季歌属于传统民俗文化资料，仅作文化参考，不是科学预测或生活决策依据。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会在当前对话中调用 App 原有黄帝四季歌本地算法和数据表，不需要打开工具页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (unsupportedLunarDate)
+              '现有页面按公历日期换算农历月份；请提供公历日期，不会把农历日期当作公历或自行猜测换算。',
+            '未提供的日期或时间不会使用页面示例值或默认值；结果会回显实际采用的农历月份、季节口径和时辰。',
+            '四季歌属于传统民俗文化资料，仅作文化参考，不是科学预测或生活决策依据。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -6286,12 +6324,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingZiweiArguments = null;
         _pendingGuanshaArguments = null;
         _pendingMeihuaArguments = null;
-        final missingParameters = tool.parameters
-            .where((parameter) =>
-                parameter.isRequired &&
-                (request[parameter.key]?.trim().isEmpty ?? true))
-            .map((parameter) => parameter.label)
-            .toList(growable: false);
         final suppliedParameters = tool.parameters
             .where((parameter) =>
                 (request[parameter.key]?.trim().isNotEmpty ?? false))
@@ -6305,21 +6337,19 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             .toList(growable: false);
         final unsupportedLunarDate =
             request['birth_date'] == 'LUNAR_DATE_NOT_SUPPORTED';
-        final clarification = [
-          '我会在当前对话中调用 App 原有称骨算法，不需要跳转到称骨页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：' + suppliedParameters.join('；') + '。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：' + missingParameters.join('、') + '。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：' + invalidParameterErrors.join('；') + '。',
-          if (unsupportedLunarDate)
-            '原页面使用公历出生日期；请提供公历日期，App 不会把农历日期直接当作公历，也不会自行猜测换算。',
-          '请补充出生日期（公历 YYYY-MM-DD）和出生地当地钟表时间（24 小时制 HH:mm），可以分多轮发送。',
-          '称骨计算沿用 App 当前已保存的真太阳时和早晚子时设置；不会使用页面示例生日或默认中午时间。',
-          '例如：出生日期：1990-01-02；出生时间：08:30。',
-          '称骨歌诀属于传统民俗文化资料，不是科学预测或生活决策依据。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会在当前对话中调用 App 原有称骨算法，不需要跳转到称骨页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (unsupportedLunarDate)
+              '原页面使用公历出生日期；请提供公历日期，App 不会把农历日期直接当作公历，也不会自行猜测换算。',
+            '称骨计算沿用 App 当前已保存的真太阳时和早晚子时设置；不会使用页面示例生日或默认中午时间。',
+            '称骨歌诀属于传统民俗文化资料，不是科学预测或生活决策依据。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -6395,12 +6425,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingChengguArguments = null;
         _pendingHuangdiSijiArguments = null;
         _pendingXiaoliurenArguments = null;
-        final missingParameters = tool.parameters
-            .where((parameter) =>
-                parameter.isRequired &&
-                (request[parameter.key]?.trim().isEmpty ?? true))
-            .map((parameter) => parameter.label)
-            .toList(growable: false);
         final suppliedParameters = tool.parameters
             .where((parameter) =>
                 (request[parameter.key]?.trim().isNotEmpty ?? false))
@@ -6414,21 +6438,19 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             .toList(growable: false);
         final unsupportedLunarDate =
             request['birth_date'] == 'LUNAR_DATE_NOT_SUPPORTED';
-        final clarification = [
-          '我会在当前对话中调用 App 原有紫微斗数本地排盘引擎，不需要打开排盘页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：${suppliedParameters.join('；')}。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：${missingParameters.join('、')}。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：${invalidParameterErrors.join('；')}。',
-          if (unsupportedLunarDate)
-            '紫微排盘入口要求公历出生日期；请提供公历日期，不会把农历日期当作公历，也不会自行推算或猜测。',
-          '请补充出生日期（公历 YYYY-MM-DD）、出生地当地钟表时间（24 小时制 HH:mm）、性别和出生地；可以分多轮发送。',
-          '出生地必须能在 App 城市目录中唯一识别；不会使用页面示例生日、默认性别或默认经纬度。真太阳时和早晚子时按 App 当前设置执行。',
-          '例如：出生日期：1990-01-02；出生时间：08:30；性别：男；出生地：上海市。',
-          '紫微斗数属于传统术数文化参考，不是科学预测，不用于医疗、法律或投资决策。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会在当前对话中调用 App 原有紫微斗数本地排盘引擎，不需要打开排盘页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (unsupportedLunarDate)
+              '紫微排盘入口要求公历出生日期；请提供公历日期，不会把农历日期当作公历，也不会自行推算或猜测。',
+            '出生地必须能在 App 城市目录中唯一识别；不会使用页面示例生日、默认性别或默认经纬度。真太阳时和早晚子时按 App 当前设置执行。',
+            '紫微斗数属于传统术数文化参考，不是科学预测，不用于医疗、法律或投资决策。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -6586,12 +6608,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingZiweiArguments = null;
         _pendingHuangdiSijiArguments = null;
         _pendingXiaoliurenArguments = null;
-        final missingParameters = tool.parameters
-            .where((parameter) =>
-                parameter.isRequired &&
-                (request[parameter.key]?.trim().isEmpty ?? true))
-            .map((parameter) => parameter.label)
-            .toList(growable: false);
         final suppliedParameters = tool.parameters
             .where((parameter) =>
                 (request[parameter.key]?.trim().isNotEmpty ?? false))
@@ -6603,18 +6619,16 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 !error.startsWith('缺少必填参数：') &&
                 !error.startsWith('未声明的参数：'))
             .toList(growable: false);
-        final clarification = [
-          '我会在当前对话中调用 App 本地八字排盘，不需要跳转到排盘页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：${suppliedParameters.join('；')}。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：${missingParameters.join('、')}。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：${invalidParameterErrors.join('；')}。',
-          '请只补充或更正上述项目，可以分多轮发送。',
-          '示例：出生日期：1990-01-02；出生时间：08:30；性别：男；出生地：上海市。',
-          '注意：出生日期使用公历；出生时间使用出生地当地钟表时间（24 小时制 HH:mm）。本地引擎按出生地经度执行真太阳时校正，不处理历史时区或夏令时换算；不会使用示例日期、默认性别或默认经纬度。',
-        ].join();
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会在当前对话中调用 App 本地八字排盘，不需要跳转到排盘页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: const [
+            '注意：出生日期使用公历；出生时间使用出生地当地钟表时间（24 小时制 HH:mm）。本地引擎按出生地经度执行真太阳时校正，不处理历史时区或夏令时换算；不会使用示例日期、默认性别或默认经纬度。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -6698,17 +6712,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       );
 
       final argumentErrors = request.validateAgainst(tool);
-      final missingParameters = <String>[];
-      if (method == null || method.isEmpty) {
-        missingParameters.add('起卦方式');
-      } else if (method == 'number') {
-        if (request['first']?.trim().isNotEmpty != true) {
-          missingParameters.add('第一数（上卦）');
-        }
-        if (request['second']?.trim().isNotEmpty != true) {
-          missingParameters.add('第二数（下卦）');
-        }
-      }
+      final primaryMissing =
+          AssistantConversationOrchestrator.primaryMissingParameter(
+        tool,
+        request.values,
+      );
+      final missingParameters = <String>[
+        if (primaryMissing != null) primaryMissing.label,
+      ];
       final needsClarification = argumentErrors.isNotEmpty ||
           missingParameters.isNotEmpty;
       if (needsClarification) {
@@ -6735,26 +6746,21 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 !error.startsWith('缺少必填参数：') &&
                 !error.startsWith('未声明的参数：'))
             .toList(growable: false);
-        final clarification = [
-          '三种梅花起卦方式都可以直接在当前对话中完成，使用 App 原有本地算法，不需要跳转页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：${suppliedParameters.join('；')}。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：${missingParameters.join('、')}。',
-          if (method == null || method.isEmpty)
-            '请先选择：数字起卦、时间起卦或随机起卦。',
-          if (method == 'number')
-            '数字起卦需要两个正整数，分别作为第一数（上卦）和第二数（下卦）；可以分多轮补充。',
-          if (method == 'time')
-            '时间起卦沿用 App 页面口径；未指定日期或时辰时，使用设备本地当天和当前时辰，并在结果中回显。',
-          if (method == 'random')
-            '随机起卦由 App 本地随机数生成上卦、下卦和动爻，模型不会生成卦象。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：${invalidParameterErrors.join('；')}。',
-          if (userText.contains('农历') || userText.contains('阴历'))
-            '当前起卦日期参数使用公历；不会把农历日期误当成公历或自动换算。',
-          '例如：数字起卦可说“用 3 和 7”；时间起卦可说“2026-11-13，申时”；随机起卦可直接说“随机起卦”。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '三种梅花起卦方式都可以直接在当前对话中完成，使用 App 原有本地算法，不需要跳转页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (method == 'time')
+              '时间起卦沿用 App 页面口径；未指定日期或时辰时，使用设备本地当天和当前时辰，并在结果中回显。',
+            if (method == 'random')
+              '随机起卦由 App 本地随机数生成上卦、下卦和动爻，模型不会生成卦象。',
+            if (userText.contains('农历') || userText.contains('阴历'))
+              '当前起卦日期参数使用公历；不会把农历日期误当成公历或自动换算。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -6830,12 +6836,6 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingHuangdiSijiArguments = null;
         _pendingBaziArguments = null;
         _pendingZiweiArguments = null;
-        final missingParameters = tool.parameters
-            .where((parameter) =>
-                parameter.isRequired &&
-                (request[parameter.key]?.trim().isEmpty ?? true))
-            .map((parameter) => parameter.label)
-            .toList(growable: false);
         final suppliedParameters = tool.parameters
             .where((parameter) =>
                 request[parameter.key]?.trim().isNotEmpty ?? false)
@@ -6851,27 +6851,22 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final ambiguousDate = request['date'] == 'AMBIGUOUS_DATE_SELECTION';
         final ambiguousHour = request['hour'] == 'AMBIGUOUS_HOUR_SELECTION';
         final ambiguousRule = request['rule'] == 'AMBIGUOUS_RULE_SELECTION';
-        final clarification = [
-          '我会在当前对话中调用 App 原有的小六壬排课纯函数，不需要打开工具页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：${suppliedParameters.join('；')}。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：${missingParameters.join('、')}。',
-          if (lunarDate)
-            '小六壬此入口要求公历日期；不会把农历日期当作公历，也不会自行猜测换算。',
-          if (ambiguousDate)
-            '你提到了多个日期，请明确本次起课使用哪一天。',
-          if (ambiguousHour)
-            '你提到了多个时辰，请明确选择其中一个。',
-          if (ambiguousRule)
-            '你提到了两种起课口径，请明确选择其中一种。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：${invalidParameterErrors.join('；')}。',
-          '请提供公历日期、一个时辰（子时至亥时）和明确的起课口径：通行掌诀，或《多能鄙事》卷八。',
-          '两种口径的月初一落宫规则不同；App 会按你明确选择的口径计算，不会替你默认选择。',
-          '例如：公历日期：2026-11-14；时辰：午时；起课口径：通行掌诀。',
-          '结果属于传统民俗文化参考，不是事实预测或吉凶指令，不用于医疗、法律、投资或其他重要决策。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会在当前对话中调用 App 原有的小六壬排课纯函数，不需要打开工具页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (lunarDate)
+              '小六壬此入口要求公历日期；不会把农历日期当作公历，也不会自行猜测换算。',
+            if (ambiguousDate) '你提到了多个日期，请明确本次起课使用哪一天。',
+            if (ambiguousHour) '你提到了多个时辰，请明确选择其中一个。',
+            if (ambiguousRule) '你提到了两种起课口径，请明确选择其中一种。',
+            '两种口径的月初一落宫规则不同；App 会按你明确选择的口径计算，不会替你默认选择。',
+            '结果属于传统民俗文化参考，不是事实预测或吉凶指令，不用于医疗、法律、投资或其他重要决策。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -6943,27 +6938,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         );
       }
       final argumentErrors = request.validateAgainst(tool);
-      final missingParameters = <String>[];
-      if (method == null || method.isEmpty || method == 'AMBIGUOUS_METHOD_SELECTION') {
-        missingParameters.add('起卦方式');
-      } else if (method == 'number') {
-        if (request['first']?.trim().isNotEmpty != true) {
-          missingParameters.add('第一数');
-        }
-        if (request['second']?.trim().isNotEmpty != true) {
-          missingParameters.add('第二数');
-        }
-      } else if (method == 'manual') {
-        if (request['upper']?.trim().isNotEmpty != true) {
-          missingParameters.add('上卦');
-        }
-        if (request['lower']?.trim().isNotEmpty != true) {
-          missingParameters.add('下卦');
-        }
-        if (request['moving']?.trim().isNotEmpty != true) {
-          missingParameters.add('动爻（或明确说明静卦）');
-        }
-      }
+      final primaryMissing =
+          AssistantConversationOrchestrator.primaryMissingParameter(
+        tool,
+        request.values,
+      );
+      final missingParameters = <String>[
+        if (primaryMissing != null) primaryMissing.label,
+      ];
       final needsClarification =
           argumentErrors.isNotEmpty || missingParameters.isNotEmpty;
       if (needsClarification) {
@@ -6999,26 +6981,20 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 !error.startsWith('缺少必填参数：') &&
                 !error.startsWith('未声明的参数：'))
             .toList(growable: false);
-        final clarification = [
-          '我会在当前对话中调用 App 原有易经引擎，不需要打开工具页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：${suppliedParameters.join('；')}。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：${missingParameters.join('、')}。',
-          if (method == null || method == 'AMBIGUOUS_METHOD_SELECTION')
-            '请明确选择一种方式：数字起卦、按当前时间起卦、手动选卦或铜钱摇卦；一次只执行一种方式。',
-          if (method == 'number')
-            '数字起卦需要两个非负整数，可以分两轮补充，例如“第一数：3”“第二数：7”。',
-          if (method == 'time')
-            '按当前时间起卦会由 App 读取本机当前本地日期和时间，并把实际时刻写入结果与历史。',
-          if (method == 'manual')
-            '手动选卦需要上卦、下卦（先天数 1–8 或乾、兑、离、震、巽、坎、艮、坤）以及动爻 0–6；静卦请明确说“静卦”。',
-          if (method == 'coins')
-            '铜钱摇卦的六次投掷由 App 随机生成并保存真实六爻值；AI 不生成随机结果，历史回放使用同一组投掷值。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：${invalidParameterErrors.join('；')}。',
-          '易经结果属于传统文化学习参考，不是科学预测或确定性结论，不用于医疗、法律或投资决策。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会在当前对话中调用 App 原有易经引擎，不需要打开工具页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (method == 'time')
+              '按当前时间起卦会由 App 读取本机当前本地日期和时间，并把实际时刻写入结果与历史。',
+            if (method == 'coins')
+              '铜钱摇卦的六次投掷由 App 随机生成并保存真实六爻值；AI 不生成随机结果，历史回放使用同一组投掷值。',
+            '易经结果属于传统文化学习参考，不是科学预测或确定性结论，不用于医疗、法律或投资决策。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,

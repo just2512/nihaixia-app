@@ -1033,6 +1033,163 @@ void main() {
       expect(multiple.clarification, contains('紫微斗数'));
     });
 
+    test('问诊和工具手动模式也执行明确的自然语言工具请求并保留所选模式', () {
+      for (final mode in const [
+        AssistantMode.consultation,
+        AssistantMode.tools,
+      ]) {
+        final dosage = AssistantConversationOrchestrator.resolve(
+          query: '把 1.5 两换算成克，汉制',
+          selectedMode: mode,
+        );
+        expect(dosage.tool?.id, 'dosage', reason: mode.name);
+        expect(dosage.mode, mode, reason: mode.name);
+        expect(dosage.toolArguments?.values, const {
+          'value': '1.5',
+          'unit': '两',
+          'standard': 'han',
+        });
+
+        final yunqi = AssistantConversationOrchestrator.resolve(
+          query: '帮我算一下五运六气，日期 2026-11-06',
+          selectedMode: mode,
+        );
+        expect(yunqi.tool?.id, 'yunqi', reason: mode.name);
+        expect(yunqi.mode, mode, reason: mode.name);
+        expect(yunqi.toolArguments?['date'], '2026-11-06');
+
+        final dosageWithVerb = AssistantConversationOrchestrator.resolve(
+          query: '看一下经方剂量换算',
+          selectedMode: mode,
+        );
+        expect(dosageWithVerb.tool?.id, 'dosage', reason: mode.name);
+      }
+    });
+
+    test('进入排盘工具等类别导航在所有非学习模式确定性澄清且不猜测具体工具', () {
+      for (final mode in const [
+        AssistantMode.automatic,
+        AssistantMode.consultation,
+        AssistantMode.tools,
+        AssistantMode.metaphysics,
+      ]) {
+        final decision = AssistantConversationOrchestrator.resolve(
+          query: '进入排盘工具',
+          selectedMode: mode,
+        );
+        expect(decision.tool, isNull, reason: mode.name);
+        expect(decision.needsClarification, isTrue, reason: mode.name);
+        expect(decision.expectsToolSelection, isTrue, reason: mode.name);
+        expect(decision.clarification, contains('紫微斗数'), reason: mode.name);
+        expect(decision.clarification, contains('八字'), reason: mode.name);
+        expect(
+          decision.candidateTools.map((tool) => tool.id),
+          ['ziwei', 'bazi'],
+          reason: mode.name,
+        );
+      }
+    });
+
+    test('跨模式显式打开工具不被所选模式过滤，学习角色保持解释边界', () {
+      final consultation = AssistantConversationOrchestrator.resolve(
+        query: '打开五运六气推算',
+        selectedMode: AssistantMode.consultation,
+      );
+      expect(consultation.tool?.id, 'yunqi');
+      expect(consultation.needsClarification, isFalse);
+
+      final tools = AssistantConversationOrchestrator.resolve(
+        query: '打开八字排盘',
+        selectedMode: AssistantMode.tools,
+      );
+      expect(tools.tool?.id, 'bazi');
+
+      final learning = AssistantConversationOrchestrator.resolve(
+        query: '学习五运六气推算原理',
+        selectedMode: AssistantMode.learning,
+      );
+      expect(learning.mode, AssistantMode.learning);
+      expect(learning.tool, isNull);
+    });
+
+    test('缺参追问只选最关键缺项：按参数定义与工具方式决定顺序', () {
+      AssistantToolParameter? primary(
+        AssistantToolDefinition tool,
+        Map<String, String> values,
+      ) =>
+          AssistantConversationOrchestrator.primaryMissingParameter(
+            tool,
+            values,
+          );
+
+      expect(primary(AssistantToolRouter.bazi, const {})?.key, 'birth_date');
+      expect(
+        primary(AssistantToolRouter.bazi, const {'birth_date': '1990-01-02'})
+            ?.key,
+        'birth_time',
+      );
+      expect(
+        primary(AssistantToolRouter.bazi, const {
+          'birth_date': '1990-01-02',
+          'birth_time': '08:30',
+        })?.key,
+        'gender',
+      );
+      expect(
+        primary(AssistantToolRouter.bazi, const {
+          'birth_date': '1990-01-02',
+          'birth_time': '08:30',
+          'gender': 'male',
+        })?.key,
+        'birthplace',
+      );
+      expect(
+        primary(AssistantToolRouter.dosage, const {
+          'value': '1.5',
+          'unit': '两',
+        })?.key,
+        'standard',
+      );
+      expect(
+        primary(AssistantToolRouter.dosage, const {
+          'value': '1.5',
+          'unit': '升',
+        }),
+        isNull,
+        reason: '容量单位不依赖重量制式',
+      );
+      expect(
+        primary(AssistantToolRouter.yijing, const {'method': 'number'})?.key,
+        'first',
+      );
+      expect(
+        primary(AssistantToolRouter.yijing, const {
+          'method': 'manual',
+          'upper': '1',
+          'lower': '8',
+        })?.key,
+        'moving',
+      );
+      expect(
+        primary(AssistantToolRouter.meihua, const {
+          'method': 'number',
+          'first': '3',
+        })?.key,
+        'second',
+      );
+      expect(
+        primary(AssistantToolRouter.meihua, const {'method': 'random'}),
+        isNull,
+      );
+      expect(
+        AssistantConversationOrchestrator.missingParameterPrompt(
+          AssistantToolRouter.bazi,
+          primary(AssistantToolRouter.bazi, const {})!,
+        ),
+        contains('YYYY-MM-DD'),
+      );
+    });
+
     test('同一请求明确调用两个工具时必须澄清，不得静默只执行第一个', () {
       final decision = AssistantConversationOrchestrator.resolve(
         query: '帮我推算五运六气，再帮我排八字',

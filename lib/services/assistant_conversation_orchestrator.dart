@@ -1,4 +1,5 @@
 import '../screens/assistant_tool_router.dart';
+import 'dosage_conversion_service.dart';
 import 'headless_tool_dispatcher.dart';
 
 /// A single-turn dispatch decision. The selected UI mode may remain automatic;
@@ -847,6 +848,146 @@ class AssistantConversationOrchestrator {
     return AssistantToolArguments(toolId: tool.id, values: values);
   }
 
+  static const _nonValueSentinels = {
+    'AMBIGUOUS_DATE_SELECTION',
+    'AMBIGUOUS_TIME_SELECTION',
+    'AMBIGUOUS_HOUR_SELECTION',
+    'AMBIGUOUS_RULE_SELECTION',
+    'AMBIGUOUS_METHOD_SELECTION',
+    'AMBIGUOUS_UNIT_SELECTION',
+    'AMBIGUOUS_STANDARD_SELECTION',
+    'LUNAR_DATE_NOT_SUPPORTED',
+    'INVALID_DATE',
+    'UNPARSED_DATE',
+    'UNPARSED_TIME',
+  };
+
+  static AssistantToolParameter? _parameterByKey(
+    AssistantToolDefinition tool,
+    String key,
+  ) {
+    for (final parameter in tool.parameters) {
+      if (parameter.key == key) return parameter;
+    }
+    return null;
+  }
+
+  /// Return only the single most important missing required parameter for
+  /// [tool]. Follow-ups ask one focused question at a time instead of dumping
+  /// every missing field into one message.
+  static AssistantToolParameter? primaryMissingParameter(
+    AssistantToolDefinition tool,
+    Map<String, String> values,
+  ) {
+    bool missing(String key) {
+      final value = values[key]?.trim() ?? '';
+      return value.isEmpty || _nonValueSentinels.contains(value);
+    }
+
+    switch (tool.id) {
+      case 'yijing':
+        final method = values['method']?.trim() ?? '';
+        if (method.isEmpty || _nonValueSentinels.contains(method)) {
+          return _parameterByKey(tool, 'method');
+        }
+        if (method == 'number') {
+          if (missing('first')) return _parameterByKey(tool, 'first');
+          if (missing('second')) return _parameterByKey(tool, 'second');
+        } else if (method == 'manual') {
+          if (missing('upper')) return _parameterByKey(tool, 'upper');
+          if (missing('lower')) return _parameterByKey(tool, 'lower');
+          if (missing('moving')) return _parameterByKey(tool, 'moving');
+        }
+        return null;
+      case 'meihua':
+        final method = values['method']?.trim() ?? '';
+        if (method.isEmpty || _nonValueSentinels.contains(method)) {
+          return _parameterByKey(tool, 'method');
+        }
+        if (method == 'number') {
+          if (missing('first')) return _parameterByKey(tool, 'first');
+          if (missing('second')) return _parameterByKey(tool, 'second');
+        }
+        return null;
+      case 'dosage':
+        if (missing('value')) return _parameterByKey(tool, 'value');
+        if (missing('unit')) return _parameterByKey(tool, 'unit');
+        final unit = values['unit']?.trim() ?? '';
+        if (DosageConversionService.isWeightUnit(unit) &&
+            missing('standard')) {
+          return _parameterByKey(tool, 'standard');
+        }
+        return null;
+      default:
+        for (final parameter in tool.parameters) {
+          if (parameter.isRequired && missing(parameter.key)) {
+            return parameter;
+          }
+        }
+        return null;
+    }
+  }
+
+  /// A single focused follow-up question for [parameter] of [tool]. Only the
+  /// requested field is mentioned so the user is not asked to fill a form.
+  static String missingParameterPrompt(
+    AssistantToolDefinition tool,
+    AssistantToolParameter parameter,
+  ) {
+    switch (parameter.key) {
+      case 'birth_date':
+        return '请提供公历出生日期（YYYY-MM-DD），例如 1990-01-02。';
+      case 'birth_time':
+        return tool.id == 'ziwu_liuzhu'
+            ? '请提供设备本地时刻（24 小时制 HH:mm），例如 10:30。'
+            : '请提供出生地当地钟表时间（24 小时制 HH:mm），例如 08:30。';
+      case 'gender':
+        return '请提供性别：男，或女。';
+      case 'birthplace':
+        return '请提供能在 App 城市目录中唯一识别的出生城市或区县，例如 上海市。';
+      case 'value':
+        return '请提供要换算的数值，例如 1.5。';
+      case 'unit':
+        return '请提供原始单位，例如 两、铢、斤、石、钱、升、合、圭、撮、尺、寸。';
+      case 'standard':
+        return '请选择重量度量标准：汉制、台制或唐制。';
+      case 'date':
+        return '请提供公历日期（YYYY-MM-DD），例如 2026-11-14。';
+      case 'time':
+        return '请提供 24 小时制时刻（HH:mm），例如 10:30。';
+      case 'hour':
+        return '请选择一个时辰，例如 午时。';
+      case 'rule':
+        return '请明确起课口径：通行掌诀，或多能鄙事（《多能鄙事》卷八）。';
+      case 'method':
+        return tool.id == 'meihua'
+            ? '请先选择：数字起卦、时间起卦或随机起卦。'
+            : '请选择起卦方式：数字起卦、按当前时间起卦、手动选卦，或铜钱摇卦。';
+      case 'first':
+        return tool.id == 'meihua'
+            ? '请提供第一数（上卦，正整数）。'
+            : '请提供第一数（非负整数）。';
+      case 'second':
+        return tool.id == 'meihua'
+            ? '请提供第二数（下卦，正整数）。'
+            : '请提供第二数（非负整数）。';
+      case 'upper':
+        return '请提供上卦（先天数 1–8，或乾、兑、离、震、巽、坎、艮、坤）。';
+      case 'lower':
+        return '请提供下卦（先天数 1–8，或乾、兑、离、震、巽、坎、艮、坤）。';
+      case 'moving':
+        return '请提供动爻（0–6）；静卦请明确说“静卦”。';
+      case 'dream_text':
+        return '请描述梦中实际出现的事物和具体情节，例如看到了什么、发生了什么。';
+      case 'saved_chart_id':
+        return '请回复命盘库列表中的记录 ID，或明确说“最近保存的”。';
+      case 'chart_type':
+        return '请选择排盘类型：八字，或紫微斗数。';
+      default:
+        return '请补充' + parameter.label + '。';
+    }
+  }
+
   /// Resolve an explicit navigation request ("打开五运六气", "进入经方剂量换算器")
   /// before explanatory or model-routing cues. The model must never produce a
   /// long explanation first when the user only asked the App to open a tool.
@@ -854,8 +995,13 @@ class AssistantConversationOrchestrator {
     String text,
     AssistantMode selectedMode,
   ) {
+    // Learning mode keeps its explanatory boundary; automatic, consultation,
+    // tools and metaphysics accept navigation to any registered Page Tool.
+    final lookupMode = selectedMode == AssistantMode.learning
+        ? AssistantMode.learning
+        : AssistantMode.automatic;
     final matches =
-        AssistantToolRouter.matchExplicitNavigation(text, selectedMode);
+        AssistantToolRouter.matchExplicitNavigation(text, lookupMode);
     if (matches.isEmpty) return null;
     if (matches.length == 1) {
       final tool = matches.single;
@@ -994,7 +1140,7 @@ class AssistantConversationOrchestrator {
           toolArguments: argumentsFor(AssistantToolRouter.meihua, text),
         );
       }
-      if (selectedMode == AssistantMode.tools &&
+      if (selectedMode != AssistantMode.learning &&
           _isDosageConversionRequest(text)) {
         return AssistantDispatchDecision(
           mode: selectedMode,
@@ -1002,7 +1148,13 @@ class AssistantConversationOrchestrator {
           toolArguments: argumentsFor(AssistantToolRouter.dosage, text),
         );
       }
-      final explicitMatches = AssistantToolRouter.matchAll(text, selectedMode);
+      // Learning mode keeps its explanatory boundary; every other manually
+      // selected role can still dispatch an explicit registered tool action.
+      final explicitMode = selectedMode == AssistantMode.learning
+          ? AssistantMode.learning
+          : AssistantMode.automatic;
+      final explicitMatches =
+          AssistantToolRouter.matchAll(text, explicitMode);
       if (explicitMatches.length == 1) {
         return AssistantDispatchDecision(
           mode: selectedMode,
@@ -1032,9 +1184,13 @@ class AssistantConversationOrchestrator {
 
       if (pendingToolSelection &&
           !_learningCues.any(text.contains) &&
-          (selectedMode == AssistantMode.tools ||
-              selectedMode == AssistantMode.metaphysics)) {
-        final matches = AssistantToolRouter.matchAliases(text, selectedMode);
+          selectedMode != AssistantMode.learning) {
+        final matches = AssistantToolRouter.matchAliases(
+          text,
+          selectedMode == AssistantMode.consultation
+              ? AssistantMode.automatic
+              : selectedMode,
+        );
         if (matches.length == 1) {
           return AssistantDispatchDecision(
             mode: selectedMode,
@@ -1059,15 +1215,17 @@ class AssistantConversationOrchestrator {
         );
       }
       if (!_learningCues.any(text.contains)) {
-        if (selectedMode == AssistantMode.metaphysics &&
-            (text.contains('排盘') || text.contains('排个盘') || text.contains('排一个盘') || text.contains('起卦') || text.contains('起课'))) {
+        if ((text.contains('排盘') || text.contains('排个盘') || text.contains('排一个盘') || text.contains('起卦') || text.contains('起课'))) {
+          final isChartRequest = text.contains('排盘') ||
+              text.contains('排个盘') ||
+              text.contains('排一个盘');
           return AssistantDispatchDecision(
             mode: selectedMode,
-            clarification: text.contains('排盘')
+            clarification: isChartRequest
                 ? '你想使用哪一种排盘工具：紫微斗数，还是八字四柱？'
                 : '你想使用哪一种起卦工具：易经、小六壬，还是梅花易数？',
             expectsToolSelection: true,
-            candidateTools: text.contains('排盘')
+            candidateTools: isChartRequest
                 ? _boundedCandidates([
                     AssistantToolRouter.ziwei,
                     AssistantToolRouter.bazi,
@@ -1079,10 +1237,9 @@ class AssistantConversationOrchestrator {
                   ]),
           );
         }
-        if (selectedMode == AssistantMode.tools &&
-            (text.contains('开穴') || text.contains('剂量换算'))) {
+        if (text.contains('开穴') || text.contains('剂量换算')) {
           return AssistantDispatchDecision(
-            mode: AssistantMode.tools,
+            mode: selectedMode,
             clarification: '你想使用子午流注/时辰开穴工具，还是经方剂量换算工具？',
             expectsToolSelection: true,
             candidateTools: _boundedCandidates([
@@ -1215,12 +1372,14 @@ class AssistantConversationOrchestrator {
     // the dispatcher has asked which tool the user wants. Keep the alias-only
     // path context-gated so ordinary mentions do not launch a calculator.
     if (pendingToolSelection &&
-        (currentMode == AssistantMode.tools ||
-            currentMode == AssistantMode.metaphysics)) {
-      final mode = currentMode == AssistantMode.tools
-          ? AssistantMode.tools
-          : AssistantMode.metaphysics;
-      final matches = AssistantToolRouter.matchAliases(text, mode);
+        currentMode != null &&
+        currentMode != AssistantMode.learning &&
+        currentMode != AssistantMode.automatic) {
+      final mode = currentMode;
+      final matches = AssistantToolRouter.matchAliases(
+        text,
+        mode == AssistantMode.consultation ? AssistantMode.automatic : mode,
+      );
       if (matches.length == 1) {
         return AssistantDispatchDecision(
           mode: mode,

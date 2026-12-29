@@ -7,6 +7,7 @@ import 'package:nihaisha_app/data/assistant_conversation_store.dart';
 import 'package:nihaisha_app/models/tcm_interview_task_state.dart';
 import 'package:nihaisha_app/models/assistant_tool_result.dart';
 import 'package:nihaisha_app/models/assistant_message_metadata.dart';
+import 'package:nihaisha_app/screens/assistant_tool_router.dart';
 import 'package:nihaisha_app/screens/yijing_result_screen.dart';
 import 'package:nihaisha_app/screens/yijing_screen.dart';
 import 'package:nihaisha_app/screens/local_ai_interview_screen.dart';
@@ -1497,6 +1498,47 @@ void main() {
     await sendAndOpen('打开经方剂量换算器', 'dosage');
     await sendAndOpen('打开八字排盘', 'bazi');
     await sendAndOpen('打开五运六气', 'yunqi');
+    await sendAndOpen('打开五运六气推算', 'yunqi');
+    await sendAndOpen('进入时辰开穴', 'ziwu_liuzhu');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('问诊和工具模式下显式打开工具同样直接进入 Page Tool，不调用模型', (tester) async {
+    for (final item in const [
+      (mode: AssistantMode.consultation, text: '打开五运六气推算', id: 'yunqi'),
+      (mode: AssistantMode.tools, text: '打开八字排盘', id: 'bazi'),
+    ]) {
+      final service = _RecordingAssistantService();
+      final store = _NoopAssistantConversationStore();
+      final opened = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            initialMode: item.mode,
+            service: service,
+            conversationStore: store,
+            imagePicker: _NoLostImagePicker(),
+            testToolRouteBuilder: (tool, arguments) {
+              opened.add(tool.id);
+              return Scaffold(body: Text('PAGE:${tool.id}'));
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField).first, item.text);
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+
+      expect(opened, [item.id], reason: item.text);
+      expect(find.text('PAGE:${item.id}'), findsOneWidget, reason: item.text);
+      expect(find.textContaining('目前还缺少'), findsNothing, reason: item.text);
+      expect(service.modelCalls, 0, reason: item.text);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    }
     expect(tester.takeException(), isNull);
   });
 
@@ -1610,6 +1652,236 @@ void main() {
     );
     expect(metadata.toolId, 'yunqi');
     expect(metadata.toolStatus, 'FAILED');
+    expect(metadata.sourceIds, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('自然语言工具请求在自动、工具和问诊模式均直接执行并只投影一次结果', (tester) async {
+    for (final mode in const [
+      AssistantMode.automatic,
+      AssistantMode.tools,
+      AssistantMode.consultation,
+    ]) {
+      final service = _RecordingAssistantService();
+      final store = _NoopAssistantConversationStore();
+      final executed = <Map<String, String>>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LocalAiInterviewScreen(
+            initialMode: mode,
+            service: service,
+            conversationStore: store,
+            imagePicker: _NoLostImagePicker(),
+            testHeadlessToolExecutor: (arguments) {
+              executed.add(Map<String, String>.unmodifiable(arguments));
+              return AssistantToolResult(
+                toolId: 'dosage',
+                title: '经方度量衡单位换算',
+                values: const {'换算结果': '23.438 克'},
+                arguments: Map<String, String>.unmodifiable(arguments),
+                sourceIds: const ['local-engine:dosage'],
+                disclaimer: '仅单位换算；不计算药物处方剂量。',
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byType(TextField).first,
+        '把 1.5 两换算成克，汉制',
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+
+      expect(
+        executed,
+        [
+          const {'value': '1.5', 'unit': '两', 'standard': 'han'},
+        ],
+        reason: mode.name,
+      );
+      expect(find.textContaining('目前还缺少'), findsNothing, reason: mode.name);
+      expect(service.modelCalls, 1, reason: mode.name);
+      final envelope = service.sentEnvelopes.single;
+      final executionResults =
+          (envelope['executionResults'] as List).cast<Map<String, dynamic>>();
+      expect(executionResults, hasLength(1), reason: mode.name);
+      expect(executionResults.single['status'], 'SUCCEEDED', reason: mode.name);
+      expect(executionResults.single['capabilityId'], 'dosage', reason: mode.name);
+      final rankedEvidence =
+          (envelope['rankedEvidence'] as List).cast<Map<String, dynamic>>();
+      expect(
+        rankedEvidence.any(
+          (item) => item['evidenceId'].toString().startsWith('tool-result-'),
+        ),
+        isTrue,
+        reason: '工具结果解释必须收到可引用的 tool-result evidenceId',
+      );
+      expect(
+        service.sentContexts.last,
+        isNot(contains('23.438')),
+        reason: '工具结果只通过 executionResults 进入 Native',
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('缺参时只追问最关键缺项，补齐后一次执行', (tester) async {
+    final service = _RecordingAssistantService();
+    final store = _NoopAssistantConversationStore();
+    final executed = <Map<String, String>>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          service: service,
+          conversationStore: store,
+          imagePicker: _NoLostImagePicker(),
+          testHeadlessToolExecutor: (arguments) {
+            executed.add(Map<String, String>.unmodifiable(arguments));
+            return AssistantToolResult(
+              toolId: 'bazi',
+              title: '八字排盘',
+              values: const {'四柱': '四柱：庚午、己丑、甲子、戊辰'},
+              arguments: Map<String, String>.unmodifiable(arguments),
+              sourceIds: const ['local-engine:bazi'],
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> send(String text) async {
+      await tester.enterText(find.byType(TextField).first, text);
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+    }
+
+    await send('帮我排八字');
+    expect(find.textContaining('目前还缺少：出生日期（公历）'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：出生日期（公历）、'), findsNothing);
+    expect(executed, isEmpty);
+    expect(service.modelCalls, 0);
+
+    await send('出生日期：1990年1月2日');
+    expect(find.textContaining('目前还缺少：出生时间'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：出生时间、'), findsNothing);
+    expect(executed, isEmpty);
+    expect(service.modelCalls, 0);
+
+    await send('出生时间：08:30；性别：男；出生地：上海市');
+    expect(executed, hasLength(1));
+    expect(executed.single, const {
+      'birth_date': '1990-01-02',
+      'birth_time': '08:30',
+      'gender': 'male',
+      'birthplace': '上海市',
+    });
+    expect(service.modelCalls, 1);
+    expect(find.textContaining('四柱：庚午、己丑、甲子、戊辰'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('进入排盘工具走确定性澄清，不调用模型且不猜测具体工具', (tester) async {
+    final service = _RecordingAssistantService();
+    final store = _NoopAssistantConversationStore();
+    final opened = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          service: service,
+          conversationStore: store,
+          imagePicker: _NoLostImagePicker(),
+          testToolRouteBuilder: (tool, arguments) {
+            opened.add(tool.id);
+            return Scaffold(body: Text('PAGE:${tool.id}'));
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '进入排盘工具');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(opened, isEmpty);
+    expect(service.modelCalls, 0);
+    expect(find.textContaining('紫微斗数'), findsOneWidget);
+    expect(find.textContaining('八字'), findsOneWidget);
+    expect(find.textContaining('请先选择'), findsWidgets);
+
+    await tester.enterText(find.byType(TextField).first, '八字');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(opened, isEmpty);
+    expect(service.modelCalls, 0);
+    expect(find.textContaining('目前还缺少：出生日期（公历）'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('工具执行状态为 UNKNOWN 时 fail-closed：不调用模型且不暴露内部状态', (tester) async {
+    final service = _RecordingAssistantService();
+    final store = _NoopAssistantConversationStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          service: service,
+          conversationStore: store,
+          imagePicker: _NoLostImagePicker(),
+          testHeadlessToolExecutor: (arguments) => AssistantToolResult(
+            toolId: 'yunqi',
+            title: '五运六气推算',
+            status: AssistantToolExecutionStatus.unknown,
+            values: const {'说明': '未确认工具是否完成'},
+            arguments: Map<String, String>.unmodifiable(arguments),
+            sourceIds: const ['local-engine:yunqi'],
+            disclaimer: '执行状态未知，不会自动重试。',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byType(TextField).first,
+      '帮我推算五运六气，日期 2026-11-06',
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(service.modelCalls, 0);
+    expect(find.text('AI总结解读'), findsNothing);
+    for (final internal in const [
+      '执行状态：',
+      'UNKNOWN',
+      '执行参数',
+      '来源标识',
+      'local-engine:yunqi',
+    ]) {
+      expect(find.textContaining(internal), findsNothing, reason: internal);
+    }
+    final unknown = store.savedMessages.singleWhere(
+      (message) =>
+          message['role'] == 'assistant' &&
+          (message['content'] as String).contains('执行状态未知'),
+    );
+    final metadata = AssistantMessageMetadata.decode(
+      unknown['metadata'] as String,
+    );
+    expect(metadata.toolId, 'yunqi');
+    expect(metadata.toolStatus, 'UNKNOWN');
     expect(metadata.sourceIds, isEmpty);
     expect(tester.takeException(), isNull);
   });
