@@ -146,6 +146,20 @@ class _SqlCounters {
     return total;
   }
 
+  int get maxVectorQueryRows {
+    var maxRows = 0;
+    for (final event in _sql) {
+      if (event.type == SqliteSqlCommandType.query &&
+          event.sql.contains('ai_embedding_vectors')) {
+        final result = event.result;
+        if (result is List && result.length > maxRows) {
+          maxRows = result.length;
+        }
+      }
+    }
+    return maxRows;
+  }
+
   int get vectorSelectCount {
     var total = 0;
     for (final event in _sql) {
@@ -263,6 +277,12 @@ void main() {
     expect(result.chunkCount, chunkCount);
     expect(result.batchCount, chunkCount);
     expect(embedCalls, chunkCount);
+    // Sealing must stream the stored corpus in bounded pages instead of loading
+    // every row (and decoding every vector) at once.
+    expect(counters.maxVectorQueryRows, lessThanOrEqualTo(256));
+    expect(counters.vectorInsertCount, chunkCount);
+    expect(counters.transactionCount, chunkCount + 2);
+    expect(counters.vectorRowsRead, lessThanOrEqualTo(2 * chunkCount + 4));
 
     final chunkingEnd = phaseMarks['embedding']!.first;
     final chunkingStart = phaseMarks['chunking']!.first;
@@ -276,6 +296,7 @@ void main() {
         'seal_and_activate_ms=${(completed - sealingStart) / 1000} '
         'vector_rounds=${(counters.vectorInsertCount / chunkCount).toStringAsFixed(1)} '
         'vector_rows_read=${counters.vectorRowsRead} '
+        'max_query_rows=${counters.maxVectorQueryRows} '
         'vector_selects=${counters.vectorSelectCount} '
         'transactions=${counters.transactionCount} '
         'rss_delta_mb=${((rssAfter - rssBefore) / (1024 * 1024)).toStringAsFixed(1)}');
@@ -326,6 +347,7 @@ void main() {
     readWatch.stop();
     final readCounters = _SqlCounters(events);
     expect(loaded, hasLength(chunkCount));
+    expect(readCounters.maxVectorQueryRows, lessThanOrEqualTo(256));
 
     final checksum = AiVectorIndexStore.computeManifestChecksum(
       generation: probeGeneration,
@@ -341,6 +363,7 @@ void main() {
     );
     markWatch.stop();
     final markCounters = _SqlCounters(events);
+    expect(markCounters.maxVectorQueryRows, lessThanOrEqualTo(256));
 
     events.clear();
     final activateWatch = Stopwatch()..start();
@@ -350,6 +373,7 @@ void main() {
     );
     activateWatch.stop();
     final activateCounters = _SqlCounters(events);
+    expect(activateCounters.maxVectorQueryRows, lessThanOrEqualTo(256));
 
     events.clear();
     final snapshotWatch = Stopwatch()..start();
@@ -459,6 +483,8 @@ void main() {
     final resumeCounters = _SqlCounters(events);
     expect(resumeResult.generation.status, AiEmbeddingIndexGenerationStatus.active);
     expect(resumeEmbedCalls, 1);
+    expect(resumeCounters.maxVectorQueryRows, lessThanOrEqualTo(256));
+    expect(resumeCounters.vectorRowsRead, lessThanOrEqualTo(3 * chunkCount + 10));
     final resumeSealStart = resumePhaseMarks['sealing']!.first;
     final resumeCompleted = resumePhaseMarks['completed']!.last;
     // ignore: avoid_print
@@ -466,6 +492,7 @@ void main() {
         'embed_calls=$resumeEmbedCalls '
         'seal_and_activate_ms=${(resumeCompleted - resumeSealStart) / 1000} '
         'vector_rows_read=${resumeCounters.vectorRowsRead} '
+        'max_query_rows=${resumeCounters.maxVectorQueryRows} '
         'vector_selects=${resumeCounters.vectorSelectCount} '
         'transactions=${resumeCounters.transactionCount}');
   });

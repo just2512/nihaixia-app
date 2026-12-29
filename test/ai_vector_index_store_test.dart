@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/database_helper.dart';
 import 'package:nihaisha_app/models/ai_embedding_index_generation.dart';
@@ -748,6 +750,107 @@ void main() {
     expect(after?.generation.generationId, candidate.generationId);
     expect(after?.vectors.single.chunkId, 'candidate-chunk');
   });
+
+  test(
+      'streaming manifest checksum matches the canonical JSON digest for full metadata',
+      () async {
+    final generation = _buildingGeneration(dimension: 2);
+    final vectors = [
+      _vector('chunk-a', [0.6, 0.8]),
+      AiEmbeddingVectorRecord(
+        sourceId: 'source-2',
+        sourceVersion: 'version-2',
+        materialKind: 'classic_text',
+        title: 'quote " slash \\ newline \n 中文',
+        sourceKey: 'shanghan',
+        sourceLabel: '伤寒论讲稿',
+        assetId: null,
+        chapterPath: null,
+        localBacklink: 'MISSING',
+        hasLocalBacklink: false,
+        contentCompleteness: 'complete',
+        chunkId: 'chunk-b',
+        contentHash: List<String>.filled(64, 'c').join(),
+        values: const [0.8, 0.6],
+      ),
+      AiEmbeddingVectorRecord(
+        sourceId: 'source-3',
+        sourceVersion: 'version-3',
+        materialKind: 'lecture',
+        title: 'third',
+        sourceKey: 'jingui',
+        sourceLabel: '金匮讲稿',
+        assetId: 'assets/jingui/test.md',
+        chapterPath: 'jingui#chapter:2',
+        localBacklink: 'assets/jingui/test.md',
+        hasLocalBacklink: true,
+        contentCompleteness: 'truncated',
+        chunkId: 'chunk-c',
+        contentHash: List<String>.filled(64, 'd').join(),
+        values: const [0.0, 1.0],
+      ),
+    ];
+
+    expect(
+      AiVectorIndexStore.computeManifestChecksum(
+        generation: generation,
+        vectors: vectors,
+      ),
+      _legacyManifestChecksum(generation, vectors),
+    );
+  });
+}
+
+String _legacyManifestChecksum(
+  AiEmbeddingIndexGeneration generation,
+  List<AiEmbeddingVectorRecord> vectors,
+) {
+  final ordered = List<AiEmbeddingVectorRecord>.of(vectors)
+    ..sort((a, b) => a.chunkId.compareTo(b.chunkId));
+  final seenChunkIds = <String>{};
+  final manifest = ordered.map((vector) {
+    if (!seenChunkIds.add(vector.chunkId)) {
+      throw ArgumentError('AI_EMBEDDING_MANIFEST_DUPLICATE_CHUNK_ID');
+    }
+    final data = ByteData(vector.values.length * 4);
+    for (var index = 0; index < vector.values.length; index++) {
+      data.setFloat32(index * 4, vector.values[index], Endian.little);
+    }
+    final bytes = data.buffer.asUint8List();
+    return <String, Object?>{
+      'sourceId': vector.sourceId,
+      'sourceVersion': vector.sourceVersion,
+      'materialKind': vector.materialKind,
+      'title': vector.title,
+      'sourceKey': vector.sourceKey,
+      'sourceLabel': vector.sourceLabel,
+      'assetId': vector.assetId,
+      'chapterPath': vector.chapterPath,
+      'localBacklink': vector.localBacklink,
+      'hasLocalBacklink': vector.hasLocalBacklink,
+      'contentCompleteness': vector.contentCompleteness,
+      'chunkId': vector.chunkId,
+      'contentHash': vector.contentHash,
+      'dimension': generation.dimension,
+      'vectorF32LeBase64': base64Encode(bytes),
+    };
+  }).toList(growable: false);
+  final generationManifest = <String, Object?>{
+    'generationId': generation.generationId,
+    'modelConfigId': generation.modelConfigId,
+    'modelFingerprint': generation.modelFingerprint,
+    'dimension': generation.dimension,
+    'normalization': generation.normalization.name,
+    'tokenizerId': generation.tokenizerId,
+    'tokenizerRevision': generation.tokenizerRevision,
+    'chunkingVersion': generation.chunkingVersion,
+    'sourceSnapshotHash': generation.sourceSnapshotHash,
+    'indexSchemaVersion': generation.indexSchemaVersion,
+    'vectors': manifest,
+  };
+  return sha256
+      .convert(utf8.encode(jsonEncode(generationManifest)))
+      .toString();
 }
 
 Future<void> _markValidating(

@@ -749,25 +749,27 @@ class AiEmbeddingIndexBuildService {
     final ordered = <AiEmbeddingVectorRecord>[];
     for (var index = 0; index < persistedVectors.length; index++) {
       final chunk = expectedChunks[index].chunk;
+      final source = chunk.source;
       final stored = byChunkId.remove(chunk.chunkId);
       if (stored == null) {
         throw StateError('AI_EMBEDDING_RESUME_PREFIX_MISMATCH');
       }
-      final expected = chunk.toVectorRecord(stored.values);
+      // Compare against the source projection directly instead of building a
+      // throwaway record that would copy every vector again.
       final metadataMatches =
-          stored.sourceId == expected.sourceId &&
-          stored.sourceVersion == expected.sourceVersion &&
-          stored.materialKind == expected.materialKind &&
-          stored.title == expected.title &&
-          stored.sourceKey == expected.sourceKey &&
-          stored.sourceLabel == expected.sourceLabel &&
-          stored.assetId == expected.assetId &&
-          stored.chapterPath == expected.chapterPath &&
-          stored.localBacklink == expected.localBacklink &&
-          stored.hasLocalBacklink == expected.hasLocalBacklink &&
-          stored.contentCompleteness == expected.contentCompleteness &&
-          stored.chunkId == expected.chunkId &&
-          stored.contentHash == expected.contentHash;
+          stored.sourceId == source.sourceId &&
+          stored.sourceVersion == source.sourceVersion &&
+          stored.materialKind == source.materialKind &&
+          stored.title == source.title &&
+          stored.sourceKey == source.sourceKey &&
+          stored.sourceLabel == source.sourceLabel &&
+          stored.assetId == source.assetId &&
+          stored.chapterPath == source.chapterPath &&
+          stored.localBacklink == source.localBacklink &&
+          stored.hasLocalBacklink == source.hasLocalBacklink &&
+          stored.contentCompleteness == source.contentCompleteness &&
+          stored.chunkId == chunk.chunkId &&
+          stored.contentHash == chunk.contentHash;
       if (!metadataMatches) {
         throw StateError('AI_EMBEDDING_RESUME_CHUNK_IDENTITY_MISMATCH');
       }
