@@ -6647,3 +6647,41 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **r15 作为执行样本：** A `847bb98f`、B `b68d066f`、C `ee2687f3`、D `4f298769`/`24b8f93b`、E `7565ca75` 均有真实代码提交；报告记载五条开发流水线已集成到 PR #922。设备 MISSING 只影响设备验收，不否定独立代码提交。
 - **基线与边界：** 本规范只约束执行和交付机制，不改变固定模型、AI 安全、证据引用、数据库、离线优先、兼容性及数据保护要求；不授权自动合并 PR。
 - **本条提交：** 并行执行约束文档新增于 PR #922 工作分支；本条台账用于记录约束生效。后续运行必须按该文档验收，不得只在任务书中重复口头要求。
+
+## 267. 2026-12-29 r16 Worker A：结构化输出预留 1024 + 模板开销收紧 64 + 单次提示词保留 512
+
+- **基线：** `8d01e978`；分支 `work/r16-a-schema-budget-20261229`，commits `b2d2afbd`、`45f75284`（4 文件 +228/−51：LocalAiConversationHistoryPolicy.kt、StructuredReasoningResponseSchemaPolicy.kt、LocalAiMessageInputPolicyTest.kt、StructuredReasoningResponseSchemaPolicyTest.kt）。
+- **预算：** `outputReserveTokens` 512 → **1024**（结构化推理；全字段同时最大实测 **980** ≤ 1024，余量 44）；`templateOverheadReserveTokens` 320 → **64**（0.18.0 实测 prefill=content+13；旧 304 为旧校准）；文本输入上限 3584 → **3072**（4096−1024），附件输入 3072 → 2560（cap 下限 1536）；单次提示词（intent/slot/symptom extraction）保留 512 输出预留（独立常量 `LocalAiSingleShotPromptBudgetPolicy.outputReserveTokens`，避免 r11 已接受的 3071-token 问诊输入被新拒）；`maxOutputTokenFor(input)=4096−input`，require ≥1024；prefill+cap = input−51+4096−input = 4045 ≤ 4096。
+- **Tokenizer 实测**（真实 Gemma SentencePiece，fixture embeddinggemma2-tokenizer.model.gz）：文本全字段 980、图片全字段 1459（≤1536）、音频 1373（≤1536）、主答案 469、全 notes 619、空信封 64；放宽评估：segments 2×220 全字段 1020（余量 4，不放宽）、2×240=1060>1024 → 保留 2×200/2×40 边界，未截短方剂解读。
+- **方剂请求（production system=879）**：仅改 1024 不收紧模板时 桂枝汤 3166/4190、麻黄汤 3100/4124 会被拒；收紧模板 64 后 桂枝汤 2910/3934/cap 1186、麻黄汤 2844/3868/cap 1252、麻黄附子细辛汤 2759/3783/cap 1337 → 全部通过。
+- **测试：** 全量 Android JVM 229 tests / 0 failures；Dart 相关 7 套件 83 passed。真机待设备窗口。
+
+## 268. 2026-12-29 r16 Worker B：Dart 侧 schemaConstrained 协议去重 + SessionState 压缩
+
+- 分支 `work/r16-b-latency-20261229`，commit `d7917ca7`（8 文件 +317/−85，全部 Dart 产品+测试）。
+- 新增 `schemaConstrained` 模式仅用于 Native 本地请求（Native 已用 ResponseFormat.json schema 约束，Dart 每轮 protocol 不再复述字段名/枚举/长度/附件形状；云端仍用完整契约）；保留语义契约（status 绑定、模式空证据规则、omission 绑定、ACTION_PROPOSAL 授权、执行状态、失败语义、userText/session/sourceId 边界）。SessionState 去重标识/版本字段、知识块重复指令、候选资料边界文案缩短。
+- **真实 tokenizer 同输入对照**：学习 protocol 883→507（−376，−42.6%）；多轮 884→507；tools 792→428；tool-result 848→472；image 885→456；SessionState 空 91→86；多轮 227→201；guarded context 669→650；普通检索知识块 268→247；首轮桂枝汤预计再 −≈400 tokens（prefill ≈ −14%）。
+- **测试：** 定向 Dart 5 文件 78 passed；analyze 8 文件无 error/warning。未改 Kotlin（A 边界）；真实全量由集成跑。真机 A/B 待设备窗口。
+
+## 269. 2026-12-29 r16 Worker C：active-index 身份快查、schema 版本身份守卫与恢复测试
+
+- 分支 `work/r16-c-index-recovery-20261229`，commit `c60c2929`（6 文件 +838/−3：ai_vector_index_store.dart、ai_cloud_embedding_app_retrieval.dart、ai_embedding_index_build_service.dart、3 个测试）。
+- 修复 r14 I2：`ensureLocalIndex` 不再每轮 `loadActiveSnapshot()` 全量解码 6801×768 向量只比对 generation 元数据 → 新增 `AiVectorIndexStore.getActiveGeneration()`（仅读 ACTIVE 行 + 至少一行向量存在性，空/多 ACTIVE fail-closed）；修 `existingMatches` 漏检 `indexSchemaVersion`（schema 漂移会排队重建）；新增 `debugResetInFlightBuildsForTest()` 以测进程死亡后 in-flight 重建。
+- **测试：** 定向 5 文件 90 passed（索引 3 文件 66，基线 56，+10）；全量 3003 passed / 15 skipped / 0 failed。崩溃恢复状态机（每批单事务、DB 重开续建、VALIDATING 直接激活、manifest SHA、ACTIVE CAS 切换、旧 ACTIVE 保留）经核验成立。真机强停续建待设备窗口。
+
+## 270. 2026-12-29 r16 Worker D：工具确定性导航 + 工具结果单次投影与引证
+
+- 分支 `work/r16-d-tool-router-20261229`，commit `41c17ef3`（6 产品文件 + 4 测试，+580/−41）。
+- 显式「打开/进入 X」导航由 App 确定性路由优先（`assistant_tool_router.dart` navigationVerbs / isExplicitNavigationTo / matchExplicitNavigation；orchestrator 优先解析；screen `_requestTool` 直接 `_openTool(pageOwnsInput: true)`，不先调模型、不先追问缺参）；完整参数集直接 Headless 执行，缺必需参数才追问；`sendToolResultAnswer` 统一 executionResults 投影（修 automatic/consultation 静默丢弃 executionResults 的断链）；结果解释必须引用 `assistant-tool-invocation:` evidenceId（否则 REASONING_RESPONSE_TOOL_RESULT_NOT_CITED）；无法投影时 fail-closed 不调用模型；工具执行记录弹窗不再暴露原始状态枚举/内部参数键。
+- **测试：** router+projection 44、orchestrator 套件、handoff widget 19 passed；analyze 6 文件 0 error。全量由集成跑；真机待设备窗口。
+- **集成冲突解决：** `reasoning_request_prompt_formatter.dart`（B 重写 + D 在 rules 加 executionResults 权威规则）→ 保留 B schemaConstrained 并在两处 rules 加 D 规则；`local_ai_interview_screen.dart` tools 分支 → 用 D 的 `sendToolResultAnswer` 并保留 B 的候选资料边界文案。
+
+## 271. 2026-12-29 r16 Worker E：EmbeddingGemma 离线本地文件导入
+
+- 分支 `work/r16-e-embedding-import-20261229`，commit `104c98ea`（8 文件 +811/−39）。
+- 复用既有 Android `ACTION_OPEN_DOCUMENT` 选择器模式（无新依赖、不打包模型、无云端 fallback）：`LocalEmbeddingModelImporter.kt` 增加 `provisioningSource` 白名单（app_managed_download/local_file_import）与 tokenizer 段 SHA 校验；`MainActivity.kt` 新增 `importEmbeddingModel`（requestCode 8428）走系统文件选择器、前后 `aiModelAccessGate.requireAccess()`、临时文件校验后原子替换；`local_ai_service.dart` 新增 `importEmbeddingModel()`；`local_ai_embedding_asset_import_service.dart` 新增 `importFromLocalFile()`（byteLength 164,626,432、revision/tokenizer/维度/SHA 固定值校验，绑定 `model_embeddinggemma2_text_270m_8c9f652`）；`ai_model_settings_screen.dart` 本地模型配置区新增「EmbeddingGemma 文件导入」入口（不新增重复模型选择界面）。
+- **测试：** 定向 Dart 4 文件 +100 passed；全量 +3000 ~15 passed；JVM 20/0/0/0。真机导入流程待设备窗口。
+
+## 272. 2026-12-29 r16 集成（A–E 全部合入）
+- 顺序：`6a49a545`(license: protocol 文档) → `5f2f0533`(merge C) → `52c71031`(merge E) → `6341c1b0`(merge A) → merge B → `eb0bc0c2`(merge D，2 冲突解决) → `6e9c08b4`(license: 新增 test) → 本 ledger 条目。
+- 代码交付率 5/5 = 100%。待补：全量测试/analyze/JVM/color/license 复跑、推送、精确 HEAD CI、设备窗口、最终报告。
