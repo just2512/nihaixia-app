@@ -424,20 +424,31 @@ internal object LocalAiMessageInputPolicy {
     const val enforcedContextTokens = 4096
 
     /**
-     * Headroom kept for the structured reply envelope the model must produce.
-     * Do not lower this to make an oversized input fit; the observed Native
-     * ceiling applies to input tokens while output still needs room to finish.
+     * Headroom kept for the complete structured reply envelope the model must
+     * produce. Do not lower this to make an oversized input fit; the observed
+     * Native ceiling applies to input tokens while output still needs room to
+     * finish. The full all-field response maximum (segments 2x200 + all notes +
+     * referenced/omitted evidence arrays + actionProposal) measures 980 tokens
+     * with the pinned Gemma tokenizer, so 1024 guarantees the whole v1 envelope
+     * can finish without hitting the decode cap; only inputs whose content
+     * exceeds 4096 - 1024 are rejected (text limit 3072, attachment limit 2560
+     * with additionalReservedTokens=512).
      */
-    const val outputReserveTokens = 512
+    const val outputReserveTokens = 1024
 
     /**
      * Pinned token reserve for the LiteRT-LM chat template and constrained JSON
-     * response format around the counted sections. Observed on Find N2 as 304
-     * tokens (4193 reported by LiteRT-LM vs 3889 exact-tokenizer content); 320
-     * keeps a small safety margin. This is a token-calibrated constant, not a
-     * character ratio. Re-measure if the chat template or schema changes.
+     * response format around the counted sections. With the pinned 0.18.0
+     * runtime, Find N2 reports Native prefill = exact-tokenizer content + 13
+     * tokens (r4 content 3258 -> prefill 3271; r13 input 3562/prefill 3255 and
+     * r14 input 3441/prefill 3134 both imply content + 13). The old 304-token
+     * calibration predates this runtime and is not observed on 0.18.0.
+     * maxOutputTokenFor() assumes Native prefill <= inputTokenCount, so this
+     * reserve must never drop below the observed template overhead; 64 keeps a
+     * ~5x margin over 13 and leaves prefill + decode cap <= 4045 of 4096.
+     * Re-measure if the chat template, runtime version or schema changes.
      */
-    const val templateOverheadReserveTokens = 320
+    const val templateOverheadReserveTokens = 64
 
     const val legacyRetrievedContextCharacters = 7000
 

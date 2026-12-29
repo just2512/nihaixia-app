@@ -202,7 +202,7 @@ class LocalAiMessageInputPolicyTest {
             prepared.totalReservedTokenCount,
             prepared.inputTokenCount + budget.outputReserveTokens
         )
-        assertEquals(512, LocalAiMessageInputPolicy.outputReserveTokens)
+        assertEquals(1024, LocalAiMessageInputPolicy.outputReserveTokens)
     }
 
     @Test
@@ -653,6 +653,79 @@ class LocalAiMessageInputPolicyTest {
         assertTrue(legacy.message!!.contains("未调用本地模型"))
     }
 
+    @Test
+    fun templateReserveKeepsNativePrefillPlusDecodeCapInsideThe4096Window() {
+        // Find N2 r4/r13/r14 with LiteRT-LM 0.18.0 and ResponseFormat.json:
+        // Native prefill = exact-tokenizer content + 13 tokens (r4 content
+        // 3258 -> prefill 3271). maxOutputTokenFor(input) = 4096 - input, so
+        // the invariant prefill + cap <= 4096 holds iff templateReserve >= 13.
+        val observedNativeTemplateOverheadTokens = 13
+        assertTrue(
+            LocalAiMessageInputPolicy.templateOverheadReserveTokens >=
+                observedNativeTemplateOverheadTokens
+        )
+        for (inputTokens in listOf(1024, 2759, 2844, 2910, 3072)) {
+            val cap = StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(inputTokens)
+            val contentTokens =
+                inputTokens - LocalAiMessageInputPolicy.templateOverheadReserveTokens
+            val actualPrefill = contentTokens + observedNativeTemplateOverheadTokens
+            assertTrue(
+                "input=$inputTokens prefill=$actualPrefill cap=$cap",
+                actualPrefill + cap <= LocalAiMessageInputPolicy.enforcedContextTokens
+            )
+            assertTrue(actualPrefill < LocalAiMessageInputPolicy.enforcedContextTokens)
+        }
+    }
+
+    @Test
+    fun r15FormulaInterpretationRequestsFitThe1024OutputReserve() {
+        val tokenizer = LocalAiTestTokenizers.gemma
+        val systemTokens =
+            tokenizer.countTokens(LocalAiTestTokenizers.productionSystemInstruction())
+        assertEquals(879, systemTokens)
+        // Exact-tokenizer measurements of the production 「问 AI 解读当前方剂」
+        // requests on this branch (system + modelInput = user + sessionState +
+        // guarded context + protocol + section headers), see workers/A.md:
+        val measuredModelInputs = mapOf(
+            "桂枝汤" to 1967,
+            "麻黄汤" to 1901,
+            "麻黄附子细辛汤" to 1816
+        )
+        val expectedInputs = mapOf(
+            "桂枝汤" to 2910,
+            "麻黄汤" to 2844,
+            "麻黄附子细辛汤" to 2759
+        )
+        for ((name, modelInputTokens) in measuredModelInputs) {
+            val input = systemTokens + modelInputTokens +
+                LocalAiMessageInputPolicy.templateOverheadReserveTokens
+            assertEquals(expectedInputs[name], input)
+            assertTrue(
+                "$name input=$input must fit 4096 - 1024",
+                input <= LocalAiMessageInputPolicy.enforcedContextTokens -
+                    LocalAiMessageInputPolicy.outputReserveTokens
+            )
+            val cap = StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(input)
+            assertTrue(cap >= LocalAiMessageInputPolicy.outputReserveTokens)
+        }
+        // r14 device logs after r15 systemInstruction 879 (template 320):
+        // tightening the reserve to 64 shifts each input down by 256 without
+        // touching evidence, protocol, session state or history.
+        val reserveReduction = 320 - LocalAiMessageInputPolicy.templateOverheadReserveTokens
+        for ((name, r15Input) in mapOf(
+            "桂枝汤" to 3039,
+            "麻黄汤" to 3169,
+            "麻黄附子细辛汤" to 2896
+        )) {
+            val adjusted = r15Input - reserveReduction
+            assertTrue(
+                "$name adjusted=$adjusted must fit 3072",
+                adjusted <= LocalAiMessageInputPolicy.enforcedContextTokens -
+                    LocalAiMessageInputPolicy.outputReserveTokens
+            )
+        }
+    }
+
     /**
      * Mirrors the Find N2 multi-turn formula interpretation snapshot: header
      * lines, user_original facts and source pointers, formatted by
@@ -973,7 +1046,7 @@ class LocalAiMessageInputPolicyTest {
     fun singleShotDefaultContractReservesOutputTokensBeforeNative() {
         val maxAllowedInput = LocalAiMessageInputPolicy.enforcedContextTokens -
             LocalAiMessageInputPolicy.outputReserveTokens
-        assertEquals(3584, maxAllowedInput)
+        assertEquals(3072, maxAllowedInput)
 
         val atLimit = probeSingleShotSend(maxAllowedInput)
         assertNull(atLimit.error)
@@ -985,7 +1058,7 @@ class LocalAiMessageInputPolicyTest {
         assertEquals(0, overLimit.created)
         assertEquals(0, overLimit.sent)
 
-        // 4095 is Native-acceptable input alone, but the same 512-token output
+        // 4095 is Native-acceptable input alone, but the same 1024-token output
         // reserve contract as prepare() keeps completion room: it is rejected
         // before any conversation is created or sent.
         val at4095 = probeSingleShotSend(4095)
