@@ -1,5 +1,7 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nihaisha_app/screens/formula_detail_screen.dart';
+import 'package:nihaisha_app/data/classic_lecture_data.dart';
+import 'package:nihaisha_app/services/formula_classic_mentions.dart';
 
 /// 与运行时同源：全部方名按长优先拼成的正则（最长优先匹配）。
 RegExp _nameRe(List<String> names) {
@@ -8,6 +10,7 @@ RegExp _nameRe(List<String> names) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final re = _nameRe(['桂枝汤', '茯苓四逆汤', '通脉四逆汤', '四逆汤', '白虎加人参汤', '真武汤']);
 
   test('方证标题即该方 → 命中', () {
@@ -50,5 +53,41 @@ void main() {
     const md = '#### 条文90：真武汤\n\n> 太阳病发汗…真武汤主之。\n\n#### 与桂枝汤之别\n\n- 此处讲桂枝汤…\n';
     expect(clauseIntroducesFormula(md, re, '桂枝汤'), isFalse);
     expect(clauseIntroducesFormula(md, re, '真武汤'), isTrue);
+  });
+
+  test('书名号/方括号拆词：还原后方名整体匹配，不误挂短方名', () {
+    final splitRe = _nameRe(['甘草附子汤', '附子汤', '半夏散及汤', '半夏散', '汤']);
+    // 上游 5e3974d3：甘草「附子汤」应归 甘草附子汤，不能误挂到 附子汤。
+    const verse = '> 伤寒，脉浮，甘草「附子汤」主之。\n';
+    expect(clauseIntroducesFormula(verse, splitRe, '甘草附子汤'), isTrue);
+    expect(clauseIntroducesFormula(verse, splitRe, '附子汤'), isFalse);
+    // Markdown 链接拆词：[半夏散]及[汤] → 半夏散及汤。
+    const linked = '### 三一三：[半夏散]及[汤]主之。\n';
+    expect(clauseIntroducesFormula(linked, splitRe, '半夏散及汤'), isTrue);
+    expect(clauseIntroducesFormula(linked, splitRe, '半夏散'), isFalse);
+    // 标题拆词同样还原。
+    expect(
+      clauseIntroducesFormula('#### 条文12：甘草「附子汤」证\n', splitRe, '甘草附子汤'),
+      isTrue,
+    );
+  });
+
+  test('强制关联：抵当丸（宜抵当丸，无「主之」）挂到 clause_134', () async {
+    final asset = 'assets/shanghan/clause_134.md';
+    expect(kForcedFormulaClauseAssets['抵当丸'], contains(asset));
+    expect(
+      kShangHanLectures.any((lecture) => lecture.asset == asset),
+      isTrue,
+      reason: '强制关联目标必须在伤寒阅读库清单中',
+    );
+    final text = await rootBundle.loadString(asset);
+    final re = _nameRe(['抵当丸', '抵当汤']);
+    // 正文规则只认引用块里的「XX主之」，该条原文用「宜」且夹在讲解段内 → 规则不命中。
+    expect(clauseIntroducesFormula(text, re, '抵当丸'), isFalse);
+    // 带上 asset 后由强制关联表命中。
+    expect(
+      clauseIntroducesFormula(text, re, '抵当丸', asset: asset),
+      isTrue,
+    );
   });
 }

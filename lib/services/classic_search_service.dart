@@ -580,6 +580,27 @@ class ClassicSearchService {
     );
   }
 
+  /// 返回所有命中条目的 asset 集合（**不截断**，供阅读库列表筛选使用）。
+  ///
+  /// 与 [search] 共用同一份索引和同一套繁简归一规则，区别是不套 [maxHits]
+  /// ——列表筛选若被截断到 40 条，超出部分会「明明存在却搜不到」。
+  static Future<Set<String>> matchAssets(String query) async {
+    final q = query.trim();
+    if (q.isEmpty) return const <String>{};
+    await ensureLoaded();
+    final needle = toSimplified(q).toLowerCase();
+    final out = <String>{};
+    for (final e in _entries!) {
+      final a = e.asset;
+      if (a == null) continue;
+      if (e.title.toLowerCase().contains(needle) ||
+          e.text.toLowerCase().contains(needle)) {
+        out.add(a);
+      }
+    }
+    return out;
+  }
+
   /// 取命中位置前后各 32 字做摘要；[idx] < 0 表示只在标题命中，取正文开头。
   static String _snippet(String text, int idx, int queryLength) {
     const span = 32;

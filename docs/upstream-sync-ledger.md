@@ -761,3 +761,36 @@ PR #193 仅新增本文件；本节落到当前 master 2a9929fa 后，分支必�
 - 主索引 `classic_index.json.gz` 仍保留 72 条 `assets/zhenjiu/` 历史路径（当前目录已改名 `assets/zhenjiu_lecture/`，且索引不含 18 张后追加卡与本草，靠运行时 `upstream_increment_index.json.gz` 补齐）；本轮不扩大范围重建全量索引。
 - 工作树内 `.github/PULL_REQUEST_TEMPLATE.md` 为进入本轮前已有改动，未纳入本分支提交。
 - 未做真机验证；无 adb 操作。待真机验收：打开金匮「藏府经络先后病」任一卡（如 `clause_004`）确认标题下显示原文引用块；全局搜索「余藏准此」应命中 `clause_004`；药材搜索「玉金」「炙草」分别命中郁金、炙甘草且点击进入正确详情页。
+
+## 25. 2026-12-30 r17 上游 34 commits 继续同步（Worker F）
+
+### 25.1 范围与基线
+
+- upstream `master` 仍为 `7d9cb8989e7ca3ef073ac4dfaebdf6ab3a8096e5`（2026-11-07）；`compare c0f14e77...7d9cb898` = ahead 34 / behind 0，范围未变化；只同步该 34 项，不扩大到 `main` 后续 709 提交。
+- fork 基线 `c89e9f3b473a5c32c438360388743596af5f4936`；分支 `work/r17-f-upstream-20261230`。
+- 本轮从 r15 后剩余状态出发：复核 BLOCKED 4（#9/#16/#26/#27）与 REJECT 21，落地可安全映射的代码/数据切片；未整体 cherry-pick。
+
+### 25.2 本轮切片
+
+| 批次 | 来源项 | commit | 实际改动 | 回归 |
+|---|---|---|---|---|
+| 1 | #25 `bc57dce0` + #31 `5e3974d3` | `da2af7dd` | `lib/services/formula_classic_mentions.dart`：新增 `kForcedFormulaClauseAssets`（抵当丸 → `assets/shanghan/clause_134.md`，fork 1955 编号；上游宋本 126 映射到本仓嵌入 140 条的 134 卡）与 `clauseIntroducesFormula(..., asset:)`；新增 `normalizeFormulaMentionText` 还原 `[..]`/`「」`/`『』` 拆词；`lib/screens/formula_detail_screen.dart` 传入 asset；`test/formula_intro_test.dart` 新增拆词与强制关联用例 | `formula_intro_test` 7 passed |
+| 2 | #16 `a0380f2a` 剩余金匮卡 + #26 `91c07d0f` 夹注原文引用块 | `c48c987b` | #16：`assets/jingui/clause_{052,081,099,177,267,282,365,395}.md` 标题下补 `> 标题原文`（081/099/177/282/395 保留 fork 校订字 喎/痠/噉/蚘；267 删除讲解段重复引文并保留 052 小编批注）；#26：`assets/shanghan/clause_{092,134,143,152,160,169,190,191,219,226,279,281,301,309,344}.md` 把夹在讲解中的 26 处原文改为独立 `>` 引用块（保留 fork 编号/引号，不引入上游 `二0` 残留）；同步 `assets/guji/classic_index.json.gz`；新增 `test/shanghan_embedded_verse_quote_slice_test.dart`，更新 `test/jingui_verse_quote_slice_test.dart` | 两测试文件 14 passed；相关经典检索/上下文 46 passed |
+| 3 | #27 `ffff7ba4` 代码切片（列表搜索/繁简修复） | `f94779ac` | `lib/data/chinese_convert.dart` 补 `傷/條` 与 26 个表外字；`lib/services/classic_search_service.dart` 新增不截断 `matchAssets`；`lib/screens/classic_library_screen.dart` 列表搜索接入索引标题+正文（300ms 防抖、代次防乱序、清空重置）；更新 `test/traditional_search_test.dart`、`test/classic_search_test.dart`、`test/knowledge_editorial_layout_test.dart`，新增 `test/classic_library_fulltext_search_test.dart` | 44 passed（含列表全文筛选 widget 测试） |
+| 4 | 测试/基线夹具 | `ecdb6e9f`、`acf143f7`、`502d6144` | 修正 formula_intro 导入与 267 去重计数；更新 `test/fixtures/ai_retrieval_golden_metadata.json` 的 `classicIndex.sha256` 为 `5f835ad0…`（检索命中/上下文与 r15 保持一致） | `ai_retrieval_golden_snapshot_test` 1 passed；`formula_contextual_entry_test`+`formula_deep_analysis_prompt_test` 12 passed |
+
+- 未引入：`#27` 的 OpenCC 全量字典（3786 条，依赖 #11 的 OpenCC 方向，fork 不采用）、`#27` 整库 240 张条文校订与 11 条补录（11-16 已吸收 15 篇白名单）、`#26` 审计工具/文档、`#16` 伤寒 157 张宋本补引与 31 张「问曰」单标题拆分卡、`#9` 医案简体化/问答卡/药库整库改写及依赖方剂合并的 `diagnostic_engine` 改名。
+
+### 25.3 34 项最终状态（r17 后）
+
+- 已同步 6：#10 `9be168f7`、#25 `bc57dce0`、#26 `91c07d0f`（fork 编号映射，15 张卡 26 处）、#31 `5e3974d3`、#33 `cb45fc9a`、#34 `7d9cb898`。
+- 已存在 6：#1 `7b3d9b45`、#2 `b120bc04`、#6 `ef17b6d7`、#7 `066f0baa`、#20 `7db994f4`、#32 `81c2c495`。
+- BLOCKED 3（均已有安全切片）：#9 `688d6b30`（r15 药材别名 29 条；其余医案简体化/问答卡/药库重写未动）、#16 `a0380f2a`（r15 322 张 + r17 8 张 = 330/362 金匮卡；剩 31 张「问曰」单标题拆分卡与伤寒 157 张）、#27 `ffff7ba4`（r17 代码切片 + 11-16 白名单 15 篇；整库 240 卡校订未动）。
+- REJECT 19：#3–#5、#8、#11–#15、#17–#19、#21–#24、#28–#30（复核均违反 fork 既有约束：自有 README/版本线/发布流程、无 gitee-sync、OpenCC 新依赖、宋本编号/对照库与 1955-chongqing 口径冲突、全库标点重排、上游 changelog/审计材料）。
+- 合计 34 项：已同步 6 + 已存在 6 + BLOCKED 3 + REJECT 19。
+
+### 25.4 集成注意
+
+- 许可登记（`.reuse/dep5` / `docs/fork-license-file-inventory.json` 由集成 Worker 处理）：新增 `test/shanghan_embedded_verse_quote_slice_test.dart`、`test/classic_library_fulltext_search_test.dart`；修改 `lib/services/formula_classic_mentions.dart`、`lib/screens/formula_detail_screen.dart`、`lib/services/classic_search_service.dart`、`lib/screens/classic_library_screen.dart`、`lib/data/chinese_convert.dart`、8 个 `assets/jingui/clause_*.md`、15 个 `assets/shanghan/clause_*.md`、`assets/guji/classic_index.json.gz`、`test/formula_intro_test.dart`、`test/jingui_verse_quote_slice_test.dart`、`test/classic_search_test.dart`、`test/traditional_search_test.dart`、`test/knowledge_editorial_layout_test.dart`、`test/fixtures/ai_retrieval_golden_metadata.json`、`docs/upstream-sync-ledger.md`。
+- 未改共享文件（`docs/ai-modernization-execution-ledger.md`、`.reuse/dep5`、`docs/fork-license-file-inventory.json`、`docs/parallel-execution-protocol.md`、`pubspec.lock`、`app-keyring.json`、`build-baseline.sh`）；未做 adb/真机；未 push/merge。
+

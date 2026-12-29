@@ -132,6 +132,8 @@ void main() {
       expect(find.text('测试篇目乙'), findsOneWidget);
 
       await tester.enterText(find.byType(TextField), '篇目乙');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
       expect(find.text('测试篇目甲'), findsNothing);
       expect(find.text('测试篇目乙'), findsOneWidget);

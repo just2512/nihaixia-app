@@ -183,14 +183,24 @@ class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
       final shTexts = await Future.wait(
           kShangHanLectures.map((l) => _loadAssetText(l.asset)));
       for (var i = 0; i < kShangHanLectures.length; i++) {
-        if (clauseIntroducesFormula(shTexts[i], nameRe, name)) {
+        if (clauseIntroducesFormula(
+          shTexts[i],
+          nameRe,
+          name,
+          asset: kShangHanLectures[i].asset,
+        )) {
           sh.add(kShangHanLectures[i]);
         }
       }
       final jgTexts = await Future.wait(
           kJinguiLectures.map((l) => _loadAssetText(l.asset)));
       for (var i = 0; i < kJinguiLectures.length; i++) {
-        if (clauseIntroducesFormula(jgTexts[i], nameRe, name)) {
+        if (clauseIntroducesFormula(
+          jgTexts[i],
+          nameRe,
+          name,
+          asset: kJinguiLectures[i].asset,
+        )) {
           jg.add(kJinguiLectures[i]);
         }
       }
