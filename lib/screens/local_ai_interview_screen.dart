@@ -5292,6 +5292,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         mode: activeMode.name,
         toolId: tool.id,
       );
+      await _traceRecorder.record(
+        activeTraceContext,
+        stage: AiTraceStage.toolExecution,
+        status: AiTraceStatus.notStarted,
+        toolId: tool.id,
+        route: 'page_tool',
+      );
       setState(() {
         _lastEffectiveMode = activeMode;
         _messages.add(_InterviewMessage(text: userText, isUser: true));
