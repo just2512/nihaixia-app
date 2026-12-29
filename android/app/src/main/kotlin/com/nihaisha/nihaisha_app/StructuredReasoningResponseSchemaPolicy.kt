@@ -21,18 +21,61 @@ internal object StructuredReasoningResponseSchemaPolicy {
     )
 
     /**
-     * Completion budget for free-text answer fields. The 4096-token window is
-     * shared by prefill and decode: outputReserveTokens=512 is only a pre-send
-     * gate, not a generation limit, so an unbounded schema lets a verbose
-     * answer run until the KV window cuts the JSON mid-string (Find N2 桂枝汤:
-     * prefill 3255 + decode 841 = 4096, rejected as truncated JSON). Bounding
-     * segments/unknowns/conflicts keeps the complete envelope inside the
-     * budget already verified by LocalAiMessageInputPolicy.prepare.
+     * Complete response-JSON budget for the 4096-token window.
+     *
+     * The window is shared by prefill and decode, and outputReserveTokens=512
+     * is the smallest headroom the pre-send gate guarantees after a maximal
+     * accepted input (inputTokens <= 4096 - 512). LiteRT-LM 0.18.0 supports a
+     * real decode cap (`Conversation.sendMessage(..., maxOutputToken = ...)`),
+     * so MainActivity passes `maxOutputTokenFor(prepared.inputTokenCount)`
+     * instead of letting generation run into the KV window.
+     *
+     * The schema bounds below cover every variable output field, not only
+     * segments. With the pinned Gemma tokenizer (fixture
+     * embeddinggemma2-tokenizer.model.gz):
+     * - empty envelope: 64 tokens;
+     * - primary deep answer (2 segments x 200 chars + 1 evidence id): 469 tokens;
+     * - with all four note items (2 x 40 chars each in unknowns/conflicts): 619;
+     * - image observations (4 x 120 chars) + 2 x 200 segments + 1 id: ~949,
+     *   inside the attachment path's >= 1024-token cap (additionalReserve=512);
+     * - audio transcriptDraft (400 chars) + 2 x 200 segments + 1 id: ~863.
+     * The full simultaneous maximum of every optional field (evidence id arrays
+     * + notes + action proposal) exceeds the 512 floor; see
+     * StructuredReasoningResponseSchemaPolicyTest for the measured boundary and
+     * the device decision record. This is the reason the cap uses the actual
+     * per-request prepared headroom rather than a blind 512 cut.
      */
     internal const val maxSegmentItems = 2
-    internal const val maxSegmentItemLength = 300
+    internal const val maxSegmentItemLength = 200
     internal const val maxNoteItems = 2
-    internal const val maxNoteItemLength = 60
+    internal const val maxNoteItemLength = 40
+
+    internal const val maxEvidenceIdItems = 4
+    internal const val maxEvidenceIdLength = 96
+
+    internal const val maxProposalIdLength = 48
+    internal const val maxCapabilityIdLength = 32
+    internal const val maxActionArgumentValueLength = 32
+    internal val actionArgumentKeys = listOf("value", "unit", "standard", "term")
+
+    internal const val maxImageObservationItems = 4
+    internal const val maxImageObservationItemLength = 120
+    internal const val maxAudioTranscriptDraftLength = 400
+
+    /**
+     * Hard LiteRT-LM decode cap for one structured response. It equals the
+     * remaining KV window after the prepared input and is never below the
+     * 512-token outputReserve floor because LocalAiMessageInputPolicy.prepare
+     * already rejected any input whose totalReserve exceeds 4096.
+     */
+    internal fun maxOutputTokenFor(preparedInputTokenCount: Int): Int {
+        val cap = LocalAiMessageInputPolicy.enforcedContextTokens -
+            preparedInputTokenCount
+        require(cap >= LocalAiMessageInputPolicy.outputReserveTokens) {
+            "STRUCTURED_RESPONSE_GENERATION_CAP_BELOW_RESERVE"
+        }
+        return cap
+    }
 
     private val responseKinds = listOf(
         "ANSWER",
@@ -79,7 +122,10 @@ internal object StructuredReasoningResponseSchemaPolicy {
                 itemMaxLength = maxSegmentItemLength,
                 maxItems = maxSegmentItems
             ),
-            "referencedEvidenceIds" to stringArray(),
+            "referencedEvidenceIds" to stringArray(
+                maxItems = maxEvidenceIdItems,
+                itemMaxLength = maxEvidenceIdLength
+            ),
             "unknowns" to stringArray(
                 itemMaxLength = maxNoteItemLength,
                 maxItems = maxNoteItems
@@ -88,7 +134,10 @@ internal object StructuredReasoningResponseSchemaPolicy {
                 itemMaxLength = maxNoteItemLength,
                 maxItems = maxNoteItems
             ),
-            "omittedEvidenceIds" to stringArray(),
+            "omittedEvidenceIds" to stringArray(
+                maxItems = maxEvidenceIdItems,
+                itemMaxLength = maxEvidenceIdLength
+            ),
             "actionProposal" to actionProposalSchema()
         )
 
@@ -130,11 +179,17 @@ internal object StructuredReasoningResponseSchemaPolicy {
     private fun actionProposalSchema(): Map<String, Any?> = mapOf(
         "type" to "object",
         "properties" to mapOf(
-            "proposalId" to nonEmptyStringSchema(),
-            "capabilityId" to nonEmptyStringSchema(),
+            "proposalId" to nonEmptyStringSchema(maxLength = maxProposalIdLength),
+            "capabilityId" to nonEmptyStringSchema(maxLength = maxCapabilityIdLength),
+            // ReasoningActionProposalGate accepts only these keys across the
+            // four supported capabilities; fixing the key set also bounds the
+            // number of arguments and their names at grammar time.
             "arguments" to mapOf(
                 "type" to "object",
-                "additionalProperties" to nonEmptyStringSchema()
+                "properties" to actionArgumentKeys.associateWith { key ->
+                    nonEmptyStringSchema(maxLength = maxActionArgumentValueLength)
+                },
+                "additionalProperties" to false
             )
         ),
         "required" to listOf("proposalId", "capabilityId", "arguments"),
@@ -147,12 +202,15 @@ internal object StructuredReasoningResponseSchemaPolicy {
                 "type" to mapOf("type" to "string", "enum" to listOf("image")),
                 "observations" to stringArray(
                     minItems = 1,
-                    itemMaxLength = 500
+                    maxItems = maxImageObservationItems,
+                    itemMaxLength = maxImageObservationItemLength
                 )
             )
             "audio" -> mapOf(
                 "type" to mapOf("type" to "string", "enum" to listOf("audio")),
-                "transcriptDraft" to nonEmptyStringSchema(maxLength = 8000)
+                "transcriptDraft" to nonEmptyStringSchema(
+                    maxLength = maxAudioTranscriptDraftLength
+                )
             )
             else -> error("STRUCTURED_RESPONSE_SCHEMA_ATTACHMENT_TYPE_UNSUPPORTED")
         }

@@ -571,15 +571,30 @@ void main() {
       final fieldTypes = contract['fieldTypes'] as Map<String, dynamic>;
       expect(fieldTypes['schemaVersion'], contains('integer'));
       expect(fieldTypes['segments'], contains('non-empty JSON array'));
-      expect(fieldTypes['segments'], contains('max 2 items, each max 300 characters'));
-      expect(fieldTypes['unknowns'], contains('max 2 items, each max 60 characters'));
-      expect(fieldTypes['conflicts'], contains('max 2 items, each max 60 characters'));
+      expect(fieldTypes['segments'], contains('max 2 items, each max 200 characters'));
+      expect(fieldTypes['segments'], contains('substantive answer'));
+      expect(fieldTypes['unknowns'], contains('max 2 items, each max 40 characters'));
+      expect(fieldTypes['conflicts'], contains('max 2 items, each max 40 characters'));
       expect(fieldTypes['referencedEvidenceIds'], contains('rankedEvidence'));
       expect(
         fieldTypes['referencedEvidenceIds'],
         contains('at least one actual ranked ID'),
       );
+      expect(
+        fieldTypes['referencedEvidenceIds'],
+        contains('max 4 items, each max 96 characters'),
+      );
       expect(fieldTypes['omittedEvidenceIds'], contains('knownEvidenceIds'));
+      expect(
+        fieldTypes['omittedEvidenceIds'],
+        contains('max 4 items, each max 96 characters'),
+      );
+      expect(
+        fieldTypes['actionProposal'],
+        contains('value, unit, standard, term'),
+      );
+      expect(fieldTypes['actionProposal'], contains('max 48 chars'));
+      expect(fieldTypes['actionProposal'], contains('max 32 chars'));
       expect(fieldTypes['attachmentResult'], contains('image/audio'));
     });
 
@@ -608,6 +623,7 @@ void main() {
           contract['attachmentResultRules'],
           contains('directly visible details'),
         );
+        expect(contract['attachmentResultRules'], contains('max 4 items'));
       },
     );
 
@@ -645,6 +661,7 @@ void main() {
       expect(attachment['responseShape'], containsPair('type', 'audio'));
       expect(contract['requiredFields'], contains('attachmentResult'));
       expect(contract['attachmentResultRules'], contains('unconfirmed draft'));
+      expect(contract['attachmentResultRules'], contains('max 400 characters'));
     });
 
     test('marks absent session state as UNKNOWN without inventing facts', () {
