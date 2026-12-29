@@ -1628,6 +1628,32 @@ void main() {
     );
 
     test(
+      'importEmbeddingModel opens the existing Native picker channel and maps cancellation to null',
+      () async {
+        final calls = <MethodCall>[];
+        Object? response;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return response;
+        });
+
+        final service = LocalAiService(channel: channel);
+        expect(await service.importEmbeddingModel(), isNull);
+        response = <String, Object?>{
+          'local_asset_id': 'embeddinggemma2_text_270m_8c9f652',
+          'provisioning_source': 'local_file_import',
+        };
+        final payload = await service.importEmbeddingModel();
+
+        expect(calls.map((call) => call.method).toList(),
+            ['importEmbeddingModel', 'importEmbeddingModel']);
+        expect(calls.every((call) => call.arguments == null), isTrue);
+        expect(payload?['local_asset_id'], 'embeddinggemma2_text_270m_8c9f652');
+        expect(payload?['provisioning_source'], 'local_file_import');
+      },
+    );
+
+    test(
       'routes load, batch, status and release through one LocalAiService owner',
       () async {
         final calls = <MethodCall>[];

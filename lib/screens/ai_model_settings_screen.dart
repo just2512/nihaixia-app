@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/services.dart' show PlatformException;
 
 import '../data/ai_model_config_repository.dart';
 import '../data/ai_cloud_reasoning_consent_repository.dart';
@@ -8,6 +11,8 @@ import '../models/ai_provider_config.dart';
 import '../models/ai_cloud_reasoning_consent.dart';
 import '../models/ai_task_model_selection.dart';
 import '../services/ai_credential_vault.dart';
+import '../services/local_ai_embedding_asset_import_service.dart';
+import '../services/local_ai_service.dart';
 import '../widgets/local_ai_backend_settings_tile.dart';
 import '../utils/fold_aware_routes.dart';
 
@@ -52,9 +57,12 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
       widget._repository ?? AiModelConfigRepository();
   late final AiCloudReasoningConsentRepository _consentRepository =
       widget._consentRepository ?? AiCloudReasoningConsentRepository();
+  late final LocalAiEmbeddingAssetImportService _embeddingImportService =
+      LocalAiEmbeddingAssetImportService(repository: _repository);
   AiCredentialVault? _vault;
   String? _vaultError;
   bool _loading = true;
+  bool _importingLocalEmbedding = false;
   List<AiProviderConfig> _providers = const [];
   List<AiModelConfig> _models = const [];
   List<AiLocalModelAsset> _assets = const [];
@@ -162,6 +170,44 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
       return error.message?.toString() ?? 'CONFIG_INVALID';
     }
     return 'CONFIG_OPERATION_FAILED';
+  }
+
+  Future<void> _importLocalEmbeddingModel() async {
+    if (_importingLocalEmbedding) return;
+    setState(() {
+      _importingLocalEmbedding = true;
+    });
+    try {
+      final asset = await _execute(
+        () => _embeddingImportService.importFromLocalFile(),
+      );
+      if (!mounted) return;
+      if (asset == null) {
+        _message('已取消选择本地 Embedding 模型文件。');
+        return;
+      }
+      await _reload();
+      if (!mounted) return;
+      _message(
+        'EmbeddingGemma 文件已校验并登记为本地模型；推理和 Find N2 App 路径仍待验收。',
+      );
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      final accessMessage = aiAccessFailureMessage(error);
+      _message(
+        accessMessage ??
+            '导入本地 Embedding 模型失败：${error.message ?? error.code}',
+      );
+    } catch (error) {
+      if (!mounted) return;
+      _message('导入本地 Embedding 模型失败：' + _safeError(error));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _importingLocalEmbedding = false;
+        });
+      }
+    }
   }
 
   static String? _required(String? value) =>
@@ -358,6 +404,50 @@ class _AiModelSettingsScreenState extends State<AiModelSettingsScreen> {
                       _header(context, '已登记的本地资产'),
                       ...visibleLocalAssets.map(_assetTile),
                     ],
+                    const SizedBox(height: 8),
+                    Card(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('EmbeddingGemma 文件导入',
+                                style: theme.textTheme.titleMedium),
+                            const SizedBox(height: 8),
+                            const Text(
+                              '当前仅支持固定版本 EmbeddingGemma 2 Text 270M。'
+                              '文件会在设备端校验长度、SHA-256、模型身份与 tokenizer 后写入应用私有目录；'
+                              '校验失败不会替换当前可用模型。需要有效的专业版 AI 授权并开启统一 AI 总开关。',
+                            ),
+                            const SizedBox(height: 12),
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: OutlinedButton.icon(
+                                key: const ValueKey('import-local-embedding-model'),
+                                onPressed: defaultTargetPlatform ==
+                                            TargetPlatform.android &&
+                                        !_importingLocalEmbedding
+                                    ? _importLocalEmbeddingModel
+                                    : null,
+                                icon: _importingLocalEmbedding
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                            strokeWidth: 2),
+                                      )
+                                    : const Icon(Icons.file_open_outlined),
+                                label: Text(_importingLocalEmbedding
+                                    ? '正在导入…'
+                                    : '从本地文件导入 EmbeddingGemma 2 Text 270M'),
+                              ),
+                            ),
+                            if (defaultTargetPlatform != TargetPlatform.android)
+                              const Text('本地 Embedding 文件导入仅支持 Android。'),
+                          ],
+                        ),
+                      ),
+                    ),
                   ],
                   // The unscoped internal/test view may still inspect legacy
                   // task mappings. Production Local and Cloud settings never
