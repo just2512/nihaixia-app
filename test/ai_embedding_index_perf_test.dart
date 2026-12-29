@@ -345,7 +345,7 @@ void main() {
     final activateWatch = Stopwatch()..start();
     await store.activateGeneration(
       probeGeneration.generationId,
-      expectedActiveGenerationId: null,
+      expectedActiveGenerationId: generationId,
     );
     activateWatch.stop();
     final activateCounters = _SqlCounters(events);
