@@ -276,6 +276,35 @@ void main() {
       expect(result.traceId, traceId);
     });
 
+    test('forwards the capability allowlist gate for action proposals', () async {
+      MethodCall? received;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        received = call;
+        return <String, Object?>{
+          'request_id': requestId,
+          'reply': '{"schemaVersion":1}',
+          'backend': 'cpu',
+          'trace_id': traceId,
+        };
+      });
+
+      await LocalAiService().sendReasoningMessageWithTrace(
+        '换算三两',
+        conversationId: 17,
+        requestId: requestId,
+        context: '',
+        reasoningContext: '独立请求协议元数据',
+        traceId: traceId,
+        allowActionProposal: true,
+      );
+
+      expect(received?.method, 'sendReasoningMessage');
+      expect(
+        (received?.arguments as Map)['allow_action_proposal'],
+        isTrue,
+      );
+    });
+
     test('sends typed image attachment through the structured Native turn contract', () async {
       MethodCall? received;
       messenger.setMockMethodCallHandler(channel, (call) async {

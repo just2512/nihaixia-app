@@ -1750,6 +1750,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                     reasoningContext: supplementalContext,
                     sessionStateContext: sessionStateContext,
                     sessionStateConversationId: conversationId,
+                    allowActionProposal: request.allowedCapabilityIds.isNotEmpty,
                   )
                 : _service.sendReasoningAttachmentMessageWithTrace(
                     requestUserText,
@@ -1762,6 +1763,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                     traceId: traceId,
                     sessionStateContext: sessionStateContext,
                     sessionStateConversationId: conversationId,
+                    allowActionProposal: request.allowedCapabilityIds.isNotEmpty,
                   );
           }
           return traceId == null
@@ -1773,6 +1775,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   reasoningContext: supplementalContext,
                   sessionStateContext: sessionStateContext,
                   sessionStateConversationId: conversationId,
+                  allowActionProposal: request.allowedCapabilityIds.isNotEmpty,
                   requiredContext: requiredContext,
                 )
               : _service.sendReasoningMessageWithTrace(
@@ -1784,6 +1787,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   traceId: traceId,
                   sessionStateContext: sessionStateContext,
                   sessionStateConversationId: conversationId,
+                  allowActionProposal: request.allowedCapabilityIds.isNotEmpty,
                   requiredContext: requiredContext,
                 );
         }
@@ -2169,6 +2173,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   reasoningContext: supplementalContext,
                   sessionStateContext: sessionStateContext,
                   sessionStateConversationId: conversationId,
+                  allowActionProposal: currentRequest.allowedCapabilityIds.isNotEmpty,
                 )
               : _service.sendReasoningAttachmentMessageWithTrace(
                   currentRequest.userText,
@@ -2181,6 +2186,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   traceId: traceId,
                   sessionStateContext: sessionStateContext,
                   sessionStateConversationId: conversationId,
+                  allowActionProposal: currentRequest.allowedCapabilityIds.isNotEmpty,
                 );
         }
         return traceId == null
@@ -2192,6 +2198,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 reasoningContext: supplementalContext,
                 sessionStateContext: sessionStateContext,
                 sessionStateConversationId: conversationId,
+                allowActionProposal: currentRequest.allowedCapabilityIds.isNotEmpty,
               )
             : _service.sendReasoningMessageWithTrace(
                 currentRequest.userText,
@@ -2202,6 +2209,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 traceId: traceId,
                 sessionStateContext: sessionStateContext,
                 sessionStateConversationId: conversationId,
+                allowActionProposal: currentRequest.allowedCapabilityIds.isNotEmpty,
               );
       }
 

@@ -584,6 +584,7 @@ class _TextSendService extends LocalAiService {
     String? sessionStateContext,
     int? sessionStateConversationId,
     bool requiredContext = false,
+    bool allowActionProposal = false,
   }) {
     sentSessionStateContexts.add(sessionStateContext);
     sentSessionStateConversationIds.add(sessionStateConversationId);
@@ -608,6 +609,7 @@ class _TextSendService extends LocalAiService {
     String? sessionStateContext,
     int? sessionStateConversationId,
     bool requiredContext = false,
+    bool allowActionProposal = false,
   }) {
     sentSessionStateContexts.add(sessionStateContext);
     sentSessionStateConversationIds.add(sessionStateConversationId);
@@ -633,6 +635,7 @@ class _TextSendService extends LocalAiService {
     required String reasoningContext,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool allowActionProposal = false,
   }) {
     sentAttachmentPaths.add(path);
     sentAttachmentTypes.add(attachmentType);
@@ -658,6 +661,7 @@ class _TextSendService extends LocalAiService {
     required String traceId,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool allowActionProposal = false,
   }) {
     sentAttachmentPaths.add(path);
     sentAttachmentTypes.add(attachmentType);
@@ -1117,6 +1121,7 @@ class _PostSendStatusFailureService extends _TextSendService {
     String? sessionStateContext,
     int? sessionStateConversationId,
     bool requiredContext = false,
+    bool allowActionProposal = false,
   }) => _sendStructured(
     text: text,
     conversationId: conversationId,
@@ -1136,6 +1141,7 @@ class _PostSendStatusFailureService extends _TextSendService {
     String? sessionStateContext,
     int? sessionStateConversationId,
     bool requiredContext = false,
+    bool allowActionProposal = false,
   }) => _sendStructured(
     text: text,
     conversationId: conversationId,
@@ -1385,6 +1391,7 @@ class _TraceFailOnceTextSendService extends _FailOnceTextSendService {
     String? sessionStateContext,
     int? sessionStateConversationId,
     bool requiredContext = false,
+    bool allowActionProposal = false,
   }) {
     attemptedTraceIds.add(traceId);
     // The inherited fake records successful Native replies; this list records attempts.

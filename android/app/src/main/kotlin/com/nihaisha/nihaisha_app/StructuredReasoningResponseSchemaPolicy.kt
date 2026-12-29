@@ -83,6 +83,13 @@ internal object StructuredReasoningResponseSchemaPolicy {
         return cap
     }
 
+    private val responseKindsWithoutProposal = listOf(
+        "ANSWER",
+        "CLARIFICATION",
+        "REFUSAL",
+        "INSUFFICIENT_EVIDENCE"
+    )
+
     private val responseKinds = listOf(
         "ANSWER",
         "CLARIFICATION",
@@ -96,9 +103,21 @@ internal object StructuredReasoningResponseSchemaPolicy {
         "INSUFFICIENT_EVIDENCE"
     )
 
+    /**
+     * [allowActionProposal] is the request's own capability allowlist presence
+     * (Dart `reasoningRequest.allowedCapabilityIds.isNotEmpty`, sent as
+     * `allow_action_proposal` on the Native channel). Find N2 r16: with
+     * ACTION_PROPOSAL reachable in the grammar but no allowlist entry, E4B
+     * filled the optional field with placeholders ("proposalId":"N/A") on an
+     * ANSWER and the codec rejected the turn. When the request cannot accept a
+     * proposal, both the responseKind value and the actionProposal property are
+     * removed from the grammar, matching the Dart contract rule "never return
+     * ACTION_PROPOSAL when actionCapabilityAllowlist is empty".
+     */
     internal fun schemaFor(
         requestId: String,
-        attachmentType: String? = null
+        attachmentType: String? = null,
+        allowActionProposal: Boolean = true
     ): Map<String, Any?> {
         require(requestId.isNotBlank()) { "STRUCTURED_RESPONSE_SCHEMA_REQUEST_ID_EMPTY" }
         require(attachmentType == null || attachmentType == "image" || attachmentType == "audio") {
@@ -117,7 +136,7 @@ internal object StructuredReasoningResponseSchemaPolicy {
             ),
             "responseKind" to mapOf(
                 "type" to "string",
-                "enum" to responseKinds
+                "enum" to if (allowActionProposal) responseKinds else responseKindsWithoutProposal
             ),
             "status" to mapOf(
                 "type" to "string",
@@ -143,9 +162,11 @@ internal object StructuredReasoningResponseSchemaPolicy {
             "omittedEvidenceIds" to stringArray(
                 maxItems = maxEvidenceIdItems,
                 itemMaxLength = maxEvidenceIdLength
-            ),
-            "actionProposal" to actionProposalSchema()
+            )
         )
+        if (allowActionProposal) {
+            properties["actionProposal"] = actionProposalSchema()
+        }
 
         val requiredFields = baseRequiredFields.toMutableList()
         if (attachmentType != null) {

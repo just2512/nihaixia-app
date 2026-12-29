@@ -186,6 +186,7 @@ class LocalAiService {
     String? sessionStateContext,
     int? sessionStateConversationId,
     bool requiredContext = false,
+    bool allowActionProposal = false,
   }) =>
       _sendReasoningMessage(
         text,
@@ -196,6 +197,7 @@ class LocalAiService {
         sessionStateContext: sessionStateContext,
         sessionStateConversationId: sessionStateConversationId,
         requiredContext: requiredContext,
+        allowActionProposal: allowActionProposal,
       );
 
   Future<LocalAiReasoningPendingReply> sendReasoningMessageWithTrace(
@@ -208,6 +210,7 @@ class LocalAiService {
     String? sessionStateContext,
     int? sessionStateConversationId,
     bool requiredContext = false,
+    bool allowActionProposal = false,
   }) =>
       _sendReasoningMessage(
         text,
@@ -219,6 +222,7 @@ class LocalAiService {
         sessionStateContext: sessionStateContext,
         sessionStateConversationId: sessionStateConversationId,
         requiredContext: requiredContext,
+        allowActionProposal: allowActionProposal,
       );
 
   Future<LocalAiReasoningPendingReply> _sendReasoningMessage(
@@ -231,6 +235,7 @@ class LocalAiService {
     String? sessionStateContext,
     int? sessionStateConversationId,
     bool requiredContext = false,
+    bool allowActionProposal = false,
   }) async {
     final normalizedText = text.trim();
     if (normalizedText.isEmpty) {
@@ -256,6 +261,10 @@ class LocalAiService {
         'context': context,
         'reasoning_context': reasoningContext,
         if (requiredContext) 'required_context': true,
+        // Native omits actionProposal from the response schema unless the
+        // request's own allowlist can accept a proposal; otherwise the model
+        // fills the optional field with placeholders and the codec rejects it.
+        if (allowActionProposal) 'allow_action_proposal': true,
         if (sessionStateContext?.trim().isNotEmpty == true) ...{
           'session_state_context': sessionStateContext!.trim(),
           'session_state_conversation_id': _requireConversationId(
@@ -311,6 +320,7 @@ class LocalAiService {
     required String reasoningContext,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool allowActionProposal = false,
   }) =>
       _sendReasoningAttachmentMessage(
         text,
@@ -322,6 +332,7 @@ class LocalAiService {
         reasoningContext: reasoningContext,
         sessionStateContext: sessionStateContext,
         sessionStateConversationId: sessionStateConversationId,
+        allowActionProposal: allowActionProposal,
       );
 
   Future<LocalAiReasoningPendingReply> sendReasoningAttachmentMessageWithTrace(
@@ -335,6 +346,7 @@ class LocalAiService {
     required String traceId,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool allowActionProposal = false,
   }) =>
       _sendReasoningAttachmentMessage(
         text,
@@ -347,6 +359,7 @@ class LocalAiService {
         traceId: traceId,
         sessionStateContext: sessionStateContext,
         sessionStateConversationId: sessionStateConversationId,
+        allowActionProposal: allowActionProposal,
       );
 
   Future<LocalAiReasoningPendingReply> _sendReasoningAttachmentMessage(
@@ -360,6 +373,7 @@ class LocalAiService {
     String? traceId,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool allowActionProposal = false,
   }) async {
     if (attachmentType != 'image') {
       throw ArgumentError.value(
@@ -404,6 +418,7 @@ class LocalAiService {
         'text': normalizedText,
         'context': context,
         'reasoning_context': reasoningContext,
+        if (allowActionProposal) 'allow_action_proposal': true,
         if (sessionStateContext?.trim().isNotEmpty == true) ...{
           'session_state_context': sessionStateContext!.trim(),
           'session_state_conversation_id': _requireConversationId(

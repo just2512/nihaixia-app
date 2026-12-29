@@ -421,6 +421,8 @@ class MainActivity : FlutterActivity() {
                         val reasoningContext = call.argument<String>("reasoning_context").orEmpty()
                         val requiredContext =
                             call.argument<Boolean>("required_context") == true
+                        val allowActionProposal =
+                            call.argument<Boolean>("allow_action_proposal") == true
                         val sessionStateContext =
                             call.argument<String>("session_state_context").orEmpty()
                         val sessionStateConversationId = LocalAiConversationIdPolicy.parse(
@@ -452,7 +454,8 @@ class MainActivity : FlutterActivity() {
                                     context = context,
                                     sessionStateContext = validatedSessionState,
                                     reasoningContext = reasoningContext,
-                                    requiredContext = requiredContext
+                                    requiredContext = requiredContext,
+                                    allowActionProposal = allowActionProposal
                                 ),
                                 traceId
                             )
@@ -472,6 +475,8 @@ class MainActivity : FlutterActivity() {
                         val text = call.argument<String>("text").orEmpty()
                         val context = call.argument<String>("context").orEmpty()
                         val reasoningContext = call.argument<String>("reasoning_context").orEmpty()
+                        val allowActionProposal =
+                            call.argument<Boolean>("allow_action_proposal") == true
                         val sessionStateContext = call.argument<String>("session_state_context").orEmpty()
                         val sessionStateConversationId = LocalAiConversationIdPolicy.parse(
                             call.argument<Any>("session_state_conversation_id")
@@ -515,7 +520,8 @@ class MainActivity : FlutterActivity() {
                                     text = text,
                                     context = context,
                                     sessionStateContext = validatedSessionState,
-                                    reasoningContext = reasoningContext
+                                    reasoningContext = reasoningContext,
+                                    allowActionProposal = allowActionProposal
                                 ),
                                 traceId
                             )
@@ -1640,7 +1646,8 @@ class MainActivity : FlutterActivity() {
         context: String,
         sessionStateContext: String,
         reasoningContext: String,
-        requiredContext: Boolean = false
+        requiredContext: Boolean = false,
+        allowActionProposal: Boolean = false
     ): Map<String, Any> {
         ensureActiveConversation(conversationId)
         refreshConversationBeforeNextTurnIfNeeded()
@@ -1700,7 +1707,10 @@ class MainActivity : FlutterActivity() {
                     prepared.modelInput,
                     maxOutputToken = maxOutputToken,
                     responseFormat = ResponseFormat.json(
-                        StructuredReasoningResponseSchemaPolicy.schemaFor(requestId)
+                        StructuredReasoningResponseSchemaPolicy.schemaFor(
+                            requestId = requestId,
+                            allowActionProposal = allowActionProposal
+                        )
                     )
                 ).toString()
                 val sendMs = LocalAiBenchmarkRuntime.elapsedMs(sendStarted)
@@ -1780,7 +1790,8 @@ class MainActivity : FlutterActivity() {
         text: String,
         context: String,
         sessionStateContext: String,
-        reasoningContext: String
+        reasoningContext: String,
+        allowActionProposal: Boolean = false
     ): Map<String, Any> {
         ensureActiveConversation(conversationId)
         refreshConversationBeforeNextTurnIfNeeded()
@@ -1850,7 +1861,8 @@ class MainActivity : FlutterActivity() {
                     responseFormat = ResponseFormat.json(
                         StructuredReasoningResponseSchemaPolicy.schemaFor(
                             requestId = requestId,
-                            attachmentType = attachmentType
+                            attachmentType = attachmentType,
+                            allowActionProposal = allowActionProposal
                         )
                     )
                 ).toString()

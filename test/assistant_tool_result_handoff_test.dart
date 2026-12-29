@@ -243,6 +243,7 @@ class _RecordingAssistantService extends LocalAiService {
     String? sessionStateContext,
     int? sessionStateConversationId,
     bool requiredContext = false,
+    bool allowActionProposal = false,
   }) => _sendStructuredReply(
     text,
     conversationId: conversationId,
@@ -262,6 +263,7 @@ class _RecordingAssistantService extends LocalAiService {
     String? sessionStateContext,
     int? sessionStateConversationId,
     bool requiredContext = false,
+    bool allowActionProposal = false,
   }) => _sendStructuredReply(
     text,
     conversationId: conversationId,

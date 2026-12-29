@@ -124,6 +124,46 @@ class StructuredReasoningResponseSchemaPolicyTest {
     }
 
     @Test
+    fun schemaWithoutAllowlistedCapabilityCannotEmitActionProposal() {
+        val schema = StructuredReasoningResponseSchemaPolicy.schemaFor(
+            "request-123",
+            allowActionProposal = false
+        )
+        val properties = schema["properties"] as Map<*, *>
+        assertNull(properties["actionProposal"])
+        assertEquals(
+            listOf("ANSWER", "CLARIFICATION", "REFUSAL", "INSUFFICIENT_EVIDENCE"),
+            (properties["responseKind"] as Map<*, *>)["enum"]
+        )
+        assertEquals(false, schema["additionalProperties"])
+        assertEquals(
+            listOf(
+                "schemaVersion",
+                "requestId",
+                "responseKind",
+                "status",
+                "segments",
+                "referencedEvidenceIds",
+                "unknowns",
+                "conflicts",
+                "omittedEvidenceIds"
+            ),
+            schema["required"]
+        )
+        val image = StructuredReasoningResponseSchemaPolicy.schemaFor(
+            "request-image",
+            "image",
+            allowActionProposal = false
+        )
+        assertNull((image["properties"] as Map<*, *>)["actionProposal"])
+        // The default keeps the full proposal contract (cloud/legacy callers).
+        assertNotNull(
+            (StructuredReasoningResponseSchemaPolicy.schemaFor("request-123")["properties"]
+                as Map<*, *>)["actionProposal"]
+        )
+    }
+
+    @Test
     fun imageAndAudioSchemasRequireTheirExactAttachmentShapes() {
         val image = StructuredReasoningResponseSchemaPolicy.schemaFor("request-image", "image")
         val audio = StructuredReasoningResponseSchemaPolicy.schemaFor("request-audio", "audio")
