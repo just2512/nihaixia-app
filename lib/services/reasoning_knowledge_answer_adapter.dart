@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 
+import '../data/formula_repository.dart';
 import '../models/reasoning_request.dart';
 import '../models/reasoning_response.dart';
 import '../models/session_state_snapshot.dart';
@@ -85,6 +86,8 @@ class ReasoningKnowledgeAnswerAdapter {
 
     const schema = <String>{
       'REASONING_RESPONSE_EMPTY_RENDERED_ANSWER',
+      'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
+      'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
       'REASONING_RESPONSE_DUPLICATE_LIST_VALUE',
       'REASONING_RESPONSE_KIND_STATUS_MISMATCH',
       'REASONING_RESPONSE_ATTACHMENT_RESULT_INVALID_OR_MISMATCHED',
@@ -154,11 +157,20 @@ class ReasoningKnowledgeAnswerAdapter {
       // local locator in sourceId (for example herbs and Neijing records).
       _ => reference.sourceId,
     };
+    final formulaInterpretation = reference.moduleId == 'formula'
+        ? _buildFormulaInterpretationEvidence(entry)
+        : null;
+    final normalizedContext = normalizeNonDosageComponentNotes(
+      AiContextPromptBuilder.buildKnowledgeEntryModelContext(entry: entry),
+      entry.content['components'],
+    );
     return AssistantKnowledgeContextResult(
-      text: normalizeNonDosageComponentNotes(
-        AiContextPromptBuilder.buildKnowledgeEntryModelContext(entry: entry),
-        entry.content['components'],
-      ),
+      text: formulaInterpretation == null
+          ? normalizedContext
+          : _enrichFormulaInterpretationContext(
+              normalizedContext,
+              formulaInterpretation,
+            ),
       sources: [
         AssistantKnowledgeSourceReference(
           sourceId: reference.sourceId,
@@ -176,7 +188,104 @@ class ReasoningKnowledgeAnswerAdapter {
           sourceId: reference.sourceId,
         ),
       ],
+      formulaInterpretation: formulaInterpretation,
     );
+  }
+
+  /// Promotional wording that separates lecture-derived entry commentary from
+  /// the classic original clause in the model-visible contextual surface.
+  static const String _lectureCommentaryLabel = '讲稿整理观点（App 条目解说，非古籍原文）：';
+
+  /// Compact, generic checklist appended to the contextual formula context so
+  /// the local model covers every evidence-backed aspect instead of restating
+  /// only the formula positioning.
+  static const String _formulaCoverageChecklist =
+      '【本轮必达要点】按证据逐项覆盖：方剂定位与证候依据、每味药的证据角色、'
+      '原载剂量与比例、煎服法、禁忌与适用边界、条文对应；证据未载标 MISSING/UNKNOWN。'
+      '用证据实词与原载数值，不得只复述定位与泛泛配伍；'
+      '讲稿整理观点须注明“讲稿/条目解说”，不得写成古籍原文，不得补造现代生理、药理或机制说法。';
+
+  static FormulaInterpretationEvidence? _buildFormulaInterpretationEvidence(
+    AiResolvedKnowledgeEntry entry,
+  ) {
+    final content = entry.content;
+    String stringField(String key) {
+      final raw = content[key];
+      return raw is String ? raw.trim() : '';
+    }
+
+    final components = <FormulaInterpretationComponent>[];
+    final rawComponents = content['components'];
+    if (rawComponents is List) {
+      for (final item in rawComponents) {
+        if (item is! Map) continue;
+        final name = item['name'];
+        if (name is! String || name.trim().isEmpty) continue;
+        components.add(
+          FormulaInterpretationComponent(
+            name: name.trim(),
+            dosage: item['dosage'] is String
+                ? (item['dosage'] as String).trim()
+                : '',
+            role: item['role'] is String ? (item['role'] as String).trim() : '',
+          ),
+        );
+      }
+    }
+    if (components.isEmpty) return null;
+
+    final classicQuotes = <String>[];
+    final clauses = content['relatedClassicClauses'];
+    if (clauses is List) {
+      for (final item in clauses) {
+        if (item is! Map) continue;
+        final quote = item['quote'];
+        if (quote is String && quote.trim().isNotEmpty) {
+          classicQuotes.add(quote.trim());
+        }
+      }
+    }
+
+    final preparationParts = <String>{};
+    for (final value in [stringField('dosage'), stringField('preparation')]) {
+      if (value.isNotEmpty) preparationParts.add(value);
+    }
+    final formulaName = entry.title.trim().isNotEmpty
+        ? entry.title.trim()
+        : stringField('name');
+    if (formulaName.isEmpty) return null;
+
+    return FormulaInterpretationEvidence(
+      formulaName: formulaName,
+      aliases: stringField('alias')
+          .split(',')
+          .map((value) => value.trim())
+          .where((value) => value.isNotEmpty)
+          .toList(growable: false),
+      components: components,
+      indication: stringField('indication'),
+      contraindication: stringField('contraindication'),
+      preparation: preparationParts.join('。'),
+      explanation: stringField('explanation'),
+      classicQuotes: classicQuotes,
+    );
+  }
+
+  static String _enrichFormulaInterpretationContext(
+    String modelContextText,
+    FormulaInterpretationEvidence evidence,
+  ) {
+    var text = modelContextText;
+    if (evidence.explanation.isNotEmpty) {
+      // The entry explanation is lecture-derived commentary, not a classical
+      // original text; label it before the model can quote it as fact.
+      text = text.replaceFirst('App 条目解说：', _lectureCommentaryLabel);
+    }
+    if (evidence.classicQuotes.isNotEmpty) {
+      text = text.replaceFirst('经典原文摘录', '古籍原文摘录（经典原文）');
+    }
+    if (text.contains(_formulaCoverageChecklist)) return text;
+    return '$text\n$_formulaCoverageChecklist';
   }
 
   static ReasoningRequest createRequest({
@@ -224,8 +333,28 @@ class ReasoningKnowledgeAnswerAdapter {
                 .join('\n');
 
   static const Set<String> _processingOnlyQuantityTokens = {
-    '两', '枚', '个', '升', '合', '斤', '铢', '分', '钱', '片', '只', '具',
-    '茎', '尺', '斗', '握', '把', '等分', '适量', '少许', '方寸匕', '钱匕',
+    '两',
+    '枚',
+    '个',
+    '升',
+    '合',
+    '斤',
+    '铢',
+    '分',
+    '钱',
+    '片',
+    '只',
+    '具',
+    '茎',
+    '尺',
+    '斗',
+    '握',
+    '把',
+    '等分',
+    '适量',
+    '少许',
+    '方寸匕',
+    '钱匕',
   };
 
   /// Some source component `dosage` fields carry only a processing note (for
@@ -350,12 +479,15 @@ class ReasoningKnowledgeAnswerAdapter {
       allowedCapabilityIds: const <String>{},
       expectedAttachmentType: request.attachmentType?.name,
     );
-    final rawDiagnostics = !decoded.isUsable &&
+    final rawDiagnostics =
+        !decoded.isUsable &&
             decoded.diagnostics.contains('REASONING_RESPONSE_INVALID_JSON')
         ? invalidJsonDiagnostics(raw)
         : const <String, Object?>{};
     if (rawDiagnostics.isNotEmpty) {
-      debugPrint('[ReasoningResponse] invalid json diagnostics $rawDiagnostics');
+      debugPrint(
+        '[ReasoningResponse] invalid json diagnostics $rawDiagnostics',
+      );
     }
     return _resolveDecodedAndResolve(
       decoded: decoded,
@@ -505,11 +637,409 @@ class ReasoningKnowledgeAnswerAdapter {
         RegExp(r'(^|\s)(?:assets/|/data/(?:user|data)/)\S+').hasMatch(text)) {
       return _failure('REASONING_RESPONSE_CONTAINS_INTERNAL_PROVENANCE');
     }
+    final formulaEvidence = knowledge.formulaInterpretation;
+    if (formulaEvidence != null &&
+        response.responseKind == ReasoningResponseKind.answer) {
+      final qualityFailure = _validateFormulaInterpretationAnswer(
+        evidence: formulaEvidence,
+        segments: response.segments,
+      );
+      if (qualityFailure != null) {
+        return _failure(qualityFailure);
+      }
+    }
     return ReasoningKnowledgeAnswerResult(
       decodeResult: decoded,
       answerText: text,
       sourceIds: resolvedSourceIds,
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Contextual formula interpretation quality gate.
+  //
+  // The local E4B model tends to restate only the formula positioning and a
+  // generic compatibility phrase while dropping the evidence-backed dosages,
+  // decoction method, contraindications and classic clause, and sometimes
+  // presents lecture-derived mechanism claims as established fact. This gate
+  // is generic (no formula names or canned answers) and fails closed: an
+  // answer that misses evidence-present aspects or asserts unsupported claims
+  // is rejected instead of being persisted as a successful turn.
+  // ---------------------------------------------------------------------------
+
+  static const String _incompleteFormulaCode =
+      'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE';
+  static const String _unsupportedClaimCode =
+      'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM';
+
+  static const Set<String> _lectureAttributionMarkers = {
+    '讲稿',
+    '条目解说',
+    '倪师',
+    '倪海厦',
+    '讲义',
+    '整理观点',
+    '讲稿观点',
+  };
+
+  static const Set<String> _classicAttributionMarkers = {
+    '原文',
+    '经典',
+    '古籍',
+    '条文',
+    '主之',
+    '记载',
+    '伤寒论',
+    '金匮',
+    '内经',
+    '本经',
+  };
+
+  /// Modern/physiological mechanism wording that the local lecture-derived
+  /// entry explanation carries; when used it must be attributed to lecture
+  /// commentary and never presented as a classical original statement.
+  static const List<String> _derivativeMechanismTerms = [
+    '静脉',
+    '动脉',
+    '血液循环',
+    '免疫',
+    '病毒',
+    '细菌',
+    '炎症',
+    '肠胃',
+    '胃肠蠕动',
+    '刺激肠胃',
+    '解百毒',
+    '受体',
+    '药理',
+    '代谢',
+    '激素',
+    '细胞',
+    '神经',
+    '酶',
+  ];
+
+  static const Set<String> _missingEvidenceMarkers = {
+    'MISSING',
+    'UNKNOWN',
+    '未知',
+    '未载',
+    '未提供',
+  };
+
+  static final RegExp _quantityTokenPattern = RegExp(
+    r'[0-9０-９一二三四五六七八九十百千半]+(?:两|枚|个|升|合|钱|铢|斤|克|片|只|具|株)',
+  );
+
+  static final RegExp _modernUnitPattern = RegExp(
+    r'[0-9０-９]+\s*(?:克|g|mg|ml|毫升)',
+    caseSensitive: false,
+  );
+
+  static String _stripForFormulaMatch(String input) =>
+      input.replaceAll(RegExp(r'[^A-Za-z0-9\u4e00-\u9fff]'), '');
+
+  static Set<String> _formulaTrigrams(String cleaned) {
+    if (cleaned.isEmpty) return const <String>{};
+    if (cleaned.length <= 2) return {cleaned};
+    return {
+      for (var i = 0; i + 2 < cleaned.length; i++) cleaned.substring(i, i + 3),
+    };
+  }
+
+  static Set<String> _distinctiveFormulaTrigrams(
+    String fieldClean,
+    String primaryClean,
+  ) {
+    final all = _formulaTrigrams(fieldClean);
+    final distinctive = all
+        .where((trigram) => !primaryClean.contains(trigram))
+        .toSet();
+    return distinctive.isEmpty ? all : distinctive;
+  }
+
+  static bool _componentRoleCovered(String role, String answerClean) {
+    for (final part in role.split(RegExp(r'[，,、；;。\s]'))) {
+      final cleaned = _stripForFormulaMatch(part);
+      if (cleaned.length < 2) continue;
+      if (answerClean.contains(cleaned)) return true;
+      for (var i = 0; i + 2 <= cleaned.length; i++) {
+        if (answerClean.contains(cleaned.substring(i, i + 2))) return true;
+      }
+    }
+    return false;
+  }
+
+  static String? _validateFormulaInterpretationAnswer({
+    required FormulaInterpretationEvidence evidence,
+    required List<String> segments,
+  }) {
+    final segmentTexts = segments
+        .map((item) => item.trim())
+        .where((item) => item.isNotEmpty)
+        .toList(growable: false);
+    if (segmentTexts.isEmpty) {
+      return _incompleteFormulaCode;
+    }
+    final answerText = segmentTexts.join('\n');
+    final answerClean = _stripForFormulaMatch(answerText);
+
+    final primaryRaw = <String>[
+      evidence.formulaName,
+      ...evidence.aliases,
+      evidence.indication,
+      ...evidence.classicQuotes,
+      ...evidence.components.map(
+        (component) => '${component.name}${component.role}',
+      ),
+      ...evidence.components.map(
+        (component) => '${component.name}${component.dosage}',
+      ),
+    ].join('。');
+    final primaryClean = _stripForFormulaMatch(primaryRaw);
+    final evidenceClean = _stripForFormulaMatch(
+      [
+        primaryRaw,
+        evidence.contraindication,
+        evidence.preparation,
+        evidence.explanation,
+      ].join('。'),
+    );
+
+    final attributionFailure = _formulaAttributionFailure(
+      evidence: evidence,
+      segmentTexts: segmentTexts,
+      primaryClean: primaryClean,
+      answerClean: answerClean,
+    );
+    if (attributionFailure != null) return attributionFailure;
+
+    final quantityFailure = _formulaUnsupportedQuantityFailure(
+      answerText: answerText,
+      answerClean: answerClean,
+      evidenceClean: evidenceClean,
+    );
+    if (quantityFailure != null) return quantityFailure;
+
+    final otherFormulaFailure = _formulaUnsupportedFormulaNameFailure(
+      evidence: evidence,
+      answerClean: answerClean,
+      evidenceClean: evidenceClean,
+    );
+    if (otherFormulaFailure != null) return otherFormulaFailure;
+
+    return _formulaCoverageFailure(
+      evidence: evidence,
+      answerClean: answerClean,
+      answerText: answerText,
+      primaryClean: primaryClean,
+    );
+  }
+
+  static String? _formulaAttributionFailure({
+    required FormulaInterpretationEvidence evidence,
+    required List<String> segmentTexts,
+    required String primaryClean,
+    required String answerClean,
+  }) {
+    // Lecture-only wording reused by the answer needs an explicit source
+    // attribution somewhere in the answer; modern mechanism terms need a
+    // same-segment attribution and must not be attributed to a classic text.
+    final explanationClean = _stripForFormulaMatch(evidence.explanation);
+    final lectureOnlyTrigrams = _formulaTrigrams(explanationClean)
+        .where((trigram) => !primaryClean.contains(trigram))
+        .toSet();
+    final hasAnyAttribution = _lectureAttributionMarkers.any(
+      (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
+    );
+    final reusedLectureTrigrams = lectureOnlyTrigrams
+        .where(answerClean.contains)
+        .length;
+    // A single incidental shared phrase is tolerated; substantive reuse of
+    // lecture-only wording requires an explicit source attribution.
+    if (!hasAnyAttribution && reusedLectureTrigrams >= 2) {
+      return _unsupportedClaimCode;
+    }
+    for (final segment in segmentTexts) {
+      final clean = _stripForFormulaMatch(segment);
+      final segmentHasAttribution = _lectureAttributionMarkers.any(
+        (marker) => clean.contains(_stripForFormulaMatch(marker)),
+      );
+      for (final term in _derivativeMechanismTerms) {
+        final cleanTerm = _stripForFormulaMatch(term);
+        if (cleanTerm.isEmpty || !clean.contains(cleanTerm)) continue;
+        if (primaryClean.contains(cleanTerm)) continue;
+        if (!segmentHasAttribution) return _unsupportedClaimCode;
+        if (_attributesTermToClassic(segment, term)) {
+          return _unsupportedClaimCode;
+        }
+      }
+    }
+    return null;
+  }
+
+  static bool _attributesTermToClassic(String segment, String term) {
+    var searchFrom = 0;
+    while (true) {
+      final index = segment.indexOf(term, searchFrom);
+      if (index < 0) return false;
+      final start = index - 16 < 0 ? 0 : index - 16;
+      final prefix = segment.substring(start, index);
+      if (const ['原文', '古籍', '经典', '条文'].any(prefix.contains)) {
+        return true;
+      }
+      searchFrom = index + term.length;
+    }
+  }
+
+  static String? _formulaUnsupportedQuantityFailure({
+    required String answerText,
+    required String answerClean,
+    required String evidenceClean,
+  }) {
+    if (_modernUnitPattern.hasMatch(answerText)) {
+      final match = _modernUnitPattern.firstMatch(answerText)!.group(0)!;
+      if (!evidenceClean.contains(_stripForFormulaMatch(match))) {
+        // Evidence never carries modern-unit conversions; fail closed.
+        return _unsupportedClaimCode;
+      }
+    }
+    final evidenceUnits = <String>{};
+    for (final match in _quantityTokenPattern.allMatches(evidenceClean)) {
+      final token = match.group(0)!;
+      if (token.isNotEmpty) evidenceUnits.add(token[token.length - 1]);
+    }
+    for (final match in _quantityTokenPattern.allMatches(answerClean)) {
+      final token = match.group(0)!;
+      if (token.isEmpty) continue;
+      final unit = token[token.length - 1];
+      if (!evidenceUnits.contains(unit)) {
+        // A dosage unit the evidence never uses (for example the stripped
+        // clinical 钱 column or modern 克) is an unsupported addition.
+        if (unit == '钱' || unit == '克') return _unsupportedClaimCode;
+        continue;
+      }
+      if (!evidenceClean.contains(token)) return _unsupportedClaimCode;
+    }
+    return null;
+  }
+
+  static String? _formulaUnsupportedFormulaNameFailure({
+    required FormulaInterpretationEvidence evidence,
+    required String answerClean,
+    required String evidenceClean,
+  }) {
+    for (final formula in FormulaRepository.getAll()) {
+      final name = formula.name.trim();
+      if (name.length < 3) continue;
+      if (name == evidence.formulaName || evidence.aliases.contains(name)) {
+        continue;
+      }
+      if (!answerClean.contains(name)) continue;
+      if (evidenceClean.contains(name)) continue;
+      return _unsupportedClaimCode;
+    }
+    return null;
+  }
+
+  static String? _formulaCoverageFailure({
+    required FormulaInterpretationEvidence evidence,
+    required String answerClean,
+    required String answerText,
+    required String primaryClean,
+  }) {
+    final nameForms = [
+      evidence.formulaName,
+      ...evidence.aliases,
+    ].map(_stripForFormulaMatch).where((value) => value.isNotEmpty);
+    if (nameForms.isNotEmpty && !nameForms.any(answerClean.contains)) {
+      return _incompleteFormulaCode;
+    }
+
+    final indicationClean = _stripForFormulaMatch(evidence.indication);
+    if (indicationClean.length >= 2) {
+      final indicationTokens = _formulaTrigrams(indicationClean);
+      if (indicationTokens.isNotEmpty &&
+          !indicationTokens.any(answerClean.contains)) {
+        return _incompleteFormulaCode;
+      }
+    }
+
+    final components = evidence.components;
+    if (components.isNotEmpty) {
+      final missingNames = components.where(
+        (component) =>
+            !answerClean.contains(_stripForFormulaMatch(component.name)),
+      );
+      if (missingNames.isNotEmpty) return _incompleteFormulaCode;
+      final requiredRoles = components.length <= 8 ? components.length : 4;
+      var coveredRoles = 0;
+      for (final component in components) {
+        if (_componentRoleCovered(component.role, answerClean)) {
+          coveredRoles++;
+        }
+      }
+      if (coveredRoles < requiredRoles) return _incompleteFormulaCode;
+    }
+
+    final dosages = <String>{};
+    for (final component in components) {
+      final dosage = component.dosage.trim();
+      if (dosage.isEmpty ||
+          dosage.contains('MISSING') ||
+          dosage.contains('UNKNOWN') ||
+          _isProcessingNoteOnly(dosage)) {
+        continue;
+      }
+      final cleaned = _stripForFormulaMatch(dosage);
+      if (cleaned.isNotEmpty) dosages.add(cleaned);
+    }
+    if (dosages.isNotEmpty) {
+      final requiredDosages = ((dosages.length + 1) ~/ 2).clamp(1, 2);
+      final coveredDosages = dosages.where(answerClean.contains).length;
+      if (coveredDosages < requiredDosages) return _incompleteFormulaCode;
+    }
+
+    final preparationClean = _stripForFormulaMatch(evidence.preparation);
+    if (preparationClean.length >= 2) {
+      final required = _distinctiveFormulaTrigrams(
+        preparationClean,
+        primaryClean,
+      );
+      if (required.isNotEmpty && !required.any(answerClean.contains)) {
+        return _incompleteFormulaCode;
+      }
+    } else if (!_missingEvidenceMarkers.any(answerText.contains)) {
+      return _incompleteFormulaCode;
+    }
+
+    final contraindicationClean = _stripForFormulaMatch(
+      evidence.contraindication,
+    );
+    if (contraindicationClean.length >= 2) {
+      final required = _distinctiveFormulaTrigrams(
+        contraindicationClean,
+        primaryClean,
+      );
+      if (required.isNotEmpty && !required.any(answerClean.contains)) {
+        return _incompleteFormulaCode;
+      }
+    } else if (!_missingEvidenceMarkers.any(answerText.contains)) {
+      return _incompleteFormulaCode;
+    }
+
+    final quotesClean = _stripForFormulaMatch(evidence.classicQuotes.join('。'));
+    if (quotesClean.length >= 2) {
+      final quoteTokens = _formulaTrigrams(quotesClean);
+      final hasQuote = quoteTokens.any(answerClean.contains);
+      final hasClassicAttribution = _classicAttributionMarkers.any(
+        (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
+      );
+      if (!hasQuote || !hasClassicAttribution) {
+        return _incompleteFormulaCode;
+      }
+    }
+    return null;
   }
 
   static ReasoningKnowledgeAnswerResult _failure(String code) =>

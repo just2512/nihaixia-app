@@ -351,7 +351,17 @@ void main() {
       expect(requestValue.knownEvidenceIds, [evidenceId]);
 
       final answer = ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
-        raw: payload(references: [evidenceId], omittedEvidenceIds: const []),
+        raw: payload(
+          references: [evidenceId],
+          omittedEvidenceIds: const [],
+          segments: [
+            '${formula.name}主治${formula.indication}。'
+                '${formula.components.map((component) => '${component.name}${component.dosage}${component.role}').join('，')}。'
+                '煎服法：${formula.dosage}'
+                '禁忌：${formula.contraindication}。'
+                '以上为条目解说归纳。',
+          ],
+        ),
         request: requestValue,
         knowledge: context,
       );
@@ -855,6 +865,232 @@ void main() {
         ReasoningKnowledgeAnswerAdapter.failureCategory(null),
         ReasoningFailureCategory.internalProtocolBinding,
       );
+    });
+
+    group('contextual formula interpretation quality', () {
+      Future<
+        ({
+          AssistantKnowledgeContextResult context,
+          ReasoningRequest requestValue,
+          String evidenceId,
+          AiResolvedKnowledgeEntry entry,
+        })
+      >
+      contextualFormula(String name) async {
+        await FormulaRepository.load();
+        final formula = FormulaRepository.getByName(name);
+        expect(formula, isNotNull, reason: 'Missing bundled formula $name');
+        final ref = AiContextResolver.buildFormulaContextRef(formula!);
+        final resolution = await AiContextResolver.resolveKnowledgeReference(
+          ref: ref,
+        );
+        expect(resolution.isResolved, isTrue);
+        final entry = resolution.value!;
+        const evidenceId = 'context-entry-formula-quality';
+        final context =
+            ReasoningKnowledgeAnswerAdapter.createContextualEntryContext(
+              entry: entry,
+              evidenceId: evidenceId,
+            );
+        return (
+          context: context,
+          requestValue: request(context),
+          evidenceId: evidenceId,
+          entry: entry,
+        );
+      }
+
+      ReasoningKnowledgeAnswerResult decodeSegments(
+        ({
+          AssistantKnowledgeContextResult context,
+          ReasoningRequest requestValue,
+          String evidenceId,
+          AiResolvedKnowledgeEntry entry,
+        })
+        fixture,
+        List<String> segments,
+      ) => ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
+        raw: payload(
+          references: [fixture.evidenceId],
+          omittedEvidenceIds: const [],
+          segments: segments,
+        ),
+        request: fixture.requestValue,
+        knowledge: fixture.context,
+      );
+
+      test(
+        'labels lecture commentary separately and appends a coverage checklist',
+        () async {
+          final fixture = await contextualFormula('桂枝汤');
+          final modelContext = fixture.context.modelContextText;
+          expect(fixture.context.formulaInterpretation, isNotNull);
+          expect(
+            fixture.context.formulaInterpretation!.components.map(
+              (component) => component.name,
+            ),
+            containsAll(['桂枝', '芍药', '生姜', '大枣', '炙甘草']),
+          );
+          expect(
+            fixture.context.formulaInterpretation!.classicQuotes,
+            isNotEmpty,
+          );
+          expect(modelContext, contains('讲稿整理观点（App 条目解说，非古籍原文）：'));
+          expect(modelContext, contains('古籍原文摘录（经典原文）'));
+          expect(modelContext, contains('【本轮必达要点】'));
+          expect(modelContext, contains('讲稿/条目解说'));
+          expect(modelContext.length, lessThanOrEqualTo(900));
+        },
+      );
+
+      test('rejects the r16 vague and unattributed formula answers', () async {
+        final guizhi = await contextualFormula('桂枝汤');
+        final guizhiResult = decodeSegments(guizhi, [
+          '桂枝汤定位为太阳中风的解表剂，其证候依据为阳浮阴弱，表现为发热、汗出、恶风、脉缓等症状。经典原文指出，阳浮者热自发，阴弱者汗自出，啬啬恶寒，淅淅恶风，翕翕发热，鼻鸣，干呕者，主之。',
+          '整体组方结构上，桂枝汤以桂枝壮心阳为核心，配以芍药敛阴和营，生姜温胃散寒，大枣补脾生津，炙甘草调和诸药。药物间配伍逻辑在于调和营卫，桂枝发汗解肌，芍药让静脉回流加速，生姜刺激肠胃，大枣补津液，炙甘草解百毒，共同达到调和阴阳的目的，故被誉为群方之魁。',
+        ]);
+        expect(guizhiResult.isUsable, isFalse);
+        expect(
+          guizhiResult.failureCode,
+          'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+        );
+
+        final mahuang = await contextualFormula('麻黄附子细辛汤');
+        final mahuangResult = decodeSegments(mahuang, [
+          '麻黄附子细辛汤定位为少阴病解表剂，主治少阴病始得反发热脉沉者。其组方结构为三药合力，表里双解。麻黄（二两）负责发汗解表寒；炮附子（一枚）负责温经助阳；细辛（二两）负责温经散寒化饮。',
+          '药物配伍逻辑上，麻黄与细辛共同温经散寒，而附子则侧重于温里阳气。三者结合，既能解表寒邪，又能温煦里阳，达到表里兼顾的治疗目的。剂量上，麻黄与细辛的用量均为二两，比例相等，而附子仅用一枚，体现了其作为温里药的特定作用和相对用量结构。',
+        ]);
+        expect(mahuangResult.isUsable, isFalse);
+        expect(
+          mahuangResult.failureCode,
+          'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+        );
+      });
+
+      test(
+        'rejects positioning-only and dosage-free vague answers as incomplete',
+        () async {
+          final fixture = await contextualFormula('桂枝汤');
+          final positioningOnly = decodeSegments(fixture, [
+            '桂枝汤调和营卫，是太阳中风常用解表方剂。',
+          ]);
+          expect(positioningOnly.isUsable, isFalse);
+          expect(
+            positioningOnly.failureCode,
+            'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
+          );
+
+          final missingDosage = decodeSegments(fixture, [
+            '桂枝汤为太阳中风解表剂，主治发热、汗出、恶风、脉缓。古籍原文：太阳中风，阳浮而阴弱，阳浮者热自发，阴弱者汗自出，啬啬恶寒，淅淅恶风，翕翕发热，鼻鸣干呕，桂枝汤主之。',
+            '桂枝壮心阳、发汗解肌，芍药敛阴和营，生姜温胃散寒，大枣补脾生津，炙甘草调和诸药。水七升微火煮取三升，温服一升，啜热稀粥并温覆取微汗。脉浮紧、发热汗不出者及酒客、吐家不可与。',
+          ]);
+          expect(missingDosage.isUsable, isFalse);
+          expect(
+            missingDosage.failureCode,
+            'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
+          );
+        },
+      );
+
+      test(
+        'accepts evidence-grounded deep interpretation for both r16 formulas',
+        () async {
+          final guizhi = await contextualFormula('桂枝汤');
+          final guizhiResult = decodeSegments(guizhi, [
+            '桂枝汤为太阳中风解表剂，主治发热、汗出、恶风、脉缓。古籍原文：太阳中风，阳浮而阴弱，阳浮者热自发，阴弱者汗自出，啬啬恶寒，淅淅恶风，翕翕发热，鼻鸣干呕，桂枝汤主之。',
+            '桂枝三两壮心阳、发汗解肌，芍药三两敛阴和营，生姜三两温胃散寒，大枣十二枚补脾生津，炙甘草二两调和诸药。水七升微火煮取三升，温服一升，啜热稀粥并温覆取微汗。脉浮紧、发热汗不出者及酒客、吐家不可与。讲稿观点认为白芍助静脉回流、生姜刺激肠胃。',
+          ]);
+          expect(
+            guizhiResult.isUsable,
+            isTrue,
+            reason: guizhiResult.failureCode,
+          );
+          expect(guizhiResult.sourceIds, ['formula:guizhi_tang']);
+          expect(guizhiResult.answerText, contains('水七升'));
+
+          final mahuang = await contextualFormula('麻黄附子细辛汤');
+          final mahuangResult = decodeSegments(mahuang, [
+            '麻黄附子细辛汤为少阴病始得之、反发热、脉沉者的太少两感方。条文：少阴病，始得之，反发热，脉沉者，麻黄附子细辛汤主之。',
+            '麻黄二两发汗解表，炮附子一枚温经助阳，细辛二两温经散寒化饮；讲稿观点认为三药合力、表里双解。水一斗先煮麻黄减二升去上沫，内诸药煮取三升，温服一升，日三服。少阴病久、阳气已衰者不可发汗。',
+          ]);
+          expect(
+            mahuangResult.isUsable,
+            isTrue,
+            reason: mahuangResult.failureCode,
+          );
+          expect(mahuangResult.sourceIds, ['formula:mahuang_xi_xin_fuzi_tang']);
+          expect(mahuangResult.answerText, contains('不可发汗'));
+        },
+      );
+
+      test('rejects fabricated dosage, modern-unit conversion and out-of-evidence formulas', () async {
+        final fixture = await contextualFormula('桂枝汤');
+        final baseFirst =
+            '桂枝汤为太阳中风解表剂，主治发热、汗出、恶风、脉缓。古籍原文：太阳中风，阳浮而阴弱，阳浮者热自发，阴弱者汗自出，啬啬恶寒，淅淅恶风，翕翕发热，鼻鸣干呕，桂枝汤主之。';
+        const baseSecond =
+            '芍药三两敛阴和营，生姜三两温胃散寒，大枣十二枚补脾生津，炙甘草二两调和诸药。水七升微火煮取三升，温服一升，啜热稀粥并温覆取微汗。脉浮紧、发热汗不出者及酒客、吐家不可与。';
+
+        final fabricatedDose = decodeSegments(fixture, [
+          baseFirst,
+          '桂枝五两壮心阳、发汗解肌，$baseSecond',
+        ]);
+        expect(fabricatedDose.isUsable, isFalse);
+        expect(
+          fabricatedDose.failureCode,
+          'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+        );
+
+        final modernDose = decodeSegments(fixture, [
+          baseFirst,
+          '桂枝9克壮心阳、发汗解肌，$baseSecond',
+        ]);
+        expect(modernDose.isUsable, isFalse);
+        expect(
+          modernDose.failureCode,
+          'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+        );
+
+        final otherFormula = decodeSegments(fixture, [
+          '$baseFirst可与麻黄汤鉴别。',
+          '桂枝三两壮心阳、发汗解肌，$baseSecond',
+        ]);
+        expect(otherFormula.isUsable, isFalse);
+        expect(
+          otherFormula.failureCode,
+          'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+        );
+      });
+
+      test(
+        'rejects lecture viewpoint attributed to a classic original',
+        () async {
+          final fixture = await contextualFormula('桂枝汤');
+          final misattributed = decodeSegments(fixture, [
+            '桂枝汤为太阳中风解表剂，主治发热、汗出、恶风、脉缓。古籍原文指出芍药让静脉回流加速，讲稿观点同此。',
+            '桂枝三两壮心阳、发汗解肌，芍药三两敛阴和营，生姜三两温胃散寒，大枣十二枚补脾生津，炙甘草二两调和诸药。水七升微火煮取三升，温服一升，啜热稀粥并温覆取微汗。脉浮紧、发热汗不出者及酒客、吐家不可与。',
+          ]);
+          expect(misattributed.isUsable, isFalse);
+          expect(
+            misattributed.failureCode,
+            'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+          );
+        },
+      );
+
+      test('classifies formula quality failures as schema failures', () {
+        expect(
+          ReasoningKnowledgeAnswerAdapter.failureCategory(
+            'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
+          ),
+          ReasoningFailureCategory.schema,
+        );
+        expect(
+          ReasoningKnowledgeAnswerAdapter.failureCategory(
+            'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+          ),
+          ReasoningFailureCategory.schema,
+        );
+      });
     });
   });
 }
