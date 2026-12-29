@@ -695,6 +695,7 @@ Files:
  test/local_ai_data_clear_coordinator_test.dart
  test/local_ai_data_clear_database_boundary_test.dart
  test/local_ai_data_clear_tile_test.dart
+ test/local_ai_embedding_asset_import_service_test.dart
  test/local_ai_interview_screen_test.dart
  test/local_ai_service_legacy_entrypoint_audit_test.dart
  test/local_ai_service_test.dart
