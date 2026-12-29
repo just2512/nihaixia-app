@@ -716,3 +716,48 @@ PR #193 仅新增本文件；本节落到当前 master 2a9929fa 后，分支必�
 - #34 未接入 `AssistantToolRouter` 统一助手工具路由，仅 `ToolsScreen` 中医区入口；如需 AI 对话内路由，需另行评估工具注册表与结果契约。
 - #9/#16/#26/#27 均为语料/数据批处理，未静默丢弃；BLOCKED 原因见 23.3，后续若要做需按 fork 条文编号与自有底本单独立项、逐卡核对并重建索引。
 - 本轮未使用真机；UI 回归以 widget 测试覆盖（工具页入口、自查页完整流程）。
+
+
+## 24. 2026-12-29 r15 上游 34 commits 实际同步（Worker D）
+
+### 24.1 范围核验（GitHub API + 完整补丁复核）
+
+- upstream `master` 仍为 `7d9cb8989e7ca3ef073ac4dfaebdf6ab3a8096e5`（2026-11-07）；`compare c0f14e77...7d9cb898` = ahead 34 / behind 0，34 项 SHA/日期/标题与归档 TSV 一致，范围未变化。
+- fork 基线 `0d72246a66c42be48dc3047fc97ec6b961408245`（PR #922 head）。
+- **补丁文件数修正**：GitHub `commits/<sha>` API 的 `.files[]` 最多返回 300 项，r14 的 `#9 300 文件`、`#16 300 文件` 为截断值。本轮以 `commit/<sha>.patch` 完整复核：
+  - `#16 a0380f2a`：521 个文件（362 金匮 + 157 伤寒条文卡 + `classic_index.json.gz` + `sh_changed.tmp`）；金匮 360 张为纯「标题副本 → `> ` 引用块」，另 2 张（`clause_052`/`clause_267`）带额外删改；伤寒 157 张全部是按条文号查原文补引/替换，非标题副本。
+  - `#9 688d6b30`：360 个文件（246 伤寒 + 89 金匮 + 4 数据 JSON + `herb_index.json` + `medical_cases/cases_table.md` + 5 代码/3 测试/6 工具/2 文档）。
+  - `#26 91c07d0f`：19 个文件（17 伤寒卡 + 索引/版本 + 2 审计工具/文档）。
+  - `#27 ffff7ba4`：240 个文件。
+- **fork 底本核验**：fork `assets/jingui`（453 个同名文件）与 `assets/shanghan`（381 个同名文件中 380 个；仅 `clause_380.md` 本地校订）在 CRLF 归一后与 upstream `#9` 父提交 `1ac79321` **逐字节一致**；fork 另有 2 张金匮（`clause_453/454`）与 15 张伤寒（#27 白名单 + 附录）upstream-only 资产。故 #9/#16/#26/#27 均为 fork 底本的下游改写，不能整文件覆盖。
+
+### 24.2 本轮移植切片与数据完整性
+
+| 批次 | 来源项 | commit | 实际改动 | 数据完整性核验 |
+|---|---|---|---|---|
+| 1 | #16 `a0380f2a` 金匮「原文式标题卡」引用块 | `4f298769` | 322 张 `assets/jingui/clause_*.md` 在标题下插入 `> 标题原文`；同步更新主索引 `assets/guji/classic_index.json.gz` 中这 322 条的正文 `x`；新增 `test/jingui_verse_quote_slice_test.dart`，并按新引用块更新 `test/markdown_doc_contextual_selection_test.dart`（`clause_450` 引用块 2→3，讲解段落锚点 `passage:0/1`→`passage:1/2`） | 主键=asset 路径：322/455 张（上游 #16 金匮 362 张中，360 张纯插入；跳过 31 张 fork 问曰单标题卡、2 张上游带额外删改、2 张同标题多卡（`clause_365/453` 诃黎勒散）、98 张 fork 拆分/自有卡）；原文=标题原文（与上游 heading 完全一致）；每张 diff 均为 +2/-0；索引 1399 条 key/顺序/v 不变，仅 322 条 jingui `x` 变更且均满足 `new_x == heading + "\n" + old_x`（脚本校验 0 例外）；未纳入 72 条历史 `assets/zhenjiu/` 旧路径（与本次无关，保持原样） |
+| 2 | #9 `688d6b30` 药材别名「药材索引优化」切片 | `24b8f93b` | `lib/data/herb_repository.dart` 的 `_canonicalOf` 新增 29 条医案简写/异体/错字映射；`test/herb_alias_search_test.dart` 新增切片断言 | 主键=别名 29/34 条：上游 34 个新键中，4 条 `石菖蒲/菖蒲/昌蒲/九节菖蒲 → 石菖蒲（九节菖蒲）` 因 fork 465 味药库无「石菖蒲」条目（仅有另一味「水菖蒲」）跳过；`天南星 → 虎掌` fork 已存在；其余 29 条目标药名逐一核对均存在于 `assets/data/herbs.json`，无键冲突；来源=upstream `688d6b30`，仅取别名表，不引入上游 herbs.json 批量重写 |
+
+- 未引入：`#9` 的 `cases_table.md` 医案简体化（会删除序号 1 占位行并把「未公開→未公开」门禁生效后的可用数改为 1089，与 fork 现有 1256 例解析/展示契约、`medical_case_data_integrity_test`、`medical_case_filter_bar_test`、`app_capability_registry_test` 冲突，需产品决策）、方剂合并、`herbs.json` 整库改写、问答卡合并；`#16` 的伤寒 157 张补引（基于上游宋本/后续编号，fork 1955 编号）与 fork 自有权重卡；`#26`（`clause_092` 等上游宋本编号与 fork 同号不同条，hunk 无法对应）；`#27` 条文整库校订/补录（11-16 已吸收 15 篇白名单，其余底本冲突）。
+- 回归测试（WSL `/home/actions/r15-d`，`flutter test --no-pub`）：
+  - 批次 1：`jingui_verse_quote_slice_test` + `classic_lecture_assets_test` + `classic_search_test` + `classic_search_backlink_test` + `traditional_search_test` = 32 passed；`markdown_doc_contextual_selection_test` + `shanghan_jingui_paragraph_context_test` + `classic_library_contextual_ask_entry_test` + `classic_paragraph_contextual_entry_test` + `ai_embedding_classic_source_catalog_test` + `search_tab_classic_test` = 28 passed。
+  - 批次 2：`herb_alias_search_test` + `herb_backlinks_test` + `qa_herb_backlinks_test` = 19 passed。
+
+### 24.3 34 项最终状态（r15 后）
+
+- 已同步 3：#10 `9be168f7`、#33 `cb45fc9a`、#34 `7d9cb898`（与 §23.3 一致）。
+- 已存在 6：#1 `7b3d9b45`、#2 `b120bc04`、#6 `ef17b6d7`、#7 `066f0baa`、#20 `7db994f4`、#32 `81c2c495`。
+- BLOCKED 4（主体未整批同步，但 #9/#16 已有安全切片落地）：
+  - #9 `688d6b30`：药材别名 29 条已同步（批次 2）；其余（问答卡合并、条文讲解覆盖、医案简体化、方剂/药库整批改写）仍 BLOCKED。
+  - #16 `a0380f2a`：金匮原文式标题卡 322 张已同步（批次 1）；伤寒 157 张补引与 fork 自有权重卡仍 BLOCKED。
+  - #26 `91c07d0f`：仍 BLOCKED（上游宋本编号与 fork 1955 编号不同，17 个伤寒文件无法安全套用）。
+  - #27 `ffff7ba4`：仍 BLOCKED（240 文件整库校订；白名单 15 篇已存在）。
+- REJECT 21：#3–#5、#8、#11–#15、#17–#19、#21–#25、#28–#31（同 §22/§23，不重新引入发布包/自动更新/不适用内容）。
+- 合计 34 项：已同步 3 + 已存在 6 + BLOCKED 4（内含 #9/#16 切片）+ REJECT 21。
+
+### 24.4 未决与集成注意
+
+- 许可登记：本轮新增 `test/jingui_verse_quote_slice_test.dart`；修改 322 个 `assets/jingui/clause_*.md`、`assets/guji/classic_index.json.gz`、`lib/data/herb_repository.dart`、`test/herb_alias_search_test.dart`、`test/markdown_doc_contextual_selection_test.dart`、`docs/upstream-sync-ledger.md`（`.reuse/dep5` / `docs/fork-license-file-inventory.json` 由集成 Worker 登记）。
+- 主索引 `classic_index.json.gz` 仍保留 72 条 `assets/zhenjiu/` 历史路径（当前目录已改名 `assets/zhenjiu_lecture/`，且索引不含 18 张后追加卡与本草，靠运行时 `upstream_increment_index.json.gz` 补齐）；本轮不扩大范围重建全量索引。
+- 工作树内 `.github/PULL_REQUEST_TEMPLATE.md` 为进入本轮前已有改动，未纳入本分支提交。
+- 未做真机验证；无 adb 操作。待真机验收：打开金匮「藏府经络先后病」任一卡（如 `clause_004`）确认标题下显示原文引用块；全局搜索「余藏准此」应命中 `clause_004`；药材搜索「玉金」「炙草」分别命中郁金、炙甘草且点击进入正确详情页。
