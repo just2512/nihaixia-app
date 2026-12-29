@@ -123,7 +123,8 @@ AiEmbeddingSourceDocument _manyChunkSource(int chunkCount) {
 }
 
 class _SqlCounters {
-  _SqlCounters(this.events);
+  _SqlCounters(List<SqfliteLoggerEvent> logged)
+      : events = List<SqfliteLoggerEvent>.of(logged);
 
   final List<SqfliteLoggerEvent> events;
 
@@ -373,5 +374,99 @@ void main() {
     // ignore: avoid_print
     print('PERF store load_active_snapshot_ms=${snapshotWatch.elapsedMilliseconds} '
         'rows_read=${snapshotCounters.vectorRowsRead}');
+
+    // Compare writing the same corpus in one transaction vs one per vector.
+    final bulkGeneration = AiEmbeddingIndexGeneration(
+      generationId: 'perf-bulk-generation',
+      modelConfigId: identity.modelConfigId,
+      modelFingerprint: identity.modelFingerprint,
+      dimension: dimension,
+      normalization: AiEmbeddingNormalization.l2,
+      tokenizerId: identity.tokenizerId,
+      tokenizerRevision: identity.tokenizerRevision,
+      chunkingVersion: chunker.chunkingVersion,
+      sourceSnapshotHash: sourceSnapshotHash,
+      indexSchemaVersion: AiEmbeddingIndexBuildService.indexSchemaVersion,
+      status: AiEmbeddingIndexGenerationStatus.building,
+      createdAt: DateTime.utc(2026, 12, 30),
+    );
+    await store.createGeneration(bulkGeneration);
+    events.clear();
+    final bulkWatch = Stopwatch()..start();
+    await store.addVectors(
+      generationId: bulkGeneration.generationId,
+      vectors: records,
+    );
+    bulkWatch.stop();
+    final bulkCounters = _SqlCounters(events);
+    // ignore: avoid_print
+    print('PERF store add_bulk_ms=${bulkWatch.elapsedMilliseconds} '
+        'transactions=${bulkCounters.transactionCount} '
+        'inserts=${bulkCounters.vectorInsertCount}');
+
+    // Resume from a committed 299/300 prefix, mirroring a killed background
+    // build. The only missing chunk must be embedded; committed work must be
+    // reused without re-embedding.
+    final resumeGenerationId = 'perf-resume-generation';
+    final resumeGeneration = AiEmbeddingIndexGeneration(
+      generationId: resumeGenerationId,
+      modelConfigId: identity.modelConfigId,
+      modelFingerprint: identity.modelFingerprint,
+      dimension: dimension,
+      normalization: AiEmbeddingNormalization.l2,
+      tokenizerId: identity.tokenizerId,
+      tokenizerRevision: identity.tokenizerRevision,
+      chunkingVersion: chunker.chunkingVersion,
+      sourceSnapshotHash: sourceSnapshotHash,
+      indexSchemaVersion: AiEmbeddingIndexBuildService.indexSchemaVersion,
+      status: AiEmbeddingIndexGenerationStatus.building,
+      createdAt: DateTime.utc(2026, 12, 30),
+    );
+    await store.createGeneration(resumeGeneration);
+    for (final record in records.take(chunkCount - 1)) {
+      await store.addVectors(
+        generationId: resumeGenerationId,
+        vectors: [record],
+      );
+    }
+    var resumeEmbedCalls = 0;
+    final resumeWatch = Stopwatch()..start();
+    final resumePhaseMarks = <String, List<int>>{};
+    void markResume(String phase) {
+      resumePhaseMarks.putIfAbsent(phase, () => <int>[]).add(
+            resumeWatch.elapsedMicroseconds,
+          );
+    }
+
+    events.clear();
+    final resumeBuilder = AiEmbeddingIndexBuildService(
+      store: store,
+      resolveEmbeddingModel: () async => resolved,
+      releaseLocalRuntime: () async {},
+      embedLocalBatch: ({required request}) async {
+        resumeEmbedCalls++;
+        return _localResponse(request, resolved);
+      },
+      tokenCounter: counter,
+      chunker: const AiEmbeddingChunker(),
+    );
+    final resumeResult = await resumeBuilder.build(
+      generationId: resumeGenerationId,
+      sources: [source],
+      onProgress: (progress) => markResume(progress.phase.name),
+    );
+    resumeWatch.stop();
+    final resumeCounters = _SqlCounters(events);
+    expect(resumeResult.generation.status, AiEmbeddingIndexGenerationStatus.active);
+    expect(resumeEmbedCalls, 1);
+    final resumeSealStart = resumePhaseMarks['sealing']!.first;
+    final resumeCompleted = resumePhaseMarks['completed']!.last;
+    // ignore: avoid_print
+    print('PERF resume_total_ms=${resumeWatch.elapsedMilliseconds} '
+        'embed_calls=$resumeEmbedCalls '
+        'seal_and_activate_ms=${(resumeCompleted - resumeSealStart) / 1000} '
+        'vector_rows_read=${resumeCounters.vectorRowsRead} '
+        'vector_selects=${resumeCounters.vectorSelectCount} '
+        'transactions=${resumeCounters.transactionCount}');
   });
 }
