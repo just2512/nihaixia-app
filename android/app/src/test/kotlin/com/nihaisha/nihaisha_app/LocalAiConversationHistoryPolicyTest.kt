@@ -140,6 +140,90 @@ class LocalAiConversationHistoryPolicyTest {
     }
 
     @Test
+    fun firstTurnWithoutOmittedHistorySelectsThePrefilledPrefaceClone() {
+        val snapshot = LocalAiConversationHistory().snapshot()
+        val rendered = LocalAiConversationHistoryPolicy.systemInstruction(
+            "BASE_INSTRUCTION",
+            snapshot
+        )
+
+        assertEquals(
+            LocalAiRequestConversationSource.PREFACE_CLONE,
+            LocalAiConversationRequestPolicy.source(
+                snapshot = snapshot,
+                renderedSystemInstruction = rendered,
+                baseSystemInstruction = "BASE_INSTRUCTION"
+            )
+        )
+    }
+
+    @Test
+    fun laterTurnSelectsTheCleanHistoryConversationClone() {
+        val history = LocalAiConversationHistory()
+        history.appendSuccessfulTurn("first question", "first answer")
+        val snapshot = history.snapshot()
+        val rendered = LocalAiConversationHistoryPolicy.systemInstruction(
+            "BASE_INSTRUCTION",
+            snapshot
+        )
+
+        assertEquals(
+            LocalAiRequestConversationSource.CLEAN_CLONE,
+            LocalAiConversationRequestPolicy.source(
+                snapshot = snapshot,
+                renderedSystemInstruction = rendered,
+                baseSystemInstruction = "BASE_INSTRUCTION"
+            )
+        )
+    }
+
+    @Test
+    fun omittedHistoryBoundaryNoteNeverUsesTheFixedPrefaceClone() {
+        val snapshot = LocalAiConversationHistorySnapshot(
+            turns = emptyList(),
+            omittedTurnCount = 1,
+            omittedCharacterCount = 42L,
+            successfulTurnCount = 1L
+        )
+        val rendered = LocalAiConversationHistoryPolicy.systemInstruction(
+            "BASE_INSTRUCTION",
+            snapshot
+        )
+
+        assertTrue(rendered != "BASE_INSTRUCTION")
+        assertEquals(
+            LocalAiRequestConversationSource.CLEAN_CLONE,
+            LocalAiConversationRequestPolicy.source(
+                snapshot = snapshot,
+                renderedSystemInstruction = rendered,
+                baseSystemInstruction = "BASE_INSTRUCTION"
+            )
+        )
+    }
+
+    @Test
+    fun renderedSystemInstructionMismatchFallsBackToCleanClone() {
+        val snapshot = LocalAiConversationHistory().snapshot()
+
+        assertEquals(
+            LocalAiRequestConversationSource.CLEAN_CLONE,
+            LocalAiConversationRequestPolicy.source(
+                snapshot = snapshot,
+                renderedSystemInstruction = "BASE_INSTRUCTION\n\nEXTRA",
+                baseSystemInstruction = "BASE_INSTRUCTION"
+            )
+        )
+    }
+
+    @Test
+    fun onlyADirectSendRequiresCleanupAndMarksTheBaseEphemeral() {
+        assertFalse(LocalAiConversationRequestPolicy.requiresPostSendRebuild(true))
+        assertFalse(LocalAiConversationRequestPolicy.marksBaseConversationEphemeral(true))
+        assertTrue(LocalAiConversationRequestPolicy.requiresPostSendRebuild(false))
+        assertTrue(LocalAiConversationRequestPolicy.marksBaseConversationEphemeral(false))
+    }
+
+    @Test
     fun preservesPlainUserTextWhenNoRetrievedContextExists() {
         val userText = "你好"
         val prepared = LocalAiMessageInputPolicy.prepare(

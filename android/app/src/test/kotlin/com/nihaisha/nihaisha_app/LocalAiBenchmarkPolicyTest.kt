@@ -1,16 +1,21 @@
 package com.nihaisha.nihaisha_app
 
 import com.google.ai.edge.litertlm.BenchmarkInfo
+import com.google.ai.edge.litertlm.Contents
 import com.google.ai.edge.litertlm.Conversation
+import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.ExperimentalApi
 import com.google.ai.edge.litertlm.ExperimentalFlags
+import com.google.ai.edge.litertlm.ResponseFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Compile-only LiteRT-LM 0.18.0 benchmark API contract.
+ * Compile-only LiteRT-LM 0.20.1 API contract used by the Native prefix/clone
+ * path: fixed-preface prefill (`prefillPrefaceOnInit`), `Conversation.clone()`,
+ * per-request structured send and benchmark read.
  *
  * The AAR ships Java 21 bytecode (class-file 65) while the JVM test worker runs
  * Java 17, so this unreferenced helper object only checks signatures at compile
@@ -35,6 +40,30 @@ private object LiteRtBenchmarkApiCompileContract {
         info.lastPrefillTokensPerSecond,
         info.lastDecodeTokensPerSecond,
     )
+
+    fun prefaceConfig(systemInstruction: String): ConversationConfig =
+        ConversationConfig(
+            systemInstruction = Contents.of(systemInstruction),
+            prefillPrefaceOnInit = true,
+            enableResponseFormat = true
+        )
+
+    fun cloneConversation(conversation: Conversation): Conversation =
+        conversation.clone()
+
+    fun renderPreface(conversation: Conversation): String =
+        conversation.renderPrefaceIntoString()
+
+    fun sendStructured(
+        conversation: Conversation,
+        text: String,
+        maxOutputToken: Int,
+        schema: Map<String, Any?>
+    ): String = conversation.sendMessage(
+        text,
+        maxOutputToken = maxOutputToken,
+        responseFormat = ResponseFormat.json(schema)
+    ).toString()
 }
 
 class LocalAiBenchmarkPolicyTest {
