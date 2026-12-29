@@ -67,8 +67,8 @@ void main() {
       RegExp('这里的杏子汤，怎么会有喘和咳嗽呢，所以陈修园经方没有读熟，不对。')
           .allMatches(md267)
           .length,
-      2,
-      reason: '正文段 1 处 + 顶部引用块 1 处（原重复段已删除）',
+      1,
+      reason: '只在顶部引用块保留一份，原讲解段重复引文已删除',
     );
     final md052 = await rootBundle.loadString('assets/jingui/clause_052.md');
     expect(md052, contains('小编：倪师弟子李宗恩直播中说过，倪师用的是粉防己。'),
