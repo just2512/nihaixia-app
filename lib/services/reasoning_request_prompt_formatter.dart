@@ -128,6 +128,7 @@ class ReasoningRequestPromptFormatter {
         'Every referencedEvidenceId must be an actual rankedEvidence[].evidenceId; knownEvidenceIds may validate omissions but must never be cited unless also ranked.',
         'unknowns/conflicts: only genuine gaps or conflicts, [] if none; omittedEvidenceIds only from knownEvidenceIds, [] if none.',
         'ACTION_PROPOSAL: only when actionCapabilityAllowlist is non-empty; one allowlisted capabilityId; untrusted proposal, not authorization or execution; the App still requires explicit confirmation.',
+        'Include the actionProposal field ONLY when responseKind is ACTION_PROPOSAL; for ANSWER, CLARIFICATION, REFUSAL and INSUFFICIENT_EVIDENCE omit actionProposal entirely. If actionCapabilityAllowlist is empty, never return ACTION_PROPOSAL and always omit actionProposal.',
         'Do not claim SUCCEEDED unless the matching executionResults item is SUCCEEDED; preserve FAILED, UNKNOWN and NOT_STARTED.',
         if (request.executionResults.isNotEmpty)
             'executionResults are authoritative App tool results: an ANSWER must reference at least one ranked tool-result evidenceId; never state that the tool result was not received, and mark absent fields MISSING.',
@@ -213,6 +214,7 @@ class ReasoningRequestPromptFormatter {
                 'knownEvidenceIds may validate omissions but must never be cited unless also ranked.',
                 'ACTION_PROPOSAL is an untrusted proposal; it is not authorization or execution.',
                 'If actionCapabilityAllowlist is empty, never return ACTION_PROPOSAL.',
+                'Include the actionProposal field ONLY when responseKind is ACTION_PROPOSAL; for ANSWER, CLARIFICATION, REFUSAL and INSUFFICIENT_EVIDENCE omit actionProposal entirely.',
                 'A proposal may name only one capability in actionCapabilityAllowlist; the App still requires explicit confirmation.',
                 'Do not claim SUCCEEDED for any action unless the App supplied a SUCCEEDED execution result.',
                 if (request.executionResults.isNotEmpty)

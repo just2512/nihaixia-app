@@ -628,6 +628,8 @@ void main() {
         expect(rules, contains('Every referencedEvidenceId must be an actual rankedEvidence[].evidenceId'));
         expect(rules, contains('knownEvidenceIds may validate omissions but must never be cited unless also ranked.'));
         expect(rules, contains('ACTION_PROPOSAL: only when actionCapabilityAllowlist is non-empty'));
+        expect(rules, contains('Include the actionProposal field ONLY when responseKind is ACTION_PROPOSAL'));
+        expect(rules, contains('always omit actionProposal'));
         expect(rules, contains('untrusted proposal, not authorization or execution'));
         expect(rules, contains('the App still requires explicit confirmation'));
         expect(rules, contains('Do not claim SUCCEEDED unless the matching executionResults item is SUCCEEDED'));
