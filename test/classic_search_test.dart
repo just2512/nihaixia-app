@@ -92,4 +92,27 @@ void main() {
     expect(r.hits.length, lessThanOrEqualTo(ClassicSearchService.maxHits));
     expect(r.total, greaterThanOrEqualTo(r.hits.length));
   });
+
+  // —— 上游 ffff7ba4 列表搜索切片：阅读库按索引标题+正文筛选（不截断）——
+  group('matchAssets（列表筛选用，不截断）', () {
+    test('「条文191」精确命中 assets/shanghan/clause_181.md', () async {
+      final r = await ClassicSearchService.matchAssets('条文191');
+      expect(r, contains('assets/shanghan/clause_181.md'));
+    });
+
+    test('繁体输入可命中（繁简归一）', () async {
+      final r = await ClassicSearchService.matchAssets('條文191');
+      expect(r, contains('assets/shanghan/clause_181.md'));
+    });
+
+    test('不套 40 条截断，否则列表会丢结果', () async {
+      final r = await ClassicSearchService.matchAssets('太阳');
+      expect(r.length, greaterThan(ClassicSearchService.maxHits));
+    });
+
+    test('空查询返回空集合', () async {
+      final r = await ClassicSearchService.matchAssets('   ');
+      expect(r, isEmpty);
+    });
+  });
 }
