@@ -987,7 +987,7 @@ class LocalAiMessageInputPolicyTest {
     private fun probeSingleShotSend(
         targetInputTokens: Int,
         systemTokens: Int = 0,
-        outputReserveTokens: Int = LocalAiMessageInputPolicy.outputReserveTokens
+        outputReserveTokens: Int = LocalAiSingleShotPromptBudgetPolicy.outputReserveTokens
     ): SingleShotSendProbe {
         val contentPromptTokens = targetInputTokens -
             LocalAiMessageInputPolicy.templateOverheadReserveTokens -
@@ -1045,8 +1045,8 @@ class LocalAiMessageInputPolicyTest {
     @Test
     fun singleShotDefaultContractReservesOutputTokensBeforeNative() {
         val maxAllowedInput = LocalAiMessageInputPolicy.enforcedContextTokens -
-            LocalAiMessageInputPolicy.outputReserveTokens
-        assertEquals(3072, maxAllowedInput)
+            LocalAiSingleShotPromptBudgetPolicy.outputReserveTokens
+        assertEquals(3584, maxAllowedInput)
 
         val atLimit = probeSingleShotSend(maxAllowedInput)
         assertNull(atLimit.error)
@@ -1058,9 +1058,20 @@ class LocalAiMessageInputPolicyTest {
         assertEquals(0, overLimit.created)
         assertEquals(0, overLimit.sent)
 
-        // 4095 is Native-acceptable input alone, but the same 1024-token output
-        // reserve contract as prepare() keeps completion room: it is rejected
-        // before any conversation is created or sent.
+        // Single-shot prompts keep the previously validated 512-token reserve
+        // (they return small classification/slot/symptom JSON, not the
+        // 980-token structured answer envelope). r11 Find N2 accepted a real
+        // 「问诊输入整理」 request at content 3071 tokens (input 3391 with the
+        // old 320 template); with the tightened 64 template reserve this is
+        // input 3135 and must still be accepted.
+        val r11SymptomExtraction = probeSingleShotSend(3135)
+        assertNull(r11SymptomExtraction.error)
+        assertEquals(1, r11SymptomExtraction.created)
+        assertEquals(1, r11SymptomExtraction.sent)
+
+        // 4095 is Native-acceptable input alone, but the 512-token output
+        // reserve keeps completion room: it is rejected before any
+        // conversation is created or sent.
         val at4095 = probeSingleShotSend(4095)
         assertEquals("AI_INPUT_BUDGET_EXCEEDED", at4095.error?.code)
         assertEquals(0, at4095.created)
@@ -1109,7 +1120,7 @@ class LocalAiMessageInputPolicyTest {
             budget.inputTokenCount
         )
         assertEquals(
-            budget.inputTokenCount + LocalAiMessageInputPolicy.outputReserveTokens,
+            budget.inputTokenCount + LocalAiSingleShotPromptBudgetPolicy.outputReserveTokens,
             budget.totalReservedTokenCount
         )
     }

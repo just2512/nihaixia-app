@@ -430,9 +430,9 @@ internal object LocalAiMessageInputPolicy {
      * finish. The full all-field response maximum (segments 2x200 + all notes +
      * referenced/omitted evidence arrays + actionProposal) measures 980 tokens
      * with the pinned Gemma tokenizer, so 1024 guarantees the whole v1 envelope
-     * can finish without hitting the decode cap; only inputs whose content
-     * exceeds 4096 - 1024 are rejected (text limit 3072, attachment limit 2560
-     * with additionalReservedTokens=512).
+     * can finish without hitting the decode cap; only structured reasoning
+     * inputs whose content exceeds 4096 - 1024 are rejected (text limit 3072,
+     * attachment limit 2560 with additionalReservedTokens=512).
      */
     const val outputReserveTokens = 1024
 
@@ -979,12 +979,23 @@ internal object LocalAiSingleShotPromptBudgetPolicy {
     const val maxNativeAcceptedInputTokenIds =
         LocalAiMessageInputPolicy.enforcedContextTokens - 1
 
+    /**
+     * Single-shot prompts return small classification/slot/symptom JSON, not
+     * the structured ReasoningResponse v1 envelope whose 980-token maximum
+     * needs outputReserveTokens=1024 in prepare(). Keep the previously
+     * validated 512-token reserve so real long symptom-extraction inputs
+     * (r11: content 3071, input 3391 with the old 320 template) stay accepted
+     * after the template reserve moved to 64 (content limit 3520); the 4096
+     * ceiling still caps input at 4096 - 512 = 3584.
+     */
+    const val outputReserveTokens = 512
+
     fun evaluate(
         label: String,
         prompt: String,
         systemInstruction: String,
         tokenCounter: LocalAiTokenCounter,
-        outputReserveTokens: Int = LocalAiMessageInputPolicy.outputReserveTokens
+        outputReserveTokens: Int = LocalAiSingleShotPromptBudgetPolicy.outputReserveTokens
     ): LocalAiSingleShotBudget {
         require(outputReserveTokens >= 0) { "outputReserveTokens cannot be negative" }
         val promptTokens = tokenCounter.countTokens(prompt)
@@ -1035,7 +1046,7 @@ internal object LocalAiSingleShotPromptBudgetPolicy {
         createConversation: () -> T,
         send: (T) -> String,
         close: (T) -> Unit,
-        outputReserveTokens: Int = LocalAiMessageInputPolicy.outputReserveTokens,
+        outputReserveTokens: Int = LocalAiSingleShotPromptBudgetPolicy.outputReserveTokens,
         onBudgetEvaluated: (LocalAiSingleShotBudget) -> Unit = {}
     ): String {
         val budget = evaluate(
