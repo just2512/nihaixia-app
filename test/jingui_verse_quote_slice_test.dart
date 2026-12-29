@@ -19,7 +19,7 @@ Future<List<String>> _nonEmptyLines(String asset) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('金匮原文式标题卡正文首段为原文引用块（本轮 322 张 + 原有 1 张）', () async {
+  test('金匮原文式标题卡正文首段为原文引用块（r15 322 张 + r17 8 张 + 原有 1 张）', () async {
     var quoted = 0;
     for (final lecture in kJinguiLectures) {
       final lines = await _nonEmptyLines(lecture.asset);
@@ -33,8 +33,46 @@ void main() {
             reason: '引用块后缺正文: ${lecture.asset}');
       }
     }
-    // 322 张由 a0380f2a 切片补入；clause_453.md 为 fork 既有上游追加卡，早已带引用块。
-    expect(quoted, 323);
+    // 322 张由 a0380f2a 切片补入；clause_453.md 为 fork 既有上游追加卡，早已带引用块；
+    // r17 按同一 a0380f2a 补齐其余有正文的纯插入卡 8 张（052/081/099/177/267/282/365/395）。
+    expect(quoted, 331);
+  });
+
+  test('r17 补充切片沿用 fork 校订用字（不回退成上游异体字）', () async {
+    for (final entry in {
+      'assets/jingui/clause_081.md': '寸口脉浮而紧，紧则为寒，浮则为虚，寒虚相搏，邪在皮肤。浮者血虚，络脉空虚，贼邪不泻，或左或右，邪气反缓，正气即急，正气引邪，喎僻不遂。邪在于络，肌肤不仁；邪在于经，即重不胜；邪入于府，即不识人；邪入于藏，舌即难言，口吐涎。',
+      'assets/jingui/clause_099.md': '劳之为病，其脉浮大，手足烦，春夏剧，秋冬差，阴寒精自出，痠削不能行。',
+      'assets/jingui/clause_177.md': '心中寒者，其人苦病心如噉蒜状，剧者心痛彻背，背痛彻心，譬如虫注，其脉浮者，自吐乃愈。',
+      'assets/jingui/clause_282.md': '酒瘅，下之，久久为黑瘅，目青面黑，心中如噉蒜状，大便正黑，皮肤爪之不仁，其脉浮弱，虽黑微黄，故知之。',
+      'assets/jingui/clause_395.md': '蚘厥者，其人当吐忧，今病者静而复时烦，此为藏寒，蚘上入膈，故烦，须臾复止，得食而呕，又烦者，蚘闻食臭出，其人当自吐蚘。蚘厥者，乌梅丸主之。',
+    }.entries) {
+      final lines = await _nonEmptyLines(entry.key);
+      expect(lines[1], '> ${entry.value}', reason: entry.key);
+      expect(lines.length, greaterThan(2));
+    }
+  });
+
+  test('r17 补充切片：052/267/365 也补齐引用块，267 重复引文只保留一份', () async {
+    for (final entry in {
+      'assets/jingui/clause_052.md': '风湿，脉浮，身重，汗出恶风者，防己黄耆汤主之。',
+      'assets/jingui/clause_267.md': '杏子汤(方阙陈修园曰恐是麻黄杏仁甘草石膏汤)',
+      'assets/jingui/clause_365.md': '气利，诃黎勒散主之。',
+    }.entries) {
+      final lines = await _nonEmptyLines(entry.key);
+      expect(lines[1], '> ${entry.value}', reason: entry.key);
+      expect(lines.length, greaterThan(2));
+    }
+    final md267 = await rootBundle.loadString('assets/jingui/clause_267.md');
+    expect(
+      RegExp('这里的杏子汤，怎么会有喘和咳嗽呢，所以陈修园经方没有读熟，不对。')
+          .allMatches(md267)
+          .length,
+      2,
+      reason: '正文段 1 处 + 顶部引用块 1 处（原重复段已删除）',
+    );
+    final md052 = await rootBundle.loadString('assets/jingui/clause_052.md');
+    expect(md052, contains('小编：倪师弟子李宗恩直播中说过，倪师用的是粉防己。'),
+        reason: 'fork 保留小编批注；不跟随上游删除');
   });
 
   test('标题即原文的卡片不再让原文只存在于标题（代表卡）', () async {
