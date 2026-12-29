@@ -6595,3 +6595,45 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Worker E 治理（PASS）：** 删 WSL 遗留测试树 291 MiB；无可执行迁移；branch 55 / worktree 21 未变；0 分支删除；C 盘检查范围与 UNKNOWN 已记录。
 - **Worker F CI 监测（PASS）：** 17 个 open PR 基线；监测 17 轮无 head 变化；#913 历史失败为 docs-only 规则（.gitignore）。
 - **待办：** 集成构建真机验收、新 HEAD CI、PR #922 更新。
+
+## 260. 2026-12-29 r15 Worker A：真实 maxOutputToken 上限 + 全响应信封字段边界（回应 PR #922 复核意见）
+
+- **基线：** `0d72246a66c42be48dc3047fc97ec6b961408245`；分支 `work/r15-a-schema-budget-20261229`，commit `847bb98f`。
+- **确认 API：** LiteRT-LM 0.18.0 `ConversationConfig.maxOutputToken` 与 `Conversation.sendMessage(..., maxOutputToken: Integer?, ..., responseFormat)`（AAR 字节码核对，null→native -1，positive-or-null 校验）。接入：`maxOutputToken = 4096 − prepared.inputTokenCount`（恒 ≥512；图片路径 ≥1024），文本/图片两条 reasoning sendMessage 均传参，`reasoning_budget`/`reasoning_actual`/`attachment_budget` 日志记录 `maxOutputToken`。
+- **全字段边界（约束 schema + Dart responseContract 同步）：** segments 2×200、unknowns/conflicts 2×40、referencedEvidenceIds/omittedEvidenceIds 4×96、actionProposal proposalId 48 / capabilityId 32 / arguments 固定键 `value,unit,standard,term`×32（additionalProperties=false）、图片 observations 4×120、音频 transcriptDraft 400。用真实 Gemma SentencePiece tokenizer（fixture embeddinggemma2-tokenizer.model.gz）测：空信封 64、主答案（2×200+1 id）469、全 notes 619、图片最大 ~949、音频 ~863、全字段同时最大 960（>512 floor、≤1024 附件路径）——极端全满在贴近最大 input（cap=512）时仍可能被 cap 截断 → fail-closed，未私自提高 outputReserve，作为未决决策提交。
+- **未改：** 4096 门限、outputReserve 512、templateReserve 320、证据绑定、codec、no-replay、DB 持久化、模型、LiteRT 版本。
+- **测试：** JVM 224/0/0/0；SchemaPolicyTest 7 passed；Dart formatter 20 passed；相关 9 套件 109 passed。
+
+## 261. 2026-12-29 r15 Worker B：系统指令去重（prefill Token 下降）
+
+- 分支 `work/r15-b-latency-20261229`，commit `b68d066f`。
+- 改 `MainActivity.kt` systemInstruction 文本（1281 → 879 tokens，−402，−31.4%）：删除与每轮 roleContext/responseContract/schema 重复的规则文本、合并重复的确定性执行/验证规则；保留角色边界、安全规则、证据约束、授权规则、失败语义、attachmentResult。
+- 同一 r14 桂枝汤请求：inputTokens 3441→3039、totalReserved 3953→3551、prefillTokens 3134→2732（−12.8%）、TTFT 预计 ≈51.03→≈44.5s；decode 不变。
+- 流式：LiteRT-LM 0.18.0 有回调/Flow/Stream API，但与受约束 JSON fail-closed 流程无兼容且安全落地点，未引入新依赖。
+- **测试：** JVM 223/0/0/0。
+
+## 262. 2026-12-29 r15 Worker C：同 generation 并发索引构建 single-flight 拒绝 + 续建测试
+
+- 分支 `work/r15-c-index-20261229`，commit `ee2687f3`。
+- `AiEmbeddingIndexBuildService.build` 加进程级 single-flight：同一 generation 并发调用立即抛 `AI_EMBEDDING_GENERATION_BUILD_IN_PROGRESS`（不读写任何行）。根因：根助理 tab 与情境助手弹层各自持有独立 retrieval 实例，可同时为同一 deterministic generationId 调 build，竞争同一批 chunk 会把共享 generation 标 FAILED 并丢失已提交前缀（旧 ACTIVE 不受影响）。
+- 新增 5 条测试（并发拒绝、不完整 VALIDATING 不可激活且保留旧 ACTIVE、全量已提交未封存 BUILDING 续建、BUILDING 不能直接激活、封存后向量缺失不可激活且保留旧 ACTIVE）。目标 3 文件 56 passed（基线 51）。
+- 四问答案：正常退出/系统杀进程/force-stop → 进程内 Future 中止、generation 保持 BUILDING/VALIDATING、在途 batch 回滚、旧 ACTIVE 保留；已提交 SQLite 批次保留；下次打开在下一轮回答之后自动续建；真机自然 BUILDING 强停续建等为 UNKNOWN（待设备窗口）。
+
+## 263. 2026-12-29 r15 Worker D：上游 34 commits 续同步切片（金匮原文引用块 + 药材别名）+ ledger §24
+
+- 分支 `work/r15-d-upstream-20261229`，commits `4f298769`（#16 切片）、`24b8f93b`（#9 切片）、`adf5d8d9`（docs §24）。
+- 范围核验：upstream master 仍 `7d9cb898`，compare `c0f14e77...7d9cb898` ahead 34/behind 0，与归档 TSV 一致。修正 r14 统计：GitHub commits API 最多 300 files（#16 实际 521、#9 360、#26 19、#27 240）。
+- #16 `a0380f2a` 金匮原文引用块切片：322 张 `assets/jingui/clause_*.md` 标题下插入 `> 标题原文`（+2/−0），同步 `assets/guji/classic_index.json.gz` 322 条 `x`（1399 条 entry 顺序/keys 不变，逐条校验），新增 `test/jingui_verse_quote_slice_test.dart`，更新 `markdown_doc_contextual_selection_test`。跳过 31 问曰单标题卡/2 带删改/2 同名多卡/98 fork 拆分卡。
+- #9 `688d6b30` 药材别名切片：`herb_repository.dart` 新增 29 条医案简写/异体/错字映射（上游 34 新键 −4 石菖蒲（fork 无水菖蒲→水菖蒲）−1 天南星已存在），29 目标名均在 herbs.json；未引入医案简体化/方剂合并/药库重写。
+- 34 项最终计数：已同步 3 / 已存在 6 / BLOCKED 4（#9 #16 #26 #27，其中 #9/#16 已有切片落地）/ REJECT 21。
+
+## 264. 2026-12-29 r15 Worker E：知识库/内经页短屏、横屏与 IME 溢出修复
+
+- 分支 `work/r15-e-ui-20261229`，commit `7565ca75`。
+- 修 5 处真实溢出：knowledge_screen 本草 tab（横屏 28px / 2.0 字 4.3px / 短屏+IME 45px / 横屏+IME 78px）、search_tab（横屏筛选 109px / 360×640+200% 横向 91px）、acupuncture_screen 4 子页（402×640+200%+IME 33px）、neijing_search_screen（键盘+短屏 6–10px）、neijing_entries_screen（横屏+IME/200% 37px）——改法为可滚动约束头部 + 自然高度 chip 行 + Expanded 结果区。
+- 新增 `test/r15_layout_safety_test.dart`（785 行 55 tests，含太阳病/桂枝汤详情/方剂详情/内经/工具/知识库/折叠姿态显式测试）；新测试+14 相关文件 130 passed；analyze 干净；颜色审计 PASS。真机折叠态仍 UNKNOWN。
+
+## 265. 2026-12-29 r15 集成（A/B/C/D/E 合入；F/G 治理/监测）
+- 合并：`a70c34aa`(A) → `4c37ecc3`(B) → `12a490e9`(C) → `9a5e3e34`(D) → `530f831f`(E) → `23f85756`(license 325 路径) → 本 ledger 条目；无合并冲突。
+- License：changed 1585 / added 1087 / modified 498 / deleted 15；APACHE 169 / FORK 727 / KB 686 / TP 3；`check_fork_license_inventory.py` PASS；颜色审计 PASS。
+- 待补：全量测试、CI 精确 HEAD、设备窗口与最终报告。
