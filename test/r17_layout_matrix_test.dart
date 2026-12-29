@@ -18,7 +18,6 @@ import 'package:nihaisha_app/screens/assistant_history_screen.dart';
 import 'package:nihaisha_app/screens/bazi_paipan_screen.dart';
 import 'package:nihaisha_app/screens/bencao_library_screen.dart';
 import 'package:nihaisha_app/screens/bookmarks_screen.dart';
-import 'package:nihaisha_app/screens/chat_screen.dart';
 import 'package:nihaisha_app/screens/chenggu_bone_screen.dart';
 import 'package:nihaisha_app/screens/critical_illness_list_screen.dart';
 import 'package:nihaisha_app/screens/daily_almanac_screen.dart';
@@ -442,7 +441,6 @@ void main() {
     ];
 
     final pages = <String, Widget Function()>{
-      '聊天': () => const ChatScreen(),
       '收藏': () => const BookmarksScreen(),
       '命卦计算器': () => const MingGuaCalculatorScreen(),
       '命卦库': () => const MingGuaLibraryScreen(),
