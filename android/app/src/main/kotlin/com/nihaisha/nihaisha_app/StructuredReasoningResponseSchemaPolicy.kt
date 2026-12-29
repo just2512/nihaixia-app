@@ -23,9 +23,10 @@ internal object StructuredReasoningResponseSchemaPolicy {
     /**
      * Complete response-JSON budget for the 4096-token window.
      *
-     * The window is shared by prefill and decode, and outputReserveTokens=512
-     * is the smallest headroom the pre-send gate guarantees after a maximal
-     * accepted input (inputTokens <= 4096 - 512). LiteRT-LM 0.18.0 supports a
+     * The window is shared by prefill and decode, and outputReserveTokens=1024
+     * is the headroom the pre-send gate guarantees after a maximal accepted
+     * input (text: inputTokens <= 4096 - 1024 = 3072; attachment:
+     * inputTokens <= 4096 - 1024 - 512 = 2560). LiteRT-LM 0.18.0 supports a
      * real decode cap (the Conversation `sendMessage` `maxOutputToken` parameter),
      * so MainActivity passes `maxOutputTokenFor(prepared.inputTokenCount)`
      * instead of letting generation run into the KV window.
@@ -36,14 +37,19 @@ internal object StructuredReasoningResponseSchemaPolicy {
      * - empty envelope: 64 tokens;
      * - primary deep answer (2 segments x 200 chars + 1 evidence id): 469 tokens;
      * - with all four note items (2 x 40 chars each in unknowns/conflicts): 619;
-     * - image observations (4 x 120 chars) + 2 x 200 segments + 1 id: ~949,
-     *   inside the attachment path's >= 1024-token cap (additionalReserve=512);
-     * - audio transcriptDraft (400 chars) + 2 x 200 segments + 1 id: ~863.
-     * The full simultaneous maximum of every optional field (evidence id arrays
-     * + notes + action proposal) exceeds the 512 floor; see
-     * StructuredReasoningResponseSchemaPolicyTest for the measured boundary and
-     * the device decision record. This is the reason the cap uses the actual
-     * per-request prepared headroom rather than a blind 512 cut.
+     * - all optional fields at their simultaneous maximum (segments + notes +
+     *   both evidence id arrays + actionProposal): 980 tokens, inside the
+     *   1024-token output reserve with a 44-token margin;
+     * - image primary (observations 4 x 120 + 2 x 200 segments + 1 id): 947;
+     *   image full all-field maximum: 1459, inside the attachment path's
+     *   >= 1536-token cap (additionalReserve=512);
+     * - audio primary (transcriptDraft 400 + 2 x 200 segments + 1 id): 861;
+     *   audio full all-field maximum: 1373, also inside >= 1536.
+     * Relaxing segments to 2 x 240 would push the text all-field maximum to
+     * 1060 (> 1024), so the r15 bounds stay; 2 x 220 measures 1020 with only a
+     * 4-token margin and is not worth the truncation risk. This is the reason
+     * the cap uses the actual per-request prepared headroom rather than a blind
+     * 1024 cut.
      */
     internal const val maxSegmentItems = 2
     internal const val maxSegmentItemLength = 200
@@ -65,7 +71,7 @@ internal object StructuredReasoningResponseSchemaPolicy {
     /**
      * Hard LiteRT-LM decode cap for one structured response. It equals the
      * remaining KV window after the prepared input and is never below the
-     * 512-token outputReserve floor because LocalAiMessageInputPolicy.prepare
+     * 1024-token outputReserve floor because LocalAiMessageInputPolicy.prepare
      * already rejected any input whose totalReserve exceeds 4096.
      */
     internal fun maxOutputTokenFor(preparedInputTokenCount: Int): Int {
