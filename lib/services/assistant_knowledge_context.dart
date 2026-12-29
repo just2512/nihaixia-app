@@ -42,6 +42,52 @@ class AssistantKnowledgeSourceReference {
 
 }
 
+/// Evidence-backed fields of one contextual formula entry, used by the
+/// reasoning adapter to validate that a deep-interpretation answer is grounded
+/// in the supplied entry instead of generic boilerplate.
+class FormulaInterpretationEvidence {
+  FormulaInterpretationEvidence({
+    required this.formulaName,
+    required List<String> aliases,
+    required List<FormulaInterpretationComponent> components,
+    required this.indication,
+    required this.contraindication,
+    required this.preparation,
+    required this.explanation,
+    required List<String> classicQuotes,
+  }) : aliases = List.unmodifiable(aliases),
+       components = List.unmodifiable(components),
+       classicQuotes = List.unmodifiable(classicQuotes);
+
+  final String formulaName;
+  final List<String> aliases;
+  final List<FormulaInterpretationComponent> components;
+  final String indication;
+  final String contraindication;
+
+  /// Original decoction/administration text (`dosage` plus `preparation`).
+  final String preparation;
+
+  /// App entry explanation field, derived from lecture notes rather than a
+  /// classical original text.
+  final String explanation;
+
+  /// Classical original clauses attached by the App resolver, if any.
+  final List<String> classicQuotes;
+}
+
+class FormulaInterpretationComponent {
+  const FormulaInterpretationComponent({
+    required this.name,
+    required this.dosage,
+    required this.role,
+  });
+
+  final String name;
+  final String dosage;
+  final String role;
+}
+
 enum AssistantKnowledgeRetrievalStatus { noResults, retrieved, partial, failed }
 
 /// The exact candidate identity and stable source identity handed from Core-2
@@ -162,10 +208,16 @@ class AssistantKnowledgeContextResult {
     this.rankedEvidence = const [],
     this.rankedEvidenceSet,
     this.candidateSnapshot = const [],
+    this.formulaInterpretation,
   });
 
   /// Complete retrieval materialization, retained for App-side audit/tests only.
   final String text;
+
+  /// Present only for a contextual single-formula interpretation turn. The
+  /// model never sees this projection; the adapter uses it to reject vague or
+  /// evidence-free answers.
+  final FormulaInterpretationEvidence? formulaInterpretation;
 
   /// Sanitized evidence content for the language model. Never contains source
   /// IDs, backlinks, local paths, internal sequence numbers or retrieval status.
