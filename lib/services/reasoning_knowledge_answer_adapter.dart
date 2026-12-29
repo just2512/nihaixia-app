@@ -72,6 +72,7 @@ class ReasoningKnowledgeAnswerAdapter {
     const evidence = <String>{
       'REASONING_RESPONSE_ANSWER_WITHOUT_EVIDENCE',
       'REASONING_RESPONSE_EVIDENCE_BINDING_INVALID',
+      'REASONING_RESPONSE_TOOL_RESULT_NOT_CITED',
     };
     if (evidence.contains(code)) return ReasoningFailureCategory.evidence;
     const evidencePrefixes = <String>[
@@ -430,6 +431,20 @@ class ReasoningKnowledgeAnswerAdapter {
     final sourceIdByEvidenceId = <String, String>{
       for (final item in request.rankedEvidence) item.evidenceId: item.sourceId,
     };
+    // A tool-result explanation must cite the App-supplied execution result
+    // itself, not only unrelated retrieval evidence. Refuse an ANSWER that
+    // ignores every tool-result evidenceId supplied for this request.
+    if (request.executionResults.isNotEmpty &&
+        response.responseKind == ReasoningResponseKind.answer) {
+      final citesToolResult = response.referencedEvidenceIds.any((id) {
+        final sourceId = sourceIdByEvidenceId[id];
+        return sourceId != null &&
+            sourceId.startsWith('assistant-tool-invocation:');
+      });
+      if (!citesToolResult) {
+        return _failure('REASONING_RESPONSE_TOOL_RESULT_NOT_CITED');
+      }
+    }
     final sourceById = <String, AssistantKnowledgeSourceReference>{
       for (final source in knowledge.sources) source.sourceId: source,
     };

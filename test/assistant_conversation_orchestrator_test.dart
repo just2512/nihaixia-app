@@ -974,6 +974,65 @@ void main() {
       expect(solar.clarification, contains('明确要查询哪一个节气'));
     });
 
+    test('显式打开工具走确定性路由，不被解释线索拖入模型', () {
+      final cases = <({String query, String id, AssistantMode mode})>[
+        (
+          query: '打开五运六气',
+          id: 'yunqi',
+          mode: AssistantMode.metaphysics,
+        ),
+        (
+          query: '打开五运六气并解释一下',
+          id: 'yunqi',
+          mode: AssistantMode.metaphysics,
+        ),
+        (
+          query: '打开紫微斗数',
+          id: 'ziwei',
+          mode: AssistantMode.metaphysics,
+        ),
+        (
+          query: '打开八字排盘',
+          id: 'bazi',
+          mode: AssistantMode.metaphysics,
+        ),
+        (
+          query: '打开易经',
+          id: 'yijing',
+          mode: AssistantMode.metaphysics,
+        ),
+        (
+          query: '打开经方剂量换算器',
+          id: 'dosage',
+          mode: AssistantMode.tools,
+        ),
+        (
+          query: '打开时辰开穴',
+          id: 'ziwu_liuzhu',
+          mode: AssistantMode.tools,
+        ),
+      ];
+      for (final item in cases) {
+        final decision = AssistantConversationOrchestrator.resolve(
+          query: item.query,
+          selectedMode: AssistantMode.automatic,
+        );
+        expect(decision.tool?.id, item.id, reason: item.query);
+        expect(decision.mode, item.mode, reason: item.query);
+        expect(decision.needsClarification, isFalse, reason: item.query);
+      }
+
+      final multiple = AssistantConversationOrchestrator.resolve(
+        query: '打开八字和紫微斗数',
+        selectedMode: AssistantMode.automatic,
+      );
+      expect(multiple.tool, isNull);
+      expect(multiple.needsClarification, isTrue);
+      expect(multiple.expectsToolSelection, isTrue);
+      expect(multiple.clarification, contains('八字'));
+      expect(multiple.clarification, contains('紫微斗数'));
+    });
+
     test('同一请求明确调用两个工具时必须澄清，不得静默只执行第一个', () {
       final decision = AssistantConversationOrchestrator.resolve(
         query: '帮我推算五运六气，再帮我排八字',

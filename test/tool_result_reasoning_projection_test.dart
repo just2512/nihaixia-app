@@ -1,8 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/models/assistant_tool_result.dart';
 import 'package:nihaisha_app/models/reasoning_request.dart';
+import 'package:nihaisha_app/models/session_state_snapshot.dart';
 import 'package:nihaisha_app/services/assistant_knowledge_context.dart';
 import 'package:nihaisha_app/services/headless_tool_result_handler.dart';
+import 'package:nihaisha_app/services/reasoning_knowledge_answer_adapter.dart';
 import 'package:nihaisha_app/services/tool_result_reasoning_projection.dart';
 
 void main() {
@@ -120,6 +124,78 @@ void main() {
     expect(again.rankedEvidence, hasLength(1));
     expect(again.knownEvidenceIds, ['tool-result-tool-1']);
     expect(again.modelContextText, isNot(contains('水运太过')));
+  });
+
+  test('result explanation must cite the actual tool result evidence id', () {
+    final projected = ToolResultReasoningProjection.tryProject(
+      result: succeeded,
+      invocationId: 'tool-1',
+    )!;
+    const baseKnowledge = AssistantKnowledgeContextResult(
+      text: '方剂资料摘录',
+      status: AssistantKnowledgeRetrievalStatus.retrieved,
+      sources: [
+        AssistantKnowledgeSourceReference(
+          sourceId: 'formula:test',
+          sourceLabel: '方剂资料',
+          title: '测试方剂',
+          localBacklink: 'app://formula/test',
+        ),
+      ],
+      knownEvidenceIds: ['formula-1'],
+      rankedEvidence: [
+        AssistantKnowledgeEvidenceReference(
+          evidenceId: 'formula-1',
+          sourceId: 'formula:test',
+        ),
+      ],
+    );
+    final knowledge = ToolResultReasoningProjection.withEvidencePointers(
+      knowledge: baseKnowledge,
+      executionResults: [projected],
+    );
+    final request = ReasoningKnowledgeAnswerAdapter.createRequest(
+      requestId: 'tool-result-citation',
+      sessionId: 1,
+      userText: '请解释五运六气结果',
+      mode: 'tools',
+      sessionState: SessionStateSnapshot(
+        sessionId: 1,
+        revision: 'rev-1',
+        status: SessionStateStatus.unknown,
+        facts: const [],
+        evidenceReferences: const [],
+      ),
+      knowledge: knowledge,
+      executionResults: [projected],
+    );
+    Map<String, Object?> answerWith(String evidenceId) => {
+          'schemaVersion': 1,
+          'requestId': 'tool-result-citation',
+          'responseKind': 'ANSWER',
+          'status': 'COMPLETED',
+          'segments': ['基于实际工具结果的解释'],
+          'referencedEvidenceIds': [evidenceId],
+          'unknowns': <String>[],
+          'conflicts': <String>[],
+          'omittedEvidenceIds': <String>[],
+        };
+
+    final unrelatedOnly = ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
+      raw: jsonEncode(answerWith('formula-1')),
+      request: request,
+      knowledge: knowledge,
+    );
+    expect(unrelatedOnly.isUsable, isFalse);
+    expect(unrelatedOnly.failureCode, 'REASONING_RESPONSE_TOOL_RESULT_NOT_CITED');
+
+    final toolCited = ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
+      raw: jsonEncode(answerWith('tool-result-tool-1')),
+      request: request,
+      knowledge: knowledge,
+    );
+    expect(toolCited.isUsable, isTrue);
+    expect(toolCited.sourceIds, ['assistant-tool-invocation:tool-1']);
   });
 
   test('user-visible result text removes internal status, args, sources and boilerplate', () {

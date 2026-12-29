@@ -1460,4 +1460,156 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('明确打开工具时直接进入 Page Tool，不调用模型也不追问参数', (tester) async {
+    final service = _RecordingAssistantService();
+    final store = _NoopAssistantConversationStore();
+    final opened = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          service: service,
+          conversationStore: store,
+          imagePicker: _NoLostImagePicker(),
+          testToolRouteBuilder: (tool, arguments) {
+            opened.add(tool.id);
+            return Scaffold(body: Text('PAGE:${tool.id}'));
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> sendAndOpen(String text, String toolId) async {
+      await tester.enterText(find.byType(TextField).first, text);
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+      expect(opened.last, toolId, reason: text);
+      expect(find.text('PAGE:$toolId'), findsOneWidget);
+      expect(find.textContaining('目前还缺少'), findsNothing, reason: text);
+      expect(service.modelCalls, 0, reason: '$text 不得先调用模型解释');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    }
+
+    await sendAndOpen('打开经方剂量换算器', 'dosage');
+    await sendAndOpen('打开八字排盘', 'bazi');
+    await sendAndOpen('打开五运六气', 'yunqi');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Headless 工具在参数齐全时直接执行并只投影一次结果', (tester) async {
+    final service = _RecordingAssistantService();
+    final store = _NoopAssistantConversationStore();
+    final executed = <Map<String, String>>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          service: service,
+          conversationStore: store,
+          imagePicker: _NoLostImagePicker(),
+          testHeadlessToolExecutor: (arguments) {
+            executed.add(Map<String, String>.unmodifiable(arguments));
+            return AssistantToolResult(
+              toolId: 'yunqi',
+              title: '五运六气推算',
+              values: const {
+                '推算日期': '2026-11-06',
+                '岁运': '水运太过',
+              },
+              arguments: Map<String, String>.unmodifiable(arguments),
+              sourceIds: const ['local-engine:yunqi'],
+              disclaimer: '仅供理论学习参考。',
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byType(TextField).first,
+      '帮我推算五运六气，日期 2026-11-06',
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(executed, [
+      {'date': '2026-11-06'},
+    ]);
+    expect(find.textContaining('目前还缺少'), findsNothing);
+    expect(find.textContaining('AI总结解读'), findsNothing);
+    expect(
+      _assistantMarkdownContaining(const ['推算日期：2026-11-06', '岁运：水运太过']),
+      findsOneWidget,
+    );
+    expect(service.modelCalls, 1);
+    final envelope = service.sentEnvelopes.single;
+    final executionResults =
+        (envelope['executionResults'] as List).cast<Map<String, dynamic>>();
+    expect(executionResults, hasLength(1));
+    expect(executionResults.single['status'], 'SUCCEEDED');
+    expect(executionResults.single['capabilityId'], 'yunqi');
+    expect(
+      service.sentContexts.last,
+      isNot(contains('水运太过')),
+      reason: '工具结果只通过 executionResults 进入 Native',
+    );
+    expect(service.restoredTranscript, isNot(contains('水运太过')));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('工具执行失败时不调用模型，用户可见文本不含内部状态、参数或来源', (tester) async {
+    final service = _RecordingAssistantService();
+    final store = _NoopAssistantConversationStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          service: service,
+          conversationStore: store,
+          imagePicker: _NoLostImagePicker(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byType(TextField).first,
+      '帮我推算五运六气，日期 2026-02-30',
+    );
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(service.modelCalls, 0, reason: '参数校验失败不得交给模型解释或猜算');
+    expect(find.text('AI总结解读'), findsNothing);
+    expect(
+      _assistantMarkdownContaining(const ['参数错误：', '本次没有执行工具']),
+      findsOneWidget,
+    );
+    for (final internal in const [
+      '执行状态',
+      'SUCCEEDED',
+      'FAILED',
+      '执行参数',
+      '来源标识',
+      'local-engine:yunqi',
+    ]) {
+      expect(find.textContaining(internal), findsNothing, reason: internal);
+    }
+    final failed = store.savedMessages.singleWhere(
+      (message) =>
+          message['role'] == 'assistant' &&
+          (message['content'] as String).contains('参数错误'),
+    );
+    final metadata = AssistantMessageMetadata.decode(
+      failed['metadata'] as String,
+    );
+    expect(metadata.toolId, 'yunqi');
+    expect(metadata.toolStatus, 'FAILED');
+    expect(metadata.sourceIds, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
 }

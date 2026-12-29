@@ -2025,6 +2025,31 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
     }
 
+    Future<_AssistantTurnResponse> sendToolResultAnswer(
+      AssistantKnowledgeContextResult knowledge, {
+      required AssistantMode answerMode,
+      required bool modeNeutral,
+    }) {
+      final resultKnowledge = ToolResultReasoningProjection.withEvidencePointers(
+        knowledge: knowledge,
+        executionResults: executionResults,
+      );
+      final knowledgeText = resultKnowledge.modelContextText;
+      final roleContext = '当前角色：${answerMode.label}。\n'
+          '${AssistantMode.tools.promptHint}\n'
+          '本轮只解释 App 已执行并返回的工具结果（executionResults）；这是只读解释，不得提出动作提案、不得重算、不得自动重试或补造字段。'
+          '请直接说明实际输入、关键输出、字段含义、字段间关系与结果口径；明确区分 App 确定性计算与 AI 归纳；缺失字段标记 MISSING。'
+          '引用资料时只能引用本轮 rankedEvidence 给出的 evidenceId；不要在回答正文输出 evidenceId、sourceId、内部编号或系统/元数据说明。\n'
+          '${knowledgeText.isEmpty ? '' : knowledgeText}';
+      return sendStructuredAnswer(
+        resultKnowledge,
+        answerMode: answerMode,
+        roleContext: roleContext,
+        modeNeutral: modeNeutral,
+        executionResults: executionResults,
+      );
+    }
+
     Future<_AssistantTurnResponse> sendStructuredLearning(
       AssistantKnowledgeContextResult knowledge, {
       String? requestIdOverride,
@@ -2711,6 +2736,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final cloudEmbeddingFailure =
             configuredEmbeddingRetrievalFailureResponse(knowledge);
         if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
+        if (executionResults.isNotEmpty) {
+          return sendToolResultAnswer(
+            knowledge,
+            answerMode: AssistantMode.automatic,
+            modeNeutral: true,
+          );
+        }
         final knowledgeIntent = AssistantConversationOrchestrator.resolve(
           query: query,
           selectedMode: AssistantMode.automatic,
@@ -2772,6 +2804,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final cloudEmbeddingFailure =
             configuredEmbeddingRetrievalFailureResponse(knowledge);
         if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
+        if (executionResults.isNotEmpty) {
+          return sendToolResultAnswer(
+            knowledge,
+            answerMode: AssistantMode.consultation,
+            modeNeutral: true,
+          );
+        }
         final modelKnowledgeContext = knowledge.modelContextText;
         final knowledgeContext = modelKnowledgeContext.isEmpty
             ? '本轮没有提供可用的本地知识资料；不得编造原文、出处或诊断依据。'
@@ -2816,6 +2855,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final cloudEmbeddingFailure =
             configuredEmbeddingRetrievalFailureResponse(knowledge);
         if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
+        if (executionResults.isNotEmpty) {
+          return sendToolResultAnswer(
+            knowledge,
+            answerMode: AssistantMode.learning,
+            modeNeutral: false,
+          );
+        }
         return sendStructuredLearning(knowledge);
 
       case AssistantMode.tools:
@@ -2839,23 +2885,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             configuredEmbeddingRetrievalFailureResponse(knowledge);
         if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
         if (executionResults.isNotEmpty) {
-          final resultKnowledge =
-              ToolResultReasoningProjection.withEvidencePointers(
-            knowledge: knowledge,
-            executionResults: executionResults,
-          );
-          final knowledgeText = resultKnowledge.modelContextText;
-          final roleContext = '当前角色：工具助手。\n'
-              '本轮只解释 App 已执行并返回的工具结果（executionResults）；这是只读解释，不得提出动作提案、不得重算、不得自动重试或补造字段。'
-              '请直接说明实际输入、关键输出、字段含义、字段间关系与结果口径；明确区分 App 确定性计算与 AI 归纳；缺失字段标记 MISSING。'
-              '引用资料时只能引用本轮 rankedEvidence 给出的 evidenceId；不要在回答正文输出 evidenceId、sourceId、内部编号或系统/元数据说明。\n'
-              '${knowledgeText.isEmpty ? '' : knowledgeText}';
-          return sendStructuredAnswer(
-            resultKnowledge,
+          return sendToolResultAnswer(
+            knowledge,
             answerMode: AssistantMode.tools,
-            roleContext: roleContext,
             modeNeutral: false,
-            executionResults: executionResults,
           );
         }
         return sendStructuredTools(knowledge);
@@ -2863,13 +2896,19 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final availableTools = AssistantToolRouter.quickActions(AssistantMode.metaphysics)
             .map((tool) => tool.title)
             .join('、');
+        final resultKnowledge = executionResults.isEmpty
+            ? const AssistantKnowledgeContextResult(text: '')
+            : ToolResultReasoningProjection.withEvidencePointers(
+                knowledge: const AssistantKnowledgeContextResult(text: ''),
+                executionResults: executionResults,
+              );
         final context = '当前角色：玄学大师。\n${AssistantMode.metaphysics.promptHint}\n'
             '当前 App 已注册工具：$availableTools。'
             '八字、紫微等排盘结果必须由 App 工具生成；结果返回后，应基于完整回传字段作总结、关联解释和分层归纳。'
             '明确区分 App 确定性计算、App 规则模板与 AI 解释，不得自行重排、篡改计算字段或补造 MISSING。'
             '${executionResults.isEmpty ? '' : '本轮 executionResults 是 App 已验证的工具执行结果；请直接据此解释，不要复述工具名称、执行状态枚举、来源标识或系统说明。'}';
         return sendStructuredAnswer(
-          const AssistantKnowledgeContextResult(text: ''),
+          resultKnowledge,
           answerMode: AssistantMode.metaphysics,
           roleContext: context,
           modeNeutral: true,
@@ -5237,6 +5276,37 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             : tool.modes.contains(AssistantMode.tools)
                 ? AssistantMode.tools
                 : AssistantMode.consultation);
+    if (AssistantToolRouter.isExplicitNavigationTo(tool, userText)) {
+      // Explicit "打开…/进入…" navigation always opens the existing Page Tool
+      // directly. Required-parameter headless flows must not intercept a
+      // navigation request with a parameter clarification, and the model must
+      // not be asked to explain before the requested page opens.
+      await _traceRecorder.record(
+        activeTraceContext,
+        stage: AiTraceStage.dispatch,
+        status: AiTraceStatus.succeeded,
+        route: 'explicit_page_tool',
+        mode: activeMode.name,
+        toolId: tool.id,
+      );
+      setState(() {
+        _lastEffectiveMode = activeMode;
+        _messages.add(_InterviewMessage(text: userText, isUser: true));
+        _error = null;
+      });
+      _inputController.clear();
+      _scrollToBottom();
+      await _openTool(
+        tool,
+        mode: activeMode,
+        arguments: arguments,
+        traceContext: activeTraceContext,
+        pageOwnsInput: true,
+        pendingUserText: userText,
+        pendingOrigin: origin,
+      );
+      return;
+    }
     if (tool.id == 'saved_charts' && HeadlessToolDispatcher.hasExecutor(tool.id)) {
       final currentArguments = arguments ??
           AssistantConversationOrchestrator.argumentsFor(tool, userText);
@@ -7234,6 +7304,34 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         );
         if (projected != null) effectiveExecutionResults.add(projected);
       }
+      if (effectiveExecutionResults.isEmpty && toolResult != null) {
+        // The UI offered interpretation only for a validated result, but the
+        // structured projection failed. Never ask the model to explain a
+        // result it did not receive; that path lets it claim the tool result
+        // was missing or fabricate fields.
+        if (mounted) {
+          setState(() {
+            _error = '工具结果缺少可验证的结构化输出或来源，无法生成解释；不会推测未返回字段。';
+          });
+        }
+        await _traceRecorder.record(
+          traceContext,
+          stage: AiTraceStage.resultValidation,
+          status: AiTraceStatus.failed,
+          mode: mode.name,
+          toolId: toolId,
+          errorCode: 'TOOL_RESULT_PROJECTION_FAILED',
+        );
+        await _traceRecorder.record(
+          traceContext,
+          stage: AiTraceStage.finalRender,
+          status: mounted ? AiTraceStatus.succeeded : AiTraceStatus.notApplicable,
+          mode: mode.name,
+          toolId: toolId,
+          errorCode: 'TOOL_RESULT_PROJECTION_FAILED',
+        );
+        return;
+      }
       final response = await _sendTextWithKnowledgeContext(
         normalizedPrompt,
         conversationId: conversationId,
@@ -7438,19 +7536,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('执行状态：${result.statusLabel}'),
-                const SizedBox(height: 10),
-                const Text('实际执行参数'),
-                const SizedBox(height: 4),
-                Text(
-                  result.arguments.isEmpty
-                      ? 'MISSING'
-                      : result.arguments.entries
-                          .map((entry) => '${entry.key}：${entry.value}')
-                          .join('\n'),
-                ),
-                const SizedBox(height: 10),
-                const Text('App 回读结果'),
+                const Text('App 已记录的工具结果'),
                 const SizedBox(height: 4),
                 if (result.values.isEmpty)
                   const Text('没有可核验的结果字段；不展示未验证结果。')
@@ -7797,6 +7883,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       rawResult: result,
       expectedArguments: toolArguments.values,
       aiReady: _status?.ready == true && !_statusUnknown,
+      pageOwnsInput: pageOwnsInput,
     );
     final normalizedResult = presentation.result;
     if (presentation.resultContractErrors.isNotEmpty) {

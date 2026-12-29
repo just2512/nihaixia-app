@@ -88,6 +88,7 @@ class HeadlessToolResultHandler {
     required Object? rawResult,
     required Map<String, String> expectedArguments,
     required bool aiReady,
+    bool pageOwnsInput = false,
   }) {
     final resultContractErrors = rawResult is AssistantToolResult
         ? rawResult.validateFor(toolId)
@@ -110,10 +111,15 @@ class HeadlessToolResultHandler {
           values: const {'返回内容': 'MISSING'},
           disclaimer: '工具页面退出时未返回结构化结果；无法区分用户取消与旧页面未实现回传。',
         ),
-    }).withArguments(expectedArguments);
+    }).withArguments(
+      pageOwnsInput ? const <String, String>{} : expectedArguments,
+    );
 
-    final argumentErrors =
-        normalizedResult.validateArgumentsMatch(expectedArguments);
+    // When the user explicitly asked to open the page, the page owns its
+    // inputs: navigation hints are not asserted as the execution arguments.
+    final argumentErrors = pageOwnsInput
+        ? const <String>[]
+        : normalizedResult.validateArgumentsMatch(expectedArguments);
     final canRetry =
         normalizedResult.status == AssistantToolExecutionStatus.failed;
     final canInterpret =

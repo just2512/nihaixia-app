@@ -173,6 +173,8 @@ class ReasoningRequestPromptFormatter {
           'If actionCapabilityAllowlist is empty, never return ACTION_PROPOSAL.',
           'A proposal may name only one capability in actionCapabilityAllowlist; the App still requires explicit confirmation.',
           'Do not claim SUCCEEDED for any action unless the App supplied a SUCCEEDED execution result.',
+          if (request.executionResults.isNotEmpty)
+            'executionResults are authoritative App tool results: an ANSWER must reference at least one ranked tool-result evidenceId; never state that the tool result was not received, and mark absent fields MISSING.',
           'Use INSUFFICIENT_EVIDENCE when the supplied evidence cannot support the answer.',
         ],
       },
