@@ -6637,3 +6637,13 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - 合并：`a70c34aa`(A) → `4c37ecc3`(B) → `12a490e9`(C) → `9a5e3e34`(D) → `530f831f`(E) → `23f85756`(license 325 路径) → 本 ledger 条目；无合并冲突。
 - License：changed 1585 / added 1087 / modified 498 / deleted 15；APACHE 169 / FORK 727 / KB 686 / TP 3；`check_fork_license_inventory.py` PASS；颜色审计 PASS。
 - 待补：全量测试、CI 精确 HEAD、设备窗口与最终报告。
+
+## 266. 2026-12-29 强制并行开发代码交付约束
+
+- **用户明确要求：** `nihaixia-app` 内部多条开发流水线必须同时产出代码。单一调度入口统一分配任务、监控进度、处理依赖；多个 Worker 在独立 worktree 直接修改代码；Worker 完成后立即运行定向测试并提交；CI 等待期间继续其他独立任务；最终统一核验差异、Commit SHA、测试结果和集成 PR。
+- **本轮正式落地：** 新增 `docs/parallel-execution-protocol.md`，作为仓库级强制执行约束。开发 Worker 必须有产品实现代码提交并进入本轮集成分支/PR；只有审计、测试报告、文档分析或未集成孤立提交均不算交付；无代码的开发流水线必须标记 FAIL。只读 CI 监测、设备操作、清理治理和远端审查单独分类，不得冒充开发流水线。
+- **并发要求：** 所有无依赖且文件边界不冲突的开发 Worker 在同一调度批次启动；独立 worktree/branch；共享文件唯一 Integration Worker 写入；单 Worker 阻塞不得暂停其他独立 Worker；CI 等待不构成全局串行屏障。
+- **验收与度量：** 每条流水线报告产品代码差异、commit、定向测试、构建/运行证据和集成 SHA；记录峰值/平均并行度、重叠率、交接损耗、交付墙钟时间。代码交付率 = 成功进入集成分支的开发流水线数 / 登记开发流水线总数，目标 100%。SKIPPED/旧 SHA/UNKNOWN 不得 PASS。
+- **r15 作为执行样本：** A `847bb98f`、B `b68d066f`、C `ee2687f3`、D `4f298769`/`24b8f93b`、E `7565ca75` 均有真实代码提交；报告记载五条开发流水线已集成到 PR #922。设备 MISSING 只影响设备验收，不否定独立代码提交。
+- **基线与边界：** 本规范只约束执行和交付机制，不改变固定模型、AI 安全、证据引用、数据库、离线优先、兼容性及数据保护要求；不授权自动合并 PR。
+- **本条提交：** 并行执行约束文档新增于 PR #922 工作分支；本条台账用于记录约束生效。后续运行必须按该文档验收，不得只在任务书中重复口头要求。
