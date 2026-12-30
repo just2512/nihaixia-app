@@ -1214,6 +1214,71 @@ void main() {
         expect(complete.isUsable, isTrue, reason: complete.failureCode);
       });
 
+      test('accepts the r19 device two-segment answer with attribution and '
+          'cross-clause compatibility', () async {
+        final fixture = await contextualFormula('桂枝汤');
+        const r19Seg0 =
+            '桂枝汤定位为太阳病中的解表剂，主治太阳中风，其证候依据为阳浮而阴弱，'
+            '表现为发热、汗出、恶风、脉缓等症状。古籍原文指出，此方主治“太阳中风”，'
+            '即“阳浮而阴弱，阳浮者热自发，阴弱者汗自出，啬啬恶寒，淅淅恶风，'
+            '翕翕发热，鼻鸣，干呕者”。煎服法为水七升微火煮取三升，去滓温服一升，'
+            '并可啜热稀粥一升余以助药力。禁忌在于脉浮紧、发热汗不出者不可用，'
+            '且酒客和吐家亦不可用。';
+        const r19Seg1 =
+            '方中药物角色与剂量为：桂枝三两（壮心阳，发汗解肌）、芍药三两（敛阴和营）、'
+            '生姜三两（温胃散寒）、大枣十二枚（补脾生津）、炙甘草二两（调和诸药）。'
+            '剂量比例上，桂枝、芍药、生姜的用量均为三两，显示出其在解表和调和中的重要地位。'
+            '配伍逻辑上，桂枝发汗解表，芍药敛阴和营，生姜温胃散寒，三者协同作用；'
+            '大枣补脾生津，炙甘草调和诸药，体现了“调和阴阳第一方”的方义，'
+            '讲稿观点认为五味药调和营卫。';
+
+        final accepted = decodeSegments(fixture, [r19Seg0, r19Seg1]);
+        expect(accepted.isUsable, isTrue, reason: accepted.failureCode);
+        expect(accepted.answerText, contains('讲稿观点'));
+
+        // Removing the attribution exposes the lecture-only wording
+        // ("调和营卫") and must still fail closed as an unsupported claim.
+        final unattributed = decodeSegments(fixture, [
+          r19Seg0,
+          r19Seg1.replaceAll('讲稿观点认为', ''),
+        ]);
+        expect(unattributed.isUsable, isFalse);
+        expect(
+          unattributed.failureCode,
+          'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+        );
+      });
+
+      test('requires an explicit uncertainty marker only when the evidence '
+          'itself has a missing core field', () async {
+        final mahuang = await contextualFormula(
+          '麻黄附子细辛汤',
+          relatedClauses: const [],
+        );
+        expect(mahuang.context.formulaInterpretation!.classicQuotes, isEmpty);
+        const withoutUnknown =
+            '麻黄二两发汗解表，细辛二两温经散寒化饮，炮附子一枚温经助阳；'
+            '麻黄细辛等量相配，附子一枚为温里主药，三药合力表里双解。'
+            '水一斗先煮麻黄减二升去上沫，内诸药煮取三升，温服一升，日三服。'
+            '少阴病久、阳气已衰者不可发汗。讲稿观点：三药合力。';
+
+        final missingUnknown = decodeSegments(mahuang, [
+          mahuangDeepFirst,
+          withoutUnknown,
+        ]);
+        expect(missingUnknown.isUsable, isFalse);
+        expect(
+          missingUnknown.failureCode,
+          'REASONING_RESPONSE_FORMULA_INTERPRETATION_SHALLOW',
+        );
+
+        final withUnknown = decodeSegments(mahuang, [
+          mahuangDeepFirst,
+          mahuangDeepSecond,
+        ]);
+        expect(withUnknown.isUsable, isTrue, reason: withUnknown.failureCode);
+      });
+
       test('fails closed when a previous-session sourceId is cited instead of '
           'this turn request-local evidenceId', () async {
         final fixture = await contextualFormula('桂枝汤');

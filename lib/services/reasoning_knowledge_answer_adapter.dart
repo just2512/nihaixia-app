@@ -1310,9 +1310,20 @@ class ReasoningKnowledgeAnswerAdapter {
   }
 
   /// Depth is distinct from field coverage: the answer must explain how the
-  /// supplied drugs relate, what the original dose ratio means, and which
-  /// aspects the entry does not supply. Only applies when the evidence has
-  /// the corresponding structure (multi-drug formulas, real doses).
+  /// supplied drugs relate, what the original dose ratio means, and explicitly
+  /// acknowledge aspects the evidence does not supply. Only applies when the
+  /// evidence has the corresponding structure (multi-drug formulas, real
+  /// doses, missing core fields).
+  ///
+  /// r19 device replies showed two false rejections for a complete answer:
+  ///  - the compatibility wording named each drug in its own comma clause
+  ///    ("配伍逻辑上，桂枝发汗解表，芍药敛阴和营，生姜温胃散寒，三者协同")
+  ///    so a single-clause two-name requirement missed it; evaluate the whole
+  ///    answer instead (a bare role/dose list still has no relation marker);
+  ///  - evidence already carries indication, doses, preparation,
+  ///    contraindication and the classic clause, so the model was not required
+  ///    to invent an "UNKNOWN" sentence for optional 加减/现代剂量. Require an
+  ///    explicit uncertainty marker only when the evidence itself has a gap.
   static String? _formulaDepthFailure({
     required FormulaInterpretationEvidence evidence,
     required String answerText,
@@ -1325,17 +1336,14 @@ class ReasoningKnowledgeAnswerAdapter {
           .where((name) => name.isNotEmpty)
           .toSet()
           .toList(growable: false);
-      final clauses = answerText.split(RegExp(r'[，,。；;！!？?\n]+'));
-      final hasRelationship = clauses.any((clause) {
-        final clean = _stripForFormulaMatch(clause);
-        final namedComponents = componentNames
-            .where((name) => clean.contains(name))
-            .length;
-        if (namedComponents < 2) return false;
-        return _relationMarkers.any(
-          (marker) => clean.contains(_stripForFormulaMatch(marker)),
-        );
-      });
+      final answerClean = _stripForFormulaMatch(answerText);
+      final namedComponents = componentNames
+          .where((name) => answerClean.contains(name))
+          .length;
+      final hasRelationship = namedComponents >= 2 &&
+          _relationMarkers.any(
+            (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
+          );
       if (!hasRelationship) return _shallowFormulaCode;
 
       final componentDosages = components
@@ -1355,7 +1363,6 @@ class ReasoningKnowledgeAnswerAdapter {
         // the doses it explains ("桂枝、芍药、生姜各三两" or "配伍上等量相
         // 配"), so check the answer body rather than one punctuation-bounded
         // sentence.
-        final answerClean = _stripForFormulaMatch(answerText);
         final hasRatioMeaning = _ratioMarkers.any(
           (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
         );
@@ -1363,11 +1370,38 @@ class ReasoningKnowledgeAnswerAdapter {
       }
     }
 
-    final uncertaintyText = '$answerText\n${unknowns.join('；')}'.toUpperCase();
-    if (!_uncertaintyMarkers.any(uncertaintyText.contains)) {
-      return _shallowFormulaCode;
+    if (_evidenceHasMissingCoreFields(evidence)) {
+      final uncertaintyText = '$answerText\n${unknowns.join('；')}'.toUpperCase();
+      if (!_uncertaintyMarkers.any(uncertaintyText.contains)) {
+        return _shallowFormulaCode;
+      }
     }
     return null;
+  }
+
+  /// True when the entry omits a core field the user asked about, so the answer
+  /// must say UNKNOWN/MISSING instead of silently skipping it. Evidence that
+  /// already supplies every core field does not force an artificial UNKNOWN for
+  /// optional aspects (for example 加减 or modern dose conversion).
+  static bool _evidenceHasMissingCoreFields(
+    FormulaInterpretationEvidence evidence,
+  ) {
+    if (evidence.indication.trim().isEmpty ||
+        evidence.contraindication.trim().isEmpty ||
+        evidence.preparation.trim().isEmpty ||
+        evidence.classicQuotes.isEmpty) {
+      return true;
+    }
+    for (final component in evidence.components) {
+      final dosage = component.dosage.trim();
+      if (dosage.isEmpty ||
+          dosage.contains('MISSING') ||
+          dosage.contains('UNKNOWN') ||
+          _isProcessingNoteOnly(dosage)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   static ReasoningKnowledgeAnswerResult _failure(String code) =>
