@@ -12,6 +12,7 @@ class AssistantDispatchDecision {
     this.clarification,
     this.expectsToolSelection = false,
     this.candidateTools = const [],
+    this.allowModelSelection = true,
   });
 
   final AssistantMode mode;
@@ -20,6 +21,11 @@ class AssistantDispatchDecision {
   final String? clarification;
   final bool expectsToolSelection;
   final List<AssistantToolDefinition> candidateTools;
+
+  /// False for deterministic category clarifications where the user named a
+  /// category (排盘/起卦/开穴) rather than a concrete tool. The bounded intent
+  /// model must not guess one tool and bypass the single clarifying question.
+  final bool allowModelSelection;
 
   bool get needsClarification => clarification != null;
   bool get launchesTool => tool != null;
@@ -65,14 +71,204 @@ class AssistantConversationOrchestrator {
     '我身体',
   ];
 
+  static final RegExp _isoDatePattern = RegExp(
+    r'(?<!\d)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)',
+  );
+  static final RegExp _chineseDatePattern = RegExp(
+    r'(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*[日号]?',
+  );
+  static const Map<String, int> _chineseDigits = {
+    '零': 0,
+    '〇': 0,
+    '一': 1,
+    '二': 2,
+    '两': 2,
+    '三': 3,
+    '四': 4,
+    '五': 5,
+    '六': 6,
+    '七': 7,
+    '八': 8,
+    '九': 9,
+  };
+  static final RegExp _clockTimePattern = RegExp(
+    r'(凌晨|清晨|早上|今早|上午|中午|下午|傍晚|晚上|今晚)?\s*'
+    r'([0-9]{1,2}|[零〇一二两三四五六七八九十]{1,3})\s*'
+    r'(?:(?:[:：]\s*([0-5]\d))|'
+    r'(?:(?:点|时)(?:(半)|([0-9]{1,2}|[零〇一二两三四五六七八九十]{1,3})\s*分?)?))',
+  );
+
   static bool _isDosageConversionRequest(String query) {
     final hasQuantityAndUnit = RegExp(
-      r'\d+(?:\.\d+)?\s*(两|铢|斤|石|钱|升|合|圭|撮|尺|寸)',
+      r'(?:\d+(?:\.\d+)?|半|[零〇一二两三四五六七八九十]+)\s*'
+      r'(两|铢|斤|石|钱|升|合|圭|撮|尺|寸)',
     ).hasMatch(query);
     final hasConversionAction = RegExp(
       r'(换算|转换|折合|换成|折为|多少克|多少毫升|多少厘米)',
     ).hasMatch(query);
     return hasQuantityAndUnit && hasConversionAction;
+  }
+
+  static String _formatDateGroups(RegExpMatch match) =>
+      match.group(1)!.padLeft(4, '0') +
+      '-' +
+      match.group(2)!.padLeft(2, '0') +
+      '-' +
+      match.group(3)!.padLeft(2, '0');
+
+  static Set<String> _extractCalendarDates(String query) {
+    final dates = <String>{};
+    for (final match in _isoDatePattern.allMatches(query)) {
+      dates.add(_formatDateGroups(match));
+    }
+    for (final match in _chineseDatePattern.allMatches(query)) {
+      dates.add(_formatDateGroups(match));
+    }
+    return dates;
+  }
+
+  static int? _parseChineseNumber(String raw) {
+    final value = raw.trim();
+    if (value.isEmpty) return null;
+    final ascii = int.tryParse(value);
+    if (ascii != null) return ascii;
+    if (value == '十') return 10;
+    if (value.contains('十')) {
+      final parts = value.split('十');
+      if (parts.length != 2) return null;
+      final tens = parts[0].isEmpty ? 1 : _chineseDigits[parts[0]];
+      final ones = parts[1].isEmpty ? 0 : _chineseDigits[parts[1]];
+      if (tens == null || ones == null) return null;
+      return tens * 10 + ones;
+    }
+    if (value.length == 1) return _chineseDigits[value];
+    return null;
+  }
+
+  static double? _parseQuantityNumber(String raw) {
+    final value = raw.trim();
+    if (value == '半') return 0.5;
+    final ascii = double.tryParse(value);
+    if (ascii != null) return ascii;
+    return _parseChineseNumber(value)?.toDouble();
+  }
+
+  static String _formatQuantityValue(double value) {
+    if (value == value.roundToDouble()) return value.round().toString();
+    return value.toString();
+  }
+
+  static Map<String, String> _parseDosageQuantity(
+    String query,
+    String unitPattern,
+  ) {
+    final matches = RegExp(
+      r'(半|[零〇一二两三四五六七八九十]+|\d+(?:\.\d+)?)\s*' +
+          unitPattern +
+          r'\s*(半)?',
+    ).allMatches(query).toList(growable: false);
+    if (matches.length > 1) {
+      return const {'unit': 'AMBIGUOUS_UNIT_SELECTION'};
+    }
+    if (matches.length != 1) return const {};
+    final match = matches.single;
+    final base = _parseQuantityNumber(match.group(1)!);
+    if (base == null || base <= 0) return const {};
+    final value = match.group(3) != null ? base + 0.5 : base;
+    return {
+      'value': _formatQuantityValue(value),
+      'unit': match.group(2)!,
+    };
+  }
+
+  static String? _normalizeClockHourMinute({
+    required String hourRaw,
+    required int minute,
+    String? period,
+  }) {
+    final hour = _parseChineseNumber(hourRaw);
+    if (hour == null) return null;
+    var normalized = hour;
+    final isAfternoon = period == '下午' || period == '傍晚' || period == '晚上' ||
+        period == '今晚';
+    if (isAfternoon && normalized >= 1 && normalized < 12) {
+      normalized += 12;
+    } else if (period == '凌晨' && normalized == 12) {
+      normalized = 0;
+    }
+    if (normalized < 0 || normalized > 23 || minute < 0 || minute > 59) {
+      return null;
+    }
+    return normalized.toString().padLeft(2, '0') +
+        ':' +
+        minute.toString().padLeft(2, '0');
+  }
+
+  static Set<String> _extractClockTimes(String query) {
+    final times = <String>{};
+    final hasBirthContext =
+        RegExp(r'出生|时间|时刻|钟表|生于').hasMatch(query);
+    for (final match in _clockTimePattern.allMatches(query)) {
+      final hourRaw = match.group(2)!;
+      final period = match.group(1);
+      final isAsciiHour = RegExp(r'^[0-9]+$').hasMatch(hourRaw);
+      final hasExplicitMinute =
+          match.group(3) != null ||
+          match.group(4) != null ||
+          match.group(5) != null;
+      // Avoid reading ordinary phrases such as "有一点不舒服" as 01:00.
+      if (!isAsciiHour &&
+          period == null &&
+          !hasExplicitMinute &&
+          !hasBirthContext) {
+        continue;
+      }
+      var minute = 0;
+      if (match.group(3) != null) {
+        minute = int.parse(match.group(3)!);
+      } else if (match.group(4) != null) {
+        minute = 30;
+      } else if (match.group(5) != null) {
+        final parsedMinute = _parseChineseNumber(match.group(5)!);
+        if (parsedMinute == null || parsedMinute < 0 || parsedMinute > 59) {
+          continue;
+        }
+        minute = parsedMinute;
+      }
+      final normalized = _normalizeClockHourMinute(
+        hourRaw: hourRaw,
+        minute: minute,
+        period: period,
+      );
+      if (normalized != null) times.add(normalized);
+    }
+    return times;
+  }
+
+  static String? _relativeCalendarDate(String query) {
+    final hasTomorrow =
+        query.contains('明天') || query.contains('明日');
+    final hasYesterday =
+        query.contains('昨天') || query.contains('昨日');
+    final hasToday = query.contains('今天') ||
+        query.contains('今日') ||
+        query.contains('现在');
+    if (!hasTomorrow && !hasYesterday && !hasToday) return null;
+    final now = DateTime.now();
+    final offset = hasTomorrow ? 1 : hasYesterday ? -1 : 0;
+    final date = DateTime(now.year, now.month, now.day + offset);
+    return date.year.toString().padLeft(4, '0') +
+        '-' +
+        date.month.toString().padLeft(2, '0') +
+        '-' +
+        date.day.toString().padLeft(2, '0');
+  }
+
+  static String? _extractGender(String query) {
+    final hasMale = query.contains('男性') || query.contains('男');
+    final hasFemale = query.contains('女性') || query.contains('女');
+    if (hasMale == hasFemale) return null;
+    return hasMale ? 'male' : 'female';
   }
 
   static const _learningCues = [
@@ -293,20 +489,7 @@ class AssistantConversationOrchestrator {
       if (query.contains('农历') || query.contains('阴历')) {
         values['birth_date'] = 'LUNAR_DATE_NOT_SUPPORTED';
       } else {
-        final dateMatches = <String>{};
-        final isoDates = RegExp(
-          r'(?<!\d)(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?!\d)',
-        ).allMatches(query);
-        final chineseDates = RegExp(
-          r'(\d{4})年(\d{1,2})月(\d{1,2})日?',
-        ).allMatches(query);
-        for (final match in [...isoDates, ...chineseDates]) {
-          dateMatches.add(
-            match.group(1)!.padLeft(4, '0') + '-' +
-                match.group(2)!.padLeft(2, '0') + '-' +
-                match.group(3)!.padLeft(2, '0'),
-          );
-        }
+        final dateMatches = _extractCalendarDates(query);
         if (dateMatches.length == 1) {
           values['birth_date'] = dateMatches.single;
         } else if (dateMatches.length > 1) {
@@ -314,32 +497,7 @@ class AssistantConversationOrchestrator {
         }
       }
 
-      final timeMatches = RegExp(
-        r'(凌晨|清晨|早上|上午|中午|下午|傍晚|晚上)?\s*'
-        r'(\d{1,2})(?::([0-5]\d)|(?:点|时)(?:(\d{1,2})分|半)?)',
-      ).allMatches(query).map((match) {
-        var hour = int.parse(match.group(2)!);
-        final minute = match.group(3) != null
-            ? int.parse(match.group(3)!)
-            : match.group(4) != null
-                ? int.parse(match.group(4)!)
-                : match.group(0)!.contains('半')
-                    ? 30
-                    : 0;
-        final period = match.group(1);
-        if ((period == '下午' || period == '傍晚' || period == '晚上') &&
-            hour >= 1 &&
-            hour < 12) {
-          hour += 12;
-        } else if (period == '凌晨' && hour == 12) {
-          hour = 0;
-        }
-        if (hour < 0 || hour > 23 || minute < 0 || minute > 59) {
-          return 'INVALID_TIME';
-        }
-        return hour.toString().padLeft(2, '0') + ':' +
-            minute.toString().padLeft(2, '0');
-      }).toSet();
+      final timeMatches = _extractClockTimes(query);
       if (timeMatches.length == 1) {
         values['birth_time'] = timeMatches.single;
       } else if (timeMatches.length > 1) {
@@ -365,23 +523,42 @@ class AssistantConversationOrchestrator {
       }
     } else if (tool.id == 'dosage') {
       const unitPattern = r'(两|铢|斤|石|钱|升|合|圭|撮|尺|寸)';
-      final quantityUnitMatches = RegExp(
-        r'(\d+(?:\.\d+)?)\s*' + unitPattern,
-      ).allMatches(query).toList(growable: false);
-      if (quantityUnitMatches.length == 1) {
-        values['value'] = quantityUnitMatches.single.group(1)!;
-        values['unit'] = quantityUnitMatches.single.group(2)!;
-      } else if (quantityUnitMatches.length > 1) {
-        values['unit'] = 'AMBIGUOUS_UNIT_SELECTION';
-      } else {
-        final value = RegExp(
-          r'(?:数值|数量|换算数值|输入)\s*(?:是|为)?\s*[：:]?\s*(\d+(?:\.\d+)?)',
+      final convertedValues = _parseDosageQuantity(query, unitPattern);
+      values.addAll(convertedValues);
+      if (!values.containsKey('unit') &&
+          !values.containsKey('value')) {
+        final labelledValue = RegExp(
+          r'(?:数值|数量|换算数值|输入)\s*(?:是|为)?\s*[：:]?\s*'
+          r'(\d+(?:\.\d+)?|半|[零〇一二两三四五六七八九十]+)',
         ).firstMatch(query);
-        final unit = RegExp(
+        final labelledUnit = RegExp(
           r'(?:原始单位|输入单位|单位)\s*(?:是|为)?\s*[：:]?\s*' + unitPattern,
         ).firstMatch(query);
-        if (value != null) values['value'] = value.group(1)!;
-        if (unit != null) values['unit'] = unit.group(1)!;
+        if (labelledValue != null) {
+          final parsed = _parseQuantityNumber(labelledValue.group(1)!);
+          if (parsed != null) {
+            values['value'] = _formatQuantityValue(parsed);
+          }
+        }
+        if (labelledUnit != null) values['unit'] = labelledUnit.group(1)!;
+        if (!values.containsKey('value') || !values.containsKey('unit')) {
+          final trimmed = query.trim();
+          // Bare follow-up answers: "两" is the input unit, not numeral 2.
+          if (!values.containsKey('unit') &&
+              DosageConversionService.supportedUnits.contains(trimmed)) {
+            values['unit'] = trimmed;
+          } else if (!values.containsKey('value') &&
+              RegExp(r'^\d+(?:\.\d+)?$').hasMatch(trimmed)) {
+            values['value'] = trimmed;
+          } else if (!values.containsKey('value') &&
+              RegExp(r'^(?:半|[零〇一二三四五六七八九十]+)$')
+                  .hasMatch(trimmed)) {
+            final parsed = _parseQuantityNumber(trimmed);
+            if (parsed != null) {
+              values['value'] = _formatQuantityValue(parsed);
+            }
+          }
+        }
       }
 
       final standards = <String>[
@@ -395,18 +572,7 @@ class AssistantConversationOrchestrator {
         values['standard'] = 'AMBIGUOUS_STANDARD_SELECTION';
       }
     } else if (tool.id == 'ziwu_liuzhu') {
-      final isoDates = RegExp(
-        r'(\d{4})[-/](\d{1,2})[-/](\d{1,2})',
-      ).allMatches(query).toList(growable: false);
-      final chineseDates = RegExp(
-        r'(\d{4})年(\d{1,2})月(\d{1,2})日?',
-      ).allMatches(query).toList(growable: false);
-      final dateValues = <String>{
-        for (final match in [...isoDates, ...chineseDates])
-          '${match.group(1)!.padLeft(4, '0')}-'
-              '${match.group(2)!.padLeft(2, '0')}-'
-              '${match.group(3)!.padLeft(2, '0')}',
-      };
+      final dateValues = _extractCalendarDates(query);
       if (dateValues.length == 1) {
         final date = dateValues.single;
         final parts = date.split('-').map(int.parse).toList(growable: false);
@@ -422,13 +588,7 @@ class AssistantConversationOrchestrator {
         values['date'] = 'AMBIGUOUS_DATE_SELECTION';
       }
 
-      final timeMatches = RegExp(
-        r'(?<!\d)([01]?\d|2[0-3])[:：]([0-5]\d)(?!\d)',
-      ).allMatches(query).toList(growable: false);
-      final timeValues = timeMatches
-          .map((match) =>
-              '${match.group(1)!.padLeft(2, '0')}:${match.group(2)}')
-          .toSet();
+      final timeValues = _extractClockTimes(query);
       if (timeValues.length == 1) {
         values['time'] = timeValues.single;
       } else if (timeValues.length > 1) {
@@ -443,19 +603,7 @@ class AssistantConversationOrchestrator {
         values['date'] = 'UNPARSED_DATE';
       }
     } else if (tool.id == 'xiaoliuren') {
-      final isoDates = RegExp(
-        r'(\d{4})[-/](\d{1,2})[-/](\d{1,2})',
-      ).allMatches(query).toList(growable: false);
-      final chineseDates = RegExp(
-        r'(\d{4})年(\d{1,2})月(\d{1,2})日?',
-      ).allMatches(query).toList(growable: false);
-      final dateMatches = [...isoDates, ...chineseDates];
-      final dates = dateMatches
-          .map((match) =>
-              '${match.group(1)!.padLeft(4, '0')}-'
-              '${match.group(2)!.padLeft(2, '0')}-'
-              '${match.group(3)!.padLeft(2, '0')}')
-          .toSet();
+      final dates = _extractCalendarDates(query);
       if (query.contains('农历') || query.contains('阴历')) {
         values['date'] = 'LUNAR_DATE_NOT_SUPPORTED';
       } else if (dates.length > 1) {
@@ -563,110 +711,43 @@ class AssistantConversationOrchestrator {
       // For time and coin modes, only the App injects the actual local clock
       // or six random outcomes at the execution boundary.
     } else if (tool.id == 'chenggu') {
-      final isoDate = RegExp(
-        r'\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b',
-      ).firstMatch(query);
-      final chineseDate =
-          RegExp(r'(\d{4})年(\d{1,2})月(\d{1,2})日?').firstMatch(query);
-      final dateMatch = isoDate ?? chineseDate;
+      final dateValues = _extractCalendarDates(query);
       if (query.contains('农历') || query.contains('阴历')) {
         values['birth_date'] = 'LUNAR_DATE_NOT_SUPPORTED';
-      } else if (dateMatch != null) {
-        values['birth_date'] =
-            dateMatch.group(1)!.padLeft(4, '0') + '-' +
-            dateMatch.group(2)!.padLeft(2, '0') + '-' +
-            dateMatch.group(3)!.padLeft(2, '0');
+      } else if (dateValues.length > 1) {
+        values['birth_date'] = 'AMBIGUOUS_DATE_SELECTION';
+      } else if (dateValues.length == 1) {
+        values['birth_date'] = dateValues.single;
       }
 
-      // Parse the period before normalizing both clock and Chinese formats.
-      // Otherwise "晚上8:30" would be mistaken for 08:30 because the old
-      // colon-only branch discarded its period prefix.
-      final timeMatch = RegExp(
-        r'(凌晨|清晨|早上|上午|中午|下午|傍晚|晚上)?\s*(\d{1,2})(?::([0-5]\d)|(?:点|时)(?:(\d{1,2})分|半)?)',
-      ).firstMatch(query);
-      if (timeMatch != null) {
-        var hour = int.parse(timeMatch.group(2)!);
-        final minute = timeMatch.group(3) != null
-            ? int.parse(timeMatch.group(3)!)
-            : timeMatch.group(4) != null
-                ? int.parse(timeMatch.group(4)!)
-                : timeMatch.group(0)!.contains('半')
-                    ? 30
-                    : 0;
-        final period = timeMatch.group(1);
-        if ((period == '下午' || period == '傍晚' || period == '晚上') &&
-            hour >= 1 && hour < 12) {
-          hour += 12;
-        } else if (period == '凌晨' && hour == 12) {
-          hour = 0;
-        }
-        if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
-          values['birth_time'] =
-              hour.toString().padLeft(2, '0') + ':' +
-              minute.toString().padLeft(2, '0');
-        }
+      final timeValues = _extractClockTimes(query);
+      if (timeValues.length > 1) {
+        values['birth_time'] = 'AMBIGUOUS_TIME_SELECTION';
+      } else if (timeValues.length == 1) {
+        values['birth_time'] = timeValues.single;
       }
     } else if (tool.id == 'huangdi_siji') {
-      final isoDate = RegExp(
-        r'\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b',
-      ).firstMatch(query);
-      final chineseDate =
-          RegExp(r'(\d{4})年(\d{1,2})月(\d{1,2})日?').firstMatch(query);
-      final dateMatch = isoDate ?? chineseDate;
+      final dateValues = _extractCalendarDates(query);
       if (query.contains('农历') || query.contains('阴历')) {
         values['birth_date'] = 'LUNAR_DATE_NOT_SUPPORTED';
-      } else if (dateMatch != null) {
-        values['birth_date'] =
-            dateMatch.group(1)!.padLeft(4, '0') + '-' +
-            dateMatch.group(2)!.padLeft(2, '0') + '-' +
-            dateMatch.group(3)!.padLeft(2, '0');
+      } else if (dateValues.length > 1) {
+        values['birth_date'] = 'AMBIGUOUS_DATE_SELECTION';
+      } else if (dateValues.length == 1) {
+        values['birth_date'] = dateValues.single;
       }
 
-      // Preserve explicit day-period semantics for both HH:mm and Chinese
-      // clock input. No default date/time is introduced when a slot is absent.
-      final timeMatch = RegExp(
-        r'(凌晨|清晨|早上|上午|中午|下午|傍晚|晚上)?\s*(\d{1,2})(?::([0-5]\d)|(?:点|时)(?:(\d{1,2})分|半)?)',
-      ).firstMatch(query);
-      if (timeMatch != null) {
-        var hour = int.parse(timeMatch.group(2)!);
-        final minute = timeMatch.group(3) != null
-            ? int.parse(timeMatch.group(3)!)
-            : timeMatch.group(4) != null
-                ? int.parse(timeMatch.group(4)!)
-                : timeMatch.group(0)!.contains('半')
-                    ? 30
-                    : 0;
-        final period = timeMatch.group(1);
-        if ((period == '下午' || period == '傍晚' || period == '晚上') &&
-            hour >= 1 && hour < 12) {
-          hour += 12;
-        } else if (period == '凌晨' && hour == 12) {
-          hour = 0;
-        }
-        if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
-          values['birth_time'] =
-              hour.toString().padLeft(2, '0') + ':' +
-              minute.toString().padLeft(2, '0');
-        }
+      final timeValues = _extractClockTimes(query);
+      if (timeValues.length > 1) {
+        values['birth_time'] = 'AMBIGUOUS_TIME_SELECTION';
+      } else if (timeValues.length == 1) {
+        values['birth_time'] = timeValues.single;
       }
     } else if (tool.id == 'guansha') {
       // Guansha uses the same explicit birth-slot grammar as Bazi; reuse the
       // deterministic parser without invoking E4B or converting lunar dates.
       values.addAll(argumentsFor(AssistantToolRouter.bazi, query).values);
     } else if (tool.id == 'bazi') {
-
-      final dateValues = <String>{
-        for (final match in RegExp(r'(\d{4})[-/](\d{1,2})[-/](\d{1,2})')
-            .allMatches(query))
-          '${match.group(1)!.padLeft(4, '0')}-'
-              '${match.group(2)!.padLeft(2, '0')}-'
-              '${match.group(3)!.padLeft(2, '0')}',
-        for (final match in RegExp(r'(\d{4})年(\d{1,2})月(\d{1,2})日?')
-            .allMatches(query))
-          '${match.group(1)!.padLeft(4, '0')}-'
-              '${match.group(2)!.padLeft(2, '0')}-'
-              '${match.group(3)!.padLeft(2, '0')}',
-      };
+      final dateValues = _extractCalendarDates(query);
       final dateIsLunar = query.contains('农历') || query.contains('阴历');
       if (!dateIsLunar && dateValues.length > 1) {
         values['birth_date'] = 'AMBIGUOUS_DATE_SELECTION';
@@ -682,29 +763,15 @@ class AssistantConversationOrchestrator {
       } else if (timeValues.length == 1) {
         values['birth_time'] = timeValues.single;
       }
-      final hasMale = query.contains('男性') || query.contains('男');
-      final hasFemale = query.contains('女性') || query.contains('女');
-      if (hasMale != hasFemale) {
-        values['gender'] = hasMale ? 'male' : 'female';
-      }
+      final gender = _extractGender(query);
+      if (gender != null) values['gender'] = gender;
       final birthplace = RegExp(
         r'出生(?:地点|地)?\s*[：:]\s*([^,，;；\n]+)',
       ).firstMatch(query);
       final place = birthplace?.group(1)?.trim();
       if (place != null && place.isNotEmpty) values['birthplace'] = place;
     } else if (tool.id == 'ziwei') {
-      final dateValues = <String>{
-        for (final match in RegExp(r'(\d{4})[-/](\d{1,2})[-/](\d{1,2})')
-            .allMatches(query))
-          '${match.group(1)!.padLeft(4, '0')}-'
-              '${match.group(2)!.padLeft(2, '0')}-'
-              '${match.group(3)!.padLeft(2, '0')}',
-        for (final match in RegExp(r'(\d{4})年(\d{1,2})月(\d{1,2})日?')
-            .allMatches(query))
-          '${match.group(1)!.padLeft(4, '0')}-'
-              '${match.group(2)!.padLeft(2, '0')}-'
-              '${match.group(3)!.padLeft(2, '0')}',
-      };
+      final dateValues = _extractCalendarDates(query);
       final dateIsLunar = query.contains('农历') || query.contains('阴历');
       if (dateIsLunar) {
         values['birth_date'] = 'LUNAR_DATE_NOT_SUPPORTED';
@@ -722,11 +789,8 @@ class AssistantConversationOrchestrator {
       } else if (timeValues.length == 1) {
         values['birth_time'] = timeValues.single;
       }
-      final hasMale = query.contains('男性') || query.contains('男');
-      final hasFemale = query.contains('女性') || query.contains('女');
-      if (hasMale != hasFemale) {
-        values['gender'] = hasMale ? 'male' : 'female';
-      }
+      final gender = _extractGender(query);
+      if (gender != null) values['gender'] = gender;
       final birthplace = RegExp(
         r'出生(?:地点|地)\s*[：:]\s*([^,，;；\n]+)',
       ).firstMatch(query);
@@ -779,70 +843,56 @@ class AssistantConversationOrchestrator {
       if (explicitBranch != null) {
         values['hour_branch'] = explicitBranch;
       } else if (shouldCollectTime) {
-        final timeMatch = RegExp(
-          r'(凌晨|清晨|早上|上午|中午|下午|傍晚|晚上)?\s*(\d{1,2})(?::([0-5]\d)|点)',
-        ).firstMatch(query);
-        if (timeMatch != null) {
-          var hour = int.parse(timeMatch.group(2)!);
-          final period = timeMatch.group(1);
-          if ((period == '下午' || period == '傍晚' || period == '晚上') &&
-              hour >= 1 && hour < 12) {
-            hour += 12;
-          } else if (period == '凌晨' && hour == 12) {
-            hour = 0;
-          }
-          if (hour >= 0 && hour <= 23) {
-            values['hour_branch'] = branches[((hour + 1) ~/ 2) % 12];
-          }
+        final clockTimes = _extractClockTimes(query);
+        if (clockTimes.isNotEmpty) {
+          final hour = int.parse(clockTimes.first.substring(0, 2));
+          values['hour_branch'] = branches[((hour + 1) ~/ 2) % 12];
         }
       }
 
-      final isoDate = RegExp(
-        r'\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b',
-      ).firstMatch(query);
-      final chineseDate =
-          RegExp(r'(\d{4})年(\d{1,2})月(\d{1,2})日?').firstMatch(query);
+      final dates = _extractCalendarDates(query);
       if (query.contains('农历') || query.contains('阴历')) {
         // Preserve an explicit unsupported calendar basis as invalid input;
         // the caller must clarify instead of silently substituting today's date.
         values['date'] = 'LUNAR_DATE_NOT_SUPPORTED';
-      } else if (isoDate != null) {
-        values['date'] =
-            '${isoDate.group(1)!.padLeft(4, '0')}-'
-            '${isoDate.group(2)!.padLeft(2, '0')}-'
-            '${isoDate.group(3)!.padLeft(2, '0')}';
-      } else if (chineseDate != null) {
-        values['date'] =
-            '${chineseDate.group(1)}-${chineseDate.group(2)!.padLeft(2, '0')}-'
-            '${chineseDate.group(3)!.padLeft(2, '0')}';
+      } else if (dates.length > 1) {
+        values['date'] = 'AMBIGUOUS_DATE_SELECTION';
+      } else if (dates.length == 1) {
+        values['date'] = dates.single;
       } else if (query.contains('明天') || query.contains('明日') ||
-          query.contains('昨天') || query.contains('昨日')) {
+          query.contains('昨天') || query.contains('昨日') ||
+          query.contains('今天') || query.contains('今日')) {
+        final offset =
+            query.contains('明天') || query.contains('明日')
+                ? 1
+                : query.contains('昨天') || query.contains('昨日')
+                    ? -1
+                    : 0;
         final now = DateTime.now();
-        final offset = query.contains('明天') || query.contains('明日') ? 1 : -1;
         final date = DateTime(now.year, now.month, now.day + offset);
         values['date'] = '${date.year.toString().padLeft(4, '0')}-'
             '${date.month.toString().padLeft(2, '0')}-'
             '${date.day.toString().padLeft(2, '0')}';
       }
     } else if (tool.id == 'yunqi' || tool.id == 'almanac') {
-      final match = RegExp(r'\b\d{4}-\d{1,2}-\d{1,2}\b').firstMatch(query);
-      if (match != null) {
-        // Preserve the raw token; the execution boundary validates the actual
-        // calendar date so invalid input cannot silently become another date.
-        values['date'] = match.group(0)!;
-      } else if (tool.id == 'almanac') {
-        // Daily almanac defaults to the device's local calendar day.
-        // Relative-day wording is resolved deterministically, without model inference.
-        final now = DateTime.now();
-        final offset = query.contains('明天') || query.contains('明日')
-            ? 1
-            : query.contains('昨天') || query.contains('昨日')
-                ? -1
-                : 0;
-        final date = DateTime(now.year, now.month, now.day + offset);
-        values['date'] = '${date.year.toString().padLeft(4, '0')}-'
-            '${date.month.toString().padLeft(2, '0')}-'
-            '${date.day.toString().padLeft(2, '0')}';
+      final dates = _extractCalendarDates(query);
+      if (dates.length > 1) {
+        values['date'] = 'AMBIGUOUS_DATE_SELECTION';
+      } else if (dates.length == 1) {
+        // Preserve the normalized token; the execution boundary validates the
+        // actual calendar date so invalid input cannot silently become another date.
+        values['date'] = dates.single;
+      } else {
+        final relative = _relativeCalendarDate(query);
+        if (relative != null) {
+          values['date'] = relative;
+        } else if (tool.id == 'almanac') {
+          // Daily almanac defaults to the device's local calendar day.
+          final now = DateTime.now();
+          values['date'] = '${now.year.toString().padLeft(4, '0')}-'
+              '${now.month.toString().padLeft(2, '0')}-'
+              '${now.day.toString().padLeft(2, '0')}';
+        }
       }
     }
     return AssistantToolArguments(toolId: tool.id, values: values);
@@ -862,6 +912,14 @@ class AssistantConversationOrchestrator {
     'UNPARSED_TIME',
   };
 
+  /// True when [value] is absent or is an internal ambiguity/invalidity
+  /// sentinel. UI prompts must never echo such sentinel tokens as recognized
+  /// user input.
+  static bool isMissingOrSentinelValue(String? value) {
+    final raw = value?.trim() ?? '';
+    return raw.isEmpty || _nonValueSentinels.contains(raw);
+  }
+
   static AssistantToolParameter? _parameterByKey(
     AssistantToolDefinition tool,
     String key,
@@ -879,10 +937,7 @@ class AssistantConversationOrchestrator {
     AssistantToolDefinition tool,
     Map<String, String> values,
   ) {
-    bool missing(String key) {
-      final value = values[key]?.trim() ?? '';
-      return value.isEmpty || _nonValueSentinels.contains(value);
-    }
+    bool missing(String key) => isMissingOrSentinelValue(values[key]);
 
     switch (tool.id) {
       case 'yijing':
@@ -995,13 +1050,13 @@ class AssistantConversationOrchestrator {
     String text,
     AssistantMode selectedMode,
   ) {
-    // Learning mode keeps its explanatory boundary; automatic, consultation,
-    // tools and metaphysics accept navigation to any registered Page Tool.
-    final lookupMode = selectedMode == AssistantMode.learning
-        ? AssistantMode.learning
-        : AssistantMode.automatic;
-    final matches =
-        AssistantToolRouter.matchExplicitNavigation(text, lookupMode);
+    // An explicit "打开…/进入…" command is deterministic navigation in every
+    // role. Learning-mode explanatory boundaries are preserved by the earlier
+    // learning-cue checks and by non-navigation queries.
+    final matches = AssistantToolRouter.matchExplicitNavigation(
+      text,
+      AssistantMode.automatic,
+    );
     if (matches.isEmpty) return null;
     if (matches.length == 1) {
       final tool = matches.single;
@@ -1028,6 +1083,7 @@ class AssistantConversationOrchestrator {
           '你同时提出了多个工具（${matches.map((tool) => tool.title).join('、')}），请先选择一个执行。',
       expectsToolSelection: true,
       candidateTools: _boundedCandidates(matches),
+      allowModelSelection: false,
     );
   }
 
@@ -1204,6 +1260,7 @@ class AssistantConversationOrchestrator {
             clarification: '你提到了多个工具（${matches.map((tool) => tool.title).join('、')}），请只选择其中一个。',
             expectsToolSelection: true,
             candidateTools: _boundedCandidates(matches),
+            allowModelSelection: false,
           );
         }
         return AssistantDispatchDecision(
@@ -1235,18 +1292,38 @@ class AssistantConversationOrchestrator {
                     AssistantToolRouter.xiaoliuren,
                     AssistantToolRouter.meihua,
                   ]),
+            allowModelSelection: false,
           );
         }
-        if (text.contains('开穴') || text.contains('剂量换算')) {
-          return AssistantDispatchDecision(
-            mode: selectedMode,
-            clarification: '你想使用子午流注/时辰开穴工具，还是经方剂量换算工具？',
-            expectsToolSelection: true,
-            candidateTools: _boundedCandidates([
-              AssistantToolRouter.ziwu,
-              AssistantToolRouter.dosage,
-            ]),
-          );
+        if (selectedMode != AssistantMode.learning) {
+          final mentionsOpenPoint = text.contains('开穴');
+          final mentionsDosage = text.contains('剂量换算');
+          if (mentionsOpenPoint && mentionsDosage) {
+            return AssistantDispatchDecision(
+              mode: selectedMode,
+              clarification: '你想使用子午流注/时辰开穴工具，还是经方剂量换算工具？',
+              expectsToolSelection: true,
+              candidateTools: _boundedCandidates([
+                AssistantToolRouter.ziwu,
+                AssistantToolRouter.dosage,
+              ]),
+              allowModelSelection: false,
+            );
+          }
+          if (mentionsOpenPoint) {
+            return AssistantDispatchDecision(
+              mode: selectedMode,
+              tool: AssistantToolRouter.ziwu,
+              toolArguments: argumentsFor(AssistantToolRouter.ziwu, text),
+            );
+          }
+          if (mentionsDosage) {
+            return AssistantDispatchDecision(
+              mode: selectedMode,
+              tool: AssistantToolRouter.dosage,
+              toolArguments: argumentsFor(AssistantToolRouter.dosage, text),
+            );
+          }
         }
       }
       return AssistantDispatchDecision(mode: selectedMode);
@@ -1393,6 +1470,7 @@ class AssistantConversationOrchestrator {
           clarification: '你提到了多个工具（${matches.map((tool) => tool.title).join('、')}），请只选择其中一个。',
           expectsToolSelection: true,
           candidateTools: _boundedCandidates(matches),
+          allowModelSelection: false,
         );
       }
       return AssistantDispatchDecision(
@@ -1461,6 +1539,7 @@ class AssistantConversationOrchestrator {
           AssistantToolRouter.ziwei,
           AssistantToolRouter.bazi,
         ]),
+        allowModelSelection: false,
       );
     }
     if (text.contains('起卦') || text.contains('起课')) {
@@ -1473,17 +1552,35 @@ class AssistantConversationOrchestrator {
           AssistantToolRouter.xiaoliuren,
           AssistantToolRouter.meihua,
         ]),
+        allowModelSelection: false,
       );
     }
     if (text.contains('开穴') || text.contains('剂量换算')) {
+      final mentionsOpenPoint = text.contains('开穴');
+      final mentionsDosage = text.contains('剂量换算');
+      if (mentionsOpenPoint && mentionsDosage) {
+        return AssistantDispatchDecision(
+          mode: AssistantMode.tools,
+          clarification: '你想使用子午流注/时辰开穴工具，还是经方剂量换算工具？',
+          expectsToolSelection: true,
+          candidateTools: _boundedCandidates([
+            AssistantToolRouter.ziwu,
+            AssistantToolRouter.dosage,
+          ]),
+          allowModelSelection: false,
+        );
+      }
+      if (mentionsOpenPoint) {
+        return AssistantDispatchDecision(
+          mode: AssistantMode.tools,
+          tool: AssistantToolRouter.ziwu,
+          toolArguments: argumentsFor(AssistantToolRouter.ziwu, text),
+        );
+      }
       return AssistantDispatchDecision(
         mode: AssistantMode.tools,
-        clarification: '你想使用子午流注/时辰开穴工具，还是经方剂量换算工具？',
-        expectsToolSelection: true,
-        candidateTools: _boundedCandidates([
-          AssistantToolRouter.ziwu,
-          AssistantToolRouter.dosage,
-        ]),
+        tool: AssistantToolRouter.dosage,
+        toolArguments: argumentsFor(AssistantToolRouter.dosage, text),
       );
     }
 

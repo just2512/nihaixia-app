@@ -2042,10 +2042,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       );
       final knowledgeText = resultKnowledge.modelContextText;
       final roleContext = '当前角色：${answerMode.label}。\n'
-          '${AssistantMode.tools.promptHint}\n'
-          '本轮只解释 App 已执行并返回的工具结果（executionResults）；这是只读解释，不得提出动作提案、不得重算、不得自动重试或补造字段。'
-          '请直接说明实际输入、关键输出、字段含义、字段间关系与结果口径；明确区分 App 确定性计算与 AI 归纳；缺失字段标记 MISSING。'
-          '引用资料时只能引用本轮 rankedEvidence 给出的 evidenceId；不要在回答正文输出 evidenceId、sourceId、内部编号或系统/元数据说明。\n'
+          '本轮用户要的是对 App 已执行并返回的工具结果的解释，不是执行流程汇报。'
+          '只基于本轮 executionResults 中实际返回的结构化结果和 rankedEvidence 中 App 提供的来源解释；'
+          '不要复述工具名称、capabilityId、执行状态枚举（如 SUCCEEDED）、内部参数键名、执行过程、来源标识或系统/元数据说明。'
+          '请直接说明实际输入值、关键输出、字段含义、字段间关系与结果口径；明确区分 App 确定性计算与 AI 归纳；缺失字段标记 MISSING。'
+          '不得提出动作提案、不得重算、不得自动重试、不得篡改或补造字段。'
+          '引用资料时只能引用本轮 rankedEvidence 给出的 evidenceId；不要在回答正文输出 evidenceId、sourceId、内部编号或系统说明。\n'
           '${knowledgeText.isEmpty ? '' : '以下为候选本地资料；只依据资料明确记载内容解释，未覆盖信息说明未知，不得补造。\n$knowledgeText'}';
       return sendStructuredAnswer(
         resultKnowledge,
@@ -2920,26 +2922,38 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         }
         return sendStructuredTools(knowledge);
       case AssistantMode.metaphysics:
+        if (executionResults.isNotEmpty) {
+          final resultKnowledge = ToolResultReasoningProjection.withEvidencePointers(
+            knowledge: const AssistantKnowledgeContextResult(text: ''),
+            executionResults: executionResults,
+          );
+          final context = '当前角色：玄学大师。\n'
+              '本轮用户要的是对 App 已执行并返回的工具结果的解释，不是执行流程汇报。'
+              '只基于本轮 executionResults 中实际返回的结构化结果和 rankedEvidence 中 App 提供的来源解释；'
+              '不要复述工具名称、capabilityId、执行状态枚举（如 SUCCEEDED）、内部参数键名、执行过程、来源标识或系统/元数据说明。'
+              '请直接说明实际输入值、关键输出、字段含义、字段间关系与结果口径；明确区分 App 确定性计算、App 规则模板与 AI 解释；缺失字段标记 MISSING。'
+              '不得重新排盘、重算、篡改字段或补造结果，不得提出动作提案或要求自动重试。'
+              '引用资料时只能引用本轮 rankedEvidence 给出的 evidenceId；不要在回答正文输出 evidenceId、sourceId、内部编号或系统说明。';
+          return sendStructuredAnswer(
+            resultKnowledge,
+            answerMode: AssistantMode.metaphysics,
+            roleContext: context,
+            modeNeutral: true,
+            executionResults: executionResults,
+          );
+        }
         final availableTools = AssistantToolRouter.quickActions(AssistantMode.metaphysics)
             .map((tool) => tool.title)
             .join('、');
-        final resultKnowledge = executionResults.isEmpty
-            ? const AssistantKnowledgeContextResult(text: '')
-            : ToolResultReasoningProjection.withEvidencePointers(
-                knowledge: const AssistantKnowledgeContextResult(text: ''),
-                executionResults: executionResults,
-              );
         final context = '当前角色：玄学大师。\n${AssistantMode.metaphysics.promptHint}\n'
             '当前 App 已注册工具：$availableTools。'
             '八字、紫微等排盘结果必须由 App 工具生成；结果返回后，应基于完整回传字段作总结、关联解释和分层归纳。'
-            '明确区分 App 确定性计算、App 规则模板与 AI 解释，不得自行重排、篡改计算字段或补造 MISSING。'
-            '${executionResults.isEmpty ? '' : '本轮 executionResults 是 App 已验证的工具执行结果；请直接据此解释，不要复述工具名称、执行状态枚举、来源标识或系统说明。'}';
+            '明确区分 App 确定性计算、App 规则模板与 AI 解释，不得自行重排、篡改计算字段或补造 MISSING。';
         return sendStructuredAnswer(
-          resultKnowledge,
+          const AssistantKnowledgeContextResult(text: ''),
           answerMode: AssistantMode.metaphysics,
           roleContext: context,
           modeNeutral: true,
-          executionResults: executionResults,
         );
     }
   }
@@ -4933,7 +4947,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         retrievalQuery: retrievalQuery,
         toolId: presentation.needsDreamFollowUp ? null : tool.id,
         toolStatus: presentation.needsDreamFollowUp ? null : presentation.toolStatusForPersistence,
-        sourceIds: presentation.sourceIds,
+        sourceIds: displaySourceIds,
         toolResult: result,
         showPromptInTimeline: false,
         allowWhileSending: true,
@@ -5146,6 +5160,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
     }
 
+    // Fail-closed: a non-SUCCEEDED plan step never contributes sourceIds to
+    // the timeline, persistence metadata or trace.
+    final planDisplaySourceIds = <String>{
+      for (final step in presentation.steps)
+        if (step.contractErrors.isEmpty &&
+            step.result?.status == AssistantToolExecutionStatus.succeeded)
+          ...?step.presentation?.sourceIds,
+    }.toList(growable: false);
     final stepMetadata = [
       for (final step in presentation.steps)
         AssistantToolPlanStepMetadata(
@@ -5158,7 +5180,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   step.result?.statusLabel ??
                   'NOT_EXECUTED',
           arguments: step.presentation?.argumentsForPersistence ?? step.arguments,
-          sourceIds: step.contractErrors.isEmpty
+          sourceIds: step.contractErrors.isEmpty &&
+                  step.result?.status == AssistantToolExecutionStatus.succeeded
               ? step.presentation?.sourceIds ?? const []
               : const [],
         ),
@@ -5192,7 +5215,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           text: response,
           isUser: false,
           includeInModelContext: false,
-          sourceIds: presentation.sourceIds,
+          sourceIds: planDisplaySourceIds,
           actionLabel: presentation.canInterpret && !autoInterpret
               ? 'AI总结解读'
               : null,
@@ -5201,7 +5224,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                     prompt: presentation.interpretationPrompt,
                     mode: mode,
                     toolStatus: planStatus,
-                    sourceIds: presentation.sourceIds,
+                    sourceIds: planDisplaySourceIds,
                     executionResults: planExecutionResults,
                   ))
               : null,
@@ -5218,7 +5241,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       assistantText: response,
       mode: mode,
       toolStatus: planStatus,
-      sourceIds: presentation.sourceIds,
+      sourceIds: planDisplaySourceIds,
       traceId: traceContext.traceId,
       toolPlanSteps: stepMetadata,
       assistantReplayable: false,
@@ -5228,7 +5251,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       stage: AiTraceStage.persistence,
       status: persisted ? AiTraceStatus.succeeded : AiTraceStatus.failed,
       route: route,
-      sourceIds: presentation.sourceIds,
+      sourceIds: planDisplaySourceIds,
       errorCode: persisted ? null : 'PERSISTENCE_FAILED',
     );
     await _traceRecorder.record(
@@ -5236,7 +5259,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       stage: AiTraceStage.finalRender,
       status: mounted ? AiTraceStatus.succeeded : AiTraceStatus.notApplicable,
       route: route,
-      sourceIds: presentation.sourceIds,
+      sourceIds: planDisplaySourceIds,
       errorCode:
           presentation.contractErrors.isEmpty ? null : 'RESULT_CONTRACT_INVALID',
     );
@@ -5248,7 +5271,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         prompt: presentation.interpretationPrompt,
         mode: mode,
         toolStatus: planStatus,
-        sourceIds: presentation.sourceIds,
+        sourceIds: planDisplaySourceIds,
         executionResults: planExecutionResults,
         showPromptInTimeline: false,
         allowWhileSending: true,
@@ -5680,7 +5703,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingXiaoliurenArguments = null;
         final suppliedParameters = tool.parameters
             .where((parameter) =>
-                request[parameter.key]?.trim().isNotEmpty == true)
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
             .map((parameter) =>
                 '${parameter.label}：${request[parameter.key]}')
             .toList(growable: false);
@@ -5777,7 +5802,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingShoushengDebtArguments = request;
         final suppliedParameters = tool.parameters
             .where((parameter) =>
-                request[parameter.key]?.trim().isNotEmpty == true)
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
             .map((parameter) =>
                 parameter.label + '：' + request[parameter.key]!)
             .toList(growable: false);
@@ -6224,7 +6251,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingChengguArguments = null;
         final suppliedParameters = tool.parameters
             .where((parameter) =>
-                (request[parameter.key]?.trim().isNotEmpty ?? false))
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
             .map((parameter) =>
                 parameter.label + '：' + request[parameter.key]!)
             .toList(growable: false);
@@ -6326,7 +6355,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingMeihuaArguments = null;
         final suppliedParameters = tool.parameters
             .where((parameter) =>
-                (request[parameter.key]?.trim().isNotEmpty ?? false))
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
             .map((parameter) =>
                 parameter.label + '：' + request[parameter.key]!)
             .toList(growable: false);
@@ -6427,7 +6458,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingXiaoliurenArguments = null;
         final suppliedParameters = tool.parameters
             .where((parameter) =>
-                (request[parameter.key]?.trim().isNotEmpty ?? false))
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
             .map((parameter) =>
                 '${parameter.label}：${request[parameter.key]}')
             .toList(growable: false);
@@ -6610,7 +6643,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingXiaoliurenArguments = null;
         final suppliedParameters = tool.parameters
             .where((parameter) =>
-                (request[parameter.key]?.trim().isNotEmpty ?? false))
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
             .map((parameter) =>
                 '${parameter.label}：${request[parameter.key]}')
             .toList(growable: false);
@@ -6738,7 +6773,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           if (methodLabel != null) '起卦方式：$methodLabel',
           for (final parameter in tool.parameters)
             if (parameter.key != 'method' &&
-                (request[parameter.key]?.trim().isNotEmpty ?? false))
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
               '${parameter.label}：${request[parameter.key]}',
         ];
         final invalidParameterErrors = argumentErrors
@@ -6838,7 +6875,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingZiweiArguments = null;
         final suppliedParameters = tool.parameters
             .where((parameter) =>
-                request[parameter.key]?.trim().isNotEmpty ?? false)
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
             .map((parameter) =>
                 '${parameter.label}：${request[parameter.key]}')
             .toList(growable: false);
@@ -7921,19 +7960,25 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       AssistantToolExecutionStatus.cancelled => AiTraceStatus.notStarted,
       AssistantToolExecutionStatus.unknown => AiTraceStatus.unknown,
     };
+    // Fail-closed for page-owned results as well: only a validated SUCCEEDED
+    // result may carry sourceIds into the timeline, persistence or trace.
+    final displaySourceIds =
+        normalizedResult.status == AssistantToolExecutionStatus.succeeded
+            ? normalizedResult.sourceIds
+            : const <String>[];
     await _traceRecorder.record(
       activeTraceContext,
       stage: AiTraceStage.toolExecution,
       status: executionStatus,
       toolId: tool.id,
-      sourceIds: normalizedResult.sourceIds,
+      sourceIds: displaySourceIds,
     );
     await _traceRecorder.record(
       activeTraceContext,
       stage: AiTraceStage.businessExecution,
       status: executionStatus,
       toolId: tool.id,
-      sourceIds: normalizedResult.sourceIds,
+      sourceIds: displaySourceIds,
     );
 
     if (presentation.argumentErrors.isNotEmpty) {
@@ -7967,7 +8012,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       stage: AiTraceStage.resultValidation,
       status: AiTraceStatus.succeeded,
       toolId: tool.id,
-      sourceIds: normalizedResult.sourceIds,
+      sourceIds: displaySourceIds,
     );
     final resultText = normalizedResult.toUserVisibleText();
     final response = presentation.responseText;
@@ -7980,7 +8025,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       _messages.add(_InterviewMessage(
         text: response,
         isUser: false,
-        sourceIds: normalizedResult.sourceIds,
+        sourceIds: displaySourceIds,
         // The actual result is projected into the reasoning request as
         // executionResults; the UI text must not be replayed as a hidden
         // duplicate model-context message.
@@ -8006,7 +8051,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                           : null,
                       toolId: tool.id,
                       toolStatus: normalizedResult.statusLabel,
-                      sourceIds: normalizedResult.sourceIds,
+                      sourceIds: displaySourceIds,
                       toolResult: normalizedResult,
                     ))
                 : null,
@@ -8046,7 +8091,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             replayable: false,
             toolId: tool.id,
             toolStatus: normalizedResult.statusLabel,
-            sourceIds: normalizedResult.sourceIds,
+            sourceIds: displaySourceIds,
             toolArguments: normalizedResult.arguments,
             traceId: activeTraceContext.traceId,
             invocationOrigin: origin?.name,
@@ -8072,7 +8117,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       status: persistenceStatus,
       conversationId: conversationId,
       toolId: tool.id,
-      sourceIds: normalizedResult.sourceIds,
+      sourceIds: displaySourceIds,
       errorCode: persistenceErrorCode,
     );
     await _traceRecorder.record(
@@ -8081,7 +8126,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       status: persistenceStatus,
       conversationId: conversationId,
       toolId: tool.id,
-      sourceIds: normalizedResult.sourceIds,
+      sourceIds: displaySourceIds,
       errorCode: persistenceErrorCode,
     );
     String? finalRenderErrorCode;
@@ -8110,7 +8155,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       status: mounted ? AiTraceStatus.succeeded : AiTraceStatus.notApplicable,
       conversationId: conversationId,
       toolId: tool.id,
-      sourceIds: normalizedResult.sourceIds,
+      sourceIds: displaySourceIds,
       errorCode: finalRenderErrorCode,
     );
     if (autoInterpret &&
@@ -8125,7 +8170,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             : null,
         toolId: tool.id,
         toolStatus: normalizedResult.statusLabel,
-        sourceIds: normalizedResult.sourceIds,
+        sourceIds: displaySourceIds,
         toolResult: normalizedResult,
         showPromptInTimeline: false,
         allowWhileSending: true,
@@ -10625,6 +10670,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         pendingToolSelection: _pendingToolSelection,
       );
       final mayUseBoundedIntentModel =
+          decision.allowModelSelection &&
           decision.candidateTools.length >= 2 &&
           (decision.mode == AssistantMode.tools ||
               decision.mode == AssistantMode.metaphysics) &&
