@@ -197,15 +197,21 @@ class ReasoningKnowledgeAnswerAdapter {
   /// the classic original clause in the model-visible contextual surface.
   static const String _lectureCommentaryLabel = '讲稿整理观点（App 条目解说，非古籍原文）：';
 
-  /// Compact, generic checklist appended to the contextual formula context so
-  /// the local model can produce an answer that satisfies the quality gate
-  /// instead of restating only the formula positioning. Every requirement here
-  /// maps to a gate check: structure coverage, evidence grounding, depth.
+  /// Two-segment plan appended to the contextual formula context so the local
+  /// model can produce an answer that satisfies the quality gate instead of
+  /// restating only the formula positioning. Every requirement here maps to a
+  /// gate check: structure coverage, evidence grounding, depth. The r18 E4B
+  /// reply stopped after 105 characters (positioning + five herbs) even though
+  /// the schema allowed 2 x 200 characters; naming the two segments and the
+  /// exact items in each keeps the checklist followable without shrinking it.
   static const String _formulaCoverageChecklist =
-      '【本轮必达要点】逐项覆盖：方名、证候依据与治法；每味药“药名+原载剂量+角色”；剂量比例意义；'
-      '煎服法；禁忌；古籍条文（标“古籍原文”）。配伍/方义/君臣佐使属AI归纳；'
-      '讲稿/条目解说标“讲稿观点”，现代解释标“现代解释”；未载项（加减、现代剂量）标UNKNOWN/MISSING。'
-      '用证据实词，不得把讲稿写成原文，不得补造剂量/出处。';
+      '【本轮必达要点】两段写满（每段约200字，勿止于定位与药味）：\n'
+      '第1段：方名、方剂定位、证候依据与治法；古籍原文（照录并标“古籍原文”）；'
+      '煎服法（照录原载）；禁忌与适用边界。\n'
+      '第2段：每味药“药名+原载剂量+角色”；剂量比例意义；'
+      '配伍逻辑与方义（写出两味以上药物关系，属AI归纳）；未载项（加减、现代剂量）标UNKNOWN/MISSING。\n'
+      '用证据实词改写为连贯解读，不照抄页面；讲稿/条目解说标“讲稿观点”，'
+      '现代解释标“现代解释”；不得把讲稿写成原文，不得补造剂量/出处。';
 
   /// Shown when the resolver could not attach a classic clause; the model must
   /// not invent a source or quotation for the missing clause.
@@ -424,9 +430,17 @@ class ReasoningKnowledgeAnswerAdapter {
       parseErrorKind = error.runtimeType.toString();
     }
     final lastChar = trimmed.isEmpty ? '' : trimmed[trimmed.length - 1];
+    final leadingWhitespace = raw.length - raw.trimLeft().length;
+    final trailingWhitespace = raw.length - raw.trimRight().length;
     return {
       'rawLength': raw.length,
       'trimmedLength': trimmed.length,
+      // r18 9ec2e9c3 had rawLength 2170 vs trimmedLength 448: 1722 code units
+      // were whitespace. Recording where they sit separates a leading padding
+      // spam from a trailing whitespace loop without logging model text.
+      'leadingWhitespaceLength': leadingWhitespace,
+      'trailingWhitespaceLength': trailingWhitespace,
+      'whitespaceCharacterCount': raw.length - trimmed.length,
       'hadCodeFence': fenceStripped != trimmed,
       'endsWithClosingBrace': lastChar == '}',
       'lastCharCategory': lastChar.isEmpty

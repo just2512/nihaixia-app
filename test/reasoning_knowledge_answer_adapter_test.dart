@@ -653,6 +653,25 @@ void main() {
     });
 
     test(
+      'invalid json diagnostics locate whitespace padding without logging text',
+      () {
+        final raw =
+            '{"schemaVersion":1,"requestId":"r18","responseKind":"ANSWER",'
+            '"segments":["未完成${' \n' * 60}';
+        final diagnostics =
+            ReasoningKnowledgeAnswerAdapter.invalidJsonDiagnostics(raw);
+
+        expect(diagnostics['rawLength'], raw.length);
+        expect(diagnostics['leadingWhitespaceLength'], 0);
+        expect(diagnostics['trailingWhitespaceLength'], 120);
+        expect(diagnostics['whitespaceCharacterCount'], 120);
+        expect(diagnostics['endsWithClosingBrace'], isFalse);
+        expect(diagnostics['likelyTruncated'], isTrue);
+        expect(diagnostics.toString(), isNot(contains('未完成')));
+      },
+    );
+
+    test(
       'classifies protocol field/type failures without producing an answer',
       () {
         final context = knowledge();
@@ -993,7 +1012,10 @@ void main() {
           expect(modelContext, contains('加减'));
           expect(modelContext, contains('UNKNOWN/MISSING'));
           expect(fixture.deepIntent, contains('深入解读'));
-          expect(modelContext.length, lessThanOrEqualTo(900));
+          // The two-segment r18 checklist keeps the required coverage while
+          // naming each segment; 951 characters stays well inside the 4096
+          // token input window (context ~940 tokens).
+          expect(modelContext.length, lessThanOrEqualTo(980));
         },
       );
 
@@ -1124,6 +1146,98 @@ void main() {
           expect(mahuangResult.answerText, contains('不可发汗'));
         },
       );
+
+      test('r18 E4B output (105 chars) still fails the gate for missing content '
+          'and passes only after preparation, contraindication, classic quote '
+          'and depth are added', () async {
+        final fixture = await contextualFormula('桂枝汤');
+        const r18First = '桂枝汤定位为太阳病解表剂，主治太阳中风证，表现为发热、汗出、恶风、脉缓等。';
+        const r18Second =
+            '方中桂枝（三两，壮心阳，发汗解肌）、芍药（三两，敛阴和营）、生姜（三两，温胃散寒）、大枣（十二枚，补脾生津）、炙甘草（二两，调和诸药）。';
+
+        final base = decodeSegments(fixture, [r18First, r18Second]);
+        expect(base.isUsable, isFalse);
+        // The 105-character reply already covers the formula name,
+        // indication, all five doses and all five roles, but the first
+        // failing coverage check is 煎服法, followed by 禁忌 and the classic
+        // quote. The gate must keep rejecting it: the missing content is
+        // required, not a character-cap artifact (2 x 200 chars were
+        // available and only ~105 were used).
+        expect(
+          base.failureCode,
+          'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
+        );
+
+        final withPreparation = decodeSegments(fixture, [
+          r18First,
+          '$r18Second水七升，微火煮取三升，去滓，温服一升，啜热稀粥，温覆取微汗。',
+        ]);
+        expect(withPreparation.isUsable, isFalse);
+        expect(
+          withPreparation.failureCode,
+          'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
+          reason: 'still missing 禁忌 and 古籍原文',
+        );
+
+        final withContraindication = decodeSegments(fixture, [
+          r18First,
+          '$r18Second水七升，微火煮取三升，去滓，温服一升，啜热稀粥，温覆取微汗。'
+              '脉浮紧、发热汗不出者及酒客、吐家不可与。',
+        ]);
+        expect(withContraindication.isUsable, isFalse);
+        expect(
+          withContraindication.failureCode,
+          'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
+          reason: 'still missing 古籍原文',
+        );
+
+        final withClassicQuote = decodeSegments(fixture, [
+          '$r18First古籍原文：太阳中风，阳浮而阴弱，阳浮者热自发，阴弱者汗自出，'
+              '啬啬恶寒，淅淅恶风，翕翕发热，鼻鸣，干呕者，桂枝汤主之。',
+          '$r18Second水七升，微火煮取三升，去滓，温服一升，啜热稀粥，温覆取微汗。'
+              '脉浮紧、发热汗不出者及酒客、吐家不可与。',
+        ]);
+        expect(withClassicQuote.isUsable, isFalse);
+        expect(
+          withClassicQuote.failureCode,
+          'REASONING_RESPONSE_FORMULA_INTERPRETATION_SHALLOW',
+          reason: 'structure covered but compatibility/ratio/UNKNOWN absent',
+        );
+
+        final complete = decodeSegments(fixture, [
+          '$r18First古籍原文：太阳中风，阳浮而阴弱，阳浮者热自发，阴弱者汗自出，'
+              '啬啬恶寒，淅淅恶风，翕翕发热，鼻鸣，干呕者，桂枝汤主之。'
+              '配伍逻辑上桂枝与芍药等量相配，一散一收（AI归纳）。加减未载（UNKNOWN）。',
+          '$r18Second水七升，微火煮取三升，去滓，温服一升，啜热稀粥，温覆取微汗。'
+              '脉浮紧、发热汗不出者及酒客、吐家不可与。',
+        ]);
+        expect(complete.isUsable, isTrue, reason: complete.failureCode);
+      });
+
+      test('fails closed when a previous-session sourceId is cited instead of '
+          'this turn request-local evidenceId', () async {
+        final fixture = await contextualFormula('桂枝汤');
+        final stale = ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
+          raw: payload(
+            references: const ['formula:guizhi_tang'],
+            omittedEvidenceIds: const [],
+            segments: [guizhiDeepFirst, guizhiDeepSecond],
+          ),
+          request: fixture.requestValue,
+          knowledge: fixture.context,
+        );
+        expect(stale.isUsable, isFalse);
+        expect(
+          stale.failureCode,
+          'REASONING_RESPONSE_UNRANKED_EVIDENCE_REFERENCE:formula:guizhi_tang',
+        );
+
+        final current = decodeSegments(fixture, [
+          guizhiDeepFirst,
+          guizhiDeepSecond,
+        ]);
+        expect(current.isUsable, isTrue, reason: current.failureCode);
+      });
 
       test(
         'requires a real classic quote when the resolver supplies one',
