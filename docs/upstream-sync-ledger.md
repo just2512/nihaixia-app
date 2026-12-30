@@ -829,3 +829,61 @@ PR #193 仅新增本文件；本节落到当前 master 2a9929fa 后，分支必�
 
 - 许可登记（`.reuse/dep5` / `docs/fork-license-file-inventory.json` 由集成 Worker 处理）：新增 `test/formula_diagnosis_mapping_test.dart`；修改 18 个 `assets/shanghan/clause_*.md`、`assets/guji/classic_index.json.gz`、`assets/data/formulas.json`、`lib/engine/diagnostic_engine.dart`、`test/classic_lecture_assets_test.dart`、`test/fixtures/ai_retrieval_golden_metadata.json`、`tool/build_classic_search_index.py`、`docs/upstream-sync-ledger.md`。
 - 未改共享文件；未 push/merge/adb。
+
+## 27. 2026-12-30 r19 上游 34 commits 继续同步（Worker F）
+
+### 27.1 范围与基线
+
+- upstream `master` 仍为 `7d9cb8989e7ca3ef073ac4dfaebdf6ab3a8096e5`；`compare c0f14e77...7d9cb898` = ahead 34 / behind 0（本轮 `gh api` 复核未变化）。
+- fork 基线 `f7e47a3d257a887d0d58fd8c4f53475d70311fda`；分支 `work/r19-F-upstream-sync`。
+- 本轮从 r18 后状态（已同步 6 / 已存在 6 / BLOCKED 3 / REJECT 19）出发，重点逐项复核 #27 的 11 条补录讲稿资料、#9/#16 的剩余切片；未整体 cherry-pick。
+
+### 27.2 #27 `ffff7ba4` 补录 11 条宋本讲稿卡逐项核验
+
+上游 `ffff7ba4` 新增 `assets/shanghan/clause_384.md`—`clause_394.md` 共 11 张卡（其中 10 张带「倪海厦解读」、1 张为宋本206），并在 `lib/data/classic_lecture_data.dart` 追加 seq 384—394。逐张取 `ffff7ba4` 原始内容与 `7d9cb898` 终态核对（10 张讲解内容一致；宋本123 仅「倪海厦解读」标题相对方剂行的位置差异），并在 fork 资产中按原文/讲解检索核验唯一性：
+
+| 上游 #27 卡 | 宋本 / 讲稿 | fork 现状核验 | 处置 |
+|---|---|---|---|
+| `clause_384` 桂枝加附子汤 | 宋本20 / 二四 | fork 无「遂漏不止」「桂枝加附子汤」条文卡，仅 `clause_026`/`clause_072` 提及方名 | **未移植（golden 契约）**：标题含「桂枝」会使「桂枝」查询标题命中 37→40，挤掉当前第 38—40 位的 3 条正文命中（`clause_002/010/018`），改变检索金样前 40 命中顺序 |
+| `clause_385` 桂枝麻黄各半汤 | 宋本23 / 二六 | fork 无「如疟状」本条（`clause_151/152/234` 为其他条文） | **未移植（golden 契约）**：同上，标题含「桂枝」 |
+| `clause_386` 栀子厚朴汤 | 宋本79 / 八七 | fork `clause_092.md`（条文87 栀子厚朴枳实汤）已含讲稿八七条原始讲解（虚胀vs实胀、枳实功效、栀子厚朴枳实汤方、三胀满方分辨） | 已存在（同源讲稿），不重复建卡 |
+| `clause_387` 桂枝加桂汤 | 宋本117 / 一三一 | fork 无「烧针令其汗」「桂枝加桂汤」条文卡（`clause_074` 仅末尾一句方名注） | **未移植（golden 契约）**：同上，标题含「桂枝」 |
+| `clause_388` 宋本119 加温针必惊 | 宋本119 / 一三三 | fork 全库无「加温针，必惊」本条（`assets/jingui/clause_055.md` 为太阳中暍另一条） | **已移植** `assets/shanghan/clause_119_upstream.md` |
+| `clause_389` 宋本120 误吐之过 | 宋本120 / 一三四 | fork 无「关上脉细数」 | **已移植** `assets/shanghan/clause_120_upstream.md` |
+| `clause_390` 宋本121 吐之内烦 | 宋本121 / 一三五 | fork 无「不欲近衣，此为吐之内烦」（`clause_013` 为宋本11 真假寒热） | **已移植** `assets/shanghan/clause_121_upstream.md` |
+| `clause_391` 宋本122 脉数为客热 | 宋本122 / 一三六 | fork 无「消谷引食」「客热」 | **已移植** `assets/shanghan/clause_122_upstream.md` |
+| `clause_392` 调胃承气汤 | 宋本123 / 一三七 | fork 无「心下温温欲吐」（`clause_119` 为条文116 大柴胡汤，宋本103） | **已移植** `assets/shanghan/clause_123_upstream.md` |
+| `clause_393` 宋本326 厥阴之为病 | 宋本326 / 三四〇 | fork 无「气上撞心」「食则吐蛔」 | **已移植** `assets/shanghan/clause_326_upstream.md` |
+| `clause_394` 宋本206 面合色赤 | 宋本206 / 二二二 | fork `clause_204.md`（条文222）已有原文「面含赤色，不可攻之…必发黄也」及完整讲稿第222条 | 已存在（同源讲稿），不重复建卡 |
+
+- 移植的 6 张按上游 `ffff7ba4` 原文逐字落盘，文件名采用 `clause_<宋本号>_upstream.md`（沿用 `clause_176_upstream.md` 并行资产先例），避免与 fork 既有同号文件（如 `clause_119.md` 条文116、`clause_122.md`）冲突；首行保留上游「宋本X」标题，不占用 fork「条文N」编号体系。
+- 6 张内容经核对均不含「桂枝汤」「桂枝」「伤寒论」子串，因此 golden 请求的四条派生查询（原句、桂枝汤、桂枝、伤寒论）命中总数、前 40 命中顺序、候选决策与上下文均不变，仅 `classicIndex.sha256` 随索引更新。
+- 唯一性复核：`加温针，必惊`、`关上脉细数`、`吐之内烦`、`消谷引食`、`心下温温欲吐`、`气上撞心` 在 fork `assets/` 均仅命中新卡（「加温针」另有金匮太阳中暍一条，属不同条文）。
+
+### 27.3 本轮实际改动（commit `b33112ae`）
+
+- 新增 6 张 `assets/shanghan/clause_{119,120,121,122,123,326}_upstream.md`。
+- `lib/data/classic_lecture_data.dart`：`kShangHanLectures` 追加 seq 396—401（清单 396→402）。
+- `assets/guji/classic_index.json.gz`：主索引 shanghan 分组末尾新增 6 条（1399→1405 条；`t` 取首行标题，`x` 用 `tool/build_classic_search_index.py` 的 `strip_markdown` 生成；gzip 保持 `mtime=0`、`filename=""`，修改前已验证原字节 round-trip 一致）。
+- `test/classic_lecture_assets_test.dart`：清单长度 402 + 新增 6 卡唯一登记/首行标题断言。
+- `test/classic_search_test.dart`：新增 6 条特征短语可检索、`sourceId` 可反查独立资产回归。
+- `test/fixtures/ai_retrieval_golden_metadata.json`：`classicIndex.sha256` 更新为 `a91eb5e05626b98d824e1bb78b551199d7a73953ea0ba151dd56fe1e1e3b55a7`；其余字段未变（golden 测试通过）。
+
+### 27.4 #9 / #16 / #27 剩余项复核（原始 diff 证据）
+
+- **#16 `a0380f2a`**：`Accept: diff` 复核 521 文件 = 362 金匮 + 157 伤寒 + `classic_index.json.gz` + `sh_changed.tmp`。fork 对齐 362 张金匮中 31 张仍为单标题卡且无引用块（与 `test/jingui_verse_quote_slice_test.dart` 断言一致）；伤寒 157 张中 124 张 fork 无引用块，但抽查抽出的 `clause_008/088/089/096/259/354` 等 hunk 显示上游按自身条文序号机械插入，与 fork 同号卡内容错位（如 `clause_008` 条文9 汗吐下三法被插入「病有发热恶寒者」条文、`clause_088` 条文83 被插入「发汗后水药不得入口」、`clause_096` 插入行夹带「九十一呢」讲稿口语），无法逐卡安全移植。
+- **#9 `688d6b30`**：360 文件 = 246 伤寒 + 89 金匮 + `formulas.json` / `herbs.json` / `formula_index.json` / `changelog.json` + `herb_index.json` + `cases_table.md` + 5 代码/3 测试/6 工具/2 文档。`cases_table.md` 在 #9 删除序号 1 占位行（1269→1268 表格行）、24 处 `未公開`→`未公开` 并整表繁转简，与 fork `test/medical_case_data_integrity_test.dart`（1256 条/末 seq 1257）及 `medical_case_filter_bar_test` 契约冲突；fork 方剂 327 / 药材 465 与上游 314 / 466 不同且 fork 无 `formula_index.json`；`herb_repository.dart` 的 29 条别名 r15 已同步（r19 复核 `天南星→虎掌` 删除项不影响 fork 现有表）。
+- **#27 `ffff7ba4` 其余**：`lib/data/traditional_display.dart`（fork 无该文件，且 `normalizeQuery` 依赖 OpenCC 插件；fork `pubspec.yaml` 无 `opencc`）、`classic_search_service.dart` 改用 `normalizeQuery`（fork 沿用自研 `toSimplified`）、`markdown_doc_screen.dart` 的 `sizedImageBuilder`（fork `test/shanghan_upstream_board_test.dart` 在 flutter_markdown 0.7 默认资源映射下已通过）、`native_files_io.dart` 重复 import 清理（fork 无该问题）；193 张既有伤寒卡为标点/折行/整库校订向修改，与 fork 校订用字冲突，不搬运。
+- **#9/#16/#27 状态**：维持 BLOCKED（本轮 #27 新增 6 条真实讲稿数据）。
+
+### 27.5 测试证据（WSL `/home/actions/r19-f19`）
+
+- `flutter test --no-pub test/classic_lecture_assets_test.dart test/classic_search_test.dart test/ai_retrieval_golden_snapshot_test.dart` → **22 passed**（exit 0）。
+- `flutter test --no-pub test/classic_search_backlink_test.dart test/classic_library_fulltext_search_test.dart test/traditional_search_test.dart test/shanghan_embedded_verse_quote_slice_test.dart test/jingui_verse_quote_slice_test.dart test/classic_evidence_pipeline_test.dart test/shanghan_upstream_board_test.dart test/formula_intro_test.dart` → **42 passed**。
+- `flutter test --no-pub test/classic_library_contextual_ask_entry_test.dart test/classic_paragraph_contextual_entry_test.dart test/knowledge_editorial_layout_test.dart test/shanghan_jingui_paragraph_context_test.dart test/markdown_doc_contextual_selection_test.dart test/formula_contextual_entry_test.dart test/formula_deep_analysis_prompt_test.dart test/search_tab_classic_test.dart test/formula_diagnosis_mapping_test.dart test/ai_embedding_classic_source_catalog_test.dart` → **45 passed**。
+- `flutter analyze --no-pub lib/data/classic_lecture_data.dart test/classic_lecture_assets_test.dart test/classic_search_test.dart` → No issues found。
+
+### 27.6 34 项最终状态（r19 后）
+
+- 已同步 6（#10 #25 #26 #31 #33 #34）、已存在 6（#1 #2 #6 #7 #20 #32）、BLOCKED 3（#9 #16 #27，均已有切片；#27 本轮 +6 条讲稿卡）、REJECT 19（#3–#5、#8、#11–#15、#17–#19、#21–#24、#28–#30），合计 34。
+- 集成注意（许可登记由集成 Worker 处理）：新增 `assets/shanghan/clause_{119,120,121,122,123,326}_upstream.md`；修改 `lib/data/classic_lecture_data.dart`、`assets/guji/classic_index.json.gz`、`test/classic_lecture_assets_test.dart`、`test/classic_search_test.dart`、`test/fixtures/ai_retrieval_golden_metadata.json`、`docs/upstream-sync-ledger.md`。未改共享文件；未 push/merge/adb。
