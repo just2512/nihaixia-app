@@ -1865,3 +1865,10 @@ Files:
  test/r19_layout_matrix_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored r19 route layout and brand logo consistency regression tests.
+
+Files:
+ lib/widgets/scrollable_dialog_frame.dart
+ test/formula_upstream_r20_slice_test.dart
+ test/r20_dialog_keyboard_layout_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored r20 scrollable dialog frame, upstream #9 formula slice test and dialog keyboard layout test.
