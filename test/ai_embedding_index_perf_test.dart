@@ -281,12 +281,22 @@ void main() {
     expect(result.chunkCount, chunkCount);
     expect(result.batchCount, chunkCount);
     expect(embedCalls, chunkCount);
-    // Sealing must stream the stored corpus in bounded pages instead of loading
-    // every row (and decoding every vector) at once.
+    // Sealing and activation share one bounded streaming pass instead of
+    // loading every row (and decoding every vector) at once or scanning twice.
     expect(counters.maxVectorQueryRows, lessThanOrEqualTo(256));
     expect(counters.vectorInsertCount, chunkCount);
-    expect(counters.transactionCount, chunkCount + 3);
-    expect(counters.vectorRowsRead, lessThanOrEqualTo(2 * chunkCount + 4));
+    // Vectors are committed in atomic groups rather than one SQLite
+    // transaction per single-item embedding batch.
+    expect(
+      counters.transactionCount,
+      lessThanOrEqualTo(
+        (chunkCount / AiEmbeddingIndexBuildService.defaultCommitGroupSize)
+                .ceil() +
+            4,
+      ),
+    );
+    expect(counters.transactionCount, lessThan(chunkCount));
+    expect(counters.vectorRowsRead, lessThanOrEqualTo(chunkCount + 8));
 
     final chunkingEnd = phaseMarks['embedding']!.first;
     final chunkingStart = phaseMarks['chunking']!.first;
@@ -493,7 +503,11 @@ void main() {
     expect(resumeResult.generation.status, AiEmbeddingIndexGenerationStatus.active);
     expect(resumeEmbedCalls, 1);
     expect(resumeCounters.maxVectorQueryRows, lessThanOrEqualTo(256));
-    expect(resumeCounters.vectorRowsRead, lessThanOrEqualTo(3 * chunkCount + 10));
+    expect(
+      resumeCounters.vectorRowsRead,
+      lessThanOrEqualTo(2 * chunkCount + 20),
+    );
+    expect(resumeCounters.transactionCount, lessThanOrEqualTo(6));
     final resumeSealStart = resumePhaseMarks['sealing']!.first;
     final resumeCompleted = resumePhaseMarks['completed']!.last;
     // ignore: avoid_print
@@ -693,11 +707,15 @@ void main() {
       expect(resumeResult.chunkCount, productionChunkCount);
       expect(resumeEmbedCalls, 1);
       expect(resumeCounters.maxVectorQueryRows, lessThanOrEqualTo(256));
+      // Prefix validation streams the committed prefix without hashing the
+      // manifest, then the combined seal-and-activate transaction streams the
+      // corpus once more: 2 full reads instead of 3.
       expect(
         resumeCounters.vectorRowsRead,
-        lessThanOrEqualTo(3 * productionChunkCount + 20),
+        lessThanOrEqualTo(2 * productionChunkCount + 20),
       );
       expect(resumeCounters.vectorInsertCount, 1);
+      expect(resumeCounters.transactionCount, lessThanOrEqualTo(6));
       expect(resumePeakLive, lessThanOrEqualTo(256));
       expect(resumePeakLive, lessThan(prefixCount));
       expect(await store.countVectors(generationId), productionChunkCount);
@@ -734,6 +752,119 @@ void main() {
           'transactions=${resumeCounters.transactionCount} '
           'peak_live_vectors=$resumePeakLive '
           'rss_delta_mb=${((rssAfterResume - rssBeforeResume) / (1024 * 1024)).toStringAsFixed(1)}');
+    },
+    timeout: const Timeout(Duration(minutes: 5)),
+  );
+
+  test(
+    'builds the 6838 production-scale corpus with grouped commits and one seal-and-activate scan',
+    () async {
+      const productionChunkCount = 6838;
+      final resolved = _localResolved(dimension: dimension);
+      final identity = AiLocalEmbeddingIndexModelIdentity.fromResolved(resolved);
+      final counter = _CheapTokenCounter();
+      const chunker = AiEmbeddingChunker();
+      final source = _manyChunkSource(productionChunkCount);
+      final sourceSnapshotHash = computeAiEmbeddingSourceSnapshotHash([source]);
+      final generationId = AiEmbeddingIndexBuildService.stableLocalGenerationId(
+        model: identity,
+        sourceSnapshotHash: sourceSnapshotHash,
+        chunkingVersion: chunker.chunkingVersion,
+      );
+
+      var embedCalls = 0;
+      final marks = <String, List<int>>{};
+      final watch = Stopwatch()..start();
+      void mark(String phase) {
+        marks.putIfAbsent(phase, () => <int>[]).add(watch.elapsedMicroseconds);
+      }
+
+      var peakLive = 0;
+      AiVectorIndexStore.debugLiveDecodedVectorObserver = (live) {
+        if (live > peakLive) peakLive = live;
+      };
+      final rssBefore = ProcessInfo.currentRss;
+      final builder = AiEmbeddingIndexBuildService(
+        store: store,
+        resolveEmbeddingModel: () async => resolved,
+        releaseLocalRuntime: () async {},
+        embedLocalBatch: ({required request}) async {
+          embedCalls++;
+          return _localResponse(request, resolved);
+        },
+        tokenCounter: counter,
+        chunker: chunker,
+      );
+      final result = await builder.build(
+        generationId: generationId,
+        sources: [source],
+        onProgress: (progress) => mark(progress.phase.name),
+      );
+      watch.stop();
+      final rssAfter = ProcessInfo.currentRss;
+      AiVectorIndexStore.debugLiveDecodedVectorObserver = null;
+      final counters = _SqlCounters.of(log);
+
+      expect(result.generation.status, AiEmbeddingIndexGenerationStatus.active);
+      expect(result.chunkCount, productionChunkCount);
+      expect(result.batchCount, productionChunkCount);
+      expect(embedCalls, productionChunkCount);
+      expect(counters.maxVectorQueryRows, lessThanOrEqualTo(256));
+      expect(counters.vectorInsertCount, productionChunkCount);
+      // Grouped atomic commits: one durable SQLite transaction per group,
+      // not one per single-item embedding batch.
+      expect(
+        counters.transactionCount,
+        lessThanOrEqualTo(
+          (productionChunkCount /
+                      AiEmbeddingIndexBuildService.defaultCommitGroupSize)
+                  .ceil() +
+              4,
+        ),
+      );
+      expect(counters.transactionCount, lessThan(productionChunkCount ~/ 16));
+      // A fresh build validates, seals and activates in a single streaming
+      // scan: no full re-read for activation.
+      expect(
+        counters.vectorRowsRead,
+        lessThanOrEqualTo(productionChunkCount + 8),
+      );
+      expect(peakLive, lessThanOrEqualTo(256));
+      expect(peakLive, lessThan(productionChunkCount));
+      expect(await store.countVectors(generationId), productionChunkCount);
+      expect(await store.getActiveGenerationId(), generationId);
+
+      final db = await DatabaseHelper.instance.database;
+      final manifest = await db.query(
+        'ai_embedding_index_generations',
+        columns: ['expected_vector_count', 'expected_manifest_checksum'],
+        where: 'generation_id = ?',
+        whereArgs: [generationId],
+      );
+      expect(manifest.single['expected_vector_count'], productionChunkCount);
+      final checksum = manifest.single['expected_manifest_checksum'];
+      expect(checksum, isA<String>());
+      expect((checksum as String).length, 64);
+
+      final chunkingStart = marks['chunking']!.first;
+      final embeddingStart = marks['embedding']!.first;
+      final sealingStart = marks['sealing']!.first;
+      final completed = marks['completed']!.last;
+
+      // ignore: avoid_print
+      print('PERF6838_FRESH fresh_total_ms=${watch.elapsedMilliseconds} '
+          'chunking_ms=${(embeddingStart - chunkingStart) / 1000} '
+          'embed_and_write_ms=${(sealingStart - embeddingStart) / 1000} '
+          'seal_and_activate_ms=${(completed - sealingStart) / 1000} '
+          'embed_calls=$embedCalls '
+          'rows_read=${counters.vectorRowsRead} '
+          'bytes_read_mb=${(counters.vectorBytesRead / (1024 * 1024)).toStringAsFixed(1)} '
+          'max_query_rows=${counters.maxVectorQueryRows} '
+          'vector_selects=${counters.vectorSelectCount} '
+          'transactions=${counters.transactionCount} '
+          'inserts=${counters.vectorInsertCount} '
+          'peak_live_vectors=$peakLive '
+          'rss_delta_mb=${((rssAfter - rssBefore) / (1024 * 1024)).toStringAsFixed(1)}');
     },
     timeout: const Timeout(Duration(minutes: 5)),
   );

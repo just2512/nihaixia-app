@@ -225,14 +225,17 @@ class AiEmbeddingIndexBuildService {
     Future<void> Function()? releaseLocalRuntime,
     AiEmbeddingChunker chunker = const AiEmbeddingChunker(),
     DateTime Function()? clock,
-  })  : _store = store,
+    int commitGroupSize = defaultCommitGroupSize,
+  })  : assert(commitGroupSize > 0),
+        _store = store,
         _resolveEmbeddingModel = resolveEmbeddingModel,
         _embedBatch = embedBatch,
         _embedLocalBatch = embedLocalBatch,
         _tokenCounter = tokenCounter,
         _releaseLocalRuntime = releaseLocalRuntime,
         _chunker = chunker,
-        _clock = clock ?? DateTime.now;
+        _clock = clock ?? DateTime.now,
+        _commitGroupSize = commitGroupSize;
 
   factory AiEmbeddingIndexBuildService.fromCloudInvocation({
     required AiVectorIndexStore store,
@@ -297,6 +300,17 @@ class AiEmbeddingIndexBuildService {
 
   static const int indexSchemaVersion = 1;
 
+  /// Number of staged vectors committed in one SQLite transaction.
+  ///
+  /// Native inference still runs one bounded `maxBatchItems` request at a time,
+  /// but committing each single-vector batch separately costs one durable
+  /// SQLite transaction per chunk (6,838 fsync-class commits for a full index).
+  /// Groups keep each commit atomic and resumable while bounding the loss on
+  /// abrupt process exit to at most `defaultCommitGroupSize - 1` vectors that
+  /// were computed but not yet committed; those chunks are simply re-embedded
+  /// from the verified prefix on the next session.
+  static const int defaultCommitGroupSize = 32;
+
   /// Stable identity for one fixed Local model + source snapshot + chunker.
   /// Reopening the app with the same inputs resolves to the same staged
   /// generation, so previously committed batches can be reused.
@@ -328,6 +342,7 @@ class AiEmbeddingIndexBuildService {
   final Future<void> Function()? _releaseLocalRuntime;
   final AiEmbeddingChunker _chunker;
   final DateTime Function() _clock;
+  final int _commitGroupSize;
 
   /// Process-wide single-flight guard for one deterministic generation ID.
   ///
@@ -530,6 +545,7 @@ class AiEmbeddingIndexBuildService {
     var committedVectorCount = 0;
     var batchCount = 0;
     var resumeFromValidating = false;
+    var resumeFullPrefixUnverified = false;
     try {
       final existingGeneration = await _store.getGeneration(generationId);
       if (existingGeneration == null) {
@@ -550,16 +566,34 @@ class AiEmbeddingIndexBuildService {
         await _store.deleteTerminalGeneration(generationId);
         await _store.createGeneration(generation);
       } else {
-        resumeFromValidating = existingGeneration.status ==
-            AiEmbeddingIndexGenerationStatus.validating;
-        committedVectorCount = await _validateResumedPrefixStreaming(
-          generationId: generationId,
-          chunks: chunks,
-          expectedDimension: modelDimension,
-          chunkManifest: chunkManifestIndex(),
-        );
-        if (resumeFromValidating && committedVectorCount != chunks.length) {
-          throw StateError('AI_EMBEDDING_VALIDATING_GENERATION_INCOMPLETE');
+        final stagedCount = await _store.countVectors(generationId);
+        if (existingGeneration.status ==
+            AiEmbeddingIndexGenerationStatus.validating) {
+          resumeFromValidating = true;
+          if (stagedCount > chunks.length) {
+            throw StateError('AI_EMBEDDING_RESUME_VECTOR_COUNT_EXCEEDS_CHUNKS');
+          }
+          if (stagedCount != chunks.length) {
+            throw StateError('AI_EMBEDDING_VALIDATING_GENERATION_INCOMPLETE');
+          }
+          committedVectorCount = stagedCount;
+        } else if (stagedCount > chunks.length) {
+          throw StateError('AI_EMBEDDING_RESUME_VECTOR_COUNT_EXCEEDS_CHUNKS');
+        } else if (stagedCount == chunks.length) {
+          // Every expected chunk is already committed. The combined
+          // seal-and-activate scan validates order, identity, readable vector
+          // shape and checksum in one transaction, so a separate prefix scan
+          // would read the same corpus twice for no additional guarantee.
+          committedVectorCount = stagedCount;
+          resumeFullPrefixUnverified = true;
+        } else {
+          committedVectorCount = await _validateResumedPrefixStreaming(
+            generationId: generationId,
+            chunks: chunks,
+            expectedDimension: modelDimension,
+            chunkManifest: chunkManifestIndex(),
+            committedCount: stagedCount,
+          );
         }
         batchCount =
             (committedVectorCount + maxBatchItems - 1) ~/ maxBatchItems;
@@ -575,10 +609,23 @@ class AiEmbeddingIndexBuildService {
       }
 
       // BUILDING resumes from the exact verified committed prefix. Each
-      // addVectors call is an atomic SQLite batch, so no partial batch is reused.
-      // VALIDATING already has a sealed manifest and goes straight to activation.
-      if (!resumeFromValidating) {
+      // addVectors call commits one atomic group of embedded vectors, so a
+      // crash never exposes a partial group and the committed ordinal prefix
+      // can always be re-validated. VALIDATING already has a sealed manifest
+      // and goes straight to activation.
+      if (!resumeFromValidating && committedVectorCount < chunks.length) {
         var offset = committedVectorCount;
+        final pendingRecords = <AiEmbeddingVectorRecord>[];
+        Future<void> commitPending() async {
+          if (pendingRecords.isEmpty) return;
+          final vectors = List<AiEmbeddingVectorRecord>.of(pendingRecords);
+          pendingRecords.clear();
+          await _store.addVectors(
+            generationId: generationId,
+            vectors: vectors,
+          );
+        }
+
         while (offset < chunks.length) {
           final proposedEnd = offset + maxBatchItems;
           final end =
@@ -615,17 +662,16 @@ class AiEmbeddingIndexBuildService {
             batchVectors = response.embeddings;
           }
 
-          final batchRecords = <AiEmbeddingVectorRecord>[
+          pendingRecords.addAll(<AiEmbeddingVectorRecord>[
             for (var index = 0; index < batchChunks.length; index++)
               batchChunks[index].toVectorRecord(batchVectors[index]),
-          ];
-          await _store.addVectors(
-            generationId: generationId,
-            vectors: batchRecords,
-          );
-          // Only the current batch stays in memory; resume artifacts and the
-          // sealed manifest are streamed from SQLite instead of retaining the
-          // full vector corpus.
+          ]);
+          if (pendingRecords.length >= _commitGroupSize) {
+            await commitPending();
+          }
+          // Only the current commit group stays in memory; resume artifacts
+          // and the sealed manifest are streamed from SQLite instead of
+          // retaining the full vector corpus.
           batchCount++;
           report(
             AiEmbeddingIndexBuildPhase.embedding,
@@ -635,6 +681,7 @@ class AiEmbeddingIndexBuildService {
           );
           offset = end;
         }
+        await commitPending();
       }
 
       // All document vectors now exist in the staged generation. Release the
@@ -647,28 +694,60 @@ class AiEmbeddingIndexBuildService {
         chunkCount: chunks.length,
         totalBatches: totalBatches,
       );
-      final latestBeforeSeal = await _resolveEmbeddingModel();
-      if (!selectionMatches(latestBeforeSeal)) {
-        throw StateError('AI_EMBEDDING_BUILD_MODEL_SELECTION_CHANGED');
-      }
-
-      if (!resumeFromValidating) {
-        await _sealStoredGenerationStreaming(
-          generationId: generationId,
-          chunks: chunks,
-          chunkManifest: chunkManifestIndex(),
-        );
-      }
-
+      // Seal and activation are one atomic transaction, so a single model
+      // selection check immediately before it guards the activation boundary.
       final latestBeforeActivation = await _resolveEmbeddingModel();
       if (!selectionMatches(latestBeforeActivation)) {
         throw StateError('AI_EMBEDDING_BUILD_MODEL_SELECTION_CHANGED');
       }
 
-      final active = await _store.activateGeneration(
-        generationId,
-        expectedActiveGenerationId: expectedActiveGenerationId,
-      );
+      final AiEmbeddingIndexGeneration active;
+      if (resumeFromValidating) {
+        final validator = _ResumedPrefixValidator(
+          chunks,
+          chunkManifestIndex(),
+          modelDimension,
+          chunks.length,
+        );
+        active = await _store.activateGeneration(
+          generationId,
+          expectedActiveGenerationId: expectedActiveGenerationId,
+          onRecord: validator.call,
+        );
+        if (validator.seen != chunks.length) {
+          throw StateError('AI_EMBEDDING_VALIDATING_GENERATION_INCOMPLETE');
+        }
+      } else if (resumeFullPrefixUnverified) {
+        final validator = _ResumedPrefixValidator(
+          chunks,
+          chunkManifestIndex(),
+          modelDimension,
+          chunks.length,
+        );
+        active = await _store.sealAndActivateGeneration(
+          generationId,
+          expectedVectorCount: chunks.length,
+          expectedActiveGenerationId: expectedActiveGenerationId,
+          onRecord: validator.call,
+        );
+        if (validator.seen != chunks.length) {
+          throw StateError('AI_EMBEDDING_RESUME_PREFIX_MISMATCH');
+        }
+      } else {
+        final validator = _SealRecordValidator(
+          chunks,
+          chunkManifestIndex(),
+        );
+        active = await _store.sealAndActivateGeneration(
+          generationId,
+          expectedVectorCount: chunks.length,
+          expectedActiveGenerationId: expectedActiveGenerationId,
+          onRecord: validator.call,
+        );
+        if (validator.seen != chunks.length) {
+          throw StateError('AI_EMBEDDING_GENERATION_VECTOR_COUNT_MISMATCH');
+        }
+      }
       report(
         AiEmbeddingIndexBuildPhase.completed,
         completedBatches: batchCount,
@@ -734,77 +813,35 @@ class AiEmbeddingIndexBuildService {
   /// Every stored record is decoded, checked against the expected chunk at its
   /// ordinal (source identity, chunk identity and content hash) and released
   /// before the next row/page is read. Only chunk metadata is indexed; no
-  /// vector Map or re-ordered vector List is materialized.
+  /// vector Map or re-ordered vector List is materialized. The canonical
+  /// manifest digest is intentionally not computed here: sealing recomputes it
+  /// once in the transaction that writes it.
   Future<int> _validateResumedPrefixStreaming({
     required String generationId,
     required List<AiEmbeddingTextChunk> chunks,
     required int expectedDimension,
     required _ChunkManifestIndex chunkManifest,
+    required int committedCount,
   }) async {
-    final committedCount = await _store.countVectors(generationId);
     if (committedCount > chunks.length) {
       throw StateError('AI_EMBEDDING_RESUME_VECTOR_COUNT_EXCEEDS_CHUNKS');
     }
-    String? lastChunkId;
-    var seen = 0;
+    if (committedCount == 0) return 0;
+    final validator = _ResumedPrefixValidator(
+      chunks,
+      chunkManifest,
+      expectedDimension,
+      committedCount,
+    );
     final scan = await _store.scanStoredVectors(
       generationId,
-      onRecord: (record) {
-        if (lastChunkId != null &&
-            record.chunkId.compareTo(lastChunkId!) <= 0) {
-          throw StateError('AI_EMBEDDING_RESUME_STORED_VECTOR_INVALID');
-        }
-        lastChunkId = record.chunkId;
-        if (record.values.length != expectedDimension) {
-          throw StateError('AI_EMBEDDING_RESUME_STORED_VECTOR_INVALID');
-        }
-        final expectedIndex = chunkManifest.indexOf(record.chunkId);
-        if (expectedIndex == null || expectedIndex >= committedCount) {
-          throw StateError('AI_EMBEDDING_RESUME_PREFIX_MISMATCH');
-        }
-        if (!_recordMatchesChunk(record, chunks[expectedIndex])) {
-          throw StateError('AI_EMBEDDING_RESUME_CHUNK_IDENTITY_MISMATCH');
-        }
-        seen++;
-      },
+      onRecord: validator.call,
+      computeChecksum: false,
     );
-    if (scan.count != committedCount || seen != committedCount) {
+    if (scan.count != committedCount || validator.seen != committedCount) {
       throw StateError('AI_EMBEDDING_RESUME_PREFIX_MISMATCH');
     }
     return scan.count;
-  }
-
-  /// Streams every stored vector for identity validation and seals the
-  /// generation with a manifest checksum derived from the same stored rows.
-  Future<void> _sealStoredGenerationStreaming({
-    required String generationId,
-    required List<AiEmbeddingTextChunk> chunks,
-    required _ChunkManifestIndex chunkManifest,
-  }) async {
-    String? lastChunkId;
-    var seen = 0;
-    await _store.sealStoredGeneration(
-      generationId,
-      expectedVectorCount: chunks.length,
-      onRecord: (record) {
-        if (lastChunkId != null &&
-            record.chunkId.compareTo(lastChunkId!) <= 0) {
-          throw StateError('AI_EMBEDDING_VECTOR_STORAGE_CORRUPT');
-        }
-        lastChunkId = record.chunkId;
-        final expectedChunk = chunkManifest.chunkAt(record.chunkId);
-        if (expectedChunk == null) {
-          throw StateError('AI_EMBEDDING_BUILD_STORED_CHUNK_UNEXPECTED');
-        }
-        if (!_recordMatchesChunk(record, expectedChunk)) {
-          throw StateError('AI_EMBEDDING_BUILD_STORED_CHUNK_IDENTITY_MISMATCH');
-        }
-        seen++;
-      },
-    );
-    if (seen != chunks.length) {
-      throw StateError('AI_EMBEDDING_GENERATION_VECTOR_COUNT_MISMATCH');
-    }
   }
 
   static bool _recordMatchesChunk(
@@ -895,6 +932,80 @@ class AiEmbeddingIndexBuildService {
         throw StateError('AI_EMBEDDING_BUILD_RESPONSE_VECTOR_INVALID');
       }
     }
+  }
+}
+
+/// Validates stored rows of a resumed generation against the expected manifest.
+///
+/// Only metadata is compared; the decoded record is released by the store
+/// after each callback. [committedCount] is the length of the ordinal prefix
+/// that was durably committed before the build resumed.
+class _ResumedPrefixValidator {
+  _ResumedPrefixValidator(
+    this._chunks,
+    this._chunkManifest,
+    this._expectedDimension,
+    this.committedCount,
+  );
+
+  final List<AiEmbeddingTextChunk> _chunks;
+  final _ChunkManifestIndex _chunkManifest;
+  final int _expectedDimension;
+  final int committedCount;
+
+  String? _lastChunkId;
+  int seen = 0;
+
+  void call(AiEmbeddingVectorRecord record) {
+    if (_lastChunkId != null &&
+        record.chunkId.compareTo(_lastChunkId!) <= 0) {
+      throw StateError('AI_EMBEDDING_RESUME_STORED_VECTOR_INVALID');
+    }
+    _lastChunkId = record.chunkId;
+    if (record.values.length != _expectedDimension) {
+      throw StateError('AI_EMBEDDING_RESUME_STORED_VECTOR_INVALID');
+    }
+    final expectedIndex = _chunkManifest.indexOf(record.chunkId);
+    if (expectedIndex == null || expectedIndex >= committedCount) {
+      throw StateError('AI_EMBEDDING_RESUME_PREFIX_MISMATCH');
+    }
+    if (!AiEmbeddingIndexBuildService._recordMatchesChunk(
+      record,
+      _chunks[expectedIndex],
+    )) {
+      throw StateError('AI_EMBEDDING_RESUME_CHUNK_IDENTITY_MISMATCH');
+    }
+    seen++;
+  }
+}
+
+/// Validates every stored row of a BUILDING generation during seal.
+class _SealRecordValidator {
+  _SealRecordValidator(this._chunks, this._chunkManifest);
+
+  final List<AiEmbeddingTextChunk> _chunks;
+  final _ChunkManifestIndex _chunkManifest;
+
+  String? _lastChunkId;
+  int seen = 0;
+
+  void call(AiEmbeddingVectorRecord record) {
+    if (_lastChunkId != null &&
+        record.chunkId.compareTo(_lastChunkId!) <= 0) {
+      throw StateError('AI_EMBEDDING_VECTOR_STORAGE_CORRUPT');
+    }
+    _lastChunkId = record.chunkId;
+    final expectedIndex = _chunkManifest.indexOf(record.chunkId);
+    if (expectedIndex == null) {
+      throw StateError('AI_EMBEDDING_BUILD_STORED_CHUNK_UNEXPECTED');
+    }
+    if (!AiEmbeddingIndexBuildService._recordMatchesChunk(
+      record,
+      _chunks[expectedIndex],
+    )) {
+      throw StateError('AI_EMBEDDING_BUILD_STORED_CHUNK_IDENTITY_MISMATCH');
+    }
+    seen++;
   }
 }
 

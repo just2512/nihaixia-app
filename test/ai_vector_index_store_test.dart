@@ -972,6 +972,230 @@ void main() {
       throwsArgumentError,
     );
   });
+
+  test('sealAndActivateGeneration seals, verifies identity and activates in one transaction',
+      () async {
+    final active = _buildingGeneration(id: 'generation-active');
+    await _stageAndActivate(active, store, 'active-chunk');
+
+    final candidate = _buildingGeneration(id: 'generation-combined');
+    await store.createGeneration(candidate);
+    final vectors = [
+      _vector('chunk-b', [0.8, 0.6]),
+      _vector('chunk-a', [0.6, 0.8]),
+    ];
+    await store.addVectors(
+      generationId: candidate.generationId,
+      vectors: vectors,
+    );
+
+    final seenChunkIds = <String>[];
+    var peakLive = 0;
+    AiVectorIndexStore.debugLiveDecodedVectorObserver = (live) {
+      if (live > peakLive) peakLive = live;
+    };
+    try {
+      final activated = await store.sealAndActivateGeneration(
+        candidate.generationId,
+        expectedVectorCount: vectors.length,
+        expectedActiveGenerationId: active.generationId,
+        onRecord: (record) => seenChunkIds.add(record.chunkId),
+      );
+      expect(activated.status, AiEmbeddingIndexGenerationStatus.active);
+    } finally {
+      AiVectorIndexStore.debugLiveDecodedVectorObserver = null;
+    }
+    expect(seenChunkIds, ['chunk-a', 'chunk-b']);
+    expect(peakLive, 1);
+    expect(await store.getActiveGenerationId(), candidate.generationId);
+    expect(
+      (await store.getGeneration(active.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.retired,
+    );
+    final db = await DatabaseHelper.instance.database;
+    final manifest = await db.query(
+      'ai_embedding_index_generations',
+      columns: ['expected_vector_count', 'expected_manifest_checksum'],
+      where: 'generation_id = ?',
+      whereArgs: [candidate.generationId],
+    );
+    expect(manifest.single['expected_vector_count'], vectors.length);
+    expect(
+      manifest.single['expected_manifest_checksum'],
+      AiVectorIndexStore.computeManifestChecksum(
+        generation: candidate,
+        vectors: vectors,
+      ),
+    );
+    expect(await store.countVectors(active.generationId), 1);
+  });
+
+  test('sealAndActivateGeneration rolls back on identity, count or CAS failure',
+      () async {
+    final active = _buildingGeneration(id: 'generation-active');
+    await _stageAndActivate(active, store, 'active-chunk');
+
+    final candidate = _buildingGeneration(id: 'generation-combined');
+    await store.createGeneration(candidate);
+    final vectors = [_vector('chunk-a', [0.6, 0.8])];
+    await store.addVectors(
+      generationId: candidate.generationId,
+      vectors: vectors,
+    );
+
+    Future<void> expectStillBuildingAndActiveUnchanged() async {
+      expect(
+        (await store.getGeneration(candidate.generationId))?.status,
+        AiEmbeddingIndexGenerationStatus.building,
+      );
+      expect(await store.getActiveGenerationId(), active.generationId);
+      final db = await DatabaseHelper.instance.database;
+      final manifest = await db.query(
+        'ai_embedding_index_generations',
+        columns: ['expected_vector_count', 'expected_manifest_checksum'],
+        where: 'generation_id = ?',
+        whereArgs: [candidate.generationId],
+      );
+      expect(manifest.single['expected_vector_count'], isNull);
+      expect(manifest.single['expected_manifest_checksum'], isNull);
+    }
+
+    await expectLater(
+      store.sealAndActivateGeneration(
+        candidate.generationId,
+        expectedVectorCount: vectors.length,
+        expectedActiveGenerationId: active.generationId,
+        onRecord: (_) => throw StateError('IDENTITY_REJECTED'),
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'IDENTITY_REJECTED',
+        ),
+      ),
+    );
+    await expectStillBuildingAndActiveUnchanged();
+
+    await expectLater(
+      store.sealAndActivateGeneration(
+        candidate.generationId,
+        expectedVectorCount: 2,
+        expectedActiveGenerationId: active.generationId,
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_GENERATION_VECTOR_COUNT_MISMATCH',
+        ),
+      ),
+    );
+    await expectStillBuildingAndActiveUnchanged();
+
+    await expectLater(
+      store.sealAndActivateGeneration(
+        candidate.generationId,
+        expectedVectorCount: vectors.length,
+        expectedActiveGenerationId: null,
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_ACTIVE_GENERATION_CHANGED',
+        ),
+      ),
+    );
+    await expectStillBuildingAndActiveUnchanged();
+
+    await expectLater(
+      store.sealAndActivateGeneration(
+        candidate.generationId,
+        expectedVectorCount: 0,
+        expectedActiveGenerationId: active.generationId,
+      ),
+      throwsArgumentError,
+    );
+
+    final activated = await store.sealAndActivateGeneration(
+      candidate.generationId,
+      expectedVectorCount: vectors.length,
+      expectedActiveGenerationId: active.generationId,
+    );
+    expect(activated.status, AiEmbeddingIndexGenerationStatus.active);
+    expect(await store.getActiveGenerationId(), candidate.generationId);
+  });
+
+  test('activateGeneration validates stored identity in the activation scan',
+      () async {
+    final candidate = _buildingGeneration(id: 'generation-validating');
+    await store.createGeneration(candidate);
+    final vectors = [
+      _vector('chunk-a', [0.6, 0.8]),
+      _vector('chunk-b', [0.8, 0.6]),
+    ];
+    await store.addVectors(
+      generationId: candidate.generationId,
+      vectors: vectors,
+    );
+    await _markValidating(candidate, store, expectedVectors: vectors);
+
+    await expectLater(
+      store.activateGeneration(
+        candidate.generationId,
+        expectedActiveGenerationId: null,
+        onRecord: (_) => throw StateError('ACTIVATION_IDENTITY_REJECTED'),
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'ACTIVATION_IDENTITY_REJECTED',
+        ),
+      ),
+    );
+    expect(
+      (await store.getGeneration(candidate.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.validating,
+    );
+    expect(await store.getActiveGeneration(), isNull);
+
+    final seenChunkIds = <String>[];
+    final activated = await store.activateGeneration(
+      candidate.generationId,
+      expectedActiveGenerationId: null,
+      onRecord: (record) => seenChunkIds.add(record.chunkId),
+    );
+    expect(activated.status, AiEmbeddingIndexGenerationStatus.active);
+    expect(seenChunkIds, ['chunk-a', 'chunk-b']);
+    expect(await store.getActiveGenerationId(), candidate.generationId);
+  });
+
+  test('scanStoredVectors can skip the manifest checksum for prefix validation',
+      () async {
+    final generation = _buildingGeneration();
+    await store.createGeneration(generation);
+    final vectors = [
+      _vector('chunk-c', [0.6, 0.8]),
+      _vector('chunk-a', [0.8, 0.6]),
+      _vector('chunk-b', [0.0, 1.0]),
+    ];
+    await store.addVectors(
+      generationId: generation.generationId,
+      vectors: vectors,
+    );
+
+    final seenChunkIds = <String>[];
+    final scan = await store.scanStoredVectors(
+      generation.generationId,
+      onRecord: (record) => seenChunkIds.add(record.chunkId),
+      computeChecksum: false,
+    );
+    expect(scan.count, 3);
+    expect(scan.checksum, isEmpty);
+    expect(seenChunkIds, ['chunk-a', 'chunk-b', 'chunk-c']);
+  });
 }
 
 String _legacyManifestChecksum(
