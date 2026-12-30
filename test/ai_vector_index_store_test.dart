@@ -799,6 +799,179 @@ void main() {
       _legacyManifestChecksum(generation, vectors),
     );
   });
+
+  test('scanStoredVectors streams records one page at a time', () async {
+    final generation = _buildingGeneration();
+    await store.createGeneration(generation);
+    final vectors = [
+      _vector('chunk-c', [0.6, 0.8]),
+      _vector('chunk-a', [0.8, 0.6]),
+      _vector('chunk-b', [0.0, 1.0]),
+    ];
+    await store.addVectors(
+      generationId: generation.generationId,
+      vectors: vectors,
+    );
+
+    final seenChunkIds = <String>[];
+    var peakLive = 0;
+    AiVectorIndexStore.debugLiveDecodedVectorObserver = (live) {
+      if (live > peakLive) peakLive = live;
+    };
+    try {
+      final scan = await store.scanStoredVectors(
+        generation.generationId,
+        onRecord: (record) => seenChunkIds.add(record.chunkId),
+      );
+      expect(scan.count, 3);
+      expect(
+        scan.checksum,
+        AiVectorIndexStore.computeManifestChecksum(
+          generation: generation,
+          vectors: vectors,
+        ),
+      );
+      expect(seenChunkIds, ['chunk-a', 'chunk-b', 'chunk-c']);
+      expect(peakLive, 1);
+    } finally {
+      AiVectorIndexStore.debugLiveDecodedVectorObserver = null;
+    }
+
+    await expectLater(
+      store.scanStoredVectors(
+        generation.generationId,
+        onRecord: (_) => throw StateError('SCAN_REJECTED'),
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'SCAN_REJECTED',
+        ),
+      ),
+    );
+
+    final empty = _buildingGeneration(id: 'generation-empty');
+    await store.createGeneration(empty);
+    final emptyScan = await store.scanStoredVectors(empty.generationId);
+    expect(emptyScan.count, 0);
+    expect(
+      emptyScan.checksum,
+      AiVectorIndexStore.computeManifestChecksum(
+        generation: empty,
+        vectors: const [],
+      ),
+    );
+  });
+
+  test('sealStoredGeneration validates rows and seals the canonical checksum',
+      () async {
+    final generation = _buildingGeneration();
+    await store.createGeneration(generation);
+    final vectors = [
+      _vector('chunk-a', [0.6, 0.8]),
+      _vector('chunk-b', [0.8, 0.6]),
+    ];
+    await store.addVectors(
+      generationId: generation.generationId,
+      vectors: vectors,
+    );
+
+    final seenChunkIds = <String>[];
+    final sealed = await store.sealStoredGeneration(
+      generation.generationId,
+      expectedVectorCount: vectors.length,
+      onRecord: (record) => seenChunkIds.add(record.chunkId),
+    );
+    expect(sealed.status, AiEmbeddingIndexGenerationStatus.validating);
+    expect(seenChunkIds, ['chunk-a', 'chunk-b']);
+
+    final db = await DatabaseHelper.instance.database;
+    final manifest = await db.query(
+      'ai_embedding_index_generations',
+      columns: ['expected_vector_count', 'expected_manifest_checksum'],
+      where: 'generation_id = ?',
+      whereArgs: [generation.generationId],
+    );
+    expect(manifest.single['expected_vector_count'], vectors.length);
+    expect(
+      manifest.single['expected_manifest_checksum'],
+      AiVectorIndexStore.computeManifestChecksum(
+        generation: generation,
+        vectors: vectors,
+      ),
+    );
+
+    final activated = await store.activateGeneration(
+      generation.generationId,
+      expectedActiveGenerationId: null,
+    );
+    expect(activated.status, AiEmbeddingIndexGenerationStatus.active);
+    await expectLater(
+      store.scanStoredVectors(generation.generationId),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_GENERATION_NOT_RESUMABLE',
+        ),
+      ),
+    );
+  });
+
+  test('sealStoredGeneration rejects count and identity mismatches', () async {
+    final generation = _buildingGeneration();
+    await store.createGeneration(generation);
+    await store.addVectors(
+      generationId: generation.generationId,
+      vectors: [_vector('chunk-a', [0.6, 0.8])],
+    );
+
+    await expectLater(
+      store.sealStoredGeneration(
+        generation.generationId,
+        expectedVectorCount: 2,
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_GENERATION_VECTOR_COUNT_MISMATCH',
+        ),
+      ),
+    );
+    expect(
+      (await store.getGeneration(generation.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.building,
+    );
+
+    await expectLater(
+      store.sealStoredGeneration(
+        generation.generationId,
+        expectedVectorCount: 1,
+        onRecord: (_) => throw StateError('IDENTITY_REJECTED'),
+      ),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'IDENTITY_REJECTED',
+        ),
+      ),
+    );
+    expect(
+      (await store.getGeneration(generation.generationId))?.status,
+      AiEmbeddingIndexGenerationStatus.building,
+    );
+
+    await expectLater(
+      store.sealStoredGeneration(
+        generation.generationId,
+        expectedVectorCount: 0,
+      ),
+      throwsArgumentError,
+    );
+  });
 }
 
 String _legacyManifestChecksum(
