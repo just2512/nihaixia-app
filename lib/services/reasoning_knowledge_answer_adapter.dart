@@ -87,6 +87,7 @@ class ReasoningKnowledgeAnswerAdapter {
     const schema = <String>{
       'REASONING_RESPONSE_EMPTY_RENDERED_ANSWER',
       'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
+      'REASONING_RESPONSE_FORMULA_INTERPRETATION_SHALLOW',
       'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
       'REASONING_RESPONSE_DUPLICATE_LIST_VALUE',
       'REASONING_RESPONSE_KIND_STATUS_MISMATCH',
@@ -197,12 +198,18 @@ class ReasoningKnowledgeAnswerAdapter {
   static const String _lectureCommentaryLabel = '讲稿整理观点（App 条目解说，非古籍原文）：';
 
   /// Compact, generic checklist appended to the contextual formula context so
-  /// the local model covers every evidence-backed aspect instead of restating
-  /// only the formula positioning.
+  /// the local model can produce an answer that satisfies the quality gate
+  /// instead of restating only the formula positioning. Every requirement here
+  /// maps to a gate check: structure coverage, evidence grounding, depth.
   static const String _formulaCoverageChecklist =
-      '【本轮必达要点】按证据逐项覆盖：方剂定位与证候、每味药角色、原载剂量比例、'
-      '煎服法、禁忌边界、条文对应；缺项标 MISSING/UNKNOWN。用证据实词与原载数值，'
-      '勿只复述定位；讲稿观点标“讲稿/条目解说”，不得写成古籍原文，不得补造现代生理药理机制。';
+      '【本轮必达要点】逐项覆盖：方名、证候依据与治法；每味药“药名+原载剂量+角色”；剂量比例意义；'
+      '煎服法；禁忌；古籍条文（标“古籍原文”）。配伍/方义/君臣佐使属AI归纳；'
+      '讲稿/条目解说标“讲稿观点”，现代解释标“现代解释”；未载项（加减、现代剂量）标UNKNOWN/MISSING。'
+      '用证据实词，不得把讲稿写成原文，不得补造剂量/出处。';
+
+  /// Shown when the resolver could not attach a classic clause; the model must
+  /// not invent a source or quotation for the missing clause.
+  static const String _missingClassicNote = '本条未附古籍原文，条文出处标UNKNOWN，不得补造原文或出处。';
 
   static FormulaInterpretationEvidence? _buildFormulaInterpretationEvidence(
     AiResolvedKnowledgeEntry entry,
@@ -284,7 +291,10 @@ class ReasoningKnowledgeAnswerAdapter {
       text = text.replaceFirst('经典原文摘录', '古籍原文摘录（经典原文）');
     }
     if (text.contains(_formulaCoverageChecklist)) return text;
-    return '$text\n$_formulaCoverageChecklist';
+    final missingClassic = evidence.classicQuotes.isEmpty
+        ? '\n$_missingClassicNote'
+        : '';
+    return '$text$missingClassic\n$_formulaCoverageChecklist';
   }
 
   static ReasoningRequest createRequest({
@@ -642,6 +652,8 @@ class ReasoningKnowledgeAnswerAdapter {
       final qualityFailure = _validateFormulaInterpretationAnswer(
         evidence: formulaEvidence,
         segments: response.segments,
+        unknowns: response.unknowns,
+        userText: request.userText,
       );
       if (qualityFailure != null) {
         return _failure(qualityFailure);
@@ -661,15 +673,50 @@ class ReasoningKnowledgeAnswerAdapter {
   // generic compatibility phrase while dropping the evidence-backed dosages,
   // decoction method, contraindications and classic clause, and sometimes
   // presents lecture-derived mechanism claims as established fact. This gate
-  // is generic (no formula names or canned answers) and fails closed: an
-  // answer that misses evidence-present aspects or asserts unsupported claims
-  // is rejected instead of being persisted as a successful turn.
+  // is generic (no formula names or canned answers) and fails closed.
+  //
+  // The gate separates three dimensions so a schema-valid restatement is not
+  // mistaken for a qualified interpretation:
+  //  - structure completeness  -> ..._INCOMPLETE (evidence-backed fields)
+  //  - evidence grounding      -> UNSUPPORTED_EVIDENCE_CLAIM (claims/units)
+  //  - content depth           -> ..._SHALLOW (compatibility, ratio meaning,
+  //                              explicit uncertainty for unprovided aspects)
+  //
+  // Grounding always applies to a contextual formula turn. Structure and depth
+  // apply only when the user asks for a whole-entry interpretation; narrower
+  // follow-up questions ("禁忌是什么") must not be rejected for omitting
+  // unrelated fields.
   // ---------------------------------------------------------------------------
 
   static const String _incompleteFormulaCode =
       'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE';
+  static const String _shallowFormulaCode =
+      'REASONING_RESPONSE_FORMULA_INTERPRETATION_SHALLOW';
   static const String _unsupportedClaimCode =
       'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM';
+
+  static const Set<String> _wholeInterpretationMarkers = {
+    '深入解读',
+    '全面解读',
+    '完整解读',
+    '系统解读',
+    '整体解读',
+  };
+
+  /// Markers unique to the whole-entry interpretation intent. A narrow
+  /// follow-up that merely contains "深入解读" (for example "深入解读一下
+  /// 桂枝汤的禁忌") must stay on evidence grounding only.
+  static const Set<String> _wholeInterpretationScopeMarkers = {
+    '方剂定位',
+    '整体组方',
+    '逐味',
+    '每味药',
+    '配伍逻辑',
+    '比例意义',
+    '条文/证候',
+    '适用边界',
+    '核心配伍',
+  };
 
   static const Set<String> _lectureAttributionMarkers = {
     '讲稿',
@@ -679,6 +726,14 @@ class ReasoningKnowledgeAnswerAdapter {
     '讲义',
     '整理观点',
     '讲稿观点',
+  };
+
+  /// Modern/physiological explanation derived from the entry commentary may
+  /// also be marked as such instead of "讲稿观点", but never as a classic text.
+  static const Set<String> _modernAttributionMarkers = {
+    ..._lectureAttributionMarkers,
+    '现代解释',
+    '现代药理',
   };
 
   static const Set<String> _classicAttributionMarkers = {
@@ -716,6 +771,131 @@ class ReasoningKnowledgeAnswerAdapter {
     '细胞',
     '神经',
     '酶',
+    '血管',
+    '血流',
+    '循环',
+    '扩张',
+    '收缩',
+    '平滑肌',
+    '分泌',
+    '吸收',
+    '抗菌',
+    '抗炎',
+    '抗病毒',
+    '镇痛',
+    '镇静',
+    '利尿',
+    '解热',
+    '退热',
+    '体温',
+  ];
+
+  /// An analytic claim (compatibility / 君臣佐使 / 方义) is AI synthesis, not a
+  /// classical statement; it must never be attributed to 原文/古籍/经典/条文.
+  static final RegExp _analyticClassicAttributionPattern = RegExp(
+    r'(?:古籍|原文|经典|条文)[^。；;，,]{0,6}(?:君臣佐使|君臣|君药|臣药|佐药|使药|方义|配伍|现代|归纳)',
+  );
+
+  /// Clause-level markers that express a relationship between at least two
+  /// named components (compatibility / 方义 / 君臣佐使), not a bare role list.
+  static const List<String> _relationMarkers = [
+    '配伍',
+    '方义',
+    '君臣佐使',
+    '君臣',
+    '君药',
+    '臣药',
+    '佐药',
+    '使药',
+    '为君',
+    '为臣',
+    '为佐',
+    '为使',
+    '主药',
+    '辅药',
+    '相配',
+    '配以',
+    '配',
+    '伍',
+    '辅以',
+    '佐以',
+    '佐助',
+    '使以',
+    '配合',
+    '相须',
+    '相使',
+    '相畏',
+    '相恶',
+    '相反',
+    '相杀',
+    '协同',
+    '相辅相成',
+    '制约',
+    '相制',
+    '相济',
+    '监制',
+    '共奏',
+    '合力',
+    '共同',
+    '同用',
+    '合用',
+    '并用',
+    '合为',
+    '共为',
+    '兼顾',
+    '表里双解',
+    '一散一收',
+    '一收一散',
+    '互为',
+    '主导',
+    '为主',
+    '为辅',
+  ];
+
+  /// Sentence-level markers that explain what the original dosage ratio means
+  /// (equal amounts, relative weight, chief/deputy role) rather than merely
+  /// repeating numbers.
+  static const List<String> _ratioMarkers = [
+    '等量',
+    '相等',
+    '相同',
+    '同量',
+    '等分',
+    '比例',
+    '相对',
+    '倍',
+    '多于',
+    '少于',
+    '重于',
+    '轻于',
+    '为主',
+    '为君',
+    '为臣',
+    '为佐',
+    '为使',
+    '各',
+    '均',
+    '用量',
+  ];
+
+  /// Explicit acknowledgement of aspects the entry does not provide (for
+  /// example 加减法 or modern dose conversion).
+  static const List<String> _uncertaintyMarkers = [
+    'UNKNOWN',
+    'MISSING',
+    '未载',
+    '未提供',
+    '未给出',
+    '未注明',
+    '未说明',
+    '未记载',
+    '未收载',
+    '未列',
+    '不详',
+    '无法确认',
+    '待确认',
+    '缺载',
+    '条目未',
   ];
 
   static const Set<String> _missingEvidenceMarkers = {
@@ -727,7 +907,7 @@ class ReasoningKnowledgeAnswerAdapter {
   };
 
   static final RegExp _quantityTokenPattern = RegExp(
-    r'[0-9０-９一二三四五六七八九十百千半]+(?:两|枚|个|升|合|钱|铢|斤|克|片|只|具|株)',
+    r'[0-9０-９一二三四五六七八九十百千半]+(?:两|枚|个|升|合|钱|铢|斤|克|片|只|具|株|斗)',
   );
 
   static final RegExp _modernUnitPattern = RegExp(
@@ -757,13 +937,23 @@ class ReasoningKnowledgeAnswerAdapter {
     return distinctive.isEmpty ? all : distinctive;
   }
 
+  static bool _requiresWholeFormulaInterpretation(String userText) =>
+      _wholeInterpretationMarkers.any(userText.contains) &&
+      _wholeInterpretationScopeMarkers.any(userText.contains);
+
   static bool _componentRoleCovered(String role, String answerClean) {
     for (final part in role.split(RegExp(r'[，,、；;。\s]'))) {
       final cleaned = _stripForFormulaMatch(part);
       if (cleaned.length < 2) continue;
-      if (answerClean.contains(cleaned)) return true;
-      for (var i = 0; i + 2 <= cleaned.length; i++) {
-        if (answerClean.contains(cleaned.substring(i, i + 2))) return true;
+      if (cleaned.length <= 2) {
+        if (answerClean.contains(cleaned)) return true;
+        continue;
+      }
+      // Require a three-character match to count a role as covered; a bare
+      // two-character bigram such as "发汗" is too easy to hit by keyword
+      // stuffing without stating the component's actual role.
+      for (var i = 0; i + 3 <= cleaned.length; i++) {
+        if (answerClean.contains(cleaned.substring(i, i + 3))) return true;
       }
     }
     return false;
@@ -772,6 +962,8 @@ class ReasoningKnowledgeAnswerAdapter {
   static String? _validateFormulaInterpretationAnswer({
     required FormulaInterpretationEvidence evidence,
     required List<String> segments,
+    required List<String> unknowns,
+    required String userText,
   }) {
     final segmentTexts = segments
         .map((item) => item.trim())
@@ -783,11 +975,10 @@ class ReasoningKnowledgeAnswerAdapter {
     final answerText = segmentTexts.join('\n');
     final answerClean = _stripForFormulaMatch(answerText);
 
-    final primaryRaw = <String>[
+    final nonQuotePrimaryRaw = <String>[
       evidence.formulaName,
       ...evidence.aliases,
       evidence.indication,
-      ...evidence.classicQuotes,
       ...evidence.components.map(
         (component) => '${component.name}${component.role}',
       ),
@@ -795,6 +986,11 @@ class ReasoningKnowledgeAnswerAdapter {
         (component) => '${component.name}${component.dosage}',
       ),
     ].join('。');
+    final primaryRaw = <String>[
+      nonQuotePrimaryRaw,
+      ...evidence.classicQuotes,
+    ].join('。');
+    final nonQuotePrimaryClean = _stripForFormulaMatch(nonQuotePrimaryRaw);
     final primaryClean = _stripForFormulaMatch(primaryRaw);
     final evidenceClean = _stripForFormulaMatch(
       [
@@ -827,11 +1023,23 @@ class ReasoningKnowledgeAnswerAdapter {
     );
     if (otherFormulaFailure != null) return otherFormulaFailure;
 
-    return _formulaCoverageFailure(
+    if (!_requiresWholeFormulaInterpretation(userText)) {
+      return null;
+    }
+
+    final structureFailure = _formulaCoverageFailure(
       evidence: evidence,
       answerClean: answerClean,
       answerText: answerText,
       primaryClean: primaryClean,
+      nonQuotePrimaryClean: nonQuotePrimaryClean,
+    );
+    if (structureFailure != null) return structureFailure;
+
+    return _formulaDepthFailure(
+      evidence: evidence,
+      answerText: answerText,
+      unknowns: unknowns,
     );
   }
 
@@ -861,7 +1069,7 @@ class ReasoningKnowledgeAnswerAdapter {
     }
     for (final segment in segmentTexts) {
       final clean = _stripForFormulaMatch(segment);
-      final segmentHasAttribution = _lectureAttributionMarkers.any(
+      final segmentHasAttribution = _modernAttributionMarkers.any(
         (marker) => clean.contains(_stripForFormulaMatch(marker)),
       );
       for (final term in _derivativeMechanismTerms) {
@@ -872,6 +1080,19 @@ class ReasoningKnowledgeAnswerAdapter {
         if (_attributesTermToClassic(segment, term)) {
           return _unsupportedClaimCode;
         }
+      }
+      // 配伍/方义/君臣佐使 is AI synthesis, never a classical statement.
+      final analyticMatch = _analyticClassicAttributionPattern.firstMatch(
+        segment,
+      );
+      if (analyticMatch != null) {
+        final matched = analyticMatch.group(0)!;
+        // Allow the wording only when it is literally part of an App-supplied
+        // classic quote.
+        final isSuppliedQuote = evidence.classicQuotes.any(
+          (quote) => quote.contains(matched),
+        );
+        if (!isSuppliedQuote) return _unsupportedClaimCode;
       }
     }
     return null;
@@ -946,6 +1167,7 @@ class ReasoningKnowledgeAnswerAdapter {
     required String answerClean,
     required String answerText,
     required String primaryClean,
+    required String nonQuotePrimaryClean,
   }) {
     final nameForms = [
       evidence.formulaName,
@@ -999,7 +1221,12 @@ class ReasoningKnowledgeAnswerAdapter {
       if (!dosageOrder.contains(cleaned)) dosageOrder.add(cleaned);
     }
     if (dosages.isNotEmpty) {
-      final requiredDosages = ((dosages.length + 1) ~/ 2).clamp(1, 2);
+      // Small formulas must present every distinct original dose (Guizhi Tang
+      // has three); larger formulas need the two decisive doses so the 400-char
+      // answer allowance stays reachable.
+      final requiredDosages = components.length <= 5
+          ? dosages.length.clamp(1, 3)
+          : ((dosages.length + 1) ~/ 2).clamp(1, 2);
       final coveredDosages = dosages.where(answerClean.contains).length;
       if (coveredDosages < requiredDosages) return _incompleteFormulaCode;
       // A dose shared by multiple components carries the formula's relative
@@ -1022,8 +1249,10 @@ class ReasoningKnowledgeAnswerAdapter {
         preparationClean,
         primaryClean,
       );
-      if (required.isNotEmpty && !required.any(answerClean.contains)) {
-        return _incompleteFormulaCode;
+      if (required.isNotEmpty) {
+        final matched = required.where(answerClean.contains).length;
+        final requiredMatches = required.length >= 2 ? 2 : 1;
+        if (matched < requiredMatches) return _incompleteFormulaCode;
       }
     } else if (!_missingEvidenceMarkers.any(answerText.contains)) {
       return _incompleteFormulaCode;
@@ -1046,14 +1275,83 @@ class ReasoningKnowledgeAnswerAdapter {
 
     final quotesClean = _stripForFormulaMatch(evidence.classicQuotes.join('。'));
     if (quotesClean.length >= 2) {
-      final quoteTokens = _formulaTrigrams(quotesClean);
-      final hasQuote = quoteTokens.any(answerClean.contains);
+      // Quote distinctiveness is measured against the entry fields only: the
+      // quote itself is part of primaryClean, which would otherwise hide every
+      // trigram. Requiring three distinctive trigrams plus a classic marker
+      // prevents a bare "桂枝汤主之" from counting as quoting the clause.
+      final quoteTokens = _distinctiveFormulaTrigrams(
+        quotesClean,
+        nonQuotePrimaryClean,
+      );
       final hasClassicAttribution = _classicAttributionMarkers.any(
         (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
       );
-      if (!hasQuote || !hasClassicAttribution) {
+      final matched = quoteTokens.where(answerClean.contains).length;
+      final requiredMatches = quoteTokens.length >= 3 ? 3 : quoteTokens.length;
+      if (matched < requiredMatches || !hasClassicAttribution) {
         return _incompleteFormulaCode;
       }
+    }
+    return null;
+  }
+
+  /// Depth is distinct from field coverage: the answer must explain how the
+  /// supplied drugs relate, what the original dose ratio means, and which
+  /// aspects the entry does not supply. Only applies when the evidence has
+  /// the corresponding structure (multi-drug formulas, real doses).
+  static String? _formulaDepthFailure({
+    required FormulaInterpretationEvidence evidence,
+    required String answerText,
+    required List<String> unknowns,
+  }) {
+    final components = evidence.components;
+    if (components.length >= 2) {
+      final componentNames = components
+          .map((component) => _stripForFormulaMatch(component.name))
+          .where((name) => name.isNotEmpty)
+          .toSet()
+          .toList(growable: false);
+      final clauses = answerText.split(RegExp(r'[，,。；;！!？?\n]+'));
+      final hasRelationship = clauses.any((clause) {
+        final clean = _stripForFormulaMatch(clause);
+        final namedComponents = componentNames
+            .where((name) => clean.contains(name))
+            .length;
+        if (namedComponents < 2) return false;
+        return _relationMarkers.any(
+          (marker) => clean.contains(_stripForFormulaMatch(marker)),
+        );
+      });
+      if (!hasRelationship) return _shallowFormulaCode;
+
+      final componentDosages = components
+          .map((component) => component.dosage.trim())
+          .where(
+            (dosage) =>
+                dosage.isNotEmpty &&
+                !dosage.contains('MISSING') &&
+                !dosage.contains('UNKNOWN') &&
+                !_isProcessingNoteOnly(dosage),
+          )
+          .map(_stripForFormulaMatch)
+          .where((dosage) => dosage.isNotEmpty)
+          .toSet();
+      if (componentDosages.length >= 2) {
+        // The ratio wording may legitimately sit in a neighbouring clause from
+        // the doses it explains ("桂枝、芍药、生姜各三两" or "配伍上等量相
+        // 配"), so check the answer body rather than one punctuation-bounded
+        // sentence.
+        final answerClean = _stripForFormulaMatch(answerText);
+        final hasRatioMeaning = _ratioMarkers.any(
+          (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
+        );
+        if (!hasRatioMeaning) return _shallowFormulaCode;
+      }
+    }
+
+    final uncertaintyText = '$answerText\n${unknowns.join('；')}'.toUpperCase();
+    if (!_uncertaintyMarkers.any(uncertaintyText.contains)) {
+      return _shallowFormulaCode;
     }
     return null;
   }

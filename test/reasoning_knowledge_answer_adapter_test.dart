@@ -1,12 +1,15 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/formula_repository.dart';
 import 'package:nihaisha_app/models/reasoning_request.dart';
 import 'package:nihaisha_app/models/session_state_snapshot.dart';
+import 'package:nihaisha_app/services/ai_context_prompt_builder.dart';
 import 'package:nihaisha_app/services/ai_context_resolver.dart';
 import 'package:nihaisha_app/services/assistant_knowledge_context.dart';
 import 'package:nihaisha_app/services/ai_cloud_reasoning_response_adapter.dart';
+import 'package:nihaisha_app/services/formula_classic_mentions.dart';
 import 'package:nihaisha_app/services/reasoning_knowledge_answer_adapter.dart';
 
 AssistantKnowledgeSourceReference source(String id) =>
@@ -37,12 +40,13 @@ AssistantKnowledgeContextResult knowledge({
 ReasoningRequest request(
   AssistantKnowledgeContextResult context, {
   String mode = 'learning',
+  String userText = '用户原始问题',
   ReasoningAttachmentType? attachmentType,
   bool attachmentPromptGenerated = false,
 }) => ReasoningKnowledgeAnswerAdapter.createRequest(
   requestId: 'request-1',
   sessionId: 7,
-  userText: '用户原始问题',
+  userText: userText,
   mode: mode,
   sessionState: SessionStateSnapshot(
     sessionId: 7,
@@ -874,15 +878,23 @@ void main() {
           ReasoningRequest requestValue,
           String evidenceId,
           AiResolvedKnowledgeEntry entry,
+          String deepIntent,
         })
       >
-      contextualFormula(String name) async {
+      contextualFormula(
+        String name, {
+        List<Map<String, String>>? relatedClauses,
+      }) async {
         await FormulaRepository.load();
         final formula = FormulaRepository.getByName(name);
         expect(formula, isNotNull, reason: 'Missing bundled formula $name');
         final ref = AiContextResolver.buildFormulaContextRef(formula!);
-        final resolution = await AiContextResolver.resolveKnowledgeReference(
+        final clauses =
+            relatedClauses ??
+            await FormulaClassicContextService.loadForFormula(name);
+        final resolution = AiContextResolver.resolveFormula(
           ref: ref,
+          relatedClassicClauses: clauses,
         );
         expect(resolution.isResolved, isTrue);
         final entry = resolution.value!;
@@ -892,12 +904,34 @@ void main() {
               entry: entry,
               evidenceId: evidenceId,
             );
+        final deepIntent =
+            AiContextPromptBuilder.buildKnowledgeEntryInterpretationIntent(
+              entry: entry,
+            );
         return (
           context: context,
-          requestValue: request(context),
+          requestValue: request(context, userText: deepIntent),
           evidenceId: evidenceId,
           entry: entry,
+          deepIntent: deepIntent,
         );
+      }
+
+      /// Reads the real bundled 伤寒论 315 clause for the second benchmark
+      /// formula. The production resolver currently projects no clause for it
+      /// because the lecture index title is truncated; injecting the real
+      /// asset text exercises the classic-quote gate without fabricating it.
+      Future<Map<String, String>> realMahuangClassicClause() async {
+        final raw = await rootBundle.loadString(
+          'assets/shanghan/clause_287.md',
+        );
+        final firstLine = raw.split('\n').first.trim();
+        final quote = firstLine
+            .replaceFirst(RegExp(r'^#+\s*'), '')
+            .replaceFirst(RegExp(r'^[^：]+：'), '')
+            .trim();
+        expect(quote, contains('麻黄附子细辛汤主之'));
+        return <String, String>{'book': '伤寒论', 'title': '三一五', 'quote': quote};
       }
 
       ReasoningKnowledgeAnswerResult decodeSegments(
@@ -906,18 +940,31 @@ void main() {
           ReasoningRequest requestValue,
           String evidenceId,
           AiResolvedKnowledgeEntry entry,
+          String deepIntent,
         })
         fixture,
-        List<String> segments,
-      ) => ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
+        List<String> segments, {
+        String? userText,
+      }) => ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
         raw: payload(
           references: [fixture.evidenceId],
           omittedEvidenceIds: const [],
           segments: segments,
         ),
-        request: fixture.requestValue,
+        request: userText == null
+            ? fixture.requestValue
+            : request(fixture.context, userText: userText),
         knowledge: fixture.context,
       );
+
+      const guizhiDeepFirst =
+          '桂枝汤为太阳中风解表剂，主治发热、汗出、恶风、脉缓。古籍原文：太阳中风，阳浮而阴弱，阳浮者热自发，阴弱者汗自出，啬啬恶寒，淅淅恶风，翕翕发热，鼻鸣干呕，桂枝汤主之。';
+      const guizhiDeepSecond =
+          '桂枝三两壮心阳、发汗解肌，芍药三两敛阴和营，生姜三两温胃散寒，大枣十二枚补脾生津，炙甘草二两调和诸药，桂枝芍药等量相配、一散一收。水七升微火煮取三升，温服一升。酒客、吐家及脉浮紧无汗者不可与。讲稿观点：白芍助静脉回流；加减未载（UNKNOWN）。';
+      const mahuangDeepFirst =
+          '麻黄附子细辛汤为少阴病始得之、反发热、脉沉者的太少两感方。条文：少阴病，始得之，反发热，脉沉者，麻黄附子细辛汤主之。';
+      const mahuangDeepSecond =
+          '麻黄二两发汗解表，细辛二两温经散寒化饮，炮附子一枚温经助阳；麻黄细辛等量相配，附子一枚为温里主药，三药合力表里双解。水一斗先煮麻黄减二升去上沫，内诸药煮取三升，温服一升，日三服。少阴病久、阳气已衰者不可发汗。讲稿观点：三药合力；加减未载（UNKNOWN）。';
 
       test(
         'labels lecture commentary separately and appends a coverage checklist',
@@ -939,6 +986,35 @@ void main() {
           expect(modelContext, contains('古籍原文摘录（经典原文）'));
           expect(modelContext, contains('【本轮必达要点】'));
           expect(modelContext, contains('讲稿/条目解说'));
+          expect(modelContext, contains('剂量比例意义'));
+          expect(modelContext, contains('AI归纳'));
+          expect(modelContext, contains('现代解释'));
+          expect(modelContext, contains('古籍原文'));
+          expect(modelContext, contains('加减'));
+          expect(modelContext, contains('UNKNOWN/MISSING'));
+          expect(fixture.deepIntent, contains('深入解读'));
+          expect(modelContext.length, lessThanOrEqualTo(900));
+        },
+      );
+
+      test(
+        'keeps 麻黄附子细辛汤 benchmark on real data without inventing a clause',
+        () async {
+          final fixture = await contextualFormula('麻黄附子细辛汤');
+          final modelContext = fixture.context.modelContextText;
+          expect(modelContext, contains('麻黄附子细辛汤'));
+          expect(
+            fixture.context.formulaInterpretation!.components.map(
+              (component) => component.name,
+            ),
+            containsAll(['麻黄', '细辛', '炮附子']),
+          );
+          expect(modelContext, contains('原载用量：一枚'));
+          expect(modelContext, contains('少阴病，始得之，反发热，脉沉者'));
+          if (fixture.context.formulaInterpretation!.classicQuotes.isEmpty) {
+            expect(modelContext, contains('本条未附古籍原文'));
+            expect(modelContext, contains('不得补造原文或出处'));
+          }
           expect(modelContext.length, lessThanOrEqualTo(900));
         },
       );
@@ -1002,13 +1078,27 @@ void main() {
         },
       );
 
+      test('rejects a field-complete but shallow answer as shallow', () async {
+        final fixture = await contextualFormula('桂枝汤');
+        final shallow = decodeSegments(fixture, [
+          '桂枝汤主治太阳中风：发热、汗出、恶风、脉缓。古籍原文：阳浮而阴弱。桂枝三两壮心阳、发汗解肌，芍药三两敛阴和营，生姜三两温胃散寒，大枣十二枚补脾生津，炙甘草二两调和诸药。水七升煮取三升，酒客不可与。',
+        ]);
+        expect(shallow.isUsable, isFalse);
+        // Structure coverage passed; only depth failed, so schema-valid
+        // field listing is no longer mistaken for a qualified explanation.
+        expect(
+          shallow.failureCode,
+          'REASONING_RESPONSE_FORMULA_INTERPRETATION_SHALLOW',
+        );
+      });
+
       test(
-        'accepts evidence-grounded deep interpretation for both r16 formulas',
+        'accepts deep evidence-grounded interpretation for both r16 formulas',
         () async {
           final guizhi = await contextualFormula('桂枝汤');
           final guizhiResult = decodeSegments(guizhi, [
-            '桂枝汤为太阳中风解表剂，主治发热、汗出、恶风、脉缓。古籍原文：太阳中风，阳浮而阴弱，阳浮者热自发，阴弱者汗自出，啬啬恶寒，淅淅恶风，翕翕发热，鼻鸣干呕，桂枝汤主之。',
-            '桂枝三两壮心阳、发汗解肌，芍药三两敛阴和营，生姜三两温胃散寒，大枣十二枚补脾生津，炙甘草二两调和诸药。水七升微火煮取三升，温服一升，啜热稀粥并温覆取微汗。脉浮紧、发热汗不出者及酒客、吐家不可与。讲稿观点认为白芍助静脉回流、生姜刺激肠胃。',
+            guizhiDeepFirst,
+            guizhiDeepSecond,
           ]);
           expect(
             guizhiResult.isUsable,
@@ -1017,11 +1107,13 @@ void main() {
           );
           expect(guizhiResult.sourceIds, ['formula:guizhi_tang']);
           expect(guizhiResult.answerText, contains('水七升'));
+          expect(guizhiResult.answerText, contains('等量相配'));
+          expect(guizhiResult.answerText, contains('UNKNOWN'));
 
           final mahuang = await contextualFormula('麻黄附子细辛汤');
           final mahuangResult = decodeSegments(mahuang, [
-            '麻黄附子细辛汤为少阴病始得之、反发热、脉沉者的太少两感方。条文：少阴病，始得之，反发热，脉沉者，麻黄附子细辛汤主之。',
-            '麻黄二两发汗解表，炮附子一枚温经助阳，细辛二两温经散寒化饮；讲稿观点认为三药合力、表里双解。水一斗先煮麻黄减二升去上沫，内诸药煮取三升，温服一升，日三服。少阴病久、阳气已衰者不可发汗。',
+            mahuangDeepFirst,
+            mahuangDeepSecond,
           ]);
           expect(
             mahuangResult.isUsable,
@@ -1033,10 +1125,71 @@ void main() {
         },
       );
 
+      test(
+        'requires a real classic quote when the resolver supplies one',
+        () async {
+          final clause = await realMahuangClassicClause();
+          final fixture = await contextualFormula(
+            '麻黄附子细辛汤',
+            relatedClauses: [clause],
+          );
+          expect(
+            fixture.context.formulaInterpretation!.classicQuotes,
+            isNotEmpty,
+          );
+          expect(fixture.context.modelContextText, contains('古籍原文摘录（经典原文）'));
+          expect(fixture.context.modelContextText, contains(clause['quote']!));
+
+          final withQuote = decodeSegments(fixture, [
+            mahuangDeepFirst,
+            mahuangDeepSecond,
+          ]);
+          expect(withQuote.isUsable, isTrue, reason: withQuote.failureCode);
+
+          final withoutQuote = decodeSegments(fixture, [
+            '麻黄附子细辛汤为少阴病始得之、反发热、脉沉者的太少两感方。',
+            mahuangDeepSecond,
+          ]);
+          expect(withoutQuote.isUsable, isFalse);
+          expect(
+            withoutQuote.failureCode,
+            'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
+          );
+        },
+      );
+
+      test(
+        'applies only evidence grounding to narrow follow-up questions',
+        () async {
+          final fixture = await contextualFormula('桂枝汤');
+          final followUp = decodeSegments(fixture, [
+            '脉浮紧、发热、汗不出者不可与；酒客不可与；吐家不可与。',
+          ], userText: '桂枝汤的禁忌是什么？');
+          expect(followUp.isUsable, isTrue, reason: followUp.failureCode);
+
+          final narrowDeepWording = decodeSegments(fixture, [
+            '脉浮紧、发热、汗不出者不可与；酒客不可与；吐家不可与。',
+          ], userText: '请深入解读一下桂枝汤的禁忌。');
+          expect(
+            narrowDeepWording.isUsable,
+            isTrue,
+            reason: narrowDeepWording.failureCode,
+          );
+
+          final fabricatedFollowUp = decodeSegments(fixture, [
+            '桂枝9克即可，温服。',
+          ], userText: '桂枝汤的禁忌是什么？');
+          expect(fabricatedFollowUp.isUsable, isFalse);
+          expect(
+            fabricatedFollowUp.failureCode,
+            'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+          );
+        },
+      );
+
       test('rejects fabricated dosage, modern-unit conversion and out-of-evidence formulas', () async {
         final fixture = await contextualFormula('桂枝汤');
-        final baseFirst =
-            '桂枝汤为太阳中风解表剂，主治发热、汗出、恶风、脉缓。古籍原文：太阳中风，阳浮而阴弱，阳浮者热自发，阴弱者汗自出，啬啬恶寒，淅淅恶风，翕翕发热，鼻鸣干呕，桂枝汤主之。';
+        final baseFirst = guizhiDeepFirst;
         const baseSecond =
             '芍药三两敛阴和营，生姜三两温胃散寒，大枣十二枚补脾生津，炙甘草二两调和诸药。水七升微火煮取三升，温服一升，啜热稀粥并温覆取微汗。脉浮紧、发热汗不出者及酒客、吐家不可与。';
 
@@ -1072,7 +1225,7 @@ void main() {
       });
 
       test(
-        'rejects lecture viewpoint attributed to a classic original',
+        'rejects lecture and modern wording attributed to a classic original',
         () async {
           final fixture = await contextualFormula('桂枝汤');
           final misattributed = decodeSegments(fixture, [
@@ -1084,22 +1237,31 @@ void main() {
             misattributed.failureCode,
             'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
           );
+
+          final analyticAttributedToClassic = decodeSegments(fixture, [
+            '桂枝汤为太阳中风解表剂，主治发热、汗出、恶风、脉缓。古籍原文：太阳中风，阳浮而阴弱；古籍原文以桂枝为君药。',
+            guizhiDeepSecond,
+          ]);
+          expect(analyticAttributedToClassic.isUsable, isFalse);
+          expect(
+            analyticAttributedToClassic.failureCode,
+            'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+          );
         },
       );
 
       test('classifies formula quality failures as schema failures', () {
-        expect(
-          ReasoningKnowledgeAnswerAdapter.failureCategory(
-            'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
-          ),
-          ReasoningFailureCategory.schema,
-        );
-        expect(
-          ReasoningKnowledgeAnswerAdapter.failureCategory(
-            'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
-          ),
-          ReasoningFailureCategory.schema,
-        );
+        for (final code in const [
+          'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
+          'REASONING_RESPONSE_FORMULA_INTERPRETATION_SHALLOW',
+          'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+        ]) {
+          expect(
+            ReasoningKnowledgeAnswerAdapter.failureCategory(code),
+            ReasoningFailureCategory.schema,
+            reason: code,
+          );
+        }
       });
     });
   });
