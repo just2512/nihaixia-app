@@ -887,3 +887,47 @@ PR #193 仅新增本文件；本节落到当前 master 2a9929fa 后，分支必�
 
 - 已同步 6（#10 #25 #26 #31 #33 #34）、已存在 6（#1 #2 #6 #7 #20 #32）、BLOCKED 3（#9 #16 #27，均已有切片；#27 本轮 +6 条讲稿卡）、REJECT 19（#3–#5、#8、#11–#15、#17–#19、#21–#24、#28–#30），合计 34。
 - 集成注意（许可登记由集成 Worker 处理）：新增 `assets/shanghan/clause_{119,120,121,122,123,326}_upstream.md`；修改 `lib/data/classic_lecture_data.dart`、`assets/guji/classic_index.json.gz`、`test/classic_lecture_assets_test.dart`、`test/classic_search_test.dart`、`test/fixtures/ai_retrieval_golden_metadata.json`、`docs/upstream-sync-ledger.md`。未改共享文件；未 push/merge/adb。
+
+
+## 28. 2026-12-31 r20 上游 34 commits 继续同步（Worker F）
+
+### 28.1 范围与基线
+
+- upstream `master` 仍为 `7d9cb8989e7ca3ef073ac4dfaebdf6ab3a8096e5`；`compare c0f14e77...7d9cb898` = ahead 34 / behind 0（本轮 `gh api` 复核未变化；未扩大到 upstream `main` 后续提交）。
+- fork 基线 `b21d74c41a50fe625909d0488140106a320bdfc6`；分支 `work/r20-F-upstream`（未 push）。
+- r19 后状态：已同步 6 / 已存在 6 / BLOCKED 3（#9 #16 #27）/ REJECT 19；本轮从原始上游 diff 继续寻找可安全移植的产品数据切片，重点复核对 #9 金匮/伤寒讲稿、#16 剩余、#27 桂枝系 3 卡。
+
+### 28.2 本轮切片：#9 `688d6b30` 方剂库离散同步（commit `dd7f71b3`）
+
+来源：上游 `688d6b30`（父 `1ac79321`）对 `assets/data/formulas.json` 的离散改动。fork 现有 327 首 = 上游父提交 317 首 + 10 首 fork 自有写法变体（乌头煎/新加汤/栀子厚朴枳实汤/猪膏髪煎/甘姜苓术汤/肾著汤/苓甘五味姜辛夏杏*3/蜜煎导方）；目标条目在 fork 与上游父提交逐字节一致（`干姜附子汤`/`栀子豉汤` 已被 r18 提前修正，保留 fork 版本，不回退为上游 final 的旧 `explanation`/`keywords`）。
+
+| 处置 | 条目 |
+|---|---|
+| 新增 1 首（fork 原本无） | `桂苓甘草龙骨牡蛎汤`（`guiling_gancao_longgu_muli_tang`，讲稿一三二条，桂枝/甘草/牡蛎/龙骨/茯苓四两；与宋本118 四味 `桂枝甘草龙骨牡蛎汤` 区分） |
+| 按上游 final 更新 10 首（fork 原值 == 上游父提交） | `厚朴生姜半夏甘草人参汤`、`四逆汤`、`栀子干姜豉汤`、`枳实栀子豉汤`、`麻黄连轺赤小豆汤`、`栀子干姜汤`、`桂枝去芍药加麻黄细辛附子汤`、`桂枝甘草龙骨牡蛎汤`、`橘枳姜汤`、`诃梨勒散`：补别名、倪师讲解/用量、煎服法与关键词 |
+| 不采纳（避免覆盖 fork 数据/计数） | 上游 4 组重复条目合并删除（`厚朴人参汤`、`栀子枳实汤`、`甘草干姜附子汤`、`橘枳生姜汤`）：fork 保留独立条目，总条目 327 → **328**；不引入上游 `formula_index.json`（fork 无此索引）、`herbs.json` 整库改写、`cases_table.md` 简体化 |
+
+数据核验：JSON round-trip 与 fork 格式逐字节一致（CRLF、2 空格缩进、无尾换行），仅上述 10 条对象替换 + 追加 1 条 + `total: 327 → 328`；方名无重复；`formulas.json` 的 git blob（LF）sha256 = `2446c564e12b28208ce7fd4d39f8407c7f47ae86ed47a1e561546f8a310ae248`，已写入 `test/fixtures/ai_retrieval_golden_metadata.json`；`classicIndex.sha256` 与 golden 四条派生查询/候选/上下文保持不变（golden 测试通过，仅 `formulaData.sha256` 变化）。
+
+新增回归：`test/formula_upstream_r20_slice_test.dart`（6 用例：新方 5 味含茯苓与宋本118 四味区分、6 组别名、栀子干姜汤两味 vs 栀子干姜豉汤三味、其余 5 首讲解/关键词、总数 328 与无重名）。
+
+### 28.3 #9 / #16 / #27 剩余项复核（原始 diff 证据，本轮结论：无可继续安全落地的切片）
+
+- **#9 `688d6b30` 金匮讲稿补齐**：上游 #9 对 52 张金匮卡做了纯追加（多为给「问曰」/原文卡补 `> 原文` 与 `倪海厦解读`，如 `clause_002/015/017/115/195/429/440`）。逐项核对 fork 结构发现：fork 有意把「问曰（素句）卡」与「师曰/答卡」拆成相邻两卡（如 `clause_015` 仅 1 行问句、`clause_016` 已含完整同源讲稿；`086/087`、`346/347` 同）；把上游追加内容写入问句卡会在索引中重复同一讲稿（`油灯将灭`、`孙运璇`、`反关脉是例外的`、`冲阳穴位的脉` 等原句已在相邻 fork 卡中存在）。`clause_090/385` 两张 fork 已自行改写、与上游父提交不一致（不覆盖）。`clause_002/006` 由 `test/jingui_verse_quote_slice_test.dart` 明确断言保持 1 行。故不移植。
+- **#9 `688d6b30` 伤寒讲稿补齐**：`clause_081`（芍药甘草附子汤方）讲稿已在 fork `clause_078` 完整存在；`clause_093` 总有 fork 自有讲稿；`clause_346/348/350/352/354/362` 为一行的宋本/1955 素句卡，讲稿分别在相邻 `clause_347/349/351/353/355/363`；`clause_376` 六经总结讲稿已在 `appendix_001_六经辨证总结.md`。均属 fork 拆分结构，追加会重复内容。上游 #9 新增的 3 张伤寒卡（`桂苓甘草龙骨牡蛎汤`、`栀子干姜汤`、`桂枝甘草龙骨牡蛎汤`）若进入索引，前两张正文分别含「桂枝」「伤寒论」、第三张标题含「桂枝」，会改动 golden `桂枝`/`伤寒论` 的 total/前 40 命中，不移植；其方剂数据已通过本轮公式库切片补齐。
+- **#9 `688d6b30` 医案/药材**：`cases_table.md` 繁体/占位行改动与 fork `parseMedicalCaseTable` 保留全部 1256 行、不按方剂缺失过滤（`test/medical_case_data_integrity_test.dart`）冲突；`herbs.json` 整库刷新与 fork 465 味、`herb_index.json` 格式重排与 fork 索引结构不兼容；`herb_repository.dart` 34 条新键中 29 条已 r15 同步、4 条 `石菖蒲/菖蒲/昌蒲/九节菖蒲` 因 fork 无「石菖蒲」药库条目跳过。
+- **#16 `a0380f2a`**：金匮仍为 331/362（余 31 张 `问曰` 单标题拆分卡，`clause_002/006` 有 1 行断言）；伤寒 157 张系上游宋本编号机械插入，与 fork 同号卡错位（r18/r19 已列 `clause_008/088/096` 证据），维持不移植。
+- **#27 `ffff7ba4`**：宋本20/23/117 三张桂枝系讲稿卡标题均含「桂枝」，加入主索引会使「桂枝」标题命中 37→40、挤掉前 40 中 3 条正文命中并改变 total，违反检索金样契约，维持 BLOCKED；`traditional_display.dart`/OpenCC 全量字典仍不采用（fork 用自研 `chinese_convert.dart`；`matchAssets` 列表全文搜索 r17 已同步）。
+
+### 28.4 测试证据（WSL `/home/actions/r20-f20`，分支树 `dd7f71b3`）
+
+- `flutter test --no-pub test/formula_upstream_r20_slice_test.dart test/data/formula_repository_test.dart test/ai_retrieval_golden_snapshot_test.dart` → **37 passed**（exit 0；golden 仅 `formulaData.sha256` 变化，检索命中/候选/上下文不变）。
+- `flutter test --no-pub test/formula_contextual_entry_test.dart test/formula_deep_analysis_prompt_test.dart test/formula_diagnosis_mapping_test.dart test/formula_intro_test.dart test/formula_rich_text_bold_test.dart test/medical_case_formula_alias_extract_test.dart test/medical_case_data_integrity_test.dart test/medical_case_filter_bar_test.dart test/medical_case_evidence_pipeline_test.dart test/classic_evidence_pipeline_test.dart` → **32 passed**（exit 0）。
+- `flutter test --no-pub test/assistant_knowledge_context_test.dart test/ai_context_prompt_builder_test.dart test/context_resolution_gateway_test.dart test/assistant_provenance_integration_test.dart` → **71 passed**（exit 0）。
+- `flutter analyze --no-pub test/formula_upstream_r20_slice_test.dart` → **No issues found!**
+- 未跑：全量 `flutter test`（时间盒；已覆盖改动面）、真机/adb（按约束禁止）、Kotlin JVM（无 Android 改动）。
+
+### 28.5 34 项最终状态（r20 后）
+
+- 已同步 6（#10 #25 #26 #31 #33 #34）、已存在 6（#1 #2 #6 #7 #20 #32）、BLOCKED 3（#9 #16 #27，均已有切片；#9 本轮 +方剂库离散同步）、REJECT 19（#3–#5、#8、#11–#15、#17–#19、#21–#24、#28–#30），合计 34。
+- 集成注意（许可登记由集成 Worker 处理）：新增 `test/formula_upstream_r20_slice_test.dart`；修改 `assets/data/formulas.json`、`test/fixtures/ai_retrieval_golden_metadata.json`（`formulaData.sha256`）、`docs/upstream-sync-ledger.md`。未改共享文件；未 push/merge/adb。
