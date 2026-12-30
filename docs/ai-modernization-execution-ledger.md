@@ -6701,3 +6701,8 @@ All five §15 gates must be SUCCESS on the exact final PR HEAD. After merge, ver
 - **Worker F** `da2af7dd`…`37786dcc`（38 文件 +528/−47）：上游 34 项中新同步 #25（抵当丸见于经典）、#31（书名号拆词）、#26（15 张伤寒卡夹注→引用块）、#16 追加 8 张金匮引用块、#27 代码切片（傷/條字表、经典库列表全文搜索）；34 项最终：已同步 6 / 已存在 6 / BLOCKED 3（均有切片）/ REJECT 19。
 - 集成：merge `d3a8df94`(B) → `c1a32a07`(A) → `32c44d0a`(D) → `11f9e5c2`(E) → `e4022339`(F) → `0e2185df`(C) → `9c239f9f`(test fix) → `23d8193a`(license 登记 28 路径，1616 changed paths) → 本 ledger 提交。集成门禁 @23d8193a：flutter test **+3231 ~15 全过**；analyze 0 error / 0 warning（509 info）；JVM BUILD SUCCESSFUL；color audit PASS；fork license PASS（1616）。
 - 设备：02:20 起设备锁屏（6 位 PIN）无法自动解锁；07:10 adb 无设备 → r17 真机验收（A 克隆 A/B、B 解读质量、C 中文输入、E 真机布局、E 导入回归、C 索引强停）全部 **MISSING**，仅代码/单测/WSL 门禁为 PASS。
+## 275. 2026-12-30 r17 追加：Worker E 修订合入（弹层/键盘/横屏）+ 集成修复
+- Worker E 被恢复后 amend：`4f53f0b9`（9 文件 +971/−142；新增 yuxiaji/dream 记录弹层 SafeArea+SingleChildScrollView、saved_charts 排盘方式弹层可滚动、minggua 八字详批卡头部 Expanded/Flexible；布局矩阵扩至 179 场景）。
+- 集成合入 `c2e99dbb`（唯一冲突 test/r17_layout_matrix_test.dart add/add，取 E 版后再次移除 legacy ChatScreen 4 场景 → 171）；`c36c9139` 修复 E 引入的硬编码 `Colors.grey`（yuxiaji_omen_screen.dart:337 → `Theme.of(ctx).colorScheme.onSurfaceVariant`，color audit 恢复 PASS）。
+- 最终门禁 @`c36c9139`：flutter test **+3235 ~15 全部通过**；analyze 0 error / 0 warning（509 info）；license PASS（1616）；color audit PASS；JVM 沿用 @`9c239f9f`（Kotlin 未再变）BUILD SUCCESSFUL。
+- 最终集成 SHA 见本条提交（`c36c9139` 之后仅本 ledger 提交）。
