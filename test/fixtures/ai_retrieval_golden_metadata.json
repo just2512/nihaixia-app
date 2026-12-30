@@ -14,7 +14,7 @@
   "sourceManifest": {
     "classicIndex": {
       "asset": "assets/guji/classic_index.json.gz",
-      "sha256": "1956cf2fd009331e496cda39199be843cfd112fcd8a9eceda497189c7ad0d737",
+      "sha256": "a91eb5e05626b98d824e1bb78b551199d7a73953ea0ba151dd56fe1e1e3b55a7",
       "entryLocator": "App-local asset or chapter locator plus stable sourceId"
     },
     "formulaData": {

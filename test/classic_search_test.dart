@@ -87,6 +87,29 @@ void main() {
     expect(r.hits.first.snippet.isNotEmpty, isTrue);
   });
 
+  test('上游 #27 补录的宋本条文可检索且可反查独立资产', () async {
+    const expected = {
+      '加温针，必惊': 'assets/shanghan/clause_119_upstream.md',
+      '关上脉细数': 'assets/shanghan/clause_120_upstream.md',
+      '吐之内烦': 'assets/shanghan/clause_121_upstream.md',
+      '消谷引食': 'assets/shanghan/clause_122_upstream.md',
+      '心下温温欲吐': 'assets/shanghan/clause_123_upstream.md',
+      '气上撞心': 'assets/shanghan/clause_326_upstream.md',
+    };
+    for (final entry in expected.entries) {
+      final result = await ClassicSearchService.search(entry.key);
+      final hit = result.hits.firstWhere(
+        (item) => item.asset == entry.value,
+        orElse: () => fail('搜「${entry.key}」应命中 ${entry.value}'),
+      );
+      expect(hit.source, 'shanghan');
+      expect(hit.title.isNotEmpty, isTrue);
+      final resolved = await ClassicSearchService.findBySourceId(hit.sourceId);
+      expect(resolved, isNotNull);
+      expect(resolved!.asset, entry.value);
+    }
+  });
+
   test('展示条数封顶 40，但总数照实统计', () async {
     final r = await ClassicSearchService.search('太阳');
     expect(r.hits.length, lessThanOrEqualTo(ClassicSearchService.maxHits));
