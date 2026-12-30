@@ -12,6 +12,7 @@ import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
 import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
 import 'package:nihaisha_app/services/ai_embedding_index_build_service.dart';
+import 'package:nihaisha_app/services/ai_model_gateway.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
 import 'package:nihaisha_app/services/ai_vector_index_store.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -723,6 +724,90 @@ void main() {
       AiEmbeddingIndexGenerationStatus.failed,
     );
     expect(await store.loadActiveSnapshot(), isNull);
+  });
+
+  test(
+      'keeps the committed prefix resumable when a reasoning turn interrupts a Local build',
+      () async {
+    final localModel = _localResolved(maxBatchItems: 1);
+    final tokenCounter = _FixedTokenCounter(
+      tokenizerId: localModel.modelConfig!.tokenizerId!,
+      tokenizerRevision: localModel.modelConfig!.tokenizerRevision!,
+    );
+    final sources = [_source(sourceId: 'source-a')];
+    var interruptedCalls = 0;
+    var releaseCalls = 0;
+    final interruptedBuilder = AiEmbeddingIndexBuildService(
+      store: store,
+      resolveEmbeddingModel: () async => localModel,
+      releaseLocalRuntime: () async {
+        releaseCalls++;
+      },
+      embedLocalBatch: ({required request}) async {
+        interruptedCalls++;
+        if (interruptedCalls == 2) {
+          throw const AiModelGatewayException(
+            AiLocalEmbeddingGatewayAdapter.reasoningTurnPendingCode,
+          );
+        }
+        return _localResponse(request, resolved: localModel);
+      },
+      tokenCounter: tokenCounter,
+      chunker: AiEmbeddingChunker(maxCodeUnits: 4),
+      commitGroupSize: 1,
+    );
+
+    await expectLater(
+      interruptedBuilder.build(
+        generationId: 'generation-interrupted',
+        sources: sources,
+      ),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          AiLocalEmbeddingGatewayAdapter.reasoningTurnPendingCode,
+        ),
+      ),
+    );
+    expect(interruptedCalls, 2);
+    expect(releaseCalls, 1);
+    expect(
+      (await store.getGeneration('generation-interrupted'))!.status,
+      AiEmbeddingIndexGenerationStatus.building,
+    );
+    expect(await store.countVectors('generation-interrupted'), 1);
+    expect(await store.loadActiveSnapshot(), isNull);
+
+    final resumedInputs = <String>[];
+    final resumedBuilder = AiEmbeddingIndexBuildService(
+      store: store,
+      resolveEmbeddingModel: () async => localModel,
+      releaseLocalRuntime: () async {
+        releaseCalls++;
+      },
+      embedLocalBatch: ({required request}) async {
+        resumedInputs.addAll(request.inputs.map((input) => input.text));
+        return _localResponse(request, resolved: localModel);
+      },
+      tokenCounter: tokenCounter,
+      chunker: AiEmbeddingChunker(maxCodeUnits: 4),
+      commitGroupSize: 1,
+    );
+
+    final result = await resumedBuilder.build(
+      generationId: 'generation-interrupted',
+      sources: sources,
+    );
+
+    expect(resumedInputs, hasLength(1));
+    expect(result.batchCount, 2);
+    expect(result.generation.generationId, 'generation-interrupted');
+    expect(result.generation.status, AiEmbeddingIndexGenerationStatus.active);
+    expect(await store.countVectors('generation-interrupted'), 2);
+    final snapshot = await store.loadActiveSnapshot();
+    expect(snapshot?.vectors, hasLength(2));
+    expect(releaseCalls, 2);
   });
 
   test('builds and activates Local Embedding generations through the existing index store', () async {

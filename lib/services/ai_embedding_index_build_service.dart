@@ -760,24 +760,35 @@ class AiEmbeddingIndexBuildService {
         chunkCount: chunks.length,
         batchCount: batchCount,
       );
-    } on Object {
+    } on Object catch (error) {
       report(
         AiEmbeddingIndexBuildPhase.failed,
         completedBatches: batchCount,
         chunkCount: chunks.length,
         totalBatches: totalBatches,
       );
+      // The fixed Local Embedding runtime is exclusive with E4B. A user's
+      // answer turn that starts while this background build is between batches
+      // makes Native reject the next batch until that reasoning turn is
+      // finalized; the shared serial queue then fails this batch with the
+      // transient pending-turn guard. Leave the staged generation BUILDING so
+      // its durable prefix stays resumable on the next natural user turn
+      // instead of being discarded and re-embedded from zero.
+      final interruptedByPendingTurn =
+          AiLocalEmbeddingGatewayAdapter.isReasoningTurnPendingError(error);
       // A failed staged generation is isolated from the prior ACTIVE one.
       // Preserve the original failure if cleanup itself cannot complete.
-      try {
-        final staged = await _store.getGeneration(generationId);
-        if (staged != null &&
-            (staged.status == AiEmbeddingIndexGenerationStatus.building ||
-                staged.status == AiEmbeddingIndexGenerationStatus.validating)) {
-          await _store.markFailed(generationId);
+      if (!interruptedByPendingTurn) {
+        try {
+          final staged = await _store.getGeneration(generationId);
+          if (staged != null &&
+              (staged.status == AiEmbeddingIndexGenerationStatus.building ||
+                  staged.status == AiEmbeddingIndexGenerationStatus.validating)) {
+            await _store.markFailed(generationId);
+          }
+        } on Object {
+          // The generation remains non-ACTIVE; recovery can inspect it later.
         }
-      } on Object {
-        // The generation remains non-ACTIVE; recovery can inspect it later.
       }
       rethrow;
     } finally {
