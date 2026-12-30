@@ -222,6 +222,75 @@ void main() {
     );
   });
 
+  test('通用动作词缺少工具目标不误触发，梅花复合词不误判为梅花易数', () {
+    for (final query in const ['看看', '算一下', '帮我看看', '帮我算一下', '算一下这个']) {
+      for (final mode in const [
+        AssistantMode.automatic,
+        AssistantMode.tools,
+        AssistantMode.metaphysics,
+        AssistantMode.consultation,
+      ]) {
+        expect(
+          AssistantToolRouter.match(query, mode),
+          isNull,
+          reason: '$mode/$query',
+        );
+      }
+    }
+    expect(
+      AssistantToolRouter.match('看看梅花针', AssistantMode.automatic),
+      isNull,
+      reason: '梅花针不是梅花易数起卦请求',
+    );
+    expect(
+      AssistantToolRouter.match('帮我看看梅花易数', AssistantMode.metaphysics)?.id,
+      'meihua',
+    );
+  });
+
+  test('询问如何打开工具不当作导航或工具执行，短别名在自动模式通配匹配', () {
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '怎么打开五运六气',
+        AssistantMode.automatic,
+      ),
+      isEmpty,
+    );
+    expect(
+      AssistantToolRouter.isExplicitNavigationTo(
+        AssistantToolRouter.yunqi,
+        '如何进入八字排盘页面',
+      ),
+      isFalse,
+    );
+    expect(
+      AssistantToolRouter.match('怎么打开五运六气', AssistantMode.automatic),
+      isNull,
+    );
+    expect(
+      AssistantToolRouter.match('五运六气怎么打开', AssistantMode.automatic),
+      isNull,
+    );
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '五运六气在哪里打开',
+        AssistantMode.automatic,
+      ),
+      isEmpty,
+    );
+    expect(
+      AssistantToolRouter.matchAliases('八字', AssistantMode.automatic)
+          .map((tool) => tool.id),
+      ['bazi'],
+      reason: '问诊等模式待选短答可用 automatic 作为不限模式查询',
+    );
+    expect(
+      AssistantToolRouter.matchAliases('八字', AssistantMode.learning),
+      isEmpty,
+      reason: '非待选状态下学习模式仍不按别名启动排盘',
+    );
+  });
+
   test('玄学角色名称和子午流注工具回传配置一致', () {
     expect(AssistantMode.metaphysics.label, '玄学大师');
     final tool = AssistantToolRouter.match(

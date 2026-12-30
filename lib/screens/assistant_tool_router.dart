@@ -647,7 +647,7 @@ class AssistantToolRouter {
     description: '使用 App 本地黄历引擎计算指定日期；也可打开页面复核。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['黄历', '每日宜忌', '今日宜忌'],
-    actionWords: ['查询', '查一下', '查看', '看一下', '看看', '打开', '今天'],
+    actionWords: ['查询', '查一下', '查看', '看一下', '看看', '算一下', '帮我算', '推算', '帮我推算', '打开', '今天'],
     parameters: [
       AssistantToolParameter(
         key: 'date',
@@ -775,7 +775,7 @@ class AssistantToolRouter {
     description: '在当前对话收集明确的公历出生日期、当地钟表时间、性别和可唯一识别的出生地点，复用 App 原有八字与关煞规则；仅供民俗文化参考，非医学结论。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['小儿关煞', '关煞', '小孩关煞'],
-    actionWords: ['查询', '查看', '测算', '排算', '打开', '帮我算'],
+    actionWords: ['查询', '查看', '看一下', '看看', '测算', '排算', '算一下', '帮我算', '帮我查', '打开'],
     builder: _buildGuansha,
     parameters: [
       AssistantToolParameter(
@@ -826,7 +826,7 @@ class AssistantToolRouter {
     description: '在当前对话中收集明确的公历出生日期和当地钟表时间，复用 App 原有八字与称骨计算；仅供传统民俗文化参考。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['称骨', '袁天罡', '称骨算命'],
-    actionWords: ['计算', '测算', '查询', '打开', '帮我', '算一下'],
+    actionWords: ['计算', '测算', '查询', '查一下', '看一下', '看看', '打开', '帮我', '帮我算', '算一下', '帮我查'],
     builder: _buildChenggu,
     parameters: [
       AssistantToolParameter(
@@ -852,7 +852,7 @@ class AssistantToolRouter {
     description: '在当前对话中收集明确的公历出生日期、当地钟表时间和查询体系，复用 App 原有八字设置及本地受生债数据表；仅作道教文献与民俗文化参考，不构成现实债务、宗教或财务建议。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['受生债', '禄库受生经', '五斗金章'],
-    actionWords: ['查询', '计算', '测算', '帮我查', '算一下', '打开'],
+    actionWords: ['查询', '计算', '测算', '帮我查', '算一下', '帮我算', '帮我推算', '看一下', '看看', '打开'],
     builder: _buildShoushengDebt,
     parameters: [
       AssistantToolParameter(
@@ -887,7 +887,7 @@ class AssistantToolRouter {
     description: '在当前对话中收集明确的公历出生日期和当地钟表时间，复用 App 原有农历月份换算与本地四季歌数据；仅作民俗文化参考。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['黄帝四季歌', '轩辕黄帝四季歌', '四季歌'],
-    actionWords: ['查询', '查看', '测算', '打开'],
+    actionWords: ['查询', '查一下', '查看', '看一下', '看看', '测算', '算一下', '帮我算', '帮我查', '打开'],
     builder: _buildHuangdiSiji,
     parameters: [
       AssistantToolParameter(
@@ -1014,6 +1014,44 @@ class AssistantToolRouter {
     '开穴工具': ['ziwu_liuzhu'],
   };
 
+  static final RegExp _navigationQuestionPattern = RegExp(
+    r'(?:(?:怎么|如何|怎样|为什么|为啥|哪里|在哪)'
+    r'[^，。；,.;!?！？\n]{0,10}(?:打开|进入|跳转到|跳到|去到|切换到)|'
+    r'(?:打开|进入|跳转到|跳到|去到|切换到)'
+    r'[^，。；,.;!?！？\n]{0,12}(?:怎么|如何|怎样|在哪|哪里))',
+  );
+
+  static bool _isNavigationQuestion(String normalized) =>
+      _navigationQuestionPattern.hasMatch(normalized);
+
+  static bool _toolModeAllows(
+    AssistantToolDefinition tool,
+    AssistantMode mode,
+  ) =>
+      mode == AssistantMode.automatic || tool.modes.contains(mode);
+
+  /// "梅花" alone also names unrelated compounds such as 梅花针/梅花灸.
+  /// Treat the bare short alias as the Meihua tool only when no such compound
+  /// is present or when the full tool alias is written.
+  static bool _aliasMatches(
+    AssistantToolDefinition tool,
+    String alias,
+    String query,
+  ) {
+    if (!query.contains(alias)) return false;
+    if (tool.id == 'meihua' && alias == '梅花') {
+      if (query.contains('梅花易数')) return true;
+      return !RegExp(r'梅花(?:针|灸|桩|拳|鹿|香|树)').hasMatch(query);
+    }
+    return true;
+  }
+
+  static bool _matchesAnyAlias(
+    AssistantToolDefinition tool,
+    String query,
+  ) =>
+      tool.aliases.any((alias) => _aliasMatches(tool, alias, query));
+
   static bool _isExplicitNavigationPhrase(
     String escapedName,
     String normalized,
@@ -1026,17 +1064,24 @@ class AssistantToolRouter {
   /// True when [query] contains an explicit navigation verb immediately before
   /// this tool's title or one of its aliases. Used by deterministic routing and
   /// by the screen's Page Tool handoff so "打开五运六气" never waits for the
-  /// model to produce an explanation first.
+  /// model to produce an explanation first. Questions such as "怎么打开…" ask
+  /// for instructions rather than navigation and are not treated as explicit.
   static bool isExplicitNavigationTo(
     AssistantToolDefinition tool,
     String query,
   ) {
     final normalized = query.trim();
-    if (normalized.isEmpty) return false;
+    if (normalized.isEmpty || _isNavigationQuestion(normalized)) {
+      return false;
+    }
     final names = <String>{
       tool.title,
       ...tool.aliases,
-    }.where((name) => name.trim().isNotEmpty).map(RegExp.escape).join('|');
+    }
+        .where((name) => name.trim().isNotEmpty)
+        .where((name) => _aliasMatches(tool, name, normalized))
+        .map(RegExp.escape)
+        .join('|');
     if (names.isEmpty) return false;
     return _isExplicitNavigationPhrase(names, normalized);
   }
@@ -1048,12 +1093,12 @@ class AssistantToolRouter {
     AssistantMode mode,
   ) {
     final normalized = query.trim();
-    if (normalized.isEmpty) return const [];
+    if (normalized.isEmpty || _isNavigationQuestion(normalized)) {
+      return const [];
+    }
     final matchedIds = <String>{};
     for (final tool in _all) {
-      if (mode != AssistantMode.automatic && !tool.modes.contains(mode)) {
-        continue;
-      }
+      if (!_toolModeAllows(tool, mode)) continue;
       if (isExplicitNavigationTo(tool, normalized)) matchedIds.add(tool.id);
     }
     // Concrete tool names take precedence over generic category words so
@@ -1073,9 +1118,7 @@ class AssistantToolRouter {
       for (final id in group.value) {
         final tool = byId(id);
         if (tool == null) continue;
-        if (mode != AssistantMode.automatic && !tool.modes.contains(mode)) {
-          continue;
-        }
+        if (!_toolModeAllows(tool, mode)) continue;
         matchedIds.add(id);
       }
     }
@@ -1093,9 +1136,11 @@ class AssistantToolRouter {
   ) {
     final normalized = query.trim();
     if (normalized.isEmpty) return const [];
-    return _all.where((tool) =>
-      tool.modes.contains(mode) && tool.aliases.any(normalized.contains)
-    ).toList(growable: false);
+    return _all
+        .where((tool) =>
+            _toolModeAllows(tool, mode) &&
+            _matchesAnyAlias(tool, normalized))
+        .toList(growable: false);
   }
 
   /// Return every explicit action match. Callers must clarify when more than
@@ -1106,11 +1151,12 @@ class AssistantToolRouter {
   ) {
     final normalized = query.trim();
     if (normalized.isEmpty) return const [];
+    // "怎么打开五运六气" asks for instructions; it is neither navigation
+    // (handled by matchExplicitNavigation) nor a tool execution request.
+    if (_isNavigationQuestion(normalized)) return const [];
     return _all.where((tool) {
-      if (mode != AssistantMode.automatic && !tool.modes.contains(mode)) {
-        return false;
-      }
-      return tool.aliases.any(normalized.contains) &&
+      if (!_toolModeAllows(tool, mode)) return false;
+      return _matchesAnyAlias(tool, normalized) &&
           tool.actionWords.any(normalized.contains);
     }).toList(growable: false);
   }

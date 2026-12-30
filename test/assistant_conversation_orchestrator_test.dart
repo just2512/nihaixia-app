@@ -1794,4 +1794,251 @@ void main() {
     expect(ambiguousTime.validateAgainst(tool), isNotEmpty);
   });
 
+  test('通用动作词无工具目标时不路由到任何工具，类别澄清禁止模型猜测', () {
+    for (final query in const ['看看', '算一下', '帮我看看', '帮我算一下']) {
+      final decision = AssistantConversationOrchestrator.resolve(
+        query: query,
+        selectedMode: AssistantMode.automatic,
+      );
+      expect(decision.tool, isNull, reason: query);
+      expect(decision.needsClarification, isFalse, reason: query);
+      expect(decision.expectsToolSelection, isFalse, reason: query);
+    }
+    for (final query in const ['进入排盘工具', '打开起卦工具', '帮我排个盘', '帮我起卦', '帮我算一卦']) {
+      final decision = AssistantConversationOrchestrator.resolve(
+        query: query,
+        selectedMode: AssistantMode.automatic,
+      );
+      expect(decision.tool, isNull, reason: query);
+      expect(decision.needsClarification, isTrue, reason: query);
+      expect(decision.allowModelSelection, isFalse, reason: query);
+    }
+    expect(
+      AssistantConversationOrchestrator.resolve(
+        query: '怎么打开五运六气',
+        selectedMode: AssistantMode.automatic,
+      ).tool,
+      isNull,
+    );
+  });
+
+  test('裸工具名只追问缺失参数；开穴与剂量换算同时出现才澄清', () {
+    final openPoint = AssistantConversationOrchestrator.resolve(
+      query: '开穴',
+      selectedMode: AssistantMode.tools,
+    );
+    expect(openPoint.tool?.id, 'ziwu_liuzhu');
+    expect(openPoint.needsClarification, isFalse);
+
+    for (final mode in const [
+      AssistantMode.automatic,
+      AssistantMode.tools,
+      AssistantMode.consultation,
+    ]) {
+      final dosage = AssistantConversationOrchestrator.resolve(
+        query: '剂量换算',
+        selectedMode: mode,
+      );
+      expect(dosage.tool?.id, 'dosage', reason: mode.name);
+      expect(dosage.toolArguments?.values, isEmpty, reason: mode.name);
+      expect(
+        dosage.mode,
+        mode == AssistantMode.automatic ? AssistantMode.tools : mode,
+        reason: mode.name,
+      );
+    }
+
+    final both = AssistantConversationOrchestrator.resolve(
+      query: '开穴和剂量换算',
+      selectedMode: AssistantMode.automatic,
+    );
+    expect(both.tool, isNull);
+    expect(both.needsClarification, isTrue);
+    expect(both.allowModelSelection, isFalse);
+    expect(both.clarification, contains('子午流注'));
+    expect(both.clarification, contains('经方剂量换算'));
+  });
+
+  test('问诊与学习模式的待选短答也能确定具体工具', () {
+    for (final mode in const [
+      AssistantMode.consultation,
+      AssistantMode.learning,
+    ]) {
+      final decision = AssistantConversationOrchestrator.resolve(
+        query: '八字',
+        selectedMode: mode,
+        currentMode: AssistantMode.metaphysics,
+        pendingToolSelection: true,
+      );
+      expect(decision.tool?.id, 'bazi', reason: mode.name);
+      expect(decision.needsClarification, isFalse, reason: mode.name);
+    }
+  });
+
+  test('学习模式明确打开工具仍直接导航，不因学习角色改为解释', () {
+    final explicit = AssistantConversationOrchestrator.resolve(
+      query: '打开五运六气',
+      selectedMode: AssistantMode.learning,
+    );
+    expect(explicit.tool?.id, 'yunqi');
+    expect(explicit.needsClarification, isFalse);
+    final learning = AssistantConversationOrchestrator.resolve(
+      query: '学习五运六气推算原理',
+      selectedMode: AssistantMode.learning,
+    );
+    expect(learning.tool, isNull);
+    expect(learning.mode, AssistantMode.learning);
+  });
+
+  test('五运六气日期支持中文/斜杠格式并保留非法日期给执行边界，缺日期由 App 默认', () {
+    const cases = {
+      '帮我算一下五运六气，日期 2026年11月6日': '2026-11-06',
+      '帮我算一下五运六气 2026/11/6': '2026-11-06',
+      '帮我算一下五运六气，日期 2026年11月6号': '2026-11-06',
+      '帮我算一下五运六气，日期 2026年2月30日': '2026-02-30',
+    };
+    for (final entry in cases.entries) {
+      final decision = AssistantConversationOrchestrator.resolve(
+        query: entry.key,
+        selectedMode: AssistantMode.automatic,
+      );
+      expect(decision.tool?.id, 'yunqi', reason: entry.key);
+      expect(decision.toolArguments?['date'], entry.value, reason: entry.key);
+    }
+    final ambiguous = AssistantConversationOrchestrator.resolve(
+      query: '帮我算一下五运六气，日期 2026-11-06 和 2026年11月7日',
+      selectedMode: AssistantMode.automatic,
+    );
+    expect(ambiguous.toolArguments?['date'], 'AMBIGUOUS_DATE_SELECTION');
+    final noDate = AssistantConversationOrchestrator.resolve(
+      query: '帮我算一下五运六气',
+      selectedMode: AssistantMode.automatic,
+    );
+    expect(noDate.tool?.id, 'yunqi');
+    expect(
+      noDate.toolArguments?['date'],
+      isNull,
+      reason: '未提供日期时由 App 在执行边界使用设备本地日期',
+    );
+
+    final tomorrow = AssistantConversationOrchestrator.resolve(
+      query: '帮我推算明天的五运六气',
+      selectedMode: AssistantMode.automatic,
+    );
+    final now = DateTime.now();
+    final expected = DateTime(now.year, now.month, now.day + 1);
+    expect(
+      tomorrow.toolArguments?['date'],
+      '${expected.year.toString().padLeft(4, '0')}-'
+      '${expected.month.toString().padLeft(2, '0')}-'
+      '${expected.day.toString().padLeft(2, '0')}',
+    );
+  });
+
+  test('经方剂量换算识别中文数字、半量、纯数值/单位追问与汉制', () {
+    final oneLiang = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.dosage,
+      '把一两换算成克',
+    );
+    expect(oneLiang.values, const {'value': '1', 'unit': '两'});
+    expect(oneLiang.validateAgainst(AssistantToolRouter.dosage), isEmpty);
+
+    final half = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.dosage,
+      '把半斤换算成克，汉制',
+    );
+    expect(
+      half.values,
+      const {'value': '0.5', 'unit': '斤', 'standard': 'han'},
+    );
+
+    final oneAndHalf = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.dosage,
+      '把一两半换算成克',
+    );
+    expect(oneAndHalf.values, const {'value': '1.5', 'unit': '两'});
+
+    final two = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.dosage,
+      '把二两按汉制换算成克',
+    );
+    expect(two.values, const {'value': '2', 'unit': '两', 'standard': 'han'});
+    expect(two.validateAgainst(AssistantToolRouter.dosage), isEmpty);
+
+    final resolved = AssistantConversationOrchestrator.resolve(
+      query: '把一两换算成克，汉制',
+      selectedMode: AssistantMode.automatic,
+    );
+    expect(resolved.tool?.id, 'dosage');
+    expect(
+      resolved.toolArguments?.values,
+      const {'value': '1', 'unit': '两', 'standard': 'han'},
+    );
+
+    expect(
+      AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.dosage,
+        '1.5',
+      ).values,
+      const {'value': '1.5'},
+    );
+    expect(
+      AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.dosage,
+        '两',
+      ).values,
+      const {'unit': '两'},
+      reason: '裸“两”按追问单位处理，不误当作数值 2',
+    );
+    final chineseFollowUp = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.dosage,
+      '半',
+    );
+    expect(chineseFollowUp.values, const {'value': '0.5'});
+  });
+
+  test('子午流注与梅花时间起卦同步支持中文日期和钟表时间', () {
+    final ziwu = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.ziwu,
+      '2026年11月14日上午10点30分子午流注开穴',
+    );
+    expect(ziwu.values, const {'date': '2026-11-14', 'time': '10:30'});
+
+    final meihua = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.meihua,
+      '时间起卦，公历日期 2026年11月13号，下午3点',
+    );
+    expect(meihua['method'], 'time');
+    expect(meihua['date'], '2026-11-13');
+    expect(meihua['hour_branch'], '申');
+  });
+
+  test('八字/紫微追问可接受裸城市短答，但自由叙述仍交由带证据槽位抽取', () {
+    for (final tool in [AssistantToolRouter.bazi, AssistantToolRouter.ziwei]) {
+      expect(
+        AssistantConversationOrchestrator.argumentsFor(tool, '上海市')['birthplace'],
+        '上海市',
+        reason: tool.id,
+      );
+      expect(
+        AssistantConversationOrchestrator.argumentsFor(tool, '出生于上海市')['birthplace'],
+        '上海市',
+        reason: tool.id,
+      );
+      final narrative = AssistantConversationOrchestrator.argumentsFor(
+        tool,
+        '我在上海市出生，1990年1月2日早上八点半，男性',
+      );
+      expect(narrative['birthplace'], isNull, reason: '${tool.id} 自由叙述不抢走 E4B');
+      expect(narrative['birth_time'], isNull, reason: '${tool.id} 自由叙述不抢走 E4B');
+      expect(
+        AssistantConversationOrchestrator.shouldUseBaziSlotModel(
+          '我在上海市出生，1990年1月2日早上八点半，男性',
+          const {'birth_time', 'birthplace'},
+        ),
+        isTrue,
+      );
+    }
+  });
+
 }
