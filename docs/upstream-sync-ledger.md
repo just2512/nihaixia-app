@@ -794,3 +794,38 @@ PR #193 仅新增本文件；本节落到当前 master 2a9929fa 后，分支必�
 - 许可登记（`.reuse/dep5` / `docs/fork-license-file-inventory.json` 由集成 Worker 处理）：新增 `test/shanghan_embedded_verse_quote_slice_test.dart`、`test/classic_library_fulltext_search_test.dart`；修改 `lib/services/formula_classic_mentions.dart`、`lib/screens/formula_detail_screen.dart`、`lib/services/classic_search_service.dart`、`lib/screens/classic_library_screen.dart`、`lib/data/chinese_convert.dart`、8 个 `assets/jingui/clause_*.md`、15 个 `assets/shanghan/clause_*.md`、`assets/guji/classic_index.json.gz`、`test/formula_intro_test.dart`、`test/jingui_verse_quote_slice_test.dart`、`test/classic_search_test.dart`、`test/traditional_search_test.dart`、`test/knowledge_editorial_layout_test.dart`、`test/fixtures/ai_retrieval_golden_metadata.json`、`docs/upstream-sync-ledger.md`。
 - 未改共享文件（`docs/ai-modernization-execution-ledger.md`、`.reuse/dep5`、`docs/fork-license-file-inventory.json`、`docs/parallel-execution-protocol.md`、`pubspec.lock`、`app-keyring.json`、`build-baseline.sh`）；未做 adb/真机；未 push/merge。
 
+
+## 26. 2026-12-30 r18 上游 34 commits 继续同步（Worker F）
+
+### 26.1 范围与基线
+
+- upstream `master` 仍为 `7d9cb8989e7ca3ef073ac4dfaebdf6ab3a8096e5`；`compare c0f14e77...7d9cb898` = ahead 34 / behind 0（r18 复核未变化）。
+- fork 基线 `a1f7bb9e1bfaee865f6005ab4b600c23e06cf459`；分支 `work/r18-f-upstream-20261230`。
+- 34 项分类计数保持：已同步 6 / 已存在 6 / BLOCKED 3 / REJECT 19；本轮为 #9、#27 追加可安全移植的产品切片，并复核对 6 项「已存在」与 19 项 REJECT 的代码级依据。
+
+### 26.2 本轮切片
+
+| 批次 | 来源项 | commit | 实际改动 | 回归 |
+|---|---|---|---|---|
+| 1 | #9 `688d6b30`（18 张缺标题卡） | `917bdfd4` | 18 张伤寒卡（`clause_{173,180,182,190,191,192,202,225,229,248,260,270,280,281,282,292,319,328}.md`）在首行前补 `#### 条文N（…）：标题`，沿用上游标题文本且保留 fork 正文/校订；`assets/guji/classic_index.json.gz` 对应 18 条 `t` 由 `clause_NNN` 修为条文标题（`x` 不变）；`tool/build_classic_search_index.py` 增加缺标题告警；`test/classic_lecture_assets_test.dart` 新增首行标题断言与索引标题断言 | 14 passed（4 个测试文件） |
+| 2 | #9 `688d6b30`（辨证归方修正） | `8fe81221` | `lib/engine/diagnostic_engine.dart`：昼日烦躁证 甘草干姜附子汤→干姜附子汤（伤寒第61条）；心中结痛证 栀子枳实汤→栀子豉汤；`assets/data/formulas.json` 修正干姜附子汤出处/组成（原误写白头翁加甘草阿胶汤）、补栀子豉汤结痛条文与关键词；`test/formula_diagnosis_mapping_test.dart` 新增 | 48 passed（9 个测试文件） |
+
+- 金样：`test/fixtures/ai_retrieval_golden_metadata.json` 更新 `classicIndex.sha256`（`1956cf2f…`）与 `formulaData.sha256`（`63bb9ac8…`）；检索命中/上下文与 r17 一致（仅标题与方剂数据 sha 变化）。
+- 未引入：`#9` 整库药材/方剂重写与方剂去重合并、`cases_table.md` 简体化、问答卡合并、金匮卡合并重编号；`#27` 240 卡整库校订/标点统一、11 条补录（10 条为 1955 讲稿缺卡，但 1 条讲稿87 与 fork `clause_092` 重叠且新增卡会改变检索金样总命中，需内容专项）、OpenCC 全量字典。
+
+### 26.3 BLOCKED / REJECT 复核（代码级）
+
+- **#16 `a0380f2a` 剩余**：金匮 362 卡中 331 已带引用块；余 31 张为 fork 单标题拆分卡（如 `clause_002.md` 仅 1 行，正文在相邻卡），`test/jingui_verse_quote_slice_test.dart` 明确断言 `clause_002/006` 保持 1 行，补引用块会违反本地结构。伤寒 157 张按标题匹配 fork 137 张，其中 109 张 quote 文本已存在（仅标点差异，r17 已处理 15 张夹注）、17 张已有同义引用块、11 张为引文换行/分句差异，无安全新增。
+- **#27 `ffff7ba4` 剩余**：`classic_lecture_data.dart` 新增 11 条中讲稿87（`clause_092`）fork 已有（且其原文/标题为 fork 校订版本），其余 10 条缺失但新增会改变检索金样 `total`/上下文并需新的内容校订，列为内容专项；`traditional_display.dart` 的 `normalizeQuery`/href 占位符依赖 OpenCC 插件（#11/#12 REJECT）；`markdown_doc_screen.dart` 的 `sizedImageBuilder` 在 fork 不必要——`resource:` 已由 flutter_markdown 0.7 默认 builder 映射为 `Image.asset`（`test/shanghan_upstream_board_test.dart` 通过）。
+- **#9 其余**：`diagnostic_engine.dart` 剩余改名依赖方剂合并；`formula_index.json` 196 条变更绑定上游金匮 453→433 合并重编号，与 fork 455 卡不兼容；`herb_index.json`/`herbs.json`/`formulas.json` 全量重写与 fork 327 方/466 味库及校订冲突；`cases_table.md` 简体化冲突既有 1256 例契约。
+- **REJECT 19 复核**：`#3/#15/#29/#30` 为 fork 自有 README/商店资料；`#4` `tool/gitee_upload_arm64.py` 为 gitee 发布脚本，fork 无 gitee-sync；`#5/#7` 金匮讲稿 30 篇上游已自行 revert，fork 无 `assets/jingui_lecture/`；`#8` 上游修其「讲稿序号 vs 宋本」撞号，fork `clause_380/381` 为 1955 编号宋本 380/381（非同一卡）；`#11/#12/#13` 引入 OpenCC 依赖及繁显开关，fork 用自研繁简表；`#14/#24/#28` 上游版本/发布记录；`#17/#19/#21` 上游审计文档/工具；`#18` 全库标点重排会覆盖 fork 校订用字；`#22/#23` 宋本 398 对照库/标注工具与 fork 1955-chongqing 口径冲突。以上均无与 fork 产品目标一致、可独立移植的安全代码。
+
+### 26.4 34 项最终状态（r18 后）
+
+- 已同步 6（#10 #25 #26 #31 #33 #34）、已存在 6（#1 #2 #6 #7 #20 #32）、BLOCKED 3（#9 #16 #27，均已有切片）、REJECT 19（#3–#5、#8、#11–#15、#17–#19、#21–#24、#28–#30），合计 34。
+- 「已存在」复核：`#1` `herb_repository.dart:127-130` 别名；`#2` `assets/bencao_lecture/` 336 文件 + `bencao_lecture_data.dart`；`#6` `formula_classic_mentions.dart` 运行时关联；`#7` 无 `assets/jingui_lecture/`；`#20` 旧标记 0 文件、`倪海厦解读` 122 文件；`#32` `build-apk.sh:70`、`build.gradle.kts:13,215,257-258`、CI `ciArm64Only`。
+
+### 26.5 集成注意
+
+- 许可登记（`.reuse/dep5` / `docs/fork-license-file-inventory.json` 由集成 Worker 处理）：新增 `test/formula_diagnosis_mapping_test.dart`；修改 18 个 `assets/shanghan/clause_*.md`、`assets/guji/classic_index.json.gz`、`assets/data/formulas.json`、`lib/engine/diagnostic_engine.dart`、`test/classic_lecture_assets_test.dart`、`test/fixtures/ai_retrieval_golden_metadata.json`、`tool/build_classic_search_index.py`、`docs/upstream-sync-ledger.md`。
+- 未改共享文件；未 push/merge/adb。
