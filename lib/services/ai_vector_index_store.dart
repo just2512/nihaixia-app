@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'package:sqflite/sqflite.dart';
 
@@ -110,6 +111,17 @@ class AiVectorIndexStore {
   static const double _l2Tolerance = 0.001;
   static const double _float32Max = 3.4028234663852886e38;
   static const int _verificationPageSize = 256;
+
+  /// Test-only observer for how many decoded vector records the store keeps
+  /// alive at once. Full materialization reports the accumulated list length;
+  /// streaming scans decode one record per row and report `1` then `0`.
+  @visibleForTesting
+  static void Function(int liveDecodedVectorCount)?
+      debugLiveDecodedVectorObserver;
+
+  static void _reportLiveDecodedVectors(int count) {
+    debugLiveDecodedVectorObserver?.call(count);
+  }
 
   final DatabaseHelper _databaseHelper;
 
@@ -231,16 +243,16 @@ class AiVectorIndexStore {
   /// Every call to [addVectors] commits a complete batch in one transaction.
   /// After process death, those complete batches remain durable and can be
   /// checked against the newly reconstructed chunk manifest before resuming.
+  ///
+  /// This legacy API materializes every decoded vector at once. Resume
+  /// verification must use [scanStoredVectors] so peak memory stays bounded by
+  /// one page instead of the whole corpus.
   Future<List<AiEmbeddingVectorRecord>> loadGenerationVectors(
     String generationId,
   ) async {
     final db = await _databaseHelper.database;
     return db.transaction((txn) async {
-      final generation = await _requireGeneration(txn, generationId);
-      if (generation.status != AiEmbeddingIndexGenerationStatus.building &&
-          generation.status != AiEmbeddingIndexGenerationStatus.validating) {
-        throw StateError('AI_EMBEDDING_GENERATION_NOT_RESUMABLE');
-      }
+      final generation = await _requireResumableGeneration(txn, generationId);
       final vectors = <AiEmbeddingVectorRecord>[];
       String? lastChunkId;
       while (true) {
@@ -258,11 +270,90 @@ class AiVectorIndexStore {
         if (rows.isEmpty) break;
         for (final row in rows) {
           vectors.add(_vectorFromRow(row, generation));
+          _reportLiveDecodedVectors(vectors.length);
           lastChunkId = row['chunk_id'] as String;
         }
         if (rows.length < _verificationPageSize) break;
       }
       return List<AiEmbeddingVectorRecord>.unmodifiable(vectors);
+    });
+  }
+
+  /// Streams the committed vectors of a BUILDING/VALIDATING generation in
+  /// `chunk_id` order, decoding at most one bounded page at a time.
+  ///
+  /// [onRecord] receives each decoded record while it is alive for the current
+  /// page only; the callback must not retain the record. Once the page is
+  /// processed its decoded records are released before the next page is read,
+  /// so peak memory stays bounded instead of holding the whole corpus.
+  ///
+  /// Returns the committed row count and the canonical manifest checksum
+  /// computed from the exact stored Float32 bytes. An empty generation yields
+  /// count `0` and the digest of the empty manifest; callers decide whether an
+  /// empty corpus is valid for their lifecycle step.
+  Future<({int count, String checksum})> scanStoredVectors(
+    String generationId, {
+    void Function(AiEmbeddingVectorRecord record)? onRecord,
+  }) async {
+    final db = await _databaseHelper.database;
+    return db.transaction((txn) async {
+      final generation = await _requireResumableGeneration(txn, generationId);
+      return _streamStoredVectors(
+        txn,
+        generation,
+        onRecord: onRecord,
+      );
+    });
+  }
+
+  /// Validates every stored vector while sealing BUILDING as VALIDATING.
+  ///
+  /// [onRecord] receives each decoded record in `chunk_id` order and must not
+  /// retain it; it is the caller's page-at-a-time identity check against the
+  /// expected chunk manifest. The manifest checksum is derived in the same
+  /// transaction from the exact stored Float32 bytes and is byte-identical to
+  /// [computeManifestChecksum]. The count, checksum and status transition are
+  /// committed atomically, so an interrupted seal can never look complete.
+  Future<AiEmbeddingIndexGeneration> sealStoredGeneration(
+    String generationId, {
+    required int expectedVectorCount,
+    void Function(AiEmbeddingVectorRecord record)? onRecord,
+  }) async {
+    if (expectedVectorCount <= 0) {
+      throw ArgumentError('AI_EMBEDDING_MANIFEST_CONTRACT_INVALID');
+    }
+    final db = await _databaseHelper.database;
+    return db.transaction((txn) async {
+      final current = await _requireGeneration(txn, generationId);
+      final next = current.transitionTo(
+        AiEmbeddingIndexGenerationStatus.validating,
+      );
+      final countRows = await txn.rawQuery(
+        'SELECT COUNT(*) AS count FROM $_vectorsTable WHERE generation_id = ?',
+        [generationId],
+      );
+      if (countRows.single['count'] != expectedVectorCount) {
+        throw StateError('AI_EMBEDDING_GENERATION_VECTOR_COUNT_MISMATCH');
+      }
+      final scan = await _streamStoredVectors(
+        txn,
+        current,
+        onRecord: onRecord,
+      );
+      if (scan.count != expectedVectorCount) {
+        throw StateError('AI_EMBEDDING_GENERATION_VECTOR_COUNT_MISMATCH');
+      }
+      await _updateStatus(
+        txn,
+        generationId,
+        current.status,
+        next.status,
+        additionalValues: {
+          'expected_vector_count': expectedVectorCount,
+          'expected_manifest_checksum': scan.checksum,
+        },
+      );
+      return next;
     });
   }
 
@@ -578,6 +669,18 @@ class AiVectorIndexStore {
     return generation;
   }
 
+  Future<AiEmbeddingIndexGeneration> _requireResumableGeneration(
+    DatabaseExecutor executor,
+    String generationId,
+  ) async {
+    final generation = await _requireGeneration(executor, generationId);
+    if (generation.status != AiEmbeddingIndexGenerationStatus.building &&
+        generation.status != AiEmbeddingIndexGenerationStatus.validating) {
+      throw StateError('AI_EMBEDDING_GENERATION_NOT_RESUMABLE');
+    }
+    return generation;
+  }
+
   /// Reads only the vector-space columns needed to validate and encode one
   /// batch. This avoids rebuilding and validating the full generation object
   /// for every call while keeping the same fail-closed status check.
@@ -646,11 +749,29 @@ class AiVectorIndexStore {
       throw StateError('AI_EMBEDDING_GENERATION_VECTORS_INVALID');
     }
 
-    // Recompute the canonical manifest checksum in chunk_id order directly from
-    // the stored Float32 bytes. Paging keeps peak memory bounded by one page of
-    // rows; the bytes are never decoded back into doubles or re-encoded.
+    final scan = await _streamStoredVectors(executor, generation);
+    if (scan.count != expectedVectorCount) {
+      throw StateError('AI_EMBEDDING_GENERATION_VECTOR_COUNT_MISMATCH');
+    }
+    if (scan.checksum != expectedManifestChecksum) {
+      throw StateError('AI_EMBEDDING_GENERATION_MANIFEST_CHECKSUM_MISMATCH');
+    }
+  }
+
+  /// Recomputes the canonical manifest checksum in `chunk_id` order directly
+  /// from the stored Float32 bytes, one bounded page of rows at a time.
+  ///
+  /// When [onRecord] is supplied, each row is decoded inside the same page and
+  /// delivered for identity validation before the page is released, so only
+  /// one decoded record is alive at a time while the raw page is bounded by
+  /// [_verificationPageSize].
+  Future<({int count, String checksum})> _streamStoredVectors(
+    DatabaseExecutor executor,
+    AiEmbeddingIndexGeneration generation, {
+    void Function(AiEmbeddingVectorRecord record)? onRecord,
+  }) async {
     final builder = _ManifestChecksumBuilder(generation);
-    var verified = 0;
+    var count = 0;
     String? lastChunkId;
     while (true) {
       final rows = await executor.query(
@@ -692,17 +813,21 @@ class AiVectorIndexStore {
           throw StateError('AI_EMBEDDING_VECTOR_STORAGE_CORRUPT');
         }
         builder.addRow(row, raw);
+        if (onRecord != null) {
+          final record = _vectorFromRow(row, generation);
+          _reportLiveDecodedVectors(1);
+          try {
+            onRecord(record);
+          } finally {
+            _reportLiveDecodedVectors(0);
+          }
+        }
         lastChunkId = chunkId;
-        verified++;
+        count++;
       }
       if (rows.length < _verificationPageSize) break;
     }
-    if (verified != expectedVectorCount) {
-      throw StateError('AI_EMBEDDING_GENERATION_VECTOR_COUNT_MISMATCH');
-    }
-    if (builder.close() != expectedManifestChecksum) {
-      throw StateError('AI_EMBEDDING_GENERATION_MANIFEST_CHECKSUM_MISMATCH');
-    }
+    return (count: count, checksum: builder.close());
   }
 
   /// Stable digest over source identity, locator metadata, chunk/content hashes
