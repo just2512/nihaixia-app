@@ -45,6 +45,60 @@ internal object LocalAiBenchmarkPolicy {
         }
 }
 
+/**
+ * LiteRT-LM 0.20.1 exposes no finish/stop reason through `BenchmarkInfo` or
+ * `Message` (verified by API inspection: only init time, TTFT, prefill/decode
+ * token counts and throughput are available). Never fabricate one.
+ */
+internal const val LOCAL_AI_UNKNOWN_FINISH_REASON = "UNKNOWN"
+
+/**
+ * Derived wall-time decomposition of one `Conversation.sendMessage` call.
+ *
+ * `BenchmarkInfo` reports per-request prefill/decode token counts and their
+ * throughput. On Find N2 r18 (`0.20.1` + preface clone), `prefillTokens /
+ * prefillTps + decodeTokens / decodeTps` matched the measured `native_send`
+ * wall time within 19-90 ms on all five samples, while the runtime's
+ * `timeToFirstTokenInSecond` stayed at the preface-prefill value
+ * (12.4-13.1 s) and did not track the request prefill (~22.7-25.6 s). Logging
+ * the derived phases alongside the raw runtime TTFT makes the real composition
+ * measurable without trusting a clone-inherited field.
+ */
+internal data class LocalAiBenchmarkTimingBreakdown(
+    val prefillPhaseMs: Long?,
+    val decodePhaseMs: Long?,
+    val sendUnaccountedMs: Long?,
+    val decodeAtCap: Boolean
+)
+
+internal object LocalAiBenchmarkTimingPolicy {
+    fun breakdown(
+        prefillTokens: Int,
+        prefillTokensPerSecond: Double,
+        decodeTokens: Int,
+        decodeTokensPerSecond: Double,
+        maxOutputToken: Int,
+        sendMs: Long
+    ): LocalAiBenchmarkTimingBreakdown {
+        val prefillMs = phaseMs(prefillTokens, prefillTokensPerSecond)
+        val decodeMs = phaseMs(decodeTokens, decodeTokensPerSecond)
+        val unaccountedMs =
+            if (prefillMs != null && decodeMs != null) sendMs - prefillMs - decodeMs else null
+        return LocalAiBenchmarkTimingBreakdown(
+            prefillPhaseMs = prefillMs,
+            decodePhaseMs = decodeMs,
+            sendUnaccountedMs = unaccountedMs,
+            decodeAtCap = maxOutputToken > 0 && decodeTokens >= maxOutputToken
+        )
+    }
+
+    private fun phaseMs(tokens: Int, tokensPerSecond: Double): Long? {
+        if (tokens <= 0) return null
+        if (!tokensPerSecond.isFinite() || tokensPerSecond <= 0.0) return null
+        return Math.round(tokens / tokensPerSecond * 1000.0)
+    }
+}
+
 /** Process-global runtime switch and bounded benchmark-only logger. */
 internal object LocalAiBenchmarkRuntime {
     @Volatile

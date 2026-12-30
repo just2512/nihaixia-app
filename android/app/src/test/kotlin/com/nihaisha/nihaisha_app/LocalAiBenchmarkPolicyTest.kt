@@ -9,6 +9,7 @@ import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.ResponseFormat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -108,5 +109,88 @@ class LocalAiBenchmarkPolicyTest {
             rendered
         )
         assertFalse(rendered.contains("missingOptional"))
+    }
+
+    @Test
+    fun benchmarkTimingBreakdownMatchesTheR18CompleteTurn() {
+        // r18 request 8257067f: prefill 1723 @ 68.62 tps, decode 271 @ 9.37 tps,
+        // sendMs 54125. prefill + decode + unaccounted = sendMs within 90 ms.
+        val breakdown = LocalAiBenchmarkTimingPolicy.breakdown(
+            prefillTokens = 1723,
+            prefillTokensPerSecond = 68.61991442051163,
+            decodeTokens = 271,
+            decodeTokensPerSecond = 9.368878180100257,
+            maxOutputToken = 1024,
+            sendMs = 54125
+        )
+
+        assertEquals(25109L, breakdown.prefillPhaseMs)
+        assertEquals(28926L, breakdown.decodePhaseMs)
+        assertEquals(90L, breakdown.sendUnaccountedMs)
+        assertFalse(breakdown.decodeAtCap)
+    }
+
+    @Test
+    fun benchmarkTimingBreakdownFlagsTheR18CapRunAndPreservesUnaccountedGap() {
+        // r18 request 9ec2e9c3: prefill 1720 @ 69.63 tps, decode 1441 @ 10.20 tps
+        // and the runtime started the send 65 ms outside the reported phases.
+        val breakdown = LocalAiBenchmarkTimingPolicy.breakdown(
+            prefillTokens = 1720,
+            prefillTokensPerSecond = 69.62894259935366,
+            decodeTokens = 1441,
+            decodeTokensPerSecond = 10.199120351671109,
+            maxOutputToken = 1024,
+            sendMs = 166054
+        )
+
+        assertEquals(24702L, breakdown.prefillPhaseMs)
+        assertEquals(141287L, breakdown.decodePhaseMs)
+        assertEquals(65L, breakdown.sendUnaccountedMs)
+        assertTrue(breakdown.decodeAtCap)
+    }
+
+    @Test
+    fun benchmarkTimingBreakdownLeavesUnknownRatesUnresolved() {
+        val zero = LocalAiBenchmarkTimingPolicy.breakdown(
+            prefillTokens = 0,
+            prefillTokensPerSecond = 0.0,
+            decodeTokens = 0,
+            decodeTokensPerSecond = 0.0,
+            maxOutputToken = 1024,
+            sendMs = 5000
+        )
+        val invalid = LocalAiBenchmarkTimingPolicy.breakdown(
+            prefillTokens = 100,
+            prefillTokensPerSecond = Double.NaN,
+            decodeTokens = 10,
+            decodeTokensPerSecond = Double.POSITIVE_INFINITY,
+            maxOutputToken = 1024,
+            sendMs = 5000
+        )
+
+        assertNull(zero.prefillPhaseMs)
+        assertNull(zero.decodePhaseMs)
+        assertNull(zero.sendUnaccountedMs)
+        assertFalse(zero.decodeAtCap)
+        assertNull(invalid.prefillPhaseMs)
+        assertNull(invalid.decodePhaseMs)
+        assertNull(invalid.sendUnaccountedMs)
+        assertFalse(invalid.decodeAtCap)
+    }
+
+    @Test
+    fun unknownFinishReasonIsExplicitAndNeverInvented() {
+        assertEquals("UNKNOWN", LOCAL_AI_UNKNOWN_FINISH_REASON)
+        assertEquals(
+            "reasoning_actual requestId=req finishReason=UNKNOWN",
+            LocalAiBenchmarkPolicy.formatEvent(
+                "reasoning_actual",
+                listOf(
+                    "requestId" to "req",
+                    "prefillPhaseMs" to null,
+                    "finishReason" to LOCAL_AI_UNKNOWN_FINISH_REASON
+                )
+            )
+        )
     }
 }

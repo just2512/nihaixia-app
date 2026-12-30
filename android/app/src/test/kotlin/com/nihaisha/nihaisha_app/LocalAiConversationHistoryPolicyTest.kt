@@ -2,6 +2,7 @@ package com.nihaisha.nihaisha_app
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -762,4 +763,133 @@ class LocalAiConversationHistoryPolicyTest {
         assertEquals("", bounded)
     }
 
+    @Test
+    fun prefaceCacheReusesOnlyTheSameEngineAndRenderedSystemInstruction() {
+        assertTrue(
+            LocalAiPrefaceConversationPolicy.canReuse(
+                hasCachedConversation = true,
+                sameEngine = true,
+                cachedSystemInstruction = "system",
+                renderedSystemInstruction = "system"
+            )
+        )
+        assertFalse(
+            LocalAiPrefaceConversationPolicy.canReuse(
+                hasCachedConversation = false,
+                sameEngine = true,
+                cachedSystemInstruction = "system",
+                renderedSystemInstruction = "system"
+            )
+        )
+        // Engine release/recreate drops the cache (models switch/restart path).
+        assertFalse(
+            LocalAiPrefaceConversationPolicy.canReuse(
+                hasCachedConversation = true,
+                sameEngine = false,
+                cachedSystemInstruction = "system",
+                renderedSystemInstruction = "system"
+            )
+        )
+        // History omission boundary text changes the rendered system prompt.
+        assertFalse(
+            LocalAiPrefaceConversationPolicy.canReuse(
+                hasCachedConversation = true,
+                sameEngine = true,
+                cachedSystemInstruction = "system",
+                renderedSystemInstruction = "system\n\n【Native 对话历史边界】"
+            )
+        )
+        assertNull(
+            LocalAiPrefaceConversationPolicy.invalidationReason(
+                hasCachedConversation = false,
+                sameEngine = true,
+                cachedSystemInstruction = null,
+                renderedSystemInstruction = "system"
+            )
+        )
+        assertEquals(
+            "engine_changed",
+            LocalAiPrefaceConversationPolicy.invalidationReason(
+                hasCachedConversation = true,
+                sameEngine = false,
+                cachedSystemInstruction = "system",
+                renderedSystemInstruction = "system"
+            )
+        )
+        assertEquals(
+            "system_changed",
+            LocalAiPrefaceConversationPolicy.invalidationReason(
+                hasCachedConversation = true,
+                sameEngine = true,
+                cachedSystemInstruction = "system",
+                renderedSystemInstruction = "system\n\n【Native 对话历史边界】"
+            )
+        )
+        assertNull(
+            LocalAiPrefaceConversationPolicy.invalidationReason(
+                hasCachedConversation = true,
+                sameEngine = true,
+                cachedSystemInstruction = "system",
+                renderedSystemInstruction = "system"
+            )
+        )
+    }
+
+    @Test
+    fun pendingTurnTimingDecomposesNativeSendDartWaitAndEndToEndWall() {
+        val pending = LocalAiReasoningTurnPolicy.createPendingTurn(
+            requestId = "a".repeat(32),
+            conversationId = 7L,
+            userText = "桂枝汤的配伍意义",
+            previousHistory = LocalAiConversationHistory().snapshot(),
+            isAttachment = true,
+            sendStartedAtNanos = 1_000_000_000L,
+            sendCompletedAtNanos = 56_000_000_000L
+        )
+        val timing = LocalAiReasoningTurnTimingPolicy.measure(
+            pending = pending,
+            finalizeStartedNanos = 57_600_000_000L,
+            finalizeCompletedNanos = 59_300_000_000L
+        )
+
+        assertTrue(pending.isAttachment)
+        assertEquals(55_000L, timing.sendWallMs)
+        assertEquals(1_600L, timing.completionWaitMs)
+        assertEquals(58_300L, timing.endToEndMs)
+    }
+
+    @Test
+    fun pendingTurnTimingIsNullSafeForLegacyTurnsWithoutTimestamps() {
+        val pending = LocalAiReasoningTurnPolicy.createPendingTurn(
+            requestId = "b".repeat(32),
+            conversationId = 8L,
+            userText = "桂枝汤",
+            previousHistory = LocalAiConversationHistory().snapshot()
+        )
+        val timing = LocalAiReasoningTurnTimingPolicy.measure(
+            pending = pending,
+            finalizeStartedNanos = 2_000_000_000L,
+            finalizeCompletedNanos = 3_000_000_000L
+        )
+
+        assertFalse(pending.isAttachment)
+        assertNull(timing.sendWallMs)
+        assertNull(timing.completionWaitMs)
+        assertNull(timing.endToEndMs)
+    }
+
+    @Test
+    fun pendingTurnRejectsCompletedTimestampBeforeSendStart() {
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            LocalAiReasoningTurnPolicy.createPendingTurn(
+                requestId = "c".repeat(32),
+                conversationId = 9L,
+                userText = "桂枝汤",
+                previousHistory = LocalAiConversationHistory().snapshot(),
+                sendStartedAtNanos = 2_000_000_000L,
+                sendCompletedAtNanos = 1_000_000_000L
+            )
+        }
+        assertEquals("REASONING_SEND_TIMING_INVALID", error.message)
+    }
 }

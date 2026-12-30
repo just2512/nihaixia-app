@@ -1606,9 +1606,15 @@ class MainActivity : FlutterActivity() {
             }
         }
         val existing = prefaceConversation
+        val cachedEngine = prefaceConversationEngine
+        val cachedSystemInstruction = prefaceConversationSystemInstruction
         if (existing != null &&
-            prefaceConversationEngine === engine &&
-            prefaceConversationSystemInstruction == renderedSystemInstruction
+            LocalAiPrefaceConversationPolicy.canReuse(
+                hasCachedConversation = true,
+                sameEngine = cachedEngine === engine,
+                cachedSystemInstruction = cachedSystemInstruction,
+                renderedSystemInstruction = renderedSystemInstruction
+            )
         ) {
             LocalAiBenchmarkRuntime.log(
                 "preface_prefill",
@@ -1618,6 +1624,13 @@ class MainActivity : FlutterActivity() {
             )
             return existing
         }
+        val invalidationReason = LocalAiPrefaceConversationPolicy.invalidationReason(
+            hasCachedConversation = existing != null,
+            sameEngine = cachedEngine === engine,
+            cachedSystemInstruction = cachedSystemInstruction,
+            renderedSystemInstruction = renderedSystemInstruction
+        )
+        val replacedExisting = existing != null
         if (existing != null) {
             prefaceConversation = null
             prefaceConversationEngine = null
@@ -1651,6 +1664,8 @@ class MainActivity : FlutterActivity() {
             "preface_prefill",
             "reused" to false,
             "systemTokens" to systemTokens,
+            "replaced" to replacedExisting,
+            "invalidation" to invalidationReason,
             "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(prefillStarted)
         )
         return created
@@ -1796,6 +1811,67 @@ class MainActivity : FlutterActivity() {
             conversationTokenObservation.tokenCount
         }
 
+    /**
+     * Logs the per-request Native send breakdown. The runtime-reported
+     * `ttftSeconds` is preserved verbatim for continuity with r16/r18 logs;
+     * `prefillPhaseMs` / `decodePhaseMs` are derived from token counts and
+     * throughput and match the measured `native_send` wall time. LiteRT-LM
+     * 0.20.1 has no finish/stop reason, so `finishReason` is UNKNOWN.
+     */
+    @OptIn(ExperimentalApi::class)
+    private fun logReasoningActual(
+        conversation: Conversation,
+        requestId: String,
+        attachment: Boolean,
+        sendMs: Long,
+        maxOutputToken: Int,
+        prepared: LocalAiPreparedMessage
+    ) {
+        val benchmarkResult = runCatching {
+            conversation.getBenchmarkInfo()
+        }
+        val benchmark = benchmarkResult.getOrNull()
+        if (benchmark == null) {
+            val failure = benchmarkResult.exceptionOrNull()
+            android.util.Log.w(
+                "LocalAiContextTokens",
+                "reasoning_actual_unavailable requestId=$requestId attachment=$attachment " +
+                    "type=${failure?.javaClass?.name ?: "NULL_BENCHMARK"} " +
+                    "message=${failure?.message ?: "getBenchmarkInfo returned null"}"
+            )
+            return
+        }
+        val breakdown = LocalAiBenchmarkTimingPolicy.breakdown(
+            prefillTokens = benchmark.lastPrefillTokenCount,
+            prefillTokensPerSecond = benchmark.lastPrefillTokensPerSecond,
+            decodeTokens = benchmark.lastDecodeTokenCount,
+            decodeTokensPerSecond = benchmark.lastDecodeTokensPerSecond,
+            maxOutputToken = maxOutputToken,
+            sendMs = sendMs
+        )
+        android.util.Log.i(
+            "LocalAiContextTokens",
+            "reasoning_actual requestId=$requestId " +
+                "initSeconds=${benchmark.initTimeInSecond} " +
+                "ttftSeconds=${benchmark.timeToFirstTokenInSecond} " +
+                "prefillTokens=${benchmark.lastPrefillTokenCount} " +
+                "decodeTokens=${benchmark.lastDecodeTokenCount} " +
+                "prefillTps=${benchmark.lastPrefillTokensPerSecond} " +
+                "decodeTps=${benchmark.lastDecodeTokensPerSecond} " +
+                "sendMs=$sendMs " +
+                "inputTokens=${prepared.inputTokenCount} " +
+                "totalReserved=${prepared.totalReservedTokenCount} " +
+                "maxOutputToken=$maxOutputToken " +
+                "backend=$activeBackend " +
+                "attachment=$attachment " +
+                "prefillPhaseMs=${breakdown.prefillPhaseMs ?: "UNKNOWN"} " +
+                "decodePhaseMs=${breakdown.decodePhaseMs ?: "UNKNOWN"} " +
+                "sendUnaccountedMs=${breakdown.sendUnaccountedMs ?: "UNKNOWN"} " +
+                "decodeAtCap=${breakdown.decodeAtCap} " +
+                "finishReason=$LOCAL_AI_UNKNOWN_FINISH_REASON"
+        )
+    }
+
     @OptIn(ExperimentalApi::class)
     private fun sendLocalReasoningMessage(
         conversationId: Long,
@@ -1835,8 +1911,10 @@ class MainActivity : FlutterActivity() {
             conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
             recreateCurrentConversationFromHistory("budget_history_eviction")
         }
-        val maxOutputToken = StructuredReasoningResponseSchemaPolicy
-            .maxOutputTokenFor(prepared.inputTokenCount)
+        val maxOutputToken = LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+            inputTokenCount = prepared.inputTokenCount,
+            additionalReservedTokens = 0
+        )
         android.util.Log.i(
             "LocalAiContextTokens",
             reasoningBudgetLog(
@@ -1912,34 +1990,14 @@ class MainActivity : FlutterActivity() {
                     "attachment" to false,
                     "durationMs" to sendMs
                 )
-                val benchmarkResult = runCatching {
-                    conversation.getBenchmarkInfo()
-                }
-                val benchmark = benchmarkResult.getOrNull()
-                if (benchmark != null) {
-                    android.util.Log.i(
-                        "LocalAiContextTokens",
-                        "reasoning_actual requestId=$requestId " +
-                            "initSeconds=${benchmark.initTimeInSecond} " +
-                            "ttftSeconds=${benchmark.timeToFirstTokenInSecond} " +
-                            "prefillTokens=${benchmark.lastPrefillTokenCount} " +
-                            "decodeTokens=${benchmark.lastDecodeTokenCount} " +
-                            "prefillTps=${benchmark.lastPrefillTokensPerSecond} " +
-                            "decodeTps=${benchmark.lastDecodeTokensPerSecond} " +
-                            "sendMs=$sendMs " +
-                            "inputTokens=${prepared.inputTokenCount} " +
-                            "totalReserved=${prepared.totalReservedTokenCount} " +
-                            "maxOutputToken=$maxOutputToken " +
-                            "backend=$activeBackend"
-                    )
-                } else {
-                    val failure = benchmarkResult.exceptionOrNull()
-                    android.util.Log.w(
-                        "LocalAiContextTokens",
-                        "reasoning_actual_unavailable type=${failure?.javaClass?.name ?: "NULL_BENCHMARK"} " +
-                            "message=${failure?.message ?: "getBenchmarkInfo returned null"}"
-                    )
-                }
+                logReasoningActual(
+                    conversation = conversation,
+                    requestId = requestId,
+                    attachment = false,
+                    sendMs = sendMs,
+                    maxOutputToken = maxOutputToken,
+                    prepared = prepared
+                )
                 rawReply
             }
         } catch (error: Exception) {
@@ -1999,19 +2057,25 @@ class MainActivity : FlutterActivity() {
             "mode" to (if (requiresPostSendRebuild) "rebuild" else "clone"),
             "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(cleanupStarted)
         )
+        val sendCompletedAtNanos = System.nanoTime()
         pendingTurnHolder.setPendingTurn(
             LocalAiReasoningTurnPolicy.createPendingTurn(
                 requestId = requestId,
                 conversationId = conversationId,
                 userText = text,
-                previousHistory = before
+                previousHistory = before,
+                sendStartedAtNanos = turnStarted,
+                sendCompletedAtNanos = sendCompletedAtNanos
             )
         )
         LocalAiBenchmarkRuntime.log(
             "reasoning_turn_wall",
             "requestId" to requestId,
             "attachment" to false,
-            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(turnStarted)
+            "durationMs" to LocalAiReasoningTurnTimingPolicy.elapsedMs(
+                turnStarted,
+                sendCompletedAtNanos
+            )
         )
         return mapOf(
             "request_id" to requestId,
@@ -2059,8 +2123,10 @@ class MainActivity : FlutterActivity() {
             conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
             recreateCurrentConversationFromHistory("attachment_budget_history_eviction")
         }
-        val maxOutputToken = StructuredReasoningResponseSchemaPolicy
-            .maxOutputTokenFor(prepared.inputTokenCount)
+        val maxOutputToken = LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+            inputTokenCount = prepared.inputTokenCount,
+            additionalReservedTokens = LocalAiMessageInputPolicy.attachmentReservedTokens
+        )
         android.util.Log.i(
             "LocalAiContextTokens",
             reasoningBudgetLog(
@@ -2137,11 +2203,20 @@ class MainActivity : FlutterActivity() {
                         )
                     )
                 ).toString()
+                val sendMs = LocalAiBenchmarkRuntime.elapsedMs(sendStarted)
                 LocalAiBenchmarkRuntime.log(
                     "native_send",
                     "requestId" to requestId,
                     "attachment" to true,
-                    "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(sendStarted)
+                    "durationMs" to sendMs
+                )
+                logReasoningActual(
+                    conversation = conversation,
+                    requestId = requestId,
+                    attachment = true,
+                    sendMs = sendMs,
+                    maxOutputToken = maxOutputToken,
+                    prepared = prepared
                 )
                 rawReply
             }
@@ -2200,19 +2275,26 @@ class MainActivity : FlutterActivity() {
             "mode" to (if (requiresPostSendRebuild) "rebuild" else "clone"),
             "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(cleanupStarted)
         )
+        val sendCompletedAtNanos = System.nanoTime()
         pendingTurnHolder.setPendingTurn(
             LocalAiReasoningTurnPolicy.createPendingTurn(
                 requestId = requestId,
                 conversationId = conversationId,
                 userText = historyUserText,
-                previousHistory = before
+                previousHistory = before,
+                isAttachment = true,
+                sendStartedAtNanos = turnStarted,
+                sendCompletedAtNanos = sendCompletedAtNanos
             )
         )
         LocalAiBenchmarkRuntime.log(
             "reasoning_turn_wall",
             "requestId" to requestId,
             "attachment" to true,
-            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(turnStarted)
+            "durationMs" to LocalAiReasoningTurnTimingPolicy.elapsedMs(
+                turnStarted,
+                sendCompletedAtNanos
+            )
         )
         return mapOf(
             "request_id" to requestId,
@@ -2226,6 +2308,7 @@ class MainActivity : FlutterActivity() {
         requestId: String,
         answerText: String
     ): Map<String, Any> {
+        val finalizeStarted = System.nanoTime()
         aiModelAccessGate.requireAccess()
         when (pendingTurnHolder.completionStatus(requestId, conversationId)) {
             LocalAiReasoningTurnCompletionStatus.FINALIZED ->
@@ -2255,6 +2338,10 @@ class MainActivity : FlutterActivity() {
 
         conversationHistory.appendSuccessfulTurn(pending.userText, normalizedAnswer)
         val finalizeRebuildStarted = System.nanoTime()
+        val validateMs = LocalAiReasoningTurnTimingPolicy.elapsedMs(
+            finalizeStarted,
+            finalizeRebuildStarted
+        )
         try {
             recreateCurrentConversationFromHistory("finalize_commit")
         } catch (error: Exception) {
@@ -2264,15 +2351,35 @@ class MainActivity : FlutterActivity() {
                 conversationId,
                 LocalAiReasoningTurnCompletionStatus.REJECTED
             )
+            val failedTiming = LocalAiReasoningTurnTimingPolicy.measure(
+                pending,
+                finalizeStarted,
+                System.nanoTime()
+            )
+            LocalAiBenchmarkRuntime.log(
+                "reasoning_turn_finalize",
+                "requestId" to requestId,
+                "outcome" to "FAILED",
+                "attachment" to pending.isAttachment,
+                "sendWallMs" to failedTiming.sendWallMs,
+                "finalizeWaitMs" to failedTiming.completionWaitMs,
+                "validateMs" to validateMs,
+                "e2eMs" to failedTiming.endToEndMs
+            )
             throw IllegalStateException(
                 "REASONING_FINALIZE_FAILED; completed Native history was rolled back and runtime released",
                 error
             )
         }
+        val rebuildCompleted = System.nanoTime()
+        val rebuildMs = LocalAiReasoningTurnTimingPolicy.elapsedMs(
+            finalizeRebuildStarted,
+            rebuildCompleted
+        )
         LocalAiBenchmarkRuntime.log(
             "finalize_rebuild",
             "requestId" to requestId,
-            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(finalizeRebuildStarted)
+            "durationMs" to rebuildMs
         )
         val photoAttachmentMarker = "【此前发送过照片附件】"
         val audioAttachmentMarker = "【此前发送过录音附件】"
@@ -2296,6 +2403,27 @@ class MainActivity : FlutterActivity() {
             conversationId,
             LocalAiReasoningTurnCompletionStatus.FINALIZED
         )
+        val finalizeCompleted = System.nanoTime()
+        val timing = LocalAiReasoningTurnTimingPolicy.measure(
+            pending,
+            finalizeStarted,
+            finalizeCompleted
+        )
+        LocalAiBenchmarkRuntime.log(
+            "reasoning_turn_finalize",
+            "requestId" to requestId,
+            "outcome" to "FINALIZED",
+            "attachment" to pending.isAttachment,
+            "sendWallMs" to timing.sendWallMs,
+            "finalizeWaitMs" to timing.completionWaitMs,
+            "validateMs" to validateMs,
+            "rebuildMs" to rebuildMs,
+            "finalizeMs" to LocalAiReasoningTurnTimingPolicy.elapsedMs(
+                finalizeStarted,
+                finalizeCompleted
+            ),
+            "e2eMs" to timing.endToEndMs
+        )
         return mapOf("finalized" to true, "request_id" to requestId)
     }
 
@@ -2303,6 +2431,7 @@ class MainActivity : FlutterActivity() {
         conversationId: Long,
         requestId: String
     ): Map<String, Any> {
+        val finalizeStarted = System.nanoTime()
         aiModelAccessGate.requireAccess()
         when (pendingTurnHolder.completionStatus(requestId, conversationId)) {
             LocalAiReasoningTurnCompletionStatus.REJECTED ->
@@ -2315,7 +2444,7 @@ class MainActivity : FlutterActivity() {
                 throw IllegalStateException("REASONING_TURN_ALREADY_FINALIZED")
             null -> Unit
         }
-        pendingTurnHolder.requireMatchingPendingTurn(
+        val pending = pendingTurnHolder.requireMatchingPendingTurn(
             requestId,
             conversationId
         )
@@ -2323,6 +2452,25 @@ class MainActivity : FlutterActivity() {
             requestId,
             conversationId,
             LocalAiReasoningTurnCompletionStatus.REJECTED
+        )
+        val finalizeCompleted = System.nanoTime()
+        val timing = LocalAiReasoningTurnTimingPolicy.measure(
+            pending,
+            finalizeStarted,
+            finalizeCompleted
+        )
+        LocalAiBenchmarkRuntime.log(
+            "reasoning_turn_finalize",
+            "requestId" to requestId,
+            "outcome" to "REJECTED",
+            "attachment" to pending.isAttachment,
+            "sendWallMs" to timing.sendWallMs,
+            "finalizeWaitMs" to timing.completionWaitMs,
+            "finalizeMs" to LocalAiReasoningTurnTimingPolicy.elapsedMs(
+                finalizeStarted,
+                finalizeCompleted
+            ),
+            "e2eMs" to timing.endToEndMs
         )
         return mapOf("rejected" to true, "request_id" to requestId)
     }
