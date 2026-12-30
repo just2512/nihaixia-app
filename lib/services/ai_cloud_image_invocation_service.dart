@@ -46,6 +46,12 @@ class AiCloudImageInvocationService {
   final AiCloudImageConsentLoader _loadConsent;
   final AiCloudImageGatewayInvoker _invokeGateway;
 
+  static const Set<String> _ambiguousTransportCodes = {
+    'AI_HTTP_TIMEOUT',
+    'AI_HTTP_NETWORK_FAILED',
+    'AI_HTTP_REQUEST_FAILED',
+  };
+
   Future<AiCloudImageResponse> dispatchImage(
     AiCloudImageRequest request,
   ) =>
@@ -134,6 +140,15 @@ class AiCloudImageInvocationService {
         expectedProviderId: provider.providerId,
         expectedModelConfigId: model.modelConfigId,
       );
+    } on AiOpenAiResponsesImageException catch (error) {
+      // A timeout or connection loss after the request left the device leaves
+      // the Provider-side outcome UNKNOWN. Preserve that failure separately
+      // from deterministic pre-dispatch/HTTP rejections so callers never
+      // record it as rejected or replay it automatically.
+      if (_ambiguousTransportCodes.contains(error.code)) {
+        throw AiCloudImageDispatchAmbiguousException(error.code);
+      }
+      throw AiCloudImageInvocationException(error.code);
     } on AiModelGatewayException catch (error) {
       throw AiCloudImageInvocationException(error.code);
     } on Object {
@@ -157,4 +172,16 @@ class AiCloudImageInvocationException implements Exception {
 
   @override
   String toString() => 'AiCloudImageInvocationException($code)';
+}
+
+/// Transport failure after dispatch whose Provider-side completion state is
+/// UNKNOWN. It intentionally remains an [AiOpenAiResponsesImageException] so
+/// the existing Assistant UNKNOWN classification applies; callers must not
+/// replay the request.
+class AiCloudImageDispatchAmbiguousException
+    extends AiOpenAiResponsesImageException {
+  const AiCloudImageDispatchAmbiguousException(super.code);
+
+  @override
+  String toString() => 'AiCloudImageDispatchAmbiguousException($code)';
 }

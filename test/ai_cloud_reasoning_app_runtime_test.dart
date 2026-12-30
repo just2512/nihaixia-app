@@ -119,6 +119,7 @@ void main() {
   Future<void> configureCloudText({
     required String protocolAdapterId,
     required String apiProtocolId,
+    int? contextWindowTokens = 8192,
   }) async {
     final credentialRef =
         await vault.createCredential('runtime-test-provider-secret');
@@ -139,7 +140,7 @@ void main() {
         modelIdentifier: 'provider-model-id',
         providerId: provider.providerId,
         apiProtocolId: apiProtocolId,
-        contextWindowTokens: 8192,
+        contextWindowTokens: contextWindowTokens,
         maxOutputTokens: 512,
       ),
     );
@@ -263,6 +264,85 @@ void main() {
       );
       expect(requestBodies.last['store'], isFalse);
       expect(credentialStorage.values.values, contains('runtime-test-provider-secret'));
+      runtime.dispose();
+      client.close();
+    },
+  );
+
+  test(
+    'Responses selection dispatches after exact preflight when context window is unset',
+    () async {
+      await configureCloudText(
+        protocolAdapterId: AiOpenAiResponsesAdapter.adapterIdentifier,
+        apiProtocolId: AiOpenAiResponsesAdapter.protocolIdentifier,
+        contextWindowTokens: null,
+      );
+      final paths = <String>[];
+      final client = MockClient((request) async {
+        paths.add(request.url.path);
+        if (request.url.path == '/v1/responses/input_tokens') {
+          return http.Response(
+            jsonEncode({
+              'object': 'response.input_tokens',
+              'input_tokens': 128,
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        if (request.url.path == '/v1/responses') {
+          final answer = jsonEncode({
+            'schemaVersion': 1,
+            'requestId': 'cloud-request-1',
+            'responseKind': 'ANSWER',
+            'status': 'COMPLETED',
+            'segments': ['未配置上下文窗口时的文本解释。'],
+            'referencedEvidenceIds': <String>[],
+            'unknowns': <String>[],
+            'conflicts': <String>[],
+            'omittedEvidenceIds': <String>[],
+          });
+          return http.Response(
+            jsonEncode({
+              'object': 'response',
+              'status': 'completed',
+              'output': [
+                {
+                  'type': 'message',
+                  'role': 'assistant',
+                  'status': 'completed',
+                  'content': [
+                    {'type': 'output_text', 'text': answer},
+                  ],
+                },
+              ],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        return http.Response('unexpected endpoint', 404);
+      });
+      final transport = AiHttpTransport(client: client);
+      final runtime = await AiCloudReasoningAppRuntime.createIfCloudConfigured(
+        accessCoordinator: accessCoordinator,
+        repository: repository,
+        consentRepository: consentRepository,
+        credentialVault: vault,
+        transport: transport,
+      );
+
+      expect(runtime, isNotNull);
+      final result = await runtime!.dispatchText(
+        reasoningRequest: request(),
+        knowledge: knowledge(),
+        roleContext: '当前角色：学习助手。',
+        sessionState: null,
+      );
+
+      expect(result.isUsable, isTrue);
+      expect(result.decoded.response?.segments, ['未配置上下文窗口时的文本解释。']);
+      expect(paths, ['/v1/responses/input_tokens', '/v1/responses']);
       runtime.dispose();
       client.close();
     },

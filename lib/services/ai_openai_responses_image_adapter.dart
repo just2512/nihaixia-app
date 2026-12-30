@@ -126,9 +126,17 @@ class AiOpenAiResponsesImageAdapter
     );
     _success(response);
     final body = _object(response);
-    if (body['object'] != 'response' ||
-        body['error'] != null ||
-        body['status'] != 'completed') {
+    if (body['object'] != 'response') {
+      throw const AiOpenAiResponsesImageException(
+        'AI_OPENAI_RESPONSES_IMAGE_RESPONSE_INVALID',
+      );
+    }
+    if (body['error'] != null) {
+      throw const AiOpenAiResponsesImageException(
+        'AI_OPENAI_RESPONSES_IMAGE_PROVIDER_ERROR',
+      );
+    }
+    if (body['status'] != 'completed') {
       throw const AiOpenAiResponsesImageException(
         'AI_OPENAI_RESPONSES_IMAGE_OUTPUT_INCOMPLETE',
       );
