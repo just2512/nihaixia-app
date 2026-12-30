@@ -138,6 +138,22 @@ void main() {
       expect(prompt, isNot(contains('local://source/1')));
     });
 
+    test('separates the knowledge heading from body with a real newline', () {
+      final cloud = AiCloudReasoningRequestBuilder.build(
+        selectedProviderId: 'provider-a',
+        consent: _consent,
+        reasoningRequest: _request(),
+        knowledge: _knowledge(),
+        roleContext: '当前角色：学习助手。',
+        sessionState: null,
+      );
+
+      expect(
+        cloud.messages.map((message) => message.content),
+        contains('【本轮允许使用的本地资料正文】\n资料正文：阴阳互根互用。'),
+      );
+    });
+
     test('requires confirmation for the exact selected provider', () {
       expect(
         () => AiCloudReasoningRequestBuilder.build(

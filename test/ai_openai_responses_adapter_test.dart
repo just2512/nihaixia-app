@@ -27,7 +27,7 @@ http.StreamedResponse _reply(Map<String,Object?> body) => http.StreamedResponse(
   Stream.value(utf8.encode(jsonEncode(body))),200,
   headers:const {'content-type':'application/json; charset=utf-8'},
 );
-AiResolvedTaskModel _model({String adapter='openai-responses',String protocol='openai-responses-v1'}) {
+AiResolvedTaskModel _model({String adapter='openai-responses',String protocol='openai-responses-v1',int? contextWindowTokens=128000}) {
   final provider=AiProviderConfig(
     providerId:'provider-a',displayName:'OpenAI fixture',
     protocolAdapterId:adapter,baseUrl:'https://api.openai.com/v1',
@@ -37,7 +37,7 @@ AiResolvedTaskModel _model({String adapter='openai-responses',String protocol='o
     modelConfigId:'model-a',displayName:'Model',
     taskKind:AiTaskKind.textReasoning,runtimeKind:AiRuntimeKind.cloud,
     modelIdentifier:'gpt-6.2-astra',providerId:provider.providerId,
-    apiProtocolId:protocol,contextWindowTokens:128000,maxOutputTokens:2048,
+    apiProtocolId:protocol,contextWindowTokens:contextWindowTokens,maxOutputTokens:2048,
   );
   return AiResolvedTaskModel(
     requestedTaskKind:AiTaskKind.textReasoning,
@@ -257,6 +257,54 @@ void main() {
       final adapter=_adapter(client);
       await expectLater(adapter.invoke(model:_model(),request:_request(),credential:'secret'),
         throwsA(isA<AiOpenAiResponsesException>().having((e)=>e.code,'code','AI_OPENAI_RESPONSES_OUTPUT_INCOMPLETE')));
+    });
+    test('preflights and generates when Cloud context window is not configured',() async {
+      final bodies=<Map<String,Object?>>[];
+      final client=_Client((request) async {
+        final req=request as http.Request;
+        bodies.add(jsonDecode(req.body) as Map<String,Object?>);
+        if(req.url.path.endsWith('/input_tokens')) {
+          return _reply({'object':'response.input_tokens','input_tokens':37});
+        }
+        return _reply({
+          'object':'response','status':'completed',
+          'output':[{'type':'message','role':'assistant','status':'completed','content':[{'type':'output_text','text':'{"ok":true}'}]}],
+        });
+      });
+      final adapter=_adapter(client);
+      final model=_model(contextWindowTokens:null);
+      final counted=await adapter.preflight(model:model,request:_request(),credential:'secret');
+      final result=await adapter.invoke(model:model,request:_request(),credential:'secret') as AiOpenAiResponsesResponse;
+      expect(counted.evidence?.promptTokens,37);
+      expect(result.content,'{"ok":true}');
+      expect(bodies, hasLength(2));
+      expect(bodies.first['model'], 'gpt-6.2-astra');
+      expect(bodies.last['max_output_tokens'], 2048);
+    });
+    test('joins multiple system instructions with real newlines',() async {
+      final bodies=<Map<String,Object?>>[];
+      final client=_Client((request) async {
+        bodies.add(jsonDecode((request as http.Request).body) as Map<String,Object?>);
+        return _reply({'object':'response.input_tokens','input_tokens':37});
+      });
+      final adapter=_adapter(client);
+      final request = AiCloudTextRequest(
+        authorization: const AiCloudTextRequestAuthorization(
+          providerId: 'provider-a',
+          allowUserText: true,
+        ),
+        messages: const [
+          AiCloudTextMessage(role: AiCloudTextRole.system, content: 'first'),
+          AiCloudTextMessage(role: AiCloudTextRole.system, content: 'second'),
+          AiCloudTextMessage(role: AiCloudTextRole.user, content: 'question'),
+        ],
+      );
+      await adapter.preflight(
+        model: _model(),
+        request: request,
+        credential: 'secret',
+      );
+      expect(bodies.single['instructions'], 'first\n\nsecond');
     });
   });
 }

@@ -434,6 +434,21 @@ void main() {
           },
           'code': 'AI_OPENAI_RESPONSES_REFUSAL',
         },
+        {
+          'body': <String, Object?>{...validResponse, 'object': 'not-a-response'},
+          'code': 'AI_OPENAI_RESPONSES_IMAGE_RESPONSE_INVALID',
+        },
+        {
+          'body': <String, Object?>{
+            ...validResponse,
+            'error': {'code': 'provider_failed'},
+          },
+          'code': 'AI_OPENAI_RESPONSES_IMAGE_PROVIDER_ERROR',
+        },
+        {
+          'body': <String, Object?>{...validResponse, 'status': 'incomplete'},
+          'code': 'AI_OPENAI_RESPONSES_IMAGE_OUTPUT_INCOMPLETE',
+        },
       ];
 
       final model = _model();
