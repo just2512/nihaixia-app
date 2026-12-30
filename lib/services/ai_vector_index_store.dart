@@ -291,9 +291,15 @@ class AiVectorIndexStore {
   /// computed from the exact stored Float32 bytes. An empty generation yields
   /// count `0` and the digest of the empty manifest; callers decide whether an
   /// empty corpus is valid for their lifecycle step.
+  ///
+  /// When [computeChecksum] is false the canonical manifest is not hashed and
+  /// the returned checksum is the empty string. Resume prefix validation only
+  /// needs the count and per-row identity callback, so skipping the manifest
+  /// digest avoids hashing the whole corpus twice before sealing.
   Future<({int count, String checksum})> scanStoredVectors(
     String generationId, {
     void Function(AiEmbeddingVectorRecord record)? onRecord,
+    bool computeChecksum = true,
   }) async {
     final db = await _databaseHelper.database;
     return db.transaction((txn) async {
@@ -302,6 +308,7 @@ class AiVectorIndexStore {
         txn,
         generation,
         onRecord: onRecord,
+        computeChecksum: computeChecksum,
       );
     });
   }
@@ -328,21 +335,12 @@ class AiVectorIndexStore {
       final next = current.transitionTo(
         AiEmbeddingIndexGenerationStatus.validating,
       );
-      final countRows = await txn.rawQuery(
-        'SELECT COUNT(*) AS count FROM $_vectorsTable WHERE generation_id = ?',
-        [generationId],
-      );
-      if (countRows.single['count'] != expectedVectorCount) {
-        throw StateError('AI_EMBEDDING_GENERATION_VECTOR_COUNT_MISMATCH');
-      }
-      final scan = await _streamStoredVectors(
+      final checksum = await _requireStoredCountAndChecksum(
         txn,
         current,
+        expectedVectorCount: expectedVectorCount,
         onRecord: onRecord,
       );
-      if (scan.count != expectedVectorCount) {
-        throw StateError('AI_EMBEDDING_GENERATION_VECTOR_COUNT_MISMATCH');
-      }
       await _updateStatus(
         txn,
         generationId,
@@ -350,10 +348,76 @@ class AiVectorIndexStore {
         next.status,
         additionalValues: {
           'expected_vector_count': expectedVectorCount,
-          'expected_manifest_checksum': scan.checksum,
+          'expected_manifest_checksum': checksum,
         },
       );
       return next;
+    });
+  }
+
+  /// Seals a complete BUILDING generation and activates it in one transaction.
+  ///
+  /// The single streaming pass validates row count, per-record identity through
+  /// [onRecord], normal readable shape and the canonical manifest checksum
+  /// derived from the stored Float32 bytes, then writes the manifest fields,
+  /// retires the previous ACTIVE generation and activates this one atomically.
+  /// Any failure rolls back the whole transition: the generation stays
+  /// BUILDING with its committed rows intact and the prior ACTIVE row remains
+  /// untouched, so an incomplete or corrupt generation can never become ACTIVE.
+  Future<AiEmbeddingIndexGeneration> sealAndActivateGeneration(
+    String generationId, {
+    required int expectedVectorCount,
+    required String? expectedActiveGenerationId,
+    void Function(AiEmbeddingVectorRecord record)? onRecord,
+  }) async {
+    if (expectedVectorCount <= 0) {
+      throw ArgumentError('AI_EMBEDDING_MANIFEST_CONTRACT_INVALID');
+    }
+    final db = await _databaseHelper.database;
+    return db.transaction((txn) async {
+      final current = await _requireGeneration(txn, generationId);
+      final validating = current.transitionTo(
+        AiEmbeddingIndexGenerationStatus.validating,
+      );
+      final activated = validating.transitionTo(
+        AiEmbeddingIndexGenerationStatus.active,
+      );
+      final checksum = await _requireStoredCountAndChecksum(
+        txn,
+        current,
+        expectedVectorCount: expectedVectorCount,
+        onRecord: onRecord,
+      );
+      final currentActiveGenerationId = await _requireExpectedActive(
+        txn,
+        expectedActiveGenerationId,
+      );
+      if (currentActiveGenerationId != null) {
+        final previous = await _requireGeneration(
+          txn,
+          currentActiveGenerationId,
+        );
+        final retired = previous.transitionTo(
+          AiEmbeddingIndexGenerationStatus.retired,
+        );
+        await _updateStatus(
+          txn,
+          previous.generationId,
+          previous.status,
+          retired.status,
+        );
+      }
+      await _updateStatus(
+        txn,
+        generationId,
+        current.status,
+        activated.status,
+        additionalValues: {
+          'expected_vector_count': expectedVectorCount,
+          'expected_manifest_checksum': checksum,
+        },
+      );
+      return activated;
     });
   }
 
@@ -461,10 +525,14 @@ class AiVectorIndexStore {
 
   /// Atomically retires the previous ACTIVE generation and activates [generationId].
   ///
-  /// SQLite rolls back both status updates if either transition fails.
+  /// SQLite rolls back both status updates if either transition fails. When
+  /// [onRecord] is supplied, every stored row is also validated against the
+  /// caller's expected chunk manifest during the same checksum scan, so a
+  /// VALIDATING resume does not need a separate validation pass.
   Future<AiEmbeddingIndexGeneration> activateGeneration(
     String generationId, {
     required String? expectedActiveGenerationId,
+    void Function(AiEmbeddingVectorRecord record)? onRecord,
   }) async {
     final db = await _databaseHelper.database;
     return db.transaction((txn) async {
@@ -495,30 +563,18 @@ class AiVectorIndexStore {
             manifestRows.single['expected_vector_count'] as int,
         expectedManifestChecksum:
             manifestRows.single['expected_manifest_checksum'] as String,
+        onRecord: onRecord,
       );
 
-      final activeRows = await txn.query(
-        _generationsTable,
-        columns: ['generation_id'],
-        where: 'status = ?',
-        whereArgs: [AiEmbeddingIndexGenerationStatus.active.name],
-        limit: 2,
+      final currentActiveGenerationId = await _requireExpectedActive(
+        txn,
+        expectedActiveGenerationId,
       );
-      if (activeRows.length > 1) {
-        throw StateError('AI_EMBEDDING_MULTIPLE_ACTIVE_GENERATIONS');
-      }
-      final currentActiveGenerationId = activeRows.isEmpty
-          ? null
-          : activeRows.single['generation_id'];
-      if (currentActiveGenerationId != expectedActiveGenerationId) {
-        throw StateError('AI_EMBEDDING_ACTIVE_GENERATION_CHANGED');
-      }
-      if (activeRows.isNotEmpty) {
-        final activeGenerationId = activeRows.single['generation_id'];
-        if (activeGenerationId is! String || activeGenerationId.isEmpty) {
-          throw StateError('AI_EMBEDDING_ACTIVE_GENERATION_ID_INVALID');
-        }
-        final previous = await _requireGeneration(txn, activeGenerationId);
+      if (currentActiveGenerationId != null) {
+        final previous = await _requireGeneration(
+          txn,
+          currentActiveGenerationId,
+        );
         final retired = previous.transitionTo(
           AiEmbeddingIndexGenerationStatus.retired,
         );
@@ -538,6 +594,35 @@ class AiVectorIndexStore {
       );
       return activated;
     });
+  }
+
+  Future<String?> _requireExpectedActive(
+    DatabaseExecutor executor,
+    String? expectedActiveGenerationId,
+  ) async {
+    final activeRows = await executor.query(
+      _generationsTable,
+      columns: ['generation_id'],
+      where: 'status = ?',
+      whereArgs: [AiEmbeddingIndexGenerationStatus.active.name],
+      limit: 2,
+    );
+    if (activeRows.length > 1) {
+      throw StateError('AI_EMBEDDING_MULTIPLE_ACTIVE_GENERATIONS');
+    }
+    final currentActiveGenerationId =
+        activeRows.isEmpty ? null : activeRows.single['generation_id'];
+    if (currentActiveGenerationId != expectedActiveGenerationId) {
+      throw StateError('AI_EMBEDDING_ACTIVE_GENERATION_CHANGED');
+    }
+    if (activeRows.isNotEmpty) {
+      if (currentActiveGenerationId is! String ||
+          currentActiveGenerationId.isEmpty) {
+        throw StateError('AI_EMBEDDING_ACTIVE_GENERATION_ID_INVALID');
+      }
+      return currentActiveGenerationId;
+    }
+    return null;
   }
 
   /// Marks an incomplete staged generation FAILED without touching the active one.
@@ -736,6 +821,26 @@ class AiVectorIndexStore {
     AiEmbeddingIndexGeneration generation, {
     required int expectedVectorCount,
     required String expectedManifestChecksum,
+    void Function(AiEmbeddingVectorRecord record)? onRecord,
+  }) async {
+    final checksum = await _requireStoredCountAndChecksum(
+      executor,
+      generation,
+      expectedVectorCount: expectedVectorCount,
+      onRecord: onRecord,
+    );
+    if (checksum != expectedManifestChecksum) {
+      throw StateError('AI_EMBEDDING_GENERATION_MANIFEST_CHECKSUM_MISMATCH');
+    }
+  }
+
+  /// Verifies the stored row count and streams every row once, deriving the
+  /// canonical manifest checksum from the stored Float32 bytes.
+  Future<String> _requireStoredCountAndChecksum(
+    DatabaseExecutor executor,
+    AiEmbeddingIndexGeneration generation, {
+    required int expectedVectorCount,
+    void Function(AiEmbeddingVectorRecord record)? onRecord,
   }) async {
     final countRows = await executor.rawQuery(
       'SELECT COUNT(*) AS count FROM $_vectorsTable WHERE generation_id = ?',
@@ -748,14 +853,15 @@ class AiVectorIndexStore {
     if (expectedVectorCount == 0) {
       throw StateError('AI_EMBEDDING_GENERATION_VECTORS_INVALID');
     }
-
-    final scan = await _streamStoredVectors(executor, generation);
+    final scan = await _streamStoredVectors(
+      executor,
+      generation,
+      onRecord: onRecord,
+    );
     if (scan.count != expectedVectorCount) {
       throw StateError('AI_EMBEDDING_GENERATION_VECTOR_COUNT_MISMATCH');
     }
-    if (scan.checksum != expectedManifestChecksum) {
-      throw StateError('AI_EMBEDDING_GENERATION_MANIFEST_CHECKSUM_MISMATCH');
-    }
+    return scan.checksum;
   }
 
   /// Recomputes the canonical manifest checksum in `chunk_id` order directly
@@ -764,13 +870,16 @@ class AiVectorIndexStore {
   /// When [onRecord] is supplied, each row is decoded inside the same page and
   /// delivered for identity validation before the page is released, so only
   /// one decoded record is alive at a time while the raw page is bounded by
-  /// [_verificationPageSize].
+  /// [_verificationPageSize]. When [computeChecksum] is false no manifest
+  /// digest is derived and the returned checksum is empty.
   Future<({int count, String checksum})> _streamStoredVectors(
     DatabaseExecutor executor,
     AiEmbeddingIndexGeneration generation, {
     void Function(AiEmbeddingVectorRecord record)? onRecord,
+    bool computeChecksum = true,
   }) async {
-    final builder = _ManifestChecksumBuilder(generation);
+    final builder =
+        computeChecksum ? _ManifestChecksumBuilder(generation) : null;
     var count = 0;
     String? lastChunkId;
     while (true) {
@@ -812,7 +921,7 @@ class AiVectorIndexStore {
             raw.length != generation.dimension * 4) {
           throw StateError('AI_EMBEDDING_VECTOR_STORAGE_CORRUPT');
         }
-        builder.addRow(row, raw);
+        builder?.addRow(row, raw);
         if (onRecord != null) {
           final record = _vectorFromRow(row, generation);
           _reportLiveDecodedVectors(1);
@@ -827,7 +936,7 @@ class AiVectorIndexStore {
       }
       if (rows.length < _verificationPageSize) break;
     }
-    return (count: count, checksum: builder.close());
+    return (count: count, checksum: builder?.close() ?? '');
   }
 
   /// Stable digest over source identity, locator metadata, chunk/content hashes
