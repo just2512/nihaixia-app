@@ -225,6 +225,63 @@ class LocalAiConversationHistoryPolicyTest {
     }
 
     @Test
+    fun evictionToPrefaceCloneDefersTheUnusedBaseRebuild() {
+        assertEquals(
+            LocalAiEvictionRebuildDecision.NONE,
+            LocalAiConversationRequestPolicy.evictionRebuildDecision(
+                historyEvicted = false,
+                source = LocalAiRequestConversationSource.PREFACE_CLONE
+            )
+        )
+        assertEquals(
+            LocalAiEvictionRebuildDecision.NONE,
+            LocalAiConversationRequestPolicy.evictionRebuildDecision(
+                historyEvicted = false,
+                source = LocalAiRequestConversationSource.CLEAN_CLONE
+            )
+        )
+        assertEquals(
+            LocalAiEvictionRebuildDecision.REBUILD_NOW,
+            LocalAiConversationRequestPolicy.evictionRebuildDecision(
+                historyEvicted = true,
+                source = LocalAiRequestConversationSource.CLEAN_CLONE
+            )
+        )
+        // r18 cce50143: requiredContext evicted 1/1 history, then the request
+        // selected PREFACE_CLONE, so the rebuilt base conversation was never
+        // used. Defer that rebuild to finalize / clone fallback / next refresh.
+        assertEquals(
+            LocalAiEvictionRebuildDecision.DEFER_TO_PREFACE_CLONE,
+            LocalAiConversationRequestPolicy.evictionRebuildDecision(
+                historyEvicted = true,
+                source = LocalAiRequestConversationSource.PREFACE_CLONE
+            )
+        )
+    }
+
+    @Test
+    fun deferredHistoryEvictionRebuildRequiresRefreshBeforeNextTurn() {
+        assertFalse(
+            LocalAiConversationEphemeralContextPolicy.shouldRebuildBeforeNextTurn(
+                conversationContainsEphemeralContext = false,
+                deferredHistoryEvictionRebuild = false
+            )
+        )
+        assertTrue(
+            LocalAiConversationEphemeralContextPolicy.shouldRebuildBeforeNextTurn(
+                conversationContainsEphemeralContext = false,
+                deferredHistoryEvictionRebuild = true
+            )
+        )
+        assertTrue(
+            LocalAiConversationEphemeralContextPolicy.shouldRebuildBeforeNextTurn(
+                conversationContainsEphemeralContext = true,
+                deferredHistoryEvictionRebuild = true
+            )
+        )
+    }
+
+    @Test
     fun preservesPlainUserTextWhenNoRetrievedContextExists() {
         val userText = "你好"
         val prepared = LocalAiMessageInputPolicy.prepare(

@@ -1354,6 +1354,17 @@ internal object LocalAiConversationEphemeralContextPolicy {
     fun shouldRebuildBeforeNextTurn(
         conversationContainsEphemeralContext: Boolean
     ): Boolean = conversationContainsEphemeralContext
+
+    /**
+     * A budget eviction that was deferred because the request clones the
+     * prefilled preface leaves the clean base conversation behind the evicted
+     * transcript until finalize rebuilds it (or the turn is rejected). The
+     * next request must refresh such a stale base before measuring budgets.
+     */
+    fun shouldRebuildBeforeNextTurn(
+        conversationContainsEphemeralContext: Boolean,
+        deferredHistoryEvictionRebuild: Boolean
+    ): Boolean = conversationContainsEphemeralContext || deferredHistoryEvictionRebuild
 }
 
 /** Source conversation used to branch one structured request. */
@@ -1380,6 +1391,22 @@ internal enum class LocalAiRequestConversationSource {
  * back to the pre-clone direct path (send on the clean conversation, then
  * rebuild from history before exposing the pending reply).
  */
+/**
+ * How a pre-send budget history eviction interacts with the clean base
+ * Conversation.
+ *
+ * The base conversation is only cloned for the CLEAN_CLONE source. When the
+ * whole history is evicted the request selects PREFACE_CLONE instead, so an
+ * eager base rebuild is never used by that request: on success
+ * `finalize_commit` rebuilds the base from the committed transcript anyway,
+ * and clone failure rebuilds it lazily before the direct fallback send.
+ */
+internal enum class LocalAiEvictionRebuildDecision {
+    NONE,
+    REBUILD_NOW,
+    DEFER_TO_PREFACE_CLONE
+}
+
 internal object LocalAiConversationRequestPolicy {
     fun source(
         snapshot: LocalAiConversationHistorySnapshot,
@@ -1394,6 +1421,16 @@ internal object LocalAiConversationRequestPolicy {
         } else {
             LocalAiRequestConversationSource.CLEAN_CLONE
         }
+
+    fun evictionRebuildDecision(
+        historyEvicted: Boolean,
+        source: LocalAiRequestConversationSource
+    ): LocalAiEvictionRebuildDecision = when {
+        !historyEvicted -> LocalAiEvictionRebuildDecision.NONE
+        source == LocalAiRequestConversationSource.PREFACE_CLONE ->
+            LocalAiEvictionRebuildDecision.DEFER_TO_PREFACE_CLONE
+        else -> LocalAiEvictionRebuildDecision.REBUILD_NOW
+    }
 
     /** A clone leaves the clean base untouched; only a direct send needs cleanup. */
     fun requiresPostSendRebuild(sentOnClonedRequestConversation: Boolean): Boolean =

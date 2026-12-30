@@ -43,12 +43,24 @@ internal object LocalAiBenchmarkPolicy {
                 append(value)
             }
         }
+
+    /**
+     * Keeps a free-form diagnostic (for example a GPU fallback reason with
+     * Chinese text and spaces) parseable as a single `key=value` log token.
+     */
+    fun sanitizeFieldValue(value: String?): String {
+        val normalized = value?.trim().orEmpty()
+        if (normalized.isEmpty()) return "none"
+        return normalized.replace(Regex("\\s+"), "_")
+    }
 }
 
 /**
  * LiteRT-LM 0.20.1 exposes no finish/stop reason through `BenchmarkInfo` or
  * `Message` (verified by API inspection: only init time, TTFT, prefill/decode
- * token counts and throughput are available). Never fabricate one.
+ * token counts and throughput are available). `Conversation.cancelProcess()`
+ * exists only to abort an in-flight generation and surfaces no reason either;
+ * there is no stop-sequence or finished-state API. Never fabricate one.
  */
 internal const val LOCAL_AI_UNKNOWN_FINISH_REASON = "UNKNOWN"
 
