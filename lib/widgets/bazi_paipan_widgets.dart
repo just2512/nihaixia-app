@@ -94,38 +94,58 @@ class BaZiFourPillarsCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.block_outlined, size: 16, color: cs.onSurfaceVariant),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    Icons.block_outlined,
+                    size: 16,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
                 const SizedBox(width: 6),
                 Text(
                   '空亡（各柱）',
                   style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  result.kongWangPillars.join(' / '),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                Expanded(
+                  child: Text(
+                    result.kongWangPillars.join(' / '),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 6),
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.child_care_outlined, size: 16, color: cs.onSurfaceVariant),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    Icons.child_care_outlined,
+                    size: 16,
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
                 const SizedBox(width: 6),
                 Text(
                   '胎元 / 胎息',
                   style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  '${result.taiYuan} / ${result.taiXi}',
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                Expanded(
+                  child: Text(
+                    '${result.taiYuan} / ${result.taiXi}',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
@@ -285,13 +305,16 @@ class BaZiAnalysisCard extends StatelessWidget {
                 '八字详批',
                 style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
               ),
-              const Spacer(),
-              Text(
-                '格局 · ${a.pattern}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: cs.primary,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '格局 · ${a.pattern}',
+                  textAlign: TextAlign.end,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: cs.primary,
+                  ),
                 ),
               ),
               if (onAskField != null)

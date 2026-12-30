@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:nihaisha_app/services/bazi_service.dart';
@@ -19,6 +21,10 @@ class _BaZiFortuneCardState extends State<BaZiFortuneCard> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final f = widget.fortune;
+    // 大运步骤条是横向 ListView，必须有确定高度；固定 86 在 200% 字号下
+    // 会裁掉干支与年龄文字（实测纵向溢出 56px），按系统字号同步放大。
+    final textScale = MediaQuery.textScalerOf(context).scale(10) / 10;
+    final stripHeight = math.max(86.0, 72.0 * textScale + 12.0);
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
@@ -49,7 +55,7 @@ class _BaZiFortuneCardState extends State<BaZiFortuneCard> {
             ),
             const SizedBox(height: 8),
             SizedBox(
-              height: 86,
+              height: stripHeight,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: f.decades.length,

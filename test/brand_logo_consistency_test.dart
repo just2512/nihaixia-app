@@ -22,6 +22,41 @@ Future<List<int>> _rgba(ui.Image image) async {
   return data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes).toList();
 }
 
+
+typedef _RedBounds = ({double left, double top, double right, double bottom});
+
+Future<_RedBounds> _redBounds(String path) async {
+  final image = await _decode(path);
+  final rgba = await _rgba(image);
+  int? minX;
+  int? minY;
+  int? maxX;
+  int? maxY;
+  for (var y = 0; y < image.height; y++) {
+    for (var x = 0; x < image.width; x++) {
+      final offset = (y * image.width + x) * 4;
+      final red = rgba[offset];
+      final green = rgba[offset + 1];
+      final blue = rgba[offset + 2];
+      if (red > green + 80 && red > blue + 80) {
+        minX = minX == null || x < minX ? x : minX;
+        minY = minY == null || y < minY ? y : minY;
+        maxX = maxX == null || x > maxX ? x : maxX;
+        maxY = maxY == null || y > maxY ? y : maxY;
+      }
+    }
+  }
+  expect(minX, isNotNull, reason: '$path 缺少品牌红图形');
+  final width = image.width.toDouble();
+  final height = image.height.toDouble();
+  return (
+    left: minX! / width,
+    top: minY! / height,
+    right: (maxX! + 1) / width,
+    bottom: (maxY! + 1) / height,
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -214,5 +249,101 @@ void main() {
       File('lib/screens/app_dialogs.dart').readAsStringSync(),
       contains("'assets/images/brand_mark.png'"),
     );
+  });
+
+  test('品牌图形唯一权威来源：SVG 与 Android 矢量路径一致，应用只引用 brand_mark.png', () async {
+    final svg = File('docs/images/logo.svg').readAsStringSync();
+    final svgPaths = RegExp(r'<path d="([^"]+)"')
+        .allMatches(svg)
+        .map((match) => match.group(1)!)
+        .toList();
+    expect(svgPaths.length, 2, reason: '权威 SVG 必须只有两条开卷轮廓路径');
+
+    // Adaptive 前景与 API 24–25 回退矢量必须逐字复用 SVG 轮廓，不得另画近似图标。
+    for (final path in const [
+      'android/app/src/main/res/drawable/ic_launcher_foreground.xml',
+      'android/app/src/main/res/mipmap-anydpi/ic_launcher.xml',
+      'android/app/src/main/res/mipmap-anydpi/ic_launcher_round.xml',
+    ]) {
+      final source = File(path).readAsStringSync();
+      final vectorPaths = RegExp(
+        r'android:fillColor="#D71019"[^>]*android:pathData="([^"]+)"',
+      )
+          .allMatches(source)
+          .map((match) => match.group(1)!)
+          .toList();
+      expect(
+        vectorPaths,
+        orderedEquals(svgPaths),
+        reason: '$path 必须与权威 SVG 路径完全一致',
+      );
+    }
+
+    // 资源唯一性：assets/images 下只允许一个品牌标记位图。
+    final brandImageFiles = Directory('assets/images')
+        .listSync()
+        .whereType<File>()
+        .map((file) => file.uri.pathSegments.last)
+        .where(
+          (name) => RegExp(
+            r'brand|logo|icon',
+            caseSensitive: false,
+          ).hasMatch(name),
+        )
+        .toList()
+      ..sort();
+    expect(brandImageFiles, ['brand_mark.png']);
+
+    // 引用一致性：lib 中出现的品牌类图片资产只能是 brand_mark.png。
+    final brandRefs = <String>{};
+    final assetPattern = RegExp(r"'assets/images/([^']+)'");
+    for (final entity in Directory('lib').listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) continue;
+      final source = entity.readAsStringSync();
+      for (final match in assetPattern.allMatches(source)) {
+        final name = match.group(1)!;
+        if (RegExp(
+          r'brand|logo|icon',
+          caseSensitive: false,
+        ).hasMatch(name)) {
+          brandRefs.add('assets/images/$name');
+        }
+      }
+    }
+    expect(brandRefs, {'assets/images/brand_mark.png'});
+
+    // Launcher 各密度与 Web 512 图标必须是同一图形按比例缩放（归一化包围盒一致）。
+    final reference = await _redBounds(
+      'android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png',
+    );
+    const densitySizes = <String, int>{
+      'mdpi': 48,
+      'hdpi': 72,
+      'xhdpi': 96,
+      'xxhdpi': 144,
+      'xxxhdpi': 192,
+    };
+    for (final entry in densitySizes.entries) {
+      final path =
+          'android/app/src/main/res/mipmap-${entry.key}/ic_launcher.png';
+      final image = await _decode(path);
+      expect(image.width, entry.value, reason: '$path 尺寸');
+      expect(image.height, entry.value, reason: '$path 尺寸');
+      final bounds = await _redBounds(path);
+      expect(bounds.left, closeTo(reference.left, 0.03), reason: path);
+      expect(bounds.top, closeTo(reference.top, 0.03), reason: path);
+      expect(bounds.right, closeTo(reference.right, 0.03), reason: path);
+      expect(bounds.bottom, closeTo(reference.bottom, 0.03), reason: path);
+    }
+    for (final path in const [
+      'web/icons/Icon-512.png',
+      'web/icons/Icon-maskable-512.png',
+    ]) {
+      final bounds = await _redBounds(path);
+      expect(bounds.left, closeTo(reference.left, 0.03), reason: path);
+      expect(bounds.top, closeTo(reference.top, 0.03), reason: path);
+      expect(bounds.right, closeTo(reference.right, 0.03), reason: path);
+      expect(bounds.bottom, closeTo(reference.bottom, 0.03), reason: path);
+    }
   });
 }
