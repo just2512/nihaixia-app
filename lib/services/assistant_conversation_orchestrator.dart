@@ -1239,11 +1239,11 @@ class AssistantConversationOrchestrator {
       }
 
       if (pendingToolSelection &&
-          !_learningCues.any(text.contains) &&
-          selectedMode != AssistantMode.learning) {
+          !_learningCues.any(text.contains)) {
         final matches = AssistantToolRouter.matchAliases(
           text,
-          selectedMode == AssistantMode.consultation
+          selectedMode == AssistantMode.consultation ||
+                  selectedMode == AssistantMode.learning
               ? AssistantMode.automatic
               : selectedMode,
         );

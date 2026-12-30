@@ -2044,10 +2044,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       final roleContext = '当前角色：${answerMode.label}。\n'
           '本轮用户要的是对 App 已执行并返回的工具结果的解释，不是执行流程汇报。'
           '只基于本轮 executionResults 中实际返回的结构化结果和 rankedEvidence 中 App 提供的来源解释；'
-          '不要复述工具名称、capabilityId、执行状态枚举（如 SUCCEEDED）、内部参数键名、执行过程、来源标识或系统/元数据说明。'
+          '不要复述工具名称、内部能力标识、执行状态枚举、内部参数键名、执行过程、来源标识或系统/元数据说明。'
           '请直接说明实际输入值、关键输出、字段含义、字段间关系与结果口径；明确区分 App 确定性计算与 AI 归纳；缺失字段标记 MISSING。'
           '不得提出动作提案、不得重算、不得自动重试、不得篡改或补造字段。'
-          '引用资料时只能引用本轮 rankedEvidence 给出的 evidenceId；不要在回答正文输出 evidenceId、sourceId、内部编号或系统说明。\n'
+          '引用资料时只能引用本轮 rankedEvidence 给出的证据编号；不要在回答正文输出任何内部编号或系统说明。\n'
           '${knowledgeText.isEmpty ? '' : '以下为候选本地资料；只依据资料明确记载内容解释，未覆盖信息说明未知，不得补造。\n$knowledgeText'}';
       return sendStructuredAnswer(
         resultKnowledge,
@@ -2930,10 +2930,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           final context = '当前角色：玄学大师。\n'
               '本轮用户要的是对 App 已执行并返回的工具结果的解释，不是执行流程汇报。'
               '只基于本轮 executionResults 中实际返回的结构化结果和 rankedEvidence 中 App 提供的来源解释；'
-              '不要复述工具名称、capabilityId、执行状态枚举（如 SUCCEEDED）、内部参数键名、执行过程、来源标识或系统/元数据说明。'
+              '不要复述工具名称、内部能力标识、执行状态枚举、内部参数键名、执行过程、来源标识或系统/元数据说明。'
               '请直接说明实际输入值、关键输出、字段含义、字段间关系与结果口径；明确区分 App 确定性计算、App 规则模板与 AI 解释；缺失字段标记 MISSING。'
               '不得重新排盘、重算、篡改字段或补造结果，不得提出动作提案或要求自动重试。'
-              '引用资料时只能引用本轮 rankedEvidence 给出的 evidenceId；不要在回答正文输出 evidenceId、sourceId、内部编号或系统说明。';
+              '引用资料时只能引用本轮 rankedEvidence 给出的证据编号；不要在回答正文输出任何内部编号或系统说明。';
           return sendStructuredAnswer(
             resultKnowledge,
             answerMode: AssistantMode.metaphysics,
