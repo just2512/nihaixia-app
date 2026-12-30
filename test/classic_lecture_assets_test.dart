@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/classic_lecture_data.dart';
 import 'package:nihaisha_app/data/bencao_lecture_data.dart';
 import 'package:nihaisha_app/data/neijing_lecture_data.dart';
+import 'package:nihaisha_app/services/classic_search_service.dart';
 
 /// 阅读库索引 ↔ 资产一致性检查。
 ///
@@ -26,6 +27,35 @@ void main() {
     // 条文级拆分后：23 篇 → 380 条
     expect(kShangHanLectures.length, 396);
     await expectAllLoadable(kShangHanLectures, '伤寒论');
+  });
+
+  test('每条讲稿首行都是标题行（否则搜索标题退化成文件名）', () async {
+    // 上游 688d6b30：18 个伤寒条文卡缺 `#### 标题`，搜索索引 t 退化成 clause_NNN。
+    for (final l in [...kShangHanLectures, ...kJinguiLectures, ...kNeiJingLectures]) {
+      final first =
+          (await rootBundle.loadString(l.asset)).split('\n').first.trim();
+      expect(first.startsWith('#'), true,
+          reason: '缺标题行: ${l.asset} → $first');
+    }
+  });
+
+  test('补齐标题行的 18 张伤寒卡在索引中标题不再是文件名', () async {
+    const expected = {
+      'assets/shanghan/clause_173.md': '条文180（一八零）：大柴胡汤',
+      'assets/shanghan/clause_190.md': '条文200（二00）：太阳病汗出不彻转属阳明',
+      'assets/shanghan/clause_191.md': '条文202（二0二）：伤寒三日阳明脉大',
+      'assets/shanghan/clause_270.md': '条文290（二九0）：太阴病脉浮可发汗',
+      'assets/shanghan/clause_328.md': '条文360（三六0）：伤寒发热下利厥逆躁不得卧者死',
+    };
+    for (final entry in expected.entries) {
+      final result = await ClassicSearchService.search(entry.value);
+      expect(
+        result.hits.any(
+            (hit) => hit.asset == entry.key && hit.title == entry.value),
+        isTrue,
+        reason: '搜索标题应命中 ${entry.key}',
+      );
+    }
   });
 
   test('上游宋本第176条板书图资源已注册且非空', () async {
