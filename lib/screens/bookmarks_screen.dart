@@ -242,9 +242,10 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
       context: context,
       anchorPoint: foldAwareRouteAnchorPoint(context),
       builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
             const Padding(
               padding: EdgeInsets.all(16),
               child: Text('移动到文件夹', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -272,6 +273,7 @@ class _BookmarksScreenState extends State<BookmarksScreen> {
                 )),
             const SizedBox(height: AppSpacing.sm),
           ],
+        ),
         ),
       ),
     );

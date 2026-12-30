@@ -49,7 +49,7 @@ class SolarTermCard extends StatelessWidget {
           );
 
     return Card(
-      margin: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 2),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => Navigator.push(
@@ -63,7 +63,7 @@ class SolarTermCard extends StatelessWidget {
           decoration: BoxDecoration(
             border: Border(left: BorderSide(color: cs.primary, width: 4)),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
           child: LayoutBuilder(
             builder: (context, constraints) {
               // Wide screens keep every line of information in one compact

@@ -287,9 +287,9 @@ class _SearchTabState extends State<SearchTab> {
     return LayoutBuilder(
       builder: (context, constraints) {
         // 短屏/横屏或系统键盘弹出时，搜索与高级筛选区在自身区域内滚动，
-        // 保证下方结果区始终保留可用高度。
+        // 保证下方结果区始终保留可用高度；辅助区最多 40%，结果至少 60%。
         final maxHeaderHeight = constraints.maxHeight > 0
-            ? constraints.maxHeight * 0.55
+            ? constraints.maxHeight * 0.40
             : 0.0;
         return Column(
           children: [

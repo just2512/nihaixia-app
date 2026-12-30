@@ -79,18 +79,24 @@ class _KnowledgeScreenState extends State<KnowledgeScreen>
       ),
       body: LayoutBuilder(
         builder: (context, constraints) {
-          final solarMaxHeight = constraints.maxHeight * 0.35;
+          // 节气卡是辅助入口，正文（七 tab）才是主内容：上限压到 24%，
+          // 短屏/横屏/键盘弹出时直接隐藏让位（键盘收起或转回自动恢复），
+          // 节气养生仍可从「工具」进入；设置页的手动开关继续生效。
+          final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
+          final showSolarCard = constraints.maxHeight >= 360 && !keyboardVisible;
+          final solarMaxHeight = constraints.maxHeight * 0.24;
           return Column(
             children: [
-              // 节气卡占一屏高度；设置里可关掉（issue #4 反馈占屏比大）。
               // 高度受限时卡片自身可滚动，保证下方 TabBarView 始终有可用空间。
               ListenableBuilder(
                 listenable: SettingsRepository.instance,
                 builder: (context, _) {
-                  if (SettingsRepository.instance.hideSolarTermCard) {
+                  if (!showSolarCard ||
+                      SettingsRepository.instance.hideSolarTermCard) {
                     return const SizedBox.shrink();
                   }
                   return ConstrainedBox(
+                    key: const ValueKey('knowledge-solar-card-viewport'),
                     constraints: BoxConstraints(maxHeight: solarMaxHeight),
                     child: const SingleChildScrollView(
                       primary: false,
@@ -491,7 +497,7 @@ class _FormulaTabState extends State<_FormulaTab> {
     return SingleChildScrollView(
       key: key,
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
       child: Row(
         children: [
           for (final label in labels)
@@ -542,7 +548,7 @@ class _FormulaTabState extends State<_FormulaTab> {
       children: [
         // 搜索框（紧凑高度，随系统字体放大自适应）
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 2),
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
           child: TextField(
             key: const ValueKey('formula-search-field'),
             controller: _searchCtrl,
@@ -601,7 +607,7 @@ class _FormulaTabState extends State<_FormulaTab> {
           }),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 2),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text(
@@ -620,8 +626,9 @@ class _FormulaTabState extends State<_FormulaTab> {
       builder: (context, constraints) {
         // 极端矮窗口或超大字号时，筛选区在自身区域内滚动，保证下方列表/
         // 详情始终保有可用高度；正常高度下筛选区按内容高度显示。
+        // 上限 36%：筛选区始终明显小于正文列表（正文至少保留 64%）。
         final maxControlsHeight = constraints.maxHeight > 0
-            ? constraints.maxHeight * 0.45
+            ? constraints.maxHeight * 0.36
             : 0.0;
         return Column(
           children: [
@@ -1019,8 +1026,9 @@ FoldAwareMaterialPageRoute(
     return LayoutBuilder(
       builder: (context, outerConstraints) {
         // 短屏/横屏/键盘弹出时，筛选区在自身区域内滚动，列表/详情始终保有高度。
+        // 上限 36%：筛选区不大于正文，正文至少保留 64%。
         final maxControlsHeight = outerConstraints.maxHeight > 0
-            ? outerConstraints.maxHeight * 0.45
+            ? outerConstraints.maxHeight * 0.36
             : 0.0;
         return Column(
           children: [

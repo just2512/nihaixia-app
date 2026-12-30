@@ -144,9 +144,21 @@ class _GujiBookScreenState extends State<GujiBookScreen> {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: Text(widget.book.title)),
-      body: Column(
-        children: [
-          Padding(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          // 浅屏/横屏/键盘弹出时，顶部章节搜索区在自身区域内滚动（上限 35%），
+          // 保证下方章节目录始终有可用高度。
+          final maxHeaderHeight = constraints.maxHeight > 0
+              ? constraints.maxHeight * 0.35
+              : 0.0;
+          return Column(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeaderHeight),
+                child: SingleChildScrollView(
+                  key: const ValueKey('guji-book-header-scroll'),
+                  primary: false,
+                  child: Padding(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.md,
               AppSpacing.sm,
@@ -174,6 +186,8 @@ class _GujiBookScreenState extends State<GujiBookScreen> {
               onChanged: (v) => setState(() => _query = v),
             ),
           ),
+                ),
+              ),
           Expanded(
             child: FutureBuilder<List<GujiChapter>>(
               future: _future,
@@ -285,7 +299,9 @@ class _GujiBookScreenState extends State<GujiBookScreen> {
               },
             ),
           ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }

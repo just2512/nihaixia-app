@@ -266,8 +266,24 @@ class _MedicalCaseLibraryScreenState extends State<MedicalCaseLibraryScreen> {
             );
           }
           final filtered = _filtered;
-          return Column(
-            children: [
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              // 浅屏/横屏/键盘弹出时，搜索+四行筛选+计数辅助区在自身区域内
+              // 滚动（上限 38%），保证下方医案列表始终有可用高度。
+              final maxHeaderHeight = constraints.maxHeight > 0
+                  ? constraints.maxHeight * 0.38
+                  : 0.0;
+              return Column(
+                children: [
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: maxHeaderHeight),
+                    child: SingleChildScrollView(
+                      key: const ValueKey('medical-case-controls-scroll'),
+                      primary: false,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
                 child: TextField(
@@ -334,6 +350,10 @@ class _MedicalCaseLibraryScreenState extends State<MedicalCaseLibraryScreen> {
                   ],
                 ),
               ),
+                        ],
+                      ),
+                    ),
+                  ),
               Expanded(
                 child: filtered.isEmpty
                     ? StateView.empty(
@@ -357,7 +377,9 @@ class _MedicalCaseLibraryScreenState extends State<MedicalCaseLibraryScreen> {
                         },
                       ),
               ),
-            ],
+                ],
+              );
+            },
           );
         },
       ),

@@ -115,30 +115,37 @@ class _SymptomCheckScreenState extends State<SymptomCheckScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
-      builder: (sheetCtx) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(children: [
-              Icon(Icons.verified_outlined,
-                  color: Theme.of(context).colorScheme.primary),
-              const SizedBox(width: 8),
-              Text('倪师六条健康基线全部达标',
-                  style: Theme.of(context)
-                      .textTheme
-                      .titleMedium
-                      ?.copyWith(fontWeight: FontWeight.bold)),
-            ]),
-            const SizedBox(height: 12),
-            const Text(
-              '一觉到天亮、晨起排便成形、小便淡黄一天 5-7 次、手脚温热、'
-              '有胃口食之有味、早起床精神好。\n\n'
-              '继续保持：不熬夜、忌生冷、七分饱、顺应时辰。',
-              style: TextStyle(fontSize: 13, height: 1.7),
+      builder: (sheetCtx) => SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  Icon(Icons.verified_outlined,
+                      color: Theme.of(context).colorScheme.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text('倪师六条健康基线全部达标',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold)),
+                  ),
+                ]),
+                const SizedBox(height: 12),
+                const Text(
+                  '一觉到天亮、晨起排便成形、小便淡黄一天 5-7 次、手脚温热、'
+                  '有胃口食之有味、早起床精神好。\n\n'
+                  '继续保持：不熬夜、忌生冷、七分饱、顺应时辰。',
+                  style: TextStyle(fontSize: 13, height: 1.7),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -157,7 +164,9 @@ class _SymptomCheckScreenState extends State<SymptomCheckScreen> {
         initialChildSize: 0.6,
         maxChildSize: 0.92,
         minChildSize: 0.4,
-        builder: (_, scrollCtrl) => ListView(
+        builder: (_, scrollCtrl) => SafeArea(
+          top: false,
+          child: ListView(
           controller: scrollCtrl,
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
           children: [
@@ -167,10 +176,11 @@ class _SymptomCheckScreenState extends State<SymptomCheckScreen> {
                     .titleMedium
                     ?.copyWith(fontWeight: FontWeight.bold)),
             const SizedBox(height: 12),
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 _pill('${r.meridian}病', cs.primary),
-                const SizedBox(width: 8),
                 _pill('置信度 ${(r.confidence * 100).round()}%',
                     cs.surfaceContainerHighest),
               ],
@@ -248,6 +258,7 @@ class _SymptomCheckScreenState extends State<SymptomCheckScreen> {
               style: TextStyle(fontSize: 11, height: 1.6, color: cs.onSurfaceVariant),
             ),
           ],
+        ),
         ),
       ),
     );

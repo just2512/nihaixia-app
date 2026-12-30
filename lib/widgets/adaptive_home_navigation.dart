@@ -143,41 +143,42 @@ class _AdaptiveHomeNavigationState extends State<AdaptiveHomeNavigation> {
     final scheme = Theme.of(context).colorScheme;
     return Container(
       color: scheme.surface,
-      child: Column(
-        children: [
-          Expanded(
-            child: NavigationRail(
-              leading: Padding(
-                padding: const EdgeInsets.only(
-                  top: AppSpacing.md,
-                  bottom: AppSpacing.sm,
-                ),
-                child: _buildLogo(),
-              ),
-              selectedIndex: widget.currentIndex,
-              onDestinationSelected: widget.onDestinationSelected,
-              labelType: NavigationRailLabelType.none,
-              extended: extended,
-              // 横屏/矮窗口下纵向空间不足时让目的地图标区可滚动，避免底部溢出。
-              scrollable: true,
-              destinations: [
-                for (final destination in widget.destinations)
-                  NavigationRailDestination(
-                    icon: destination.icon,
-                    selectedIcon: destination.selectedIcon,
-                    label: Text(destination.label),
+      // 侧栏直接挂在根部 Scaffold body 下（无 AppBar），必须自行避让状态栏/
+      // 挖孔安全区，否则宽屏/横屏/展开内屏时顶部 Logo 会压进系统通知栏。
+      child: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: NavigationRail(
+                leading: Padding(
+                  padding: const EdgeInsets.only(
+                    top: AppSpacing.md,
+                    bottom: AppSpacing.sm,
                   ),
-              ],
+                  child: _buildLogo(),
+                ),
+                selectedIndex: widget.currentIndex,
+                onDestinationSelected: widget.onDestinationSelected,
+                labelType: NavigationRailLabelType.none,
+                extended: extended,
+                // 横屏/矮窗口下纵向空间不足时让目的地图标区可滚动，避免底部溢出。
+                scrollable: true,
+                destinations: [
+                  for (final destination in widget.destinations)
+                    NavigationRailDestination(
+                      icon: destination.icon,
+                      selectedIcon: destination.selectedIcon,
+                      label: Text(destination.label),
+                    ),
+                ],
+              ),
             ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
+            Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.md),
               child: _buildThemeToggle(),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
