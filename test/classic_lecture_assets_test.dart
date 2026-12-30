@@ -24,9 +24,27 @@ void main() {
   }
 
   test('伤寒论 阅读库资产全部可加载', () async {
-    // 条文级拆分后：23 篇 → 380 条
-    expect(kShangHanLectures.length, 396);
+    // 条文级拆分后：380 条 + 宋本380—390 + 六经附录 + 上游宋本176 + 上游 r19 补录 6 条
+    expect(kShangHanLectures.length, 402);
     await expectAllLoadable(kShangHanLectures, '伤寒论');
+  });
+
+  test('上游 #27 补录的 6 张宋本讲稿卡进入阅读清单且标题独立于条文N', () async {
+    const expected = {
+      'assets/shanghan/clause_119_upstream.md': '宋本119：加温针必惊（讲稿「一三三」）',
+      'assets/shanghan/clause_120_upstream.md': '宋本120：误吐之过（讲稿「一三四」）',
+      'assets/shanghan/clause_121_upstream.md': '宋本121：吐之内烦（讲稿「一三五」）',
+      'assets/shanghan/clause_122_upstream.md': '宋本122：脉数为客热（讲稿「一三六」）',
+      'assets/shanghan/clause_123_upstream.md': '调胃承气汤（宋本123，讲稿「一三七」）',
+      'assets/shanghan/clause_326_upstream.md': '宋本326：厥阴之为病（讲稿「三四〇」，厥阴篇总纲）',
+    };
+    for (final entry in expected.entries) {
+      final lectures =
+          kShangHanLectures.where((l) => l.asset == entry.key).toList();
+      expect(lectures.length, 1, reason: '阅读清单应唯一登记 ${entry.key}');
+      final text = await rootBundle.loadString(entry.key);
+      expect(text.split('\n').first.trim(), '#### ${entry.value}');
+    }
   });
 
   test('每条讲稿首行都是标题行（否则搜索标题退化成文件名）', () async {

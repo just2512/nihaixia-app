@@ -429,6 +429,12 @@ const List<ClassicLecture> kShangHanLectures = [
     name: '上游宋本176·「伤寒」脉浮滑，此以表有热，里有寒，「白虎汤」主之。',
     asset: 'assets/shanghan/clause_176_upstream.md',
   ),
+  ClassicLecture(seq: 396, name: '宋本119·加温针必惊（讲稿「一三三」）', asset: 'assets/shanghan/clause_119_upstream.md'),
+  ClassicLecture(seq: 397, name: '宋本120·误吐之过（讲稿「一三四」）', asset: 'assets/shanghan/clause_120_upstream.md'),
+  ClassicLecture(seq: 398, name: '宋本121·吐之内烦（讲稿「一三五」）', asset: 'assets/shanghan/clause_121_upstream.md'),
+  ClassicLecture(seq: 399, name: '宋本122·脉数为客热（讲稿「一三六」）', asset: 'assets/shanghan/clause_122_upstream.md'),
+  ClassicLecture(seq: 400, name: '宋本123·调胃承气汤（讲稿「一三七」）', asset: 'assets/shanghan/clause_123_upstream.md'),
+  ClassicLecture(seq: 401, name: '宋本326·厥阴之为病（讲稿「三四〇」）', asset: 'assets/shanghan/clause_326_upstream.md'),
 ];
 
 const List<ClassicLecture> kJinguiLectures = [
