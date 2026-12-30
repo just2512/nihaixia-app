@@ -39,7 +39,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('新建文件夹'));
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.byType(Dialog), findsOneWidget);
   }
 
   testWidgets('新建文件夹：创建成功→弹窗关闭→无异常', (tester) async {
@@ -51,7 +51,7 @@ void main() {
     final folderName = '复验文件夹${DateTime.now().microsecondsSinceEpoch}';
     await tester.enterText(
       find.descendant(
-          of: find.byType(AlertDialog), matching: find.byType(TextField)),
+          of: find.byType(Dialog), matching: find.byType(TextField)),
       folderName,
     );
     // _submit 内 await insertFolder（真实 DB IO）后才 nav.pop()。
@@ -61,7 +61,7 @@ void main() {
       await tester.pump();
     });
     for (var i = 0; i < 50; i++) {
-      if (find.byType(AlertDialog).evaluate().isEmpty) break;
+      if (find.byType(Dialog).evaluate().isEmpty) break;
       await tester.runAsync(() async {
         await Future<void>.delayed(const Duration(milliseconds: 100));
       });
@@ -69,7 +69,7 @@ void main() {
     }
     await tester.pumpAndSettle();
 
-    expect(find.byType(AlertDialog), findsNothing, reason: '创建后弹窗应关闭');
+    expect(find.byType(Dialog), findsNothing, reason: '创建后弹窗应关闭');
     expect(tester.takeException(), isNull, reason: '创建流程不应抛异常');
   });
 
@@ -78,7 +78,7 @@ void main() {
     await openDialog(tester);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.byType(Dialog), findsNothing);
     expect(tester.takeException(), isNull);
   });
 }
