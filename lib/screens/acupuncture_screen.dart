@@ -186,8 +186,9 @@ class _AcupunctureScreenState extends State<AcupunctureScreen>
   }) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        // 上限 38%：搜索/筛选辅助区不大于正文，列表至少保留 62%。
         final maxHeaderHeight = constraints.maxHeight > 0
-            ? constraints.maxHeight * 0.45
+            ? constraints.maxHeight * 0.38
             : 0.0;
         return Column(
           children: [

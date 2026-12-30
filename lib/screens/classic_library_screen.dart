@@ -113,9 +113,21 @@ class _ClassicLibraryScreenState extends State<ClassicLibraryScreen> {
     final lectures = _filtered;
     return Scaffold(
       appBar: AppBar(title: Text(widget.title)),
-      body: Column(
-        children: [
-          Padding(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          // 浅屏/横屏/键盘弹出时，顶部搜索区在自身区域内滚动（上限 35%），
+          // 保证下方篇目列表始终有可用高度。
+          final maxHeaderHeight = constraints.maxHeight > 0
+              ? constraints.maxHeight * 0.35
+              : 0.0;
+          return Column(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeaderHeight),
+                child: SingleChildScrollView(
+                  key: const ValueKey('classic-library-header-scroll'),
+                  primary: false,
+                  child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
             child: TextField(
               controller: _controller,
@@ -142,6 +154,8 @@ class _ClassicLibraryScreenState extends State<ClassicLibraryScreen> {
               onChanged: _onQueryChanged,
             ),
           ),
+                ),
+              ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.all(12),
@@ -252,7 +266,9 @@ class _ClassicLibraryScreenState extends State<ClassicLibraryScreen> {
               ],
             ),
           ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }

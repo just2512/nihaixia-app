@@ -240,8 +240,9 @@ class _NeijingEntriesScreenState extends State<NeijingEntriesScreen> {
         builder: (context, constraints) {
           // 矮窗口/横屏或系统键盘弹出时，搜索+维度+标签筛选区在自身区域内
           // 滚动，保证下方结果列表始终有可用高度。
+          // 上限 38%：搜索+维度+标签筛选辅助区不大于结果列表。
           final maxHeaderHeight = constraints.maxHeight > 0
-              ? constraints.maxHeight * 0.45
+              ? constraints.maxHeight * 0.38
               : 0.0;
           return Column(
             children: [

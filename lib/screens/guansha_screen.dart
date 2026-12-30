@@ -998,7 +998,9 @@ class _GuanshaScreenState extends State<GuanshaScreen>
         minChildSize: 0.4,
         maxChildSize: 0.92,
         expand: false,
-        builder: (_, scroll) => ListView(
+        builder: (_, scroll) => SafeArea(
+          top: false,
+          child: ListView(
           controller: scroll,
           padding: const EdgeInsets.all(20),
           children: [
@@ -1047,6 +1049,7 @@ class _GuanshaScreenState extends State<GuanshaScreen>
               ),
             ),
           ],
+        ),
         ),
       ),
     );
