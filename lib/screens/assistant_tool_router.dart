@@ -1015,8 +1015,10 @@ class AssistantToolRouter {
   };
 
   static final RegExp _navigationQuestionPattern = RegExp(
-    r'(?:怎么|如何|怎样|为什么|为啥)[^，。；,.;!?！？\n]{0,10}'
-    '(?:打开|进入|跳转到|跳到|去到|切换到)',
+    r'(?:(?:怎么|如何|怎样|为什么|为啥|哪里|在哪)'
+    r'[^，。；,.;!?！？\n]{0,10}(?:打开|进入|跳转到|跳到|去到|切换到)|'
+    r'(?:打开|进入|跳转到|跳到|去到|切换到)'
+    r'[^，。；,.;!?！？\n]{0,12}(?:怎么|如何|怎样|在哪|哪里))',
   );
 
   static bool _isNavigationQuestion(String normalized) =>

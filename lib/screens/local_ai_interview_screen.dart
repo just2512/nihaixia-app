@@ -5195,6 +5195,16 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 : 'PLAN_PARTIAL';
     final response = presentation.responseText;
     final autoInterpret = presentation.autoInterpret;
+    final planInterpretationPrompt = presentation.canInterpret
+        ? [
+            '请按原计划顺序分别解释本轮 App 已执行并返回的各个结构化工具结果（executionResults）。',
+            '用户要的是结果解释，不是执行流程汇报；不要复述工具名称、内部能力标识、执行状态枚举、内部参数键名、执行过程、来源标识或系统说明。',
+            '请直接说明每项结果的实际输入值、关键输出、字段含义、字段间关系和结果口径；不得合并不同结果的字段，缺失字段标记 MISSING；不得重算、篡改或补造结果。',
+            ...presentation.steps
+                .map((step) => step.presentation?.interpretationPrompt.trim() ?? '')
+                .where((prompt) => prompt.isNotEmpty),
+          ].join('\n\n')
+        : presentation.interpretationPrompt;
     final planExecutionResults = <ReasoningExecutionResult>[];
     for (var index = 0; index < presentation.steps.length; index++) {
       final stepResult = presentation.steps[index].result;
@@ -5221,7 +5231,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               : null,
           onAction: presentation.canInterpret && !autoInterpret
               ? () => unawaited(_requestAssistantResultInterpretation(
-                    prompt: presentation.interpretationPrompt,
+                    prompt: planInterpretationPrompt,
                     mode: mode,
                     toolStatus: planStatus,
                     sourceIds: planDisplaySourceIds,
@@ -5268,7 +5278,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
     if (autoInterpret && mounted) {
       await _requestAssistantResultInterpretation(
-        prompt: presentation.interpretationPrompt,
+        prompt: planInterpretationPrompt,
         mode: mode,
         toolStatus: planStatus,
         sourceIds: planDisplaySourceIds,

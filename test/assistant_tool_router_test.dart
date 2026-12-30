@@ -268,6 +268,17 @@ void main() {
       isNull,
     );
     expect(
+      AssistantToolRouter.match('五运六气怎么打开', AssistantMode.automatic),
+      isNull,
+    );
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '五运六气在哪里打开',
+        AssistantMode.automatic,
+      ),
+      isEmpty,
+    );
+    expect(
       AssistantToolRouter.matchAliases('八字', AssistantMode.automatic)
           .map((tool) => tool.id),
       ['bazi'],
