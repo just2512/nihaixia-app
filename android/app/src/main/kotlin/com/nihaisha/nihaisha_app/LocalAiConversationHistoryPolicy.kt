@@ -121,7 +121,12 @@ internal data class LocalAiPendingReasoningTurn(
     val requestId: String,
     val conversationId: Long,
     val userText: String,
-    val previousHistory: LocalAiConversationHistorySnapshot
+    val previousHistory: LocalAiConversationHistorySnapshot,
+    val isAttachment: Boolean = false,
+    /** Monotonic send-turn start; null for legacy/test instances without timing. */
+    val sendStartedAtNanos: Long? = null,
+    /** Monotonic point the Native reply was ready for Dart validation. */
+    val sendCompletedAtNanos: Long? = null
 )
 
 /** Contract checks for the two-phase Native/Dart reasoning handshake. */
@@ -221,14 +226,25 @@ internal object LocalAiReasoningTurnPolicy {
         requestId: String,
         conversationId: Long,
         userText: String,
-        previousHistory: LocalAiConversationHistorySnapshot
+        previousHistory: LocalAiConversationHistorySnapshot,
+        isAttachment: Boolean = false,
+        sendStartedAtNanos: Long? = null,
+        sendCompletedAtNanos: Long? = null
     ): LocalAiPendingReasoningTurn {
         validateRequest(requestId, conversationId, userText)
+        if (sendStartedAtNanos != null && sendCompletedAtNanos != null) {
+            require(sendCompletedAtNanos >= sendStartedAtNanos) {
+                "REASONING_SEND_TIMING_INVALID"
+            }
+        }
         return LocalAiPendingReasoningTurn(
             requestId = requestId,
             conversationId = conversationId,
             userText = userText,
-            previousHistory = previousHistory
+            previousHistory = previousHistory,
+            isAttachment = isAttachment,
+            sendStartedAtNanos = sendStartedAtNanos,
+            sendCompletedAtNanos = sendCompletedAtNanos
         )
     }
 
@@ -243,6 +259,57 @@ internal object LocalAiReasoningTurnPolicy {
             "REASONING_PENDING_SESSION_ID_MISMATCH"
         }
         return pending
+    }
+}
+
+/**
+ * End-to-end timing for the two-phase Native/Dart reasoning handshake.
+ *
+ * `reasoning_turn_wall` only covers the Native send half. Dart validates the
+ * structured reply (and, on success, waits for [finalizeReasoningTurn] to
+ * rebuild the clean Native conversation) before the answer reaches the UI.
+ * These measurements make the user-visible split explicit without touching
+ * the turn lifecycle or history semantics.
+ */
+internal data class LocalAiReasoningTurnTiming(
+    val sendWallMs: Long?,
+    val completionWaitMs: Long?,
+    val endToEndMs: Long?
+)
+
+internal object LocalAiReasoningTurnTimingPolicy {
+    fun elapsedMs(startNanos: Long, endNanos: Long): Long {
+        require(endNanos >= startNanos) { "REASONING_TIMING_INVALID" }
+        return (endNanos - startNanos) / 1_000_000L
+    }
+
+    fun measure(
+        pending: LocalAiPendingReasoningTurn,
+        finalizeStartedNanos: Long,
+        finalizeCompletedNanos: Long
+    ): LocalAiReasoningTurnTiming {
+        require(finalizeCompletedNanos >= finalizeStartedNanos) {
+            "REASONING_TIMING_INVALID"
+        }
+        val sendStarted = pending.sendStartedAtNanos
+        val sendCompleted = pending.sendCompletedAtNanos
+        return LocalAiReasoningTurnTiming(
+            sendWallMs = if (sendStarted != null && sendCompleted != null) {
+                elapsedMs(sendStarted, sendCompleted)
+            } else {
+                null
+            },
+            completionWaitMs = if (sendCompleted != null && finalizeStartedNanos >= sendCompleted) {
+                elapsedMs(sendCompleted, finalizeStartedNanos)
+            } else {
+                null
+            },
+            endToEndMs = if (sendStarted != null && finalizeCompletedNanos >= sendStarted) {
+                elapsedMs(sendStarted, finalizeCompletedNanos)
+            } else {
+                null
+            }
+        )
     }
 }
 
@@ -584,6 +651,49 @@ internal object LocalAiMessageInputPolicy {
                     "totalReserved=$total）；未调用本地模型。"
             )
         }
+    }
+
+    /**
+     * Decode cap for one structured ReasoningResponse v1 reply.
+     *
+     * The previous cap was `enforcedContextTokens - inputTokenCount`, which
+     * leaves up to ~1900 tokens of decode room for small inputs. That is far
+     * more than the response schema can legally use: every field is bounded
+     * (segments 2x200 chars, 4x96 evidence ids, 2x40 notes, ...), measuring
+     * 980 tokens for the complete all-field text envelope and 1459 / 1373 for
+     * image / audio (fixture tokenizer; see
+     * StructuredReasoningResponseSchemaPolicy). Those maxima sit inside
+     * [outputReserveTokens] (1024) and [outputReserveTokens] +
+     * [attachmentReservedTokens] (1536).
+     *
+     * r18 Find N2 measured the cost of the looser cap: request 9ec2e9c3 emitted
+     * incomplete JSON (~448 chars), then kept decoding blank tokens to
+     * `maxOutputToken=1441` at 10.2 tps. Decode alone took ~141 s and the turn
+     * still failed `REASONING_RESPONSE_INVALID_JSON`; 417 tokens above the
+     * 1024-token envelope budget wasted ~41 s. Capping at the schema-proven
+     * envelope never shortens a valid reply and fails runaway turns earlier.
+     *
+     * Requires the prepared input to leave the envelope inside the 4096-token
+     * KV window; [prepare] plus [requireReadyForNativeSend] already enforce
+     * that (text input <= 3072, attachment input <= 2560).
+     */
+    fun maxStructuredReplyOutputTokens(
+        inputTokenCount: Int,
+        additionalReservedTokens: Int = 0
+    ): Int {
+        require(inputTokenCount >= 0) { "inputTokenCount cannot be negative" }
+        require(additionalReservedTokens >= 0) {
+            "additionalReservedTokens cannot be negative"
+        }
+        val windowCap = enforcedContextTokens - inputTokenCount
+        val envelopeCap = outputReserveTokens + additionalReservedTokens
+        if (windowCap < envelopeCap) {
+            throw IllegalStateException(
+                "STRUCTURED_RESPONSE_DECODE_WINDOW_BELOW_ENVELOPE:" +
+                    "window=$windowCap envelope=$envelopeCap"
+            )
+        }
+        return envelopeCap
     }
 
     fun systemInstructionReserveTokens(
@@ -1292,6 +1402,36 @@ internal object LocalAiConversationRequestPolicy {
     /** A direct send pollutes the live base KV cache until it is rebuilt. */
     fun marksBaseConversationEphemeral(sentOnClonedRequestConversation: Boolean): Boolean =
         !sentOnClonedRequestConversation
+}
+
+/**
+ * Reuse/invalidation decision for the Engine-scoped prefilled preface
+ * conversation. The cache is bound to both the Engine instance (closing or
+ * recreating the Engine must drop it) and the exact rendered system
+ * instruction (history omissions change that text).
+ */
+internal object LocalAiPrefaceConversationPolicy {
+    fun canReuse(
+        hasCachedConversation: Boolean,
+        sameEngine: Boolean,
+        cachedSystemInstruction: String?,
+        renderedSystemInstruction: String
+    ): Boolean =
+        hasCachedConversation &&
+            sameEngine &&
+            cachedSystemInstruction == renderedSystemInstruction
+
+    fun invalidationReason(
+        hasCachedConversation: Boolean,
+        sameEngine: Boolean,
+        cachedSystemInstruction: String?,
+        renderedSystemInstruction: String
+    ): String? = when {
+        !hasCachedConversation -> null
+        !sameEngine -> "engine_changed"
+        cachedSystemInstruction != renderedSystemInstruction -> "system_changed"
+        else -> null
+    }
 }
 
 /**

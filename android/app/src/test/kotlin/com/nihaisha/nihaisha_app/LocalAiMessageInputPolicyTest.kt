@@ -1530,4 +1530,79 @@ class LocalAiMessageInputPolicyTest {
         )
         assertTrue(renderedPrompt <= prepared.inputTokenCount)
     }
+
+    @Test
+    fun structuredReplyDecodeCapStaysWithinTheSchemaProvenEnvelope() {
+        val textCap = LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+            inputTokenCount = 2655,
+            additionalReservedTokens = 0
+        )
+        val attachmentCap = LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+            inputTokenCount = 2400,
+            additionalReservedTokens = LocalAiMessageInputPolicy.attachmentReservedTokens
+        )
+
+        assertEquals(1024, textCap)
+        assertEquals(1536, attachmentCap)
+        assertEquals(LocalAiMessageInputPolicy.outputReserveTokens, textCap)
+        assertEquals(
+            LocalAiMessageInputPolicy.outputReserveTokens +
+                LocalAiMessageInputPolicy.attachmentReservedTokens,
+            attachmentCap
+        )
+        // The documented all-field envelope maxima (980 text, 1459 image) fit.
+        assertTrue(980 <= textCap)
+        assertTrue(1459 <= attachmentCap)
+        // The prepared budget keeps input + output reserve + attachment reserve
+        // inside the 4096 window; the envelope peak stays under the old window.
+        assertTrue(2655 + textCap <= LocalAiMessageInputPolicy.enforcedContextTokens)
+        assertTrue(
+            2400 + LocalAiMessageInputPolicy.outputReserveTokens +
+                LocalAiMessageInputPolicy.attachmentReservedTokens <=
+                LocalAiMessageInputPolicy.enforcedContextTokens
+        )
+        assertTrue(1536 <= LocalAiMessageInputPolicy.enforcedContextTokens - 2400)
+    }
+
+    @Test
+    fun structuredReplyDecodeCapRejectsInputsWhoseWindowCannotFitTheEnvelope() {
+        assertThrows(IllegalStateException::class.java) {
+            LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+                inputTokenCount = 3073,
+                additionalReservedTokens = 0
+            )
+        }
+        assertThrows(IllegalStateException::class.java) {
+            LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+                inputTokenCount = 2561,
+                additionalReservedTokens = LocalAiMessageInputPolicy.attachmentReservedTokens
+            )
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+                inputTokenCount = 1024,
+                additionalReservedTokens = -1
+            )
+        }
+    }
+
+    @Test
+    fun structuredReplyDecodeCapCutsTheR18TruncatedJsonRunawayBy417Tokens() {
+        // r18 Find N2 request 9ec2e9c3: input 2655, old cap 4096-2655=1441,
+        // malformed JSON decoded to the cap at 10.199 tps (141.287 s decode).
+        val r18Input = 2655
+        val previousWindowCap = LocalAiMessageInputPolicy.enforcedContextTokens - r18Input
+        val capped = LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+            inputTokenCount = r18Input,
+            additionalReservedTokens = 0
+        )
+
+        assertEquals(1441, previousWindowCap)
+        assertEquals(1024, capped)
+        assertEquals(417, previousWindowCap - capped)
+        val runawaySavedMs = Math.round(
+            417 / 10.199120351671109 * 1000.0
+        )
+        assertTrue(runawaySavedMs in 40_000L..42_000L)
+    }
 }
