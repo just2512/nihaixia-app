@@ -1174,6 +1174,24 @@ class AssistantConversationOrchestrator {
       }
     }
 
+    if (selectedMode != AssistantMode.learning &&
+        text.contains('开穴') &&
+        text.contains('剂量换算') &&
+        !_learningCues.any(text.contains)) {
+      return AssistantDispatchDecision(
+        mode: selectedMode == AssistantMode.automatic
+            ? AssistantMode.tools
+            : selectedMode,
+        clarification: '你想使用子午流注/时辰开穴工具，还是经方剂量换算工具？',
+        expectsToolSelection: true,
+        candidateTools: _boundedCandidates([
+          AssistantToolRouter.ziwu,
+          AssistantToolRouter.dosage,
+        ]),
+        allowModelSelection: false,
+      );
+    }
+
     if (selectedMode != AssistantMode.automatic) {
       // The explicitly selected learning role is explanatory, not an execution
       // surface. A query such as “介绍医案检索方式” must not open the case page
