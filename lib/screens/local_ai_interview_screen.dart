@@ -3370,6 +3370,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       _pendingChengguArguments = null;
       _pendingHuangdiSijiArguments = null;
       _pendingXiaoliurenArguments = null;
+      _pendingYiJingArguments = null;
+      _pendingDosageArguments = null;
+      _pendingZiWuArguments = null;
+      _pendingDreamArguments = null;
+      _pendingShoushengDebtArguments = null;
+      _pendingSavedChartsArguments = null;
       _error = null;
     });
     final before = controller.messages.length;
@@ -5368,7 +5374,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
     _pendingToolOrigin = origin;
     _pendingToolSelection = false;
+    if (tool.id != 'bazi') _pendingBaziArguments = null;
+    if (tool.id != 'ziwei') _pendingZiweiArguments = null;
     if (tool.id != 'guansha') _pendingGuanshaArguments = null;
+    if (tool.id != 'meihua') _pendingMeihuaArguments = null;
+    if (tool.id != 'chenggu') _pendingChengguArguments = null;
+    if (tool.id != 'huangdi_siji') _pendingHuangdiSijiArguments = null;
+    if (tool.id != 'xiaoliuren') _pendingXiaoliurenArguments = null;
     if (tool.id != 'yijing') _pendingYiJingArguments = null;
     if (tool.id != 'dosage') _pendingDosageArguments = null;
     if (tool.id != 'ziwu_liuzhu') _pendingZiWuArguments = null;
@@ -11701,8 +11713,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       _pendingChengguArguments = null;
       _pendingHuangdiSijiArguments = null;
       _pendingXiaoliurenArguments = null;
+      _pendingYiJingArguments = null;
+      _pendingDosageArguments = null;
+      _pendingZiWuArguments = null;
       _pendingDreamArguments = null;
       _pendingShoushengDebtArguments = null;
+      _pendingSavedChartsArguments = null;
       _pendingHistoryRestore = null;
       _pendingHistoryUserMessages = const [];
       _pendingHistoryUserMessagesTruncated = false;

@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/formula_repository.dart';
+import 'package:nihaisha_app/data/herb_repository.dart';
+import 'package:nihaisha_app/data/neijing_entries.dart';
 import 'package:nihaisha_app/models/reasoning_request.dart';
 import 'package:nihaisha_app/models/session_state_snapshot.dart';
 import 'package:nihaisha_app/services/ai_context_prompt_builder.dart';
@@ -1012,10 +1014,75 @@ void main() {
           expect(modelContext, contains('加减'));
           expect(modelContext, contains('UNKNOWN/MISSING'));
           expect(fixture.deepIntent, contains('深入解读'));
-          // The two-segment r18 checklist keeps the required coverage while
-          // naming each segment; 951 characters stays well inside the 4096
-          // token input window (context ~940 tokens).
-          expect(modelContext.length, lessThanOrEqualTo(980));
+          // The two-segment r19 checklist keeps the required coverage while
+          // naming each segment and the 200-character sentence boundary.
+          // 1040-ish characters stays well inside the 4096-token input window.
+          expect(modelContext, contains('两段各不超过200字'));
+          expect(modelContext, contains('句末收尾'));
+          expect(modelContext, contains('不得写到一半被截断'));
+          expect(modelContext, contains('讲稿观点属可选补充'));
+          expect(modelContext, contains('优先省略可选讲稿观点'));
+          expect(modelContext.length, lessThanOrEqualTo(1080));
+        },
+      );
+
+      test(
+        'labels lecture-derived fields for non-formula contextual entries',
+        () async {
+          await HerbRepository.load();
+          final herb = HerbRepository.getAll().first;
+          final herbRef = AiContextResolver.buildHerbContextRef(herb);
+          final herbResolution = AiContextResolver.resolveHerb(ref: herbRef);
+          expect(herbResolution.isResolved, isTrue);
+          final herbContext =
+              ReasoningKnowledgeAnswerAdapter.createContextualEntryContext(
+                entry: herbResolution.value!,
+                evidenceId: 'context-entry-herb',
+              );
+          expect(herbContext.formulaInterpretation, isNull);
+          expect(herbContext.modelContextText, contains('【字段归属】'));
+          expect(herbContext.modelContextText, contains('niNote'));
+          expect(herbContext.modelContextText, contains('讲稿观点'));
+          expect(herbContext.modelContextText, contains('不得写成古籍原文'));
+          expect(herbContext.modelContextText, isNot(contains(herbRef.sourceId)));
+
+          final meridianRef = AiContextResolver.buildMeridianContextRef(
+            meridian: '太阳',
+          );
+          final meridianResolution =
+              AiContextResolver.resolveMeridianKnowledgeEntry(ref: meridianRef);
+          expect(meridianResolution.isResolved, isTrue);
+          final meridianContext =
+              ReasoningKnowledgeAnswerAdapter.createContextualEntryContext(
+                entry: meridianResolution.value!,
+                evidenceId: 'context-entry-meridian',
+              );
+          expect(meridianContext.formulaInterpretation, isNull);
+          expect(meridianContext.modelContextText, contains('【字段归属】'));
+          expect(meridianContext.modelContextText, contains('classicText'));
+          expect(meridianContext.modelContextText, contains('niNote'));
+          expect(meridianContext.modelContextText, contains('讲稿观点'));
+          expect(
+            meridianContext.modelContextText,
+            isNot(contains(meridianRef.sourceId)),
+          );
+
+          final neijingEntry = kNeijingEntries.first;
+          final neijingRef =
+              AiContextResolver.buildNeijingEntryContextRef(neijingEntry);
+          final neijingResolution =
+              AiContextResolver.resolveNeijingEntry(ref: neijingRef);
+          expect(neijingResolution.isResolved, isTrue);
+          final neijingContext =
+              ReasoningKnowledgeAnswerAdapter.createContextualEntryContext(
+                entry: neijingResolution.value!,
+                evidenceId: 'context-entry-neijing',
+              );
+          expect(neijingContext.formulaInterpretation, isNull);
+          expect(neijingContext.modelContextText, contains('【字段归属】'));
+          expect(neijingContext.modelContextText, contains('original'));
+          expect(neijingContext.modelContextText, contains('nishi'));
+          expect(neijingContext.modelContextText, contains('讲稿观点'));
         },
       );
 

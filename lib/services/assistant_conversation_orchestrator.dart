@@ -308,17 +308,29 @@ class AssistantConversationOrchestrator {
     return times;
   }
 
-  static String? _relativeCalendarDate(String query) {
+  static String? _relativeCalendarDate(
+    String query, {
+    bool includeNow = true,
+  }) {
     final hasTomorrow =
         query.contains('明天') || query.contains('明日');
+    final hasAfterTomorrow = query.contains('后天');
     final hasYesterday =
         query.contains('昨天') || query.contains('昨日');
     final hasToday = query.contains('今天') ||
         query.contains('今日') ||
-        query.contains('现在');
-    if (!hasTomorrow && !hasYesterday && !hasToday) return null;
+        (includeNow && query.contains('现在'));
+    if (!hasTomorrow && !hasAfterTomorrow && !hasYesterday && !hasToday) {
+      return null;
+    }
     final now = DateTime.now();
-    final offset = hasTomorrow ? 1 : hasYesterday ? -1 : 0;
+    final offset = hasTomorrow
+        ? 1
+        : hasAfterTomorrow
+            ? 2
+            : hasYesterday
+                ? -1
+                : 0;
     final date = DateTime(now.year, now.month, now.day + offset);
     return date.year.toString().padLeft(4, '0') +
         '-' +
@@ -696,10 +708,16 @@ class AssistantConversationOrchestrator {
           .hasMatch(query)) {
         values['time'] = 'UNPARSED_TIME';
       }
-      if (dateValues.isEmpty &&
-          RegExp(r'(\d{4}年|\d{4}[-/]|今天|明天|后天|昨天)')
-              .hasMatch(query)) {
-        values['date'] = 'UNPARSED_DATE';
+      if (dateValues.isEmpty) {
+        // Relative dates resolve to the device-local calendar date, matching
+        // almanac/yunqi/xiaoliuren/meihua. "现在" alone stays empty so the App
+        // injects the exact execution time at the boundary.
+        final relative = _relativeCalendarDate(query, includeNow: false);
+        if (relative != null) {
+          values['date'] = relative;
+        } else if (RegExp(r'(\d{4}年|\d{4}[-/])').hasMatch(query)) {
+          values['date'] = 'UNPARSED_DATE';
+        }
       }
     } else if (tool.id == 'xiaoliuren') {
       final dates = _extractCalendarDates(query);
@@ -1197,6 +1215,17 @@ class AssistantConversationOrchestrator {
       return AssistantDispatchDecision(mode: selectedMode);
     }
 
+    // Cancelling a pending tool-choice clarification must work in every role,
+    // not only automatic mode. Without this the metaphysics/tools/learning
+    // pending-selection branch keeps asking the user to choose a tool.
+    if (pendingToolSelection &&
+        ['取消', '算了', '先不排', '不用了'].any(text.contains)) {
+      return AssistantDispatchDecision(
+        mode: currentMode ?? selectedMode,
+        clarification: '已取消本次工具选择；尚未执行任何工具。',
+      );
+    }
+
     final explicitSolarTool =
         AssistantToolRouter.matchAll(text, selectedMode)
             .where((tool) => tool.id == 'solar_terms')
@@ -1558,12 +1587,6 @@ class AssistantConversationOrchestrator {
         _personalContextCues.any(text.contains) &&
         _symptomCues.any(text.contains)) {
       return const AssistantDispatchDecision(mode: AssistantMode.consultation);
-    }
-    if (pendingToolSelection &&
-        ['取消', '算了', '先不排', '不用了'].any(text.contains)) {
-      return AssistantDispatchDecision(
-        mode: currentMode ?? AssistantMode.automatic,
-      );
     }
 
     // A one-word answer such as “紫微” is meaningful only immediately after

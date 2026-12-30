@@ -123,11 +123,11 @@ class ReasoningRequestPromptFormatter {
     final schemaConstrainedContract = <String, Object?>{
       'rules': <String>[
         'status must be INSUFFICIENT_EVIDENCE exactly when responseKind is INSUFFICIENT_EVIDENCE; otherwise COMPLETED.',
-        'segments: use both items (each up to 200 characters) for a complete, substantive answer; no filler.',
+        'segments: use both items (each up to 200 characters) for a complete, substantive answer; no filler; finish each segment on a complete sentence — if planned content would exceed 200 characters, compress it or move it to the other segment instead of being cut at the limit.',
         'For a whole-entry interpretation, fill both segments with the evidence-backed items userText asks for (positioning/indication, per-item dosage and role, dosage ratios, compatibility, preparation, contraindications, source clause); write UNKNOWN/MISSING for unprovided items instead of ending early.',
         compactRequiresEvidenceRule,
         'Every referencedEvidenceId must be an actual rankedEvidence[].evidenceId; knownEvidenceIds may validate omissions but must never be cited unless also ranked.',
-        'Use referencedEvidenceIds string-for-string from this request\'s rankedEvidence[].evidenceId only; never reuse sourceId or module:id values (for example "formula:..."), prior-turn evidence IDs, or IDs shown in session_state_context or conversation history.',
+        'Use referencedEvidenceIds string-for-string from this request\'s rankedEvidence[].evidenceId only; never reuse sourceId or module:id values (for example "formula:..."), prior-turn evidence IDs, or IDs shown in session_state_context or conversation history. omittedEvidenceIds must likewise come only from this request\'s knownEvidenceIds, never from sourceId or prior-turn/session_state IDs.',
         'unknowns/conflicts: only genuine gaps or conflicts, [] if none; omittedEvidenceIds only from knownEvidenceIds, [] if none.',
         'ACTION_PROPOSAL: only when actionCapabilityAllowlist is non-empty; one allowlisted capabilityId; untrusted proposal, not authorization or execution; the App still requires explicit confirmation.',
         'Include the actionProposal field ONLY when responseKind is ACTION_PROPOSAL; for ANSWER, CLARIFICATION, REFUSAL and INSUFFICIENT_EVIDENCE omit actionProposal entirely. If actionCapabilityAllowlist is empty, never return ACTION_PROPOSAL and always omit actionProposal.',
@@ -192,7 +192,7 @@ class ReasoningRequestPromptFormatter {
                 'status':
                     'COMPLETED, or INSUFFICIENT_EVIDENCE iff responseKind=INSUFFICIENT_EVIDENCE',
                 'segments':
-                    'non-empty JSON array of non-empty strings; max 2 items, each max 200 characters; use the full allowance for a complete, substantive answer (pathogenesis, treatment, formula composition/compatibility, key differentiations) rather than filler',
+                    'non-empty JSON array of non-empty strings; max 2 items, each max 200 characters; use the full allowance for a complete, substantive answer (pathogenesis, treatment, formula composition/compatibility, key differentiations) rather than filler; finish each segment on a complete sentence and never let a sentence be cut at the 200-character limit',
                 'referencedEvidenceIds':
                     '$requiresEvidenceFieldRule; max 4 items, each max 96 characters',
                 'unknowns':
@@ -212,7 +212,7 @@ class ReasoningRequestPromptFormatter {
                 'Return one JSON object only; no Markdown fences or extra text.',
                 'requestId must exactly equal this requestId.',
                 'Every referencedEvidenceId must be present in rankedEvidence.',
-                'Use referencedEvidenceIds string-for-string from this request\'s rankedEvidence[].evidenceId only; never reuse sourceId or module:id values (for example "formula:..."), prior-turn evidence IDs, or IDs shown in sessionStateMetadata/session_state_context or conversation history.',
+                'Use referencedEvidenceIds string-for-string from this request\'s rankedEvidence[].evidenceId only; never reuse sourceId or module:id values (for example "formula:..."), prior-turn evidence IDs, or IDs shown in sessionStateMetadata/session_state_context or conversation history. omittedEvidenceIds must likewise come only from this request\'s knownEvidenceIds, never from sourceId or prior-turn/session_state IDs.',
                 requiresEvidenceRule,
                 'knownEvidenceIds may validate omissions but must never be cited unless also ranked.',
                 'ACTION_PROPOSAL is an untrusted proposal; it is not authorization or execution.',
