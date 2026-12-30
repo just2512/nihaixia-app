@@ -124,7 +124,17 @@ class AssistantToolArguments {
           }
           break;
         case AssistantToolParameterType.choice:
-          if (!parameter.choices.contains(raw)) {
+          const sentinelMessages = {
+            'AMBIGUOUS_METHOD_SELECTION': '存在多种候选，请明确选择一种方式',
+            'AMBIGUOUS_HOUR_SELECTION': '提到了多个时辰，请明确选择一个时辰',
+            'AMBIGUOUS_RULE_SELECTION': '提到了两种口径，请明确选择通行掌诀或多能鄙事',
+            'AMBIGUOUS_UNIT_SELECTION': '提到了多个单位，请明确原始单位',
+            'AMBIGUOUS_STANDARD_SELECTION': '提到了多个度量标准，请明确选择汉制、台制或唐制',
+          };
+          final sentinelMessage = sentinelMessages[raw];
+          if (sentinelMessage != null) {
+            errors.add('参数「${parameter.label}」$sentinelMessage');
+          } else if (!parameter.choices.contains(raw)) {
             errors.add('参数「${parameter.label}」不在允许选项内');
           }
           break;
@@ -259,6 +269,10 @@ class AssistantToolRouter {
       '排盘',
       '起盘',
       '命盘',
+      '排紫微',
+      '排紫薇',
+      '起紫微',
+      '算紫微',
       '帮我排',
       '排一下',
       '算一下',
@@ -311,6 +325,9 @@ class AssistantToolRouter {
       '排盘',
       '起盘',
       '命盘',
+      '排八字',
+      '排四柱',
+      '算八字',
       '帮我排',
       '排一下',
       '算一下',
@@ -528,7 +545,7 @@ class AssistantToolRouter {
     title: '经方度量衡单位换算',
     description: '在当前对话中调用 App 原有单位换算函数，支持重量、容量和长度单位。只做单位换算，不提供处方或个体用药剂量建议。',
     modes: {AssistantMode.tools},
-    aliases: ['剂量换算', '经方换算', '两升铢', '古代度量衡', '单位换算', '经方度量衡'],
+    aliases: ['剂量换算', '经方换算', '两升铢', '古代度量衡', '单位换算', '经方度量衡', '换算器'],
     actionWords: [
       '换算',
       '换算一下',
@@ -571,7 +588,7 @@ class AssistantToolRouter {
     title: '时辰开穴计算',
     description: '在当前助手对话中调用 App 原有子午流注引擎，归纳纳子法、纳甲法、灵龟八法和飞腾八法的真实结果。',
     modes: {AssistantMode.tools},
-    aliases: ['时辰开穴', '子午流注', '灵龟八法', '纳子法', '纳甲法'],
+    aliases: ['时辰开穴', '子午流注', '开穴', '灵龟八法', '纳子法', '纳甲法'],
     actionWords: [
       '计算',
       '开穴',
@@ -695,8 +712,11 @@ class AssistantToolRouter {
       '节气养生',
       '二十四节气',
       '节气知识',
+      '节气',
       '当前节气',
       '今天的节气',
+      '今天节气',
+      '今日节气',
       '现在的节气',
       '立春',
       '雨水',
@@ -723,7 +743,7 @@ class AssistantToolRouter {
       '小寒',
       '大寒',
     ],
-    actionWords: ['查询', '查看', '学习', '查阅', '打开', '介绍', '解释', '讲解', '比较', '对比'],
+    actionWords: ['查询', '查看', '学习', '查阅', '打开', '介绍', '解释', '讲解', '比较', '对比', '今天', '今日'],
     builder: _buildSolarTerms,
     parameters: [
       AssistantToolParameter(
@@ -912,7 +932,7 @@ class AssistantToolRouter {
     title: '我的命盘库',
     description: '用户明确请求后，在当前对话读取其指定的保存记录，并由 App 原有八字或紫微引擎重新计算；不自动读取或注入全部个人记录。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
-    aliases: ['我的命盘库', '我的命盘', '保存的命盘', '已保存命盘'],
+    aliases: ['我的命盘库', '我的命盘', '保存的命盘', '已保存命盘', '命盘库'],
     actionWords: ['查看', '打开', '管理', '回看', '分析', '解读', '看看'],
     builder: _buildSavedCharts,
     parameters: [
@@ -1173,8 +1193,20 @@ class AssistantToolRouter {
       );
   static Widget _buildYunqi() => const YunQiScreen(returnResultOnComplete: true);
   static Widget _buildYunqiWithArguments(AssistantToolArguments arguments) {
-    final rawDate = arguments['date'];
-    final date = rawDate == null ? null : DateTime.tryParse(rawDate);
+    final rawDate = arguments['date']?.trim();
+    DateTime? date;
+    if (rawDate != null && rawDate.isNotEmpty) {
+      final parsed = DateTime.tryParse(rawDate);
+      // Only accept a calendar-valid YYYY-MM-DD value. DateTime.tryParse
+      // rolls invalid days over (2026-02-30 -> 2026-03-02), which would
+      // silently show a different date than the user asked for on page open.
+      final normalized = parsed == null
+          ? ''
+          : '${parsed.year.toString().padLeft(4, '0')}-'
+              '${parsed.month.toString().padLeft(2, '0')}-'
+              '${parsed.day.toString().padLeft(2, '0')}';
+      if (parsed != null && normalized == rawDate) date = parsed;
+    }
     return YunQiScreen(
       returnResultOnComplete: true,
       initialDate: date,

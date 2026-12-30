@@ -97,8 +97,69 @@ class AssistantConversationOrchestrator {
     r'(?:(?:[:：]\s*([0-5]\d))|'
     r'(?:(?:点|时)(?:(半)|([0-9]{1,2}|[零〇一二两三四五六七八九十]{1,3})\s*分?)?))',
   );
+  static final RegExp _chartCategoryPattern = RegExp(
+    r'(?<!一)(?:排|起)(?:一下|一个|一|个)?(?:命盘|盘)',
+  );
   static final RegExp _divinationCategoryPattern =
-      RegExp(r'(?:起|算|摇|占|卜|排)(?:一下|一|个)?卦');
+      RegExp(r'(?:起|算|摇|占|卜|排)(?:一下|一个|一|个)?卦');
+  static final RegExp _strongLearningCuePattern = RegExp(
+    r'学习|教学|课程|原理|理论|历史|沿革|概念|出处|原文|条文|定义',
+  );
+
+  static bool _hasStrongLearningCue(String text) =>
+      _strongLearningCuePattern.hasMatch(text);
+
+  static bool _isChartCategory(String text) =>
+      _chartCategoryPattern.hasMatch(text) || text.contains('命盘');
+
+  static bool _isDivinationCategory(String text) =>
+      _divinationCategoryPattern.hasMatch(text) ||
+      text.contains('起卦') ||
+      text.contains('起课');
+
+  /// Deterministic one-question clarification for a tool category (charting
+  /// or divination). Returns null when [text] does not name a category.
+  static AssistantDispatchDecision? _categoryClarification(
+    String text,
+    AssistantMode selectedMode,
+  ) {
+    final chart = _isChartCategory(text);
+    final divination = _isDivinationCategory(text);
+    if (!chart && !divination) return null;
+    final mode = selectedMode == AssistantMode.automatic
+        ? AssistantMode.metaphysics
+        : selectedMode;
+    if (chart && divination) {
+      return AssistantDispatchDecision(
+        mode: mode,
+        clarification: '你同时提到了排盘和起卦工具；请明确要使用哪一种具体工具。',
+        expectsToolSelection: true,
+        candidateTools: _boundedCandidates([
+          AssistantToolRouter.ziwei,
+          AssistantToolRouter.bazi,
+          AssistantToolRouter.yijing,
+          AssistantToolRouter.xiaoliuren,
+          AssistantToolRouter.meihua,
+        ]),
+        allowModelSelection: false,
+      );
+    }
+    return AssistantDispatchDecision(
+      mode: mode,
+      clarification: chart
+          ? '你想使用哪一种排盘工具：紫微斗数，还是八字四柱？'
+          : '你想使用哪一种起卦工具：易经、小六壬，还是梅花易数？',
+      expectsToolSelection: true,
+      candidateTools: _boundedCandidates(chart
+          ? [AssistantToolRouter.ziwei, AssistantToolRouter.bazi]
+          : [
+              AssistantToolRouter.yijing,
+              AssistantToolRouter.xiaoliuren,
+              AssistantToolRouter.meihua,
+            ]),
+      allowModelSelection: false,
+    );
+  }
 
   static bool _isDosageConversionRequest(String query) {
     final hasQuantityAndUnit = RegExp(
@@ -386,17 +447,25 @@ class AssistantConversationOrchestrator {
   // a deterministic metaphysics tool. Explaining a charting concept alone must
   // not be mistaken for a request to create a chart.
   static bool _hasExplicitMetaphysicsExecutionIntent(String text) {
-    return RegExp(
+    final prefixedRequest = RegExp(
       r'(?:请帮我|帮我|给我|我要|我想)(?:用.{1,8})?(?:排.{0,8}(?:盘|命盘)|起.{0,8}(?:卦|课)|推算|计算|算一下)',
-    ).hasMatch(text) ||
-        RegExp(
-          r'(?:排.{0,8}(?:盘|命盘)|起.{0,8}(?:卦|课)|推算|计算|算一下)(?:并|然后|再|后)(?:解释|说明|分析|讲解)',
-        ).hasMatch(text) ||
-        const [
-          '按时间起卦',
-          '根据时间起卦',
-          '按当前时间起卦',
-        ].any(text.contains);
+    ).hasMatch(text);
+    if (prefixedRequest) return true;
+    // Compound request: execute a tool and then explain its result
+    // ("帮我排八字并解释", "紫微斗数排盘并解释十四主星", "推算五运六气，然后解释").
+    final compoundRequest = RegExp(
+      r'(?:排.{0,8}(?:盘|命盘|八字|四柱|紫微|紫薇|斗数)|起.{0,8}(?:卦|课)|推算|计算|算一下|算一卦|起一卦|摇一卦|占一卦|排一卦|排卦|卜卦)'
+      r'[^。；;\n]{0,16}?'
+      r'(?:并|然后|再|同时|顺便|还要|也要|并且|[，,])'
+      r'[^。；;\n]{0,6}?'
+      r'(?:解释|说明|分析|讲解|解读|看看|看一下)',
+    ).hasMatch(text);
+    if (compoundRequest) return true;
+    return const [
+      '按时间起卦',
+      '根据时间起卦',
+      '按当前时间起卦',
+    ].any(text.contains);
   }
 
   // These are ordinary intent-routing cues. They keep personal health narratives
@@ -733,7 +802,7 @@ class AssistantConversationOrchestrator {
           values['moving'] = '0';
         } else {
           final moving = RegExp(
-            r'(?:动爻\s*[：:]?\s*|第\s*)([0-6])\s*爻?(?:动)?',
+            r'(?:动爻\s*[：:]?\s*(?:是|为)?\s*|第\s*)([0-6])\s*爻?(?:动)?',
           ).firstMatch(query);
           if (moving != null) values['moving'] = moving.group(1)!;
         }
@@ -832,18 +901,22 @@ class AssistantConversationOrchestrator {
               r'(?:用|以)?\s*(\d{1,10})\s*(?:和|与|及|、|，|,)\s*(\d{1,10})',
             ).firstMatch(query)
           : null;
+      final isNumber = query.contains('数字起卦') ||
+          firstLabel != null ||
+          secondLabel != null ||
+          pair != null;
+      final methodSignals = [
+        if (isTime) 'time',
+        if (isRandom) 'random',
+        if (isNumber) 'number',
+      ];
 
       // Method selection and simple slots are deterministic. Never infer a
       // number from an unrelated date, age, or other text.
-      if (isTime) {
-        values['method'] = 'time';
-      } else if (isRandom) {
-        values['method'] = 'random';
-      } else if (query.contains('数字起卦') ||
-          firstLabel != null ||
-          secondLabel != null ||
-          pair != null) {
-        values['method'] = 'number';
+      if (methodSignals.length > 1) {
+        values['method'] = 'AMBIGUOUS_METHOD_SELECTION';
+      } else if (methodSignals.length == 1) {
+        values['method'] = methodSignals.single;
       }
       if (firstLabel != null) values['first'] = firstLabel.group(1)!;
       if (secondLabel != null) values['second'] = secondLabel.group(1)!;
@@ -1145,15 +1218,22 @@ class AssistantConversationOrchestrator {
         '当前节气',
         '今天的节气',
         '现在的节气',
+        '今日节气',
+        '今天节气',
       ].any(text.contains);
       if (mentionedTerms.isEmpty && !asksForCurrentTerm) {
-        return AssistantDispatchDecision(
-          mode: selectedMode == AssistantMode.automatic
-              ? AssistantMode.tools
-              : selectedMode,
-          clarification:
-              '请明确要查询哪一个节气；也可以说“查询当前节气”。目前尚未执行查询。',
-        );
+        if (_hasStrongLearningCue(text)) {
+          // A study question such as "学习节气养生" stays in Learning instead
+          // of being intercepted by the term clarification.
+        } else {
+          return AssistantDispatchDecision(
+            mode: selectedMode == AssistantMode.automatic
+                ? AssistantMode.tools
+                : selectedMode,
+            clarification:
+                '请明确要查询哪一个节气；也可以说“查询当前节气”。目前尚未执行查询。',
+          );
+        }
       }
     }
 
@@ -1269,6 +1349,13 @@ class AssistantConversationOrchestrator {
           candidateTools: _boundedCandidates(explicitMatches),
         );
       }
+      if (selectedMode != AssistantMode.learning &&
+          !_hasStrongLearningCue(text) &&
+          _hasExplicitMetaphysicsExecutionIntent(text)) {
+        final categoryClarification =
+            _categoryClarification(text, selectedMode);
+        if (categoryClarification != null) return categoryClarification;
+      }
       final explicitlyRequestsDiagnosis = RegExp(
         r'(帮我|请帮我|给我)(?:做|进行)?(?:个|一次)?(诊断|辨证)|诊断一下|辨证一下',
       ).hasMatch(text);
@@ -1314,36 +1401,9 @@ class AssistantConversationOrchestrator {
         );
       }
       if (!_learningCues.any(text.contains)) {
-        if (text.contains('排盘') ||
-            text.contains('排个盘') ||
-            text.contains('排一个盘') ||
-            text.contains('命盘') ||
-            text.contains('起卦') ||
-            text.contains('起课') ||
-            _divinationCategoryPattern.hasMatch(text)) {
-          final isChartRequest = text.contains('排盘') ||
-              text.contains('排个盘') ||
-              text.contains('排一个盘') ||
-              text.contains('命盘');
-          return AssistantDispatchDecision(
-            mode: selectedMode,
-            clarification: isChartRequest
-                ? '你想使用哪一种排盘工具：紫微斗数，还是八字四柱？'
-                : '你想使用哪一种起卦工具：易经、小六壬，还是梅花易数？',
-            expectsToolSelection: true,
-            candidateTools: isChartRequest
-                ? _boundedCandidates([
-                    AssistantToolRouter.ziwei,
-                    AssistantToolRouter.bazi,
-                  ])
-                : _boundedCandidates([
-                    AssistantToolRouter.yijing,
-                    AssistantToolRouter.xiaoliuren,
-                    AssistantToolRouter.meihua,
-                  ]),
-            allowModelSelection: false,
-          );
-        }
+        final categoryClarification =
+            _categoryClarification(text, selectedMode);
+        if (categoryClarification != null) return categoryClarification;
         if (selectedMode != AssistantMode.learning) {
           final mentionsOpenPoint = text.contains('开穴');
           final mentionsDosage = text.contains('剂量换算');
@@ -1459,6 +1519,18 @@ class AssistantConversationOrchestrator {
     if (_personalContextCues.any(text.contains) &&
         _symptomCues.any(text.contains)) {
       return const AssistantDispatchDecision(mode: AssistantMode.consultation);
+    }
+
+    // "帮我排盘并解释" still needs the single ambiguous-category question;
+    // the generic 解释 cue must not drag an explicit execution request into
+    // the explanatory learning path before clarification. A concrete tool
+    // name (e.g. 紫微斗数命盘/易经) keeps priority and is not intercepted here.
+    if (!_hasStrongLearningCue(text) &&
+        _hasExplicitMetaphysicsExecutionIntent(text) &&
+        AssistantToolRouter.matchAll(text, AssistantMode.automatic).isEmpty) {
+      final categoryClarification =
+          _categoryClarification(text, AssistantMode.automatic);
+      if (categoryClarification != null) return categoryClarification;
     }
 
     // A pending tool selection is cancelled by an unrelated explicit learning
@@ -1579,33 +1651,9 @@ class AssistantConversationOrchestrator {
         );
       }
 
-    if (text.contains('排盘') || text.contains('排个盘') || text.contains('命盘')) {
-      return AssistantDispatchDecision(
-        mode: AssistantMode.metaphysics,
-        clarification: '你想使用哪一种排盘工具：紫微斗数，还是八字四柱？',
-        expectsToolSelection: true,
-        candidateTools: _boundedCandidates([
-          AssistantToolRouter.ziwei,
-          AssistantToolRouter.bazi,
-        ]),
-        allowModelSelection: false,
-      );
-    }
-    if (text.contains('起卦') ||
-        text.contains('起课') ||
-        _divinationCategoryPattern.hasMatch(text)) {
-      return AssistantDispatchDecision(
-        mode: AssistantMode.metaphysics,
-        clarification: '你想使用哪一种起卦工具：易经、小六壬，还是梅花易数？',
-        expectsToolSelection: true,
-        candidateTools: _boundedCandidates([
-          AssistantToolRouter.yijing,
-          AssistantToolRouter.xiaoliuren,
-          AssistantToolRouter.meihua,
-        ]),
-        allowModelSelection: false,
-      );
-    }
+    final categoryClarification =
+        _categoryClarification(text, AssistantMode.automatic);
+    if (categoryClarification != null) return categoryClarification;
     if (text.contains('开穴') || text.contains('剂量换算')) {
       final mentionsOpenPoint = text.contains('开穴');
       final mentionsDosage = text.contains('剂量换算');

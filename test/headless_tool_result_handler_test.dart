@@ -246,5 +246,141 @@ void main() {
       expect(presentation.argumentsForPersistence, arguments);
       expect(presentation.canInterpret, isFalse);
     });
+
+    test('页面结果契约或参数不一致时禁止 AI 解读，即使状态为 SUCCEEDED', () {
+      const arguments = {'date': '2026-11-23'};
+      final mismatched = AssistantToolResult(
+        toolId: 'bazi',
+        title: '八字排盘',
+        values: const {'结果': '错误工具返回'},
+        arguments: arguments,
+        sourceIds: const ['local-engine:bazi'],
+      );
+      final identityErrors = HeadlessToolResultHandler.handlePage(
+        toolId: 'yunqi',
+        toolTitle: '五运六气推算',
+        rawResult: mismatched,
+        expectedArguments: arguments,
+        aiReady: true,
+        pageOwnsInput: true,
+      );
+      expect(identityErrors.resultContractErrors, isNotEmpty);
+      expect(identityErrors.canInterpret, isFalse);
+      expect(identityErrors.autoInterpret, isFalse);
+
+      final valid = AssistantToolResult(
+        toolId: 'yunqi',
+        title: '五运六气推算',
+        values: const {'结果': '真实计算'},
+        arguments: const {'date': '2026-11-24'},
+        sourceIds: const ['local-engine:yunqi'],
+      );
+      final argumentMismatch = HeadlessToolResultHandler.handlePage(
+        toolId: 'yunqi',
+        toolTitle: '五运六气推算',
+        rawResult: valid,
+        expectedArguments: arguments,
+        aiReady: true,
+      );
+      expect(argumentMismatch.argumentErrors, isNotEmpty);
+      expect(argumentMismatch.canInterpret, isFalse);
+      expect(argumentMismatch.autoInterpret, isFalse);
+    });
+
+    test('成功的工具结果没有任何实际输出时 fail-closed，不当作成功解释', () {
+      for (final values in const [
+        {'字段': ''},
+        {'字段': 'MISSING'},
+        {'字段一': '   ', '字段二': 'MISSING'},
+      ]) {
+        final emptySucceeded = AssistantToolResult(
+          toolId: 'yunqi',
+          title: '五运六气推算',
+          values: values,
+          arguments: const {'date': '2026-11-23'},
+          sourceIds: const ['local-engine:yunqi'],
+        );
+        final headless = HeadlessToolResultHandler.handle(
+          userText: '帮我推算五运六气',
+          toolId: 'yunqi',
+          toolTitle: '五运六气推算',
+          expectedArguments: const {'date': '2026-11-23'},
+          result: emptySucceeded,
+          aiReady: true,
+        );
+        expect(headless.contractErrors, isNotEmpty, reason: '$values');
+        expect(headless.canInterpret, isFalse, reason: '$values');
+        expect(headless.autoInterpret, isFalse, reason: '$values');
+
+        final page = HeadlessToolResultHandler.handlePage(
+          toolId: 'yunqi',
+          toolTitle: '五运六气推算',
+          rawResult: emptySucceeded,
+          expectedArguments: const {'date': '2026-11-23'},
+          aiReady: true,
+        );
+        expect(page.resultContractErrors, isNotEmpty, reason: '$values');
+        expect(page.canInterpret, isFalse, reason: '$values');
+        expect(page.autoInterpret, isFalse, reason: '$values');
+      }
+    });
+
+    test('非成功结果不向调用方暴露可引用来源标识', () {
+      const failedWithSource = AssistantToolResult(
+        toolId: 'yunqi',
+        title: '五运六气推算',
+        status: AssistantToolExecutionStatus.failed,
+        values: {'错误': '参数无效'},
+        arguments: {'date': '2026-11-23'},
+        sourceIds: ['local-engine:yunqi'],
+        disclaimer: '本次没有执行工具。',
+      );
+      final presentation = HeadlessToolResultHandler.handle(
+        userText: '帮我推算五运六气',
+        toolId: 'yunqi',
+        toolTitle: '五运六气推算',
+        expectedArguments: const {'date': '2026-11-23'},
+        result: failedWithSource,
+        aiReady: true,
+      );
+      expect(presentation.contractErrors, isEmpty);
+      expect(presentation.canInterpret, isFalse);
+      expect(presentation.sourceIds, isEmpty);
+      expect(presentation.responseText, isNot(contains('local-engine:yunqi')));
+    });
+
+    test('结果解释提示禁止复述工具名称、状态、内部参数键名、来源与执行过程', () {
+      const expectedArguments = {'date': '2026-11-23'};
+      const result = AssistantToolResult(
+        toolId: 'yunqi',
+        title: '五运六气推算',
+        values: {'岁运': '水运太过'},
+        arguments: expectedArguments,
+        sourceIds: ['local-engine:yunqi'],
+      );
+      final headless = HeadlessToolResultHandler.handle(
+        userText: '帮我推算五运六气',
+        toolId: 'yunqi',
+        toolTitle: '五运六气推算',
+        expectedArguments: expectedArguments,
+        result: result,
+        aiReady: true,
+      );
+      for (final prompt in [
+        headless.interpretationPrompt,
+        HeadlessToolResultHandler.handlePage(
+          toolId: 'yunqi',
+          toolTitle: '五运六气推算',
+          rawResult: result,
+          expectedArguments: expectedArguments,
+          aiReady: true,
+        ).interpretationPrompt,
+      ]) {
+        expect(prompt, contains('内部参数键名'));
+        expect(prompt, contains('执行过程'));
+        expect(prompt, contains('直接解释'));
+        expect(prompt, isNot(contains('五运六气推算')));
+      }
+    });
   });
 }
