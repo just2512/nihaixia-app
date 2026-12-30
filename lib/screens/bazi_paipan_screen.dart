@@ -22,6 +22,7 @@ import 'package:ziwei_core/ziwei_core.dart' show Location;
 import 'package:nihaisha_app/widgets/bazi_location_picker.dart';
 import 'package:nihaisha_app/widgets/bazi_fortune_card.dart';
 import 'package:nihaisha_app/widgets/bazi_paipan_widgets.dart';
+import 'package:nihaisha_app/widgets/scrollable_dialog_frame.dart';
 
 /// 八字排盘：生辰 → 四柱 + 十神 + 旬空 + 刑冲合害 + 长生十二神 + 八字详批。
 ///
@@ -986,17 +987,8 @@ class _SaveNameDialogState extends State<_SaveNameDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('添加到命盘库'),
-      content: TextField(
-        controller: _controller,
-        decoration: const InputDecoration(
-          labelText: '命盘名称',
-          border: OutlineInputBorder(),
-        ),
-        autofocus: true,
-        textInputAction: TextInputAction.done,
-      ),
+    return ScrollableDialogFrame(
+      title: '添加到命盘库',
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
@@ -1008,6 +1000,17 @@ class _SaveNameDialogState extends State<_SaveNameDialog> {
             Navigator.pop(context, v.isEmpty ? widget.defaultName : v);
           },
           child: const Text('保存'),
+        ),
+      ],
+      children: [
+        TextField(
+          controller: _controller,
+          decoration: const InputDecoration(
+            labelText: '命盘名称',
+            border: OutlineInputBorder(),
+          ),
+          autofocus: true,
+          textInputAction: TextInputAction.done,
         ),
       ],
     );
