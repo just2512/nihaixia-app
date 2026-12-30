@@ -998,6 +998,33 @@ void main() {
     );
   });
 
+  test('当前节气与今日黄历/今日宜忌/眼跳占等裸口语别名可直接命中工具', () {
+    expect(
+      AssistantToolRouter.match('当前节气', AssistantMode.automatic)?.id,
+      'solar_terms',
+    );
+    expect(
+      AssistantToolRouter.match('现在的节气', AssistantMode.automatic)?.id,
+      'solar_terms',
+    );
+    expect(
+      AssistantToolRouter.match('今日黄历', AssistantMode.automatic)?.id,
+      'almanac',
+    );
+    expect(
+      AssistantToolRouter.match('今日宜忌', AssistantMode.automatic)?.id,
+      'almanac',
+    );
+    expect(
+      AssistantToolRouter.match('每日宜忌', AssistantMode.automatic)?.id,
+      'almanac',
+    );
+    expect(
+      AssistantToolRouter.match('眼跳占', AssistantMode.automatic)?.id,
+      'yuxiaji_omen',
+    );
+  });
+
   test('五运六气页面入口只接受日历有效日期，不把非法日期滚动为另一天', () {
     final invalid = AssistantToolRouter.yunqi.builderWithArguments!(
       const AssistantToolArguments(

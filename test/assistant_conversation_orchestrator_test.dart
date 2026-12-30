@@ -890,6 +890,27 @@ void main() {
       );
       expect(cancelled.expectsToolSelection, isFalse);
       expect(cancelled.tool, isNull);
+      expect(cancelled.needsClarification, isTrue);
+      expect(cancelled.clarification, contains('已取消本次工具选择'));
+
+      // Cancellation must also work from the role tabs, not only automatic.
+      for (final mode in const [
+        AssistantMode.tools,
+        AssistantMode.metaphysics,
+        AssistantMode.learning,
+        AssistantMode.consultation,
+      ]) {
+        final decision = AssistantConversationOrchestrator.resolve(
+          query: '取消',
+          selectedMode: mode,
+          currentMode: mode,
+          pendingToolSelection: true,
+        );
+        expect(decision.expectsToolSelection, isFalse, reason: mode.name);
+        expect(decision.tool, isNull, reason: mode.name);
+        expect(decision.needsClarification, isTrue, reason: mode.name);
+        expect(decision.clarification, contains('已取消本次工具选择'));
+      }
 
       final symptom = AssistantConversationOrchestrator.resolve(
         query: '我最近头痛',
@@ -899,6 +920,58 @@ void main() {
       );
       expect(symptom.mode, AssistantMode.consultation);
       expect(symptom.expectsToolSelection, isFalse);
+    });
+
+    test('子午流注将今天/明天相对日期解析为设备本地日期，现在的精确时刻仍由 App 边界注入', () {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final tomorrow = today.add(const Duration(days: 1));
+      String iso(DateTime date) =>
+          '${date.year.toString().padLeft(4, '0')}-'
+          '${date.month.toString().padLeft(2, '0')}-'
+          '${date.day.toString().padLeft(2, '0')}';
+
+      final todayArgs = AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.ziwu,
+        '今天10:30开穴',
+      );
+      expect(todayArgs.values, {'date': iso(today), 'time': '10:30'});
+
+      final tomorrowArgs = AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.ziwu,
+        '明天子午流注开穴',
+      );
+      expect(tomorrowArgs.values, {'date': iso(tomorrow)});
+
+      // "现在" alone still lets the App read the exact device time.
+      final nowArgs = AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.ziwu,
+        '现在开穴',
+      );
+      expect(nowArgs.values, isEmpty);
+
+      // A malformed year filter still becomes a clarification sentinel.
+      final unparsed = AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.ziwu,
+        '2026年开穴',
+      );
+      expect(unparsed['date'], 'UNPARSED_DATE');
+    });
+
+    test('后天五运六气使用设备本地后天日期，不静默回退到今天', () {
+      final decision = AssistantConversationOrchestrator.resolve(
+        query: '帮我推算后天的五运六气',
+        selectedMode: AssistantMode.automatic,
+      );
+      final now = DateTime.now();
+      final expected = DateTime(now.year, now.month, now.day + 2);
+      expect(decision.tool?.id, 'yunqi');
+      expect(
+        decision.toolArguments?['date'],
+        '${expected.year.toString().padLeft(4, '0')}-'
+        '${expected.month.toString().padLeft(2, '0')}-'
+        '${expected.day.toString().padLeft(2, '0')}',
+      );
     });
 
     test('日期参数保留原始输入，由执行边界拒绝无效日历日期', () {
@@ -2151,6 +2224,14 @@ void main() {
     expect(currentTerm.tool?.id, 'solar_terms');
     expect(currentTerm.toolArguments?.values, isEmpty);
     expect(currentTerm.needsClarification, isFalse);
+
+    final bareCurrentTerm = AssistantConversationOrchestrator.resolve(
+      query: '当前节气',
+      selectedMode: AssistantMode.automatic,
+    );
+    expect(bareCurrentTerm.tool?.id, 'solar_terms');
+    expect(bareCurrentTerm.toolArguments?.values, isEmpty);
+    expect(bareCurrentTerm.needsClarification, isFalse);
 
     // A study question about solar terms stays in Learning.
     final study = AssistantConversationOrchestrator.resolve(

@@ -288,6 +288,16 @@ void main() {
         expect(rules, contains('prior-turn evidence IDs'));
         expect(rules, contains('session_state_context'));
         expect(rules, contains('conversation history'));
+        expect(
+          rules,
+          contains('omittedEvidenceIds must likewise come only from'),
+          reason: 'schemaConstrained=$schemaConstrained',
+        );
+        expect(
+          formatted,
+          contains('finish each segment on a complete sentence'),
+          reason: 'schemaConstrained=$schemaConstrained',
+        );
         expect(envelope['rankedEvidence'], [
           {'evidenceId': 'context-entry-new'},
         ]);

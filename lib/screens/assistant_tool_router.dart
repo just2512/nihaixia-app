@@ -664,7 +664,7 @@ class AssistantToolRouter {
     description: '使用 App 本地黄历引擎计算指定日期；也可打开页面复核。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['黄历', '每日宜忌', '今日宜忌'],
-    actionWords: ['查询', '查一下', '查看', '看一下', '看看', '算一下', '帮我算', '推算', '帮我推算', '打开', '今天'],
+    actionWords: ['查询', '查一下', '查看', '看一下', '看看', '算一下', '帮我算', '推算', '帮我推算', '打开', '今天', '今日', '明天', '明日', '宜忌'],
     parameters: [
       AssistantToolParameter(
         key: 'date',
@@ -743,7 +743,7 @@ class AssistantToolRouter {
       '小寒',
       '大寒',
     ],
-    actionWords: ['查询', '查看', '学习', '查阅', '打开', '介绍', '解释', '讲解', '比较', '对比', '今天', '今日'],
+    actionWords: ['查询', '查看', '学习', '查阅', '打开', '介绍', '解释', '讲解', '比较', '对比', '今天', '今日', '当前', '现在'],
     builder: _buildSolarTerms,
     parameters: [
       AssistantToolParameter(
@@ -764,7 +764,7 @@ class AssistantToolRouter {
     description: '默认在当前对话中按 App 本机时辰查询《玉匣记》身兆文本；需要方向、形态等额外观察时仍可打开原页面。仅作民俗文化参考。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['玉匣灵兆', '玉匣记', '面热占', '眼跳占', '耳鸣占', '心惊占', '鸦鸣鹊噪方向', '鸦鸣鹊噪', '鸦鸣', '鹊噪', '占灯花法', '灯花占'],
-    actionWords: ['查询', '查看', '起占', '打开', '推算'],
+    actionWords: ['查询', '查看', '起占', '打开', '推算', '占'],
     builder: _buildYuxiaji,
   );
 

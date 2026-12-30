@@ -165,13 +165,17 @@ class ReasoningKnowledgeAnswerAdapter {
       AiContextPromptBuilder.buildKnowledgeEntryModelContext(entry: entry),
       entry.content['components'],
     );
+    final contextualModelContext = formulaInterpretation == null
+        ? _appendContextualFieldAttribution(
+            normalizedContext,
+            reference.moduleId,
+          )
+        : _enrichFormulaInterpretationContext(
+            normalizedContext,
+            formulaInterpretation,
+          );
     return AssistantKnowledgeContextResult(
-      text: formulaInterpretation == null
-          ? normalizedContext
-          : _enrichFormulaInterpretationContext(
-              normalizedContext,
-              formulaInterpretation,
-            ),
+      text: contextualModelContext,
       sources: [
         AssistantKnowledgeSourceReference(
           sourceId: reference.sourceId,
@@ -204,12 +208,22 @@ class ReasoningKnowledgeAnswerAdapter {
   /// reply stopped after 105 characters (positioning + five herbs) even though
   /// the schema allowed 2 x 200 characters; naming the two segments and the
   /// exact items in each keeps the checklist followable without shrinking it.
+  ///
+  /// r19 device evidence: the 桂枝汤 reply ended mid-sentence ("...芍药") at
+  /// exactly 200 characters in segment 2. The schema enforces a hard 200-char
+  /// bound per segment, so a segment written to "about 200 characters" with
+  /// optional lecture commentary ahead of the required compatibility wording
+  /// is cut at the boundary. Keep every required item and require each segment
+  /// to end on a complete sentence; optional lecture wording may be dropped
+  /// before any required item or sentence is clipped.
   static const String _formulaCoverageChecklist =
-      '【本轮必达要点】两段写满（每段约200字，勿止于定位与药味）：\n'
+      '【本轮必达要点】两段各不超过200字（尽量写满；每段必须在句末收尾，不得写到一半被截断）：\n'
       '第1段：方名、方剂定位、证候依据与治法；古籍原文（照录并标“古籍原文”）；'
       '煎服法（照录原载）；禁忌与适用边界。\n'
       '第2段：每味药“药名+原载剂量+角色”；剂量比例意义；'
       '配伍逻辑与方义（写出两味以上药物关系，属AI归纳）；未载项（加减、现代剂量）标UNKNOWN/MISSING。\n'
+      '讲稿观点属可选补充，只能在上述必需项写完后、该段不超过200字且句末完整时追加；'
+      '接近上限时优先省略可选讲稿观点或压缩修饰语，不得让必需句被截断。\n'
       '用证据实词改写为连贯解读，不照抄页面；讲稿/条目解说标“讲稿观点”，'
       '现代解释标“现代解释”；不得把讲稿写成原文，不得补造剂量/出处。';
 
@@ -301,6 +315,62 @@ class ReasoningKnowledgeAnswerAdapter {
         ? '\n$_missingClassicNote'
         : '';
     return '$text$missingClassic\n$_formulaCoverageChecklist';
+  }
+
+  /// Field-level source layers for the other contextual entry modules. The
+  /// compact model context (`AiContextPromptBuilder.buildKnowledgeEntryModelContext`)
+  /// only receives `module/title/content`; the module-specific builder that
+  /// names lecture fields (`niNote`, `nishi`, herb commentary fields) is the
+  /// legacy prefill path and is not used by contextual explanations. State the
+  /// field provenance explicitly so lecture commentary is never presented as
+  /// classical original text for six-meridian, herb, Neijing or case entries.
+  static const Map<String, String> _contextualFieldAttributionByModule = {
+    'herb':
+        '【字段归属】original 为古代本草原文（引用时标“古籍原文”）；'
+            'niNote、rongchuan、clinicalNotes、historicalNotes、herbComparisons '
+            '为讲稿/历代注释整理观点（引用时须注明“讲稿观点”，不得写成古籍原文）；'
+            '其余字段为 App 条目整理或归纳。',
+    'meridian':
+        '【字段归属】classicText 为 App 本地保存的《伤寒论》条文文字'
+            '（本次未提供版本、卷次或页码，不得包装成已核验纸本原文或补造出处）；'
+            'niNote 为 App 保存的倪师整理/解读文本（引用时须注明“讲稿观点”，'
+            '不得改写成经典原文）；其余字段为 App 条目整理。',
+    'neijing':
+        '【字段归属】original 为经典原文（引用时标“古籍原文”）；'
+            'source 为出处，缺失标 UNKNOWN；vernacular 为白话译解；'
+            'nishi 为倪师解读（引用时须注明“讲稿观点”，保留其中【推断】标记，'
+            '不得改写成经典原文）。',
+    'neijing-entries':
+        '【字段归属】original 为经典原文（引用时标“古籍原文”）；'
+            'source 为出处，缺失标 UNKNOWN；vernacular 为白话译解；'
+            'nishi 为倪师解读（引用时须注明“讲稿观点”，保留其中【推断】标记，'
+            '不得改写成经典原文）。',
+    'medical-cases':
+        '【字段归属】date、patient、diagnosis、mechanism、western、formula、'
+            'acupuncture、method、result、advice 为医案原始记录字段；'
+            'view 为整理观点（须注明“整理观点”，不得改写成病例原始事实，'
+            '也不得把个案泛化为普遍疗效）；missingFields 列出原记录缺失字段，不得补造。',
+    'acupoint':
+        '【字段归属】record 内“针刺”“灸法”“禁忌”和“倪海厦临床心悟”均为 App 本地资料字段；'
+            '须区分字段原文与整理内容，临床心悟属整理观点（标注“整理观点”），'
+            '不代表经过独立临床证据验证。',
+    'acupuncture':
+        '【字段归属】条目内穴位与操作字段为 App 本地资料记录；'
+            '整理说明须与记录原文分开标注，不得补造未载穴位、机制或疗效。',
+    'acupuncture-prescriptions':
+        '【字段归属】条目内穴位与操作字段为 App 本地资料记录；'
+            '整理说明须与记录原文分开标注，不得补造未载穴位、机制或疗效。',
+  };
+
+  static String _appendContextualFieldAttribution(
+    String modelContextText,
+    String moduleId,
+  ) {
+    final attribution = _contextualFieldAttributionByModule[moduleId];
+    if (attribution == null || modelContextText.contains(attribution)) {
+      return modelContextText;
+    }
+    return '$modelContextText\n$attribution';
   }
 
   static ReasoningRequest createRequest({

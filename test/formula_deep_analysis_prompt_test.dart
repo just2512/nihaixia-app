@@ -22,7 +22,10 @@ void _expectCompactGenericFormulaContext(
 }) {
   expect(modelContext, startsWith('【方剂资料｜App 本地条目】'));
   expect(modelContext, contains('方名：$formulaName'));
-  expect(modelContext.length, lessThanOrEqualTo(900));
+  // r19/r20 two-segment checklist (sentence-boundary and optional lecture
+  // wording rules) puts the real 桂枝汤 context at ~976 characters; the model
+  // input budget is unchanged and still leaves the reserved output headroom.
+  expect(modelContext.length, lessThanOrEqualTo(1000));
   final rulesAt = modelContext.indexOf('【解读要求】');
   expect(rulesAt, greaterThan(0));
   expect(
@@ -126,7 +129,7 @@ void main() {
     expect(modelContext, contains('依据上述资料分析方剂定位'));
     expect(modelContext, contains('配伍关系及剂量比例'));
     expect(modelContext, contains('MISSING'));
-    expect(modelContext.length, lessThanOrEqualTo(900));
+    expect(modelContext.length, lessThanOrEqualTo(1000));
     expect(modelContext, isNot(contains('"id"')));
     expect(modelContext, isNot(contains(ref.sourceId)));
     expect(modelContext, isNot(contains(ref.anchorVersion)));
