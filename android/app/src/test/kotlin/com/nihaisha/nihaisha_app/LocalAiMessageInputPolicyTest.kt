@@ -139,6 +139,7 @@ class LocalAiMessageInputPolicyTest {
         assertEquals(4096, accepted.totalReservedTokenCount)
         assertEquals(4096, accepted.estimatedInputTokens)
         assertTrue(accepted.inputTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
+        LocalAiMessageInputPolicy.requireReadyForNativeSend(accepted)
 
         val rejected = assertThrows(LocalAiInputBudgetException::class.java) {
             LocalAiMessageInputPolicy.prepare(
@@ -966,6 +967,10 @@ class LocalAiMessageInputPolicyTest {
         assertTrue(prepared.sessionStateTruncated)
     }
 
+    /** Distinct numbered phrases that pass the repetition quality gate. */
+    private fun variedText(prefix: String, units: Int): String =
+        (1..units).joinToString("，") { "${prefix}第${it}条说明" }
+
     /** One character == one token, so boundary tests can be built exactly. */
     private class FixedLengthTokenCounter : LocalAiTokenCounter {
         override fun countTokens(text: String): Int = text.length
@@ -1183,5 +1188,346 @@ class LocalAiMessageInputPolicyTest {
         assertTrue(error.message!!.contains("未调用本地模型"))
         assertEquals(0, created)
         assertEquals(0, sent)
+    }
+
+    @Test
+    fun cloneFailureFallbackReusesTheSameBudgetedInputAndRebuildsAfterSend() {
+        val system = LocalAiTestTokenizers.productionSystemInstruction()
+        val turn = LocalAiCompletedTurn("上一轮问题：桂枝汤组成", "上一轮回答：解肌发表")
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = "继续解释",
+            context = "方剂资料".repeat(500),
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = system,
+            historyTurns = listOf(turn),
+            tokenCounter = tokenizer
+        )
+        val kept = prepared.keptHistoryTurns.size
+        assertTrue(kept in 0..1)
+        assertEquals(
+            LocalAiMessageInputPolicy.templateOverheadReserveTokens +
+                kept * tokenizer.countTokens("<|turn>user\n<turn|>\n<|turn>model\n<turn|>\n"),
+            prepared.budget!!.conversationTemplateReserveTokens
+        )
+        // Clone failure sends on the clean base with the same prepared.input
+        // and must clean it up afterwards; it never reuses a clone.
+        val cloneSucceeded = false
+        assertTrue(LocalAiConversationRequestPolicy.requiresPostSendRebuild(cloneSucceeded))
+        assertTrue(LocalAiConversationRequestPolicy.marksBaseConversationEphemeral(cloneSucceeded))
+        LocalAiMessageInputPolicy.requireReadyForNativeSend(prepared)
+        assertTrue(prepared.inputTokenCount + 1024 <= LocalAiMessageInputPolicy.enforcedContextTokens)
+    }
+
+    @Test
+    fun multiTurnHistoryTemplateFramingIsCountedWithTheRealTokenizer() {
+        val system = LocalAiTestTokenizers.productionSystemInstruction()
+        val turns = (0 until 6).map { index ->
+            LocalAiCompletedTurn("历史问题$index：桂枝汤组成", "历史回答$index：调和营卫")
+        }
+        val userText = "请继续解释配伍"
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = userText,
+            context = "",
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = system,
+            historyTurns = turns,
+            tokenCounter = tokenizer
+        )
+
+        val wrappers = LocalAiMessageInputPolicy.historyTemplateOverheadTokens(
+            historyTurnCount = prepared.keptHistoryTurns.size,
+            tokenCounter = tokenizer
+        )
+        assertEquals(turns.size, prepared.keptHistoryTurns.size)
+        assertEquals(20, tokenizer.countTokens("<|turn>user\n<turn|>\n<|turn>model\n<turn|>\n"))
+        assertEquals(20 * turns.size, wrappers)
+        val budget = prepared.budget!!
+        assertEquals(
+            LocalAiMessageInputPolicy.templateOverheadReserveTokens + wrappers,
+            budget.conversationTemplateReserveTokens
+        )
+        assertEquals(
+            budget.systemInstructionTokens + budget.historyTokens + budget.modelInputTokens +
+                budget.conversationTemplateReserveTokens,
+            prepared.inputTokenCount
+        )
+        val rendered = LocalAiMessageInputPolicy.renderedPromptTokensFor(
+            systemInstruction = system,
+            historyTurns = prepared.keptHistoryTurns,
+            modelInput = prepared.modelInput,
+            tokenCounter = tokenizer
+        )
+        assertTrue(
+            "rendered Native prompt $rendered must stay inside counted input ${prepared.inputTokenCount}",
+            rendered <= prepared.inputTokenCount
+        )
+        assertTrue(prepared.totalReservedTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
+    }
+
+    @Test
+    fun multiTurnTemplateFramingForcesAnExtraHistoryEvictionAtTheBoundary() {
+        // FixedLengthTokenCounter: one character == one token. Each turn has
+        // 400 content chars plus the 41-char Gemma 4 user+model wrapper pair.
+        val system = "S"
+        val userText = "Q"
+        val wrapperPairChars = "<|turn>user\n<turn|>\n<|turn>model\n<turn|>\n".length
+        val turns = (0 until 8).map { index ->
+            LocalAiCompletedTurn("${"用".repeat(200)}$index".take(200), "答".repeat(200))
+        }
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = userText,
+            context = "",
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = system,
+            historyTurns = turns,
+            tokenCounter = FixedLengthTokenCounter()
+        )
+
+        // Old accounting ignored framing and kept 7 turns (400 tokens each);
+        // counting the real template wrapper (400 + 41) keeps only 6.
+        assertEquals(6, prepared.keptHistoryTurns.size)
+        assertEquals(
+            LocalAiMessageInputPolicy.templateOverheadReserveTokens +
+                wrapperPairChars * prepared.keptHistoryTurns.size,
+            prepared.budget!!.conversationTemplateReserveTokens
+        )
+        assertTrue(prepared.totalReservedTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
+        val rendered = LocalAiMessageInputPolicy.renderedPromptTokensFor(
+            systemInstruction = system,
+            historyTurns = prepared.keptHistoryTurns,
+            modelInput = prepared.modelInput,
+            tokenCounter = FixedLengthTokenCounter()
+        )
+        assertTrue(
+            "rendered=$rendered must fit within input=${prepared.inputTokenCount}",
+            rendered <= prepared.inputTokenCount
+        )
+    }
+
+    @Test
+    fun userInputThatAloneExceedsTheSafeBudgetIsRejectedBeforeNative() {
+        val userText = "桂枝汤方剂组成与配伍证据。".repeat(400)
+        assertTrue(tokenizer.countTokens(userText) > 3072)
+
+        val error = assertThrows(LocalAiInputBudgetException::class.java) {
+            LocalAiMessageInputPolicy.prepare(
+                userText = userText,
+                context = "",
+                maxContextTokens = 4096,
+                currentConversationTokens = 0,
+                systemInstruction = LocalAiTestTokenizers.productionSystemInstruction(),
+                tokenCounter = tokenizer
+            )
+        }
+
+        assertEquals("AI_INPUT_BUDGET_EXCEEDED", error.code)
+        assertTrue(error.message!!.contains("未调用本地模型"))
+        assertTrue(error.message!!.contains("4096 token 预算"))
+    }
+
+    @Test
+    fun requireReadyForNativeSendRejectsInputsAtOrAboveTheNativeCeiling() {
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = "中医",
+            context = "",
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = "你是本地助手。",
+            tokenCounter = tokenizer
+        )
+        LocalAiMessageInputPolicy.requireReadyForNativeSend(prepared)
+
+        val budget = prepared.budget!!
+        val atCeiling = prepared.copy(
+            inputTokenCount = 4096,
+            totalReservedTokenCount = 4096 + budget.outputReserveTokens
+        )
+        val ceilingError = assertThrows(LocalAiInputBudgetException::class.java) {
+            LocalAiMessageInputPolicy.requireReadyForNativeSend(atCeiling)
+        }
+        assertEquals("AI_INPUT_BUDGET_EXCEEDED", ceilingError.code)
+        assertTrue(ceilingError.message!!.contains("未调用本地模型"))
+
+        val attachmentBudget = budget.copy(additionalReservedTokens = 512)
+        val attachmentOver = prepared.copy(
+            inputTokenCount = 3600,
+            totalReservedTokenCount = 3600 + 512 + 1024,
+            budget = attachmentBudget
+        )
+        val attachmentError = assertThrows(LocalAiInputBudgetException::class.java) {
+            LocalAiMessageInputPolicy.requireReadyForNativeSend(attachmentOver)
+        }
+        assertEquals("AI_INPUT_BUDGET_EXCEEDED", attachmentError.code)
+        assertTrue(attachmentError.message!!.contains("attachmentReserve=512"))
+
+        val tamperedTotal = prepared.copy(
+            inputTokenCount = prepared.inputTokenCount,
+            totalReservedTokenCount = prepared.inputTokenCount + 1024 - 1
+        )
+        val totalError = assertThrows(LocalAiInputBudgetException::class.java) {
+            LocalAiMessageInputPolicy.requireReadyForNativeSend(tamperedTotal)
+        }
+        assertEquals("AI_INPUT_BUDGET_EXCEEDED", totalError.code)
+    }
+
+    @Test
+    fun attachmentReserveStaysInsideTheNativeCeiling() {
+        assertEquals(512, LocalAiMessageInputPolicy.attachmentReservedTokens)
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = "请看舌象",
+            context = evidence,
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            additionalReservedTokens = LocalAiMessageInputPolicy.attachmentReservedTokens,
+            systemInstruction = LocalAiTestTokenizers.productionSystemInstruction(),
+            tokenCounter = tokenizer
+        )
+        val budget = prepared.budget!!
+
+        assertEquals(512, budget.additionalReservedTokens)
+        assertEquals(
+            prepared.inputTokenCount + 1024 + 512,
+            prepared.totalReservedTokenCount
+        )
+        assertTrue(
+            prepared.inputTokenCount + 512 <= LocalAiMessageInputPolicy.maxNativeAcceptedInputTokenIds
+        )
+        assertTrue(prepared.totalReservedTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
+        LocalAiMessageInputPolicy.requireReadyForNativeSend(prepared)
+    }
+
+    @Test
+    fun restoredHistoryIsRebudgetedWithTemplateFramingBeforeTheNextNativeSend() {
+        val system = LocalAiTestTokenizers.productionSystemInstruction()
+        val history = LocalAiConversationHistory()
+        repeat(4) { index ->
+            history.appendSuccessfulTurn(
+                variedText("历史用户问题$index", 40),
+                variedText("历史模型回答$index", 120)
+            )
+        }
+        val restored = history.snapshot()
+        assertEquals(4, restored.turns.size)
+
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = "请继续解释",
+            context = "",
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = system,
+            historyTurns = restored.turns,
+            omittedHistoryTurnCount = restored.omittedTurnCount,
+            omittedHistoryCharacterCount = restored.omittedCharacterCount,
+            tokenCounter = tokenizer
+        )
+
+        assertTrue(prepared.keptHistoryTurns.size < restored.turns.size)
+        assertTrue(prepared.totalReservedTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
+        val expectedFraming = LocalAiMessageInputPolicy.historyTemplateOverheadTokens(
+            historyTurnCount = prepared.keptHistoryTurns.size,
+            tokenCounter = tokenizer
+        )
+        assertEquals(
+            LocalAiMessageInputPolicy.templateOverheadReserveTokens + expectedFraming,
+            prepared.budget!!.conversationTemplateReserveTokens
+        )
+        val rendered = LocalAiMessageInputPolicy.renderedPromptTokensFor(
+            systemInstruction = system,
+            historyTurns = prepared.keptHistoryTurns,
+            modelInput = prepared.modelInput,
+            tokenCounter = tokenizer
+        )
+        assertTrue(rendered <= prepared.inputTokenCount)
+
+        // MainActivity then retains the kept suffix before rebuilding the base.
+        history.retainNewestTurns(prepared.keptHistoryTurns.size)
+        val after = history.snapshot()
+        assertEquals(prepared.keptHistoryTurns, after.turns)
+        assertTrue(after.budgetEvictedTurnCount > 0)
+        assertEquals(
+            LocalAiRequestConversationSource.CLEAN_CLONE,
+            LocalAiConversationRequestPolicy.source(
+                snapshot = after,
+                renderedSystemInstruction = LocalAiConversationHistoryPolicy.systemInstruction(system, after),
+                baseSystemInstruction = system
+            )
+        )
+    }
+
+    @Test
+    fun modelSwitchOrRestartAfterAllHistoryEvictionSelectsThePrefaceClone() {
+        val system = LocalAiTestTokenizers.productionSystemInstruction()
+        val oversizedNewestTurn = LocalAiCompletedTurn(
+            userText = "请解释",
+            modelText = variedText("工具结果", 400)
+        )
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = "继续",
+            context = "",
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = system,
+            historyTurns = listOf(oversizedNewestTurn),
+            tokenCounter = tokenizer
+        )
+
+        assertTrue(prepared.keptHistoryTurns.isEmpty())
+        assertTrue(prepared.totalReservedTokenCount <= LocalAiMessageInputPolicy.enforcedContextTokens)
+        val history = LocalAiConversationHistory()
+        history.appendSuccessfulTurn(oversizedNewestTurn.userText, oversizedNewestTurn.modelText)
+        history.retainNewestTurns(0)
+        val after = history.snapshot()
+        assertTrue(after.turns.isEmpty())
+        assertEquals(0, after.omittedTurnCount)
+        assertEquals(
+            LocalAiRequestConversationSource.PREFACE_CLONE,
+            LocalAiConversationRequestPolicy.source(
+                snapshot = after,
+                renderedSystemInstruction = LocalAiConversationHistoryPolicy.systemInstruction(system, after),
+                baseSystemInstruction = system
+            )
+        )
+    }
+
+    @Test
+    fun prefaceCloneFirstTurnCountsSystemInstructionExactlyOnce() {
+        val system = LocalAiTestTokenizers.productionSystemInstruction()
+        val snapshot = LocalAiConversationHistory().snapshot()
+        val rendered = LocalAiConversationHistoryPolicy.systemInstruction(system, snapshot)
+        assertEquals(
+            LocalAiRequestConversationSource.PREFACE_CLONE,
+            LocalAiConversationRequestPolicy.source(snapshot, rendered, system)
+        )
+        val userText = "桂枝汤的配伍意义"
+        val prepared = LocalAiMessageInputPolicy.prepare(
+            userText = userText,
+            context = "",
+            maxContextTokens = 4096,
+            currentConversationTokens = 0,
+            systemInstruction = system,
+            historyTurns = snapshot.turns,
+            omittedHistoryTurnCount = snapshot.omittedTurnCount,
+            omittedHistoryCharacterCount = snapshot.omittedCharacterCount,
+            tokenCounter = tokenizer
+        )
+
+        val budget = prepared.budget!!
+        assertEquals(879, budget.systemInstructionTokens)
+        assertEquals(0, budget.historyTokens)
+        assertEquals(
+            budget.systemInstructionTokens + budget.modelInputTokens +
+                LocalAiMessageInputPolicy.templateOverheadReserveTokens,
+            prepared.inputTokenCount
+        )
+        val renderedPrompt = LocalAiMessageInputPolicy.renderedPromptTokensFor(
+            systemInstruction = system,
+            historyTurns = emptyList(),
+            modelInput = prepared.modelInput,
+            tokenCounter = tokenizer
+        )
+        assertTrue(renderedPrompt <= prepared.inputTokenCount)
     }
 }
