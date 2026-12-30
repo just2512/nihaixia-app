@@ -1507,10 +1507,87 @@ void main() {
     }
 
     await sendAndOpen('打开经方剂量换算器', 'dosage');
+    await sendAndOpen('打开换算器', 'dosage');
     await sendAndOpen('打开八字排盘', 'bazi');
     await sendAndOpen('打开五运六气', 'yunqi');
     await sendAndOpen('打开五运六气推算', 'yunqi');
     await sendAndOpen('进入时辰开穴', 'ziwu_liuzhu');
+    await sendAndOpen('打开开穴', 'ziwu_liuzhu');
+    await sendAndOpen('打开命盘库', 'saved_charts');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('类别口语与具体工具加解释的输入均不调用模型：歧义只问一个问题，具体工具直接缺参追问',
+      (tester) async {
+    final service = _RecordingAssistantService();
+    final store = _NoopAssistantConversationStore();
+    final opened = <String>[];
+    final executed = <Map<String, String>>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          service: service,
+          conversationStore: store,
+          imagePicker: _NoLostImagePicker(),
+          testToolRouteBuilder: (tool, arguments) {
+            opened.add(tool.id);
+            return Scaffold(body: Text('PAGE:${tool.id}'));
+          },
+          testHeadlessToolExecutor: (arguments) {
+            executed.add(Map<String, String>.unmodifiable(arguments));
+            return AssistantToolResult(
+              toolId: 'bazi',
+              title: '八字排盘',
+              values: const {'四柱': '庚午、己丑、甲子、戊辰'},
+              arguments: Map<String, String>.unmodifiable(arguments),
+              sourceIds: const ['local-engine:bazi'],
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> send(String text) async {
+      await tester.enterText(find.byType(TextField).first, text);
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+    }
+
+    await send('帮我排盘并解释');
+    expect(opened, isEmpty);
+    expect(executed, isEmpty);
+    expect(service.modelCalls, 0);
+    expect(service.intentQueries, isEmpty);
+    expect(find.textContaining('紫微斗数'), findsOneWidget);
+    expect(find.textContaining('八字四柱'), findsOneWidget);
+    expect(find.textContaining('目前还缺少'), findsNothing);
+
+    await send('帮我排一个盘');
+    expect(opened, isEmpty);
+    expect(executed, isEmpty);
+    expect(service.modelCalls, 0);
+    expect(service.intentQueries, isEmpty);
+    expect(find.textContaining('紫微斗数'), findsWidgets);
+    expect(find.textContaining('八字四柱'), findsWidgets);
+    expect(find.textContaining('目前还缺少'), findsNothing);
+
+    await send('八字');
+    expect(opened, isEmpty);
+    expect(service.modelCalls, 0);
+    expect(find.textContaining('目前还缺少：出生日期（公历）'), findsOneWidget);
+    expect(find.textContaining('目前还缺少：出生日期（公历）、'), findsNothing);
+
+    await send('帮我排八字并解释；出生日期：1990-01-02；出生时间：08:30；性别：男；出生地：上海市');
+    expect(opened, isEmpty);
+    expect(executed, hasLength(1));
+    expect(executed.single['birth_date'], '1990-01-02');
+    expect(service.modelCalls, 1);
+    expect(
+      _assistantMarkdownContaining(const ['庚午、己丑、甲子、戊辰']),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 
