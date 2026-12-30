@@ -96,6 +96,10 @@ class MainActivity : FlutterActivity() {
     // The active KV cache may contain request-scoped RAG, session memory or
     // multimodal payloads that are intentionally absent from the clean replay transcript.
     private var conversationContainsEphemeralContext = false
+    // Set when a pre-send budget history eviction is deferred for a preface
+    // clone: the base conversation still reflects the evicted transcript until
+    // finalize, rejection cleanup, or the next pre-send refresh rebuilds it.
+    private var baseConversationNeedsHistoryRebuild = false
     // LiteRT-LM 0.20.1 fixed-preface conversation: systemInstruction is prefilled
     // once per Engine and every first-turn request sends on a clone of it.
     private var prefaceConversation: Conversation? = null
@@ -943,6 +947,7 @@ class MainActivity : FlutterActivity() {
         aiEngine = null
         conversationTokenObservation = LocalAiConversationTokenObservationPolicy.unknown()
         modelContextLimitObservation = LocalAiModelContextLimitObservationPolicy.unknown()
+        baseConversationNeedsHistoryRebuild = false
         activeBackend = "not_loaded"
         try {
             releasePrefaceConversation()
@@ -1056,6 +1061,7 @@ class MainActivity : FlutterActivity() {
         // A fallback reason is valid only while its fallback CPU runtime is active.
         backendFallbackReason = null
         conversationContainsEphemeralContext = false
+        baseConversationNeedsHistoryRebuild = false
         conversationTokenObservation = LocalAiConversationTokenObservationPolicy.unknown()
         modelContextLimitObservation = LocalAiModelContextLimitObservationPolicy.unknown()
         activeBackend = "not_loaded"
@@ -1695,21 +1701,34 @@ class MainActivity : FlutterActivity() {
             LocalAiRequestConversationSource.CLEAN_CLONE -> "clean"
         }
         val cloneStarted = System.nanoTime()
+        var prefaceMs: Long? = null
         // Preface preparation is part of source selection, not clone failure:
         // if it throws, fail closed instead of silently hiding the failure and
         // sending on the base conversation.
         val sourceConversation = when (source) {
-            LocalAiRequestConversationSource.PREFACE_CLONE ->
-                ensurePrefaceConversation(engine, renderedSystemInstruction, systemTokens)
+            LocalAiRequestConversationSource.PREFACE_CLONE -> {
+                val prefaceStarted = System.nanoTime()
+                val prepared = ensurePrefaceConversation(
+                    engine,
+                    renderedSystemInstruction,
+                    systemTokens
+                )
+                prefaceMs = LocalAiBenchmarkRuntime.elapsedMs(prefaceStarted)
+                prepared
+            }
             LocalAiRequestConversationSource.CLEAN_CLONE -> base
         }
+        val cloneAttemptStarted = System.nanoTime()
         return try {
             val cloned = sourceConversation.clone()
             LocalAiBenchmarkRuntime.log(
                 "conversation_clone",
                 "source" to sourceLabel,
                 "ok" to true,
-                "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(cloneStarted)
+                "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(cloneStarted),
+                "prefaceMs" to prefaceMs,
+                "cloneMs" to LocalAiBenchmarkRuntime.elapsedMs(cloneAttemptStarted),
+                "deferredBaseRebuild" to baseConversationNeedsHistoryRebuild
             )
             cloned to true
         } catch (error: Exception) {
@@ -1718,11 +1737,80 @@ class MainActivity : FlutterActivity() {
                 "source" to sourceLabel,
                 "ok" to false,
                 "error" to error.javaClass.simpleName,
-                "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(cloneStarted)
+                "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(cloneStarted),
+                "prefaceMs" to prefaceMs,
+                "cloneMs" to LocalAiBenchmarkRuntime.elapsedMs(cloneAttemptStarted)
             )
-            base to false
+            // A deferred eviction rebuild left the base conversation on the old
+            // transcript. The direct fallback send must not reuse that stale
+            // KV cache, so rebuild it now before sending the budgeted input.
+            val fallbackBase = if (baseConversationNeedsHistoryRebuild) {
+                try {
+                    recreateCurrentConversationFromHistory(
+                        "clone_fallback_history_eviction"
+                    )
+                } catch (rebuildError: Exception) {
+                    rebuildError.addSuppressed(error)
+                    throw rebuildError
+                }
+                aiConversation ?: throw IllegalStateException("本地模型会话不可用")
+            } else {
+                base
+            }
+            fallbackBase to false
         }
     }
+
+    /**
+     * First-turn GPU OpenCL recovery guard for source preparation.
+     *
+     * Since r17 the fixed system preface prefill runs before `sendMessage`. If
+     * that first GPU OpenCL execution raises the same documented missing-OpenCL
+     * error that `sendWithFirstTurnGpuFallback` recovers from, preface
+     * preparation would previously escape that single CPU retry. Only the same
+     * known first-turn error is retried once on CPU; every other preface or
+     * source failure remains fail-closed and never replays a user turn.
+     */
+    private fun createRequestConversationForSendWithGpuFallback(
+        renderedSystemInstruction: String,
+        historySnapshot: LocalAiConversationHistorySnapshot,
+        systemTokens: Int?
+    ): Pair<Conversation, Boolean> =
+        try {
+            createRequestConversationForSend(
+                renderedSystemInstruction,
+                historySnapshot,
+                systemTokens
+            )
+        } catch (error: Exception) {
+            if (!FirstTurnGpuFallbackPolicy.shouldFallback(
+                    activeBackend,
+                    conversationHasSuccessfulTurn,
+                    error
+                )
+            ) {
+                throw error
+            }
+            android.util.Log.w(
+                "LocalAiSessionRecovery",
+                "E4B_GPU_FIRST_TURN_PREFACE_FALLBACK",
+                error
+            )
+            recreateCpuEngineForRecovery(error)
+            try {
+                createRequestConversationForSend(
+                    renderedSystemInstruction,
+                    historySnapshot,
+                    systemTokens
+                )
+            } catch (cpuError: Exception) {
+                cpuError.addSuppressed(error)
+                throw IllegalStateException(
+                    "GPU 首轮固定前缀准备失败；已切换 CPU，但重试仍失败：${cpuError.message}",
+                    cpuError
+                )
+            }
+        }
 
     /**
      * Drop request-scoped context from the live LiteRT-LM KV cache before the
@@ -1730,13 +1818,20 @@ class MainActivity : FlutterActivity() {
      * user/assistant turn, not RAG, session snapshots or attachment payloads.
      */
     private fun refreshConversationBeforeNextTurnIfNeeded() {
-        if (!LocalAiConversationEphemeralContextPolicy.shouldRebuildBeforeNextTurn(
+        val ephemeralRebuild =
+            LocalAiConversationEphemeralContextPolicy.shouldRebuildBeforeNextTurn(
                 conversationContainsEphemeralContext
+            )
+        if (!LocalAiConversationEphemeralContextPolicy.shouldRebuildBeforeNextTurn(
+                conversationContainsEphemeralContext,
+                baseConversationNeedsHistoryRebuild
             )
         ) {
             return
         }
-        recreateCurrentConversationFromHistory("ephemeral_cleanup")
+        recreateCurrentConversationFromHistory(
+            if (ephemeralRebuild) "ephemeral_cleanup" else "deferred_history_eviction"
+        )
     }
 
     private var localAiTokenCounter: LocalAiTokenCounter? = null
@@ -1825,7 +1920,9 @@ class MainActivity : FlutterActivity() {
         attachment: Boolean,
         sendMs: Long,
         maxOutputToken: Int,
-        prepared: LocalAiPreparedMessage
+        prepared: LocalAiPreparedMessage,
+        requestSource: String,
+        requestCloneUsed: Boolean
     ) {
         val benchmarkResult = runCatching {
             conversation.getBenchmarkInfo()
@@ -1863,6 +1960,10 @@ class MainActivity : FlutterActivity() {
                 "totalReserved=${prepared.totalReservedTokenCount} " +
                 "maxOutputToken=$maxOutputToken " +
                 "backend=$activeBackend " +
+                "preferredBackend=${preferredBackend()} " +
+                "fallbackReason=${LocalAiBenchmarkPolicy.sanitizeFieldValue(backendFallbackReason)} " +
+                "requestSource=$requestSource " +
+                "requestClone=$requestCloneUsed " +
                 "attachment=$attachment " +
                 "prefillPhaseMs=${breakdown.prefillPhaseMs ?: "UNKNOWN"} " +
                 "decodePhaseMs=${breakdown.decodePhaseMs ?: "UNKNOWN"} " +
@@ -1907,9 +2008,10 @@ class MainActivity : FlutterActivity() {
             requiredContext = requiredContext,
             tokenCounter = tokenCounter
         )
-        if (prepared.keptHistoryTurns.size < historyBeforeBudget.turns.size) {
+        val historyEvicted =
+            prepared.keptHistoryTurns.size < historyBeforeBudget.turns.size
+        if (historyEvicted) {
             conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
-            recreateCurrentConversationFromHistory("budget_history_eviction")
         }
         val maxOutputToken = LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
             inputTokenCount = prepared.inputTokenCount,
@@ -1944,8 +2046,34 @@ class MainActivity : FlutterActivity() {
             systemInstruction,
             before
         )
+        val requestSource = LocalAiConversationRequestPolicy.source(
+            before,
+            renderedSystemInstruction,
+            systemInstruction
+        )
+        val requestSourceLabel = when (requestSource) {
+            LocalAiRequestConversationSource.PREFACE_CLONE -> "preface"
+            LocalAiRequestConversationSource.CLEAN_CLONE -> "clean"
+        }
+        when (LocalAiConversationRequestPolicy.evictionRebuildDecision(
+            historyEvicted = historyEvicted,
+            source = requestSource
+        )) {
+            LocalAiEvictionRebuildDecision.REBUILD_NOW ->
+                recreateCurrentConversationFromHistory("budget_history_eviction")
+            LocalAiEvictionRebuildDecision.DEFER_TO_PREFACE_CLONE -> {
+                baseConversationNeedsHistoryRebuild = true
+                LocalAiBenchmarkRuntime.log(
+                    "pre_send_base_rebuild",
+                    "requestId" to requestId,
+                    "attachment" to false,
+                    "deferredToFinalize" to true
+                )
+            }
+            LocalAiEvictionRebuildDecision.NONE -> Unit
+        }
         val (initialRequestConversation, requestCloneCreated) =
-            createRequestConversationForSend(
+            createRequestConversationForSendWithGpuFallback(
                 renderedSystemInstruction = renderedSystemInstruction,
                 historySnapshot = before,
                 systemTokens = prepared.budget?.systemInstructionTokens
@@ -1996,7 +2124,9 @@ class MainActivity : FlutterActivity() {
                     attachment = false,
                     sendMs = sendMs,
                     maxOutputToken = maxOutputToken,
-                    prepared = prepared
+                    prepared = prepared,
+                    requestSource = requestSourceLabel,
+                    requestCloneUsed = sentOnClonedConversation
                 )
                 rawReply
             }
@@ -2049,7 +2179,9 @@ class MainActivity : FlutterActivity() {
             ) {
                 conversationContainsEphemeralContext = false
             }
-            aiConversation?.let { observeConversationTokenCount(it) }
+            if (!baseConversationNeedsHistoryRebuild) {
+                aiConversation?.let { observeConversationTokenCount(it) }
+            }
         }
         LocalAiBenchmarkRuntime.log(
             "post_send_cleanup",
@@ -2119,9 +2251,10 @@ class MainActivity : FlutterActivity() {
             omittedHistoryCharacterCount = historyBeforeBudget.omittedCharacterCount,
             tokenCounter = tokenCounter
         )
-        if (prepared.keptHistoryTurns.size < historyBeforeBudget.turns.size) {
+        val historyEvicted =
+            prepared.keptHistoryTurns.size < historyBeforeBudget.turns.size
+        if (historyEvicted) {
             conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
-            recreateCurrentConversationFromHistory("attachment_budget_history_eviction")
         }
         val maxOutputToken = LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
             inputTokenCount = prepared.inputTokenCount,
@@ -2163,8 +2296,36 @@ class MainActivity : FlutterActivity() {
             systemInstruction,
             before
         )
+        val requestSource = LocalAiConversationRequestPolicy.source(
+            before,
+            renderedSystemInstruction,
+            systemInstruction
+        )
+        val requestSourceLabel = when (requestSource) {
+            LocalAiRequestConversationSource.PREFACE_CLONE -> "preface"
+            LocalAiRequestConversationSource.CLEAN_CLONE -> "clean"
+        }
+        when (LocalAiConversationRequestPolicy.evictionRebuildDecision(
+            historyEvicted = historyEvicted,
+            source = requestSource
+        )) {
+            LocalAiEvictionRebuildDecision.REBUILD_NOW ->
+                recreateCurrentConversationFromHistory(
+                    "attachment_budget_history_eviction"
+                )
+            LocalAiEvictionRebuildDecision.DEFER_TO_PREFACE_CLONE -> {
+                baseConversationNeedsHistoryRebuild = true
+                LocalAiBenchmarkRuntime.log(
+                    "pre_send_base_rebuild",
+                    "requestId" to requestId,
+                    "attachment" to true,
+                    "deferredToFinalize" to true
+                )
+            }
+            LocalAiEvictionRebuildDecision.NONE -> Unit
+        }
         val (initialRequestConversation, requestCloneCreated) =
-            createRequestConversationForSend(
+            createRequestConversationForSendWithGpuFallback(
                 renderedSystemInstruction = renderedSystemInstruction,
                 historySnapshot = before,
                 systemTokens = prepared.budget?.systemInstructionTokens
@@ -2216,7 +2377,9 @@ class MainActivity : FlutterActivity() {
                     attachment = true,
                     sendMs = sendMs,
                     maxOutputToken = maxOutputToken,
-                    prepared = prepared
+                    prepared = prepared,
+                    requestSource = requestSourceLabel,
+                    requestCloneUsed = sentOnClonedConversation
                 )
                 rawReply
             }
@@ -2266,7 +2429,9 @@ class MainActivity : FlutterActivity() {
             ) {
                 conversationContainsEphemeralContext = false
             }
-            aiConversation?.let { observeConversationTokenCount(it) }
+            if (!baseConversationNeedsHistoryRebuild) {
+                aiConversation?.let { observeConversationTokenCount(it) }
+            }
         }
         LocalAiBenchmarkRuntime.log(
             "post_send_cleanup",
@@ -2637,6 +2802,7 @@ class MainActivity : FlutterActivity() {
         LocalAiBenchmarkRuntime.log(
             "engine_init",
             "backend" to backend,
+            "preferredBackend" to preferredBackend(),
             "recovery" to recovery,
             "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(started)
         )
@@ -2672,6 +2838,7 @@ class MainActivity : FlutterActivity() {
         )
         // The replacement contains only the clean bounded transcript.
         conversationContainsEphemeralContext = false
+        baseConversationNeedsHistoryRebuild = false
         return conversation
     }
 
@@ -3256,6 +3423,7 @@ class MainActivity : FlutterActivity() {
         aiConversation = null
         conversationTokenObservation = LocalAiConversationTokenObservationPolicy.unknown()
         conversationContainsEphemeralContext = false
+        baseConversationNeedsHistoryRebuild = false
         conversationHistory.clear()
 
         return try {
@@ -3321,6 +3489,7 @@ class MainActivity : FlutterActivity() {
         // A fallback reason is valid only while its fallback CPU runtime is active.
         backendFallbackReason = null
         conversationContainsEphemeralContext = false
+        baseConversationNeedsHistoryRebuild = false
         conversationTokenObservation = LocalAiConversationTokenObservationPolicy.unknown()
         modelContextLimitObservation = LocalAiModelContextLimitObservationPolicy.unknown()
         activeConversationId = null

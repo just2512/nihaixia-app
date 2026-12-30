@@ -52,6 +52,11 @@ private object LiteRtBenchmarkApiCompileContract {
     fun cloneConversation(conversation: Conversation): Conversation =
         conversation.clone()
 
+    /** 0.20.1 exposes cancellation only; no finish/stop reason is returned. */
+    fun cancelGeneration(conversation: Conversation) {
+        conversation.cancelProcess()
+    }
+
     fun renderPreface(conversation: Conversation): String =
         conversation.renderPrefaceIntoString()
 
@@ -191,6 +196,43 @@ class LocalAiBenchmarkPolicyTest {
                     "finishReason" to LOCAL_AI_UNKNOWN_FINISH_REASON
                 )
             )
+        )
+    }
+
+    @Test
+    fun sanitizesFreeTextFallbackReasonsIntoOneLogField() {
+        assertEquals("none", LocalAiBenchmarkPolicy.sanitizeFieldValue(null))
+        assertEquals("none", LocalAiBenchmarkPolicy.sanitizeFieldValue("   "))
+        assertEquals(
+            "GPU_初始化失败：OpenCL_不可用",
+            LocalAiBenchmarkPolicy.sanitizeFieldValue("  GPU 初始化失败：OpenCL 不可用  ")
+        )
+    }
+
+    @Test
+    fun reasoningActualCarriesBackendAndRequestSourceObservability() {
+        // r19 `reasoning_actual` logged only the active backend. r20 GPU/CPU
+        // acceptance also needs the persisted preference, fallback state and
+        // which source conversation (preface/clean) actually served the turn.
+        val rendered = LocalAiBenchmarkPolicy.formatEvent(
+            "reasoning_actual",
+            listOf(
+                "requestId" to "req",
+                "backend" to "cpu",
+                "preferredBackend" to "gpu",
+                "fallbackReason" to LocalAiBenchmarkPolicy.sanitizeFieldValue(
+                    "GPU 初始化失败：OpenCL 不可用"
+                ),
+                "requestSource" to "preface",
+                "requestClone" to false,
+                "finishReason" to LOCAL_AI_UNKNOWN_FINISH_REASON
+            )
+        )
+        assertEquals(
+            "reasoning_actual requestId=req backend=cpu preferredBackend=gpu " +
+                "fallbackReason=GPU_初始化失败：OpenCL_不可用 requestSource=preface " +
+                "requestClone=false finishReason=UNKNOWN",
+            rendered
         )
     }
 }
