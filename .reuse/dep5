@@ -1819,3 +1819,29 @@ Files:
  test/shanghan_embedded_verse_quote_slice_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored r17 regression tests (index build perf harness, classic library fulltext search, embedded verse quote slice, layout matrix).
+
+Files:
+ assets/data/formulas.json
+ assets/shanghan/clause_173.md
+ assets/shanghan/clause_180.md
+ assets/shanghan/clause_182.md
+ assets/shanghan/clause_192.md
+ assets/shanghan/clause_202.md
+ assets/shanghan/clause_225.md
+ assets/shanghan/clause_229.md
+ assets/shanghan/clause_248.md
+ assets/shanghan/clause_260.md
+ assets/shanghan/clause_270.md
+ assets/shanghan/clause_280.md
+ assets/shanghan/clause_282.md
+ assets/shanghan/clause_292.md
+ assets/shanghan/clause_319.md
+ assets/shanghan/clause_328.md
+License: NOASSERTION
+Comment: Knowledge-base/third-party excluded content; source-license review retained.
+
+Files:
+ test/formula_diagnosis_mapping_test.dart
+ test/r18_route_layout_matrix_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored r18 regression tests (diagnosis formula mapping, route layout matrix).
