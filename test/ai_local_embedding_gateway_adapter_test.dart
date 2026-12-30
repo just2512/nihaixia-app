@@ -382,6 +382,48 @@ void main() {
     expect(calls, ['embedLocalBatch']);
   });
 
+  test('maps the transient Native pending-reasoning guard to a stable gateway code', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel('com.nihaisha.app/local_ai');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <String>[];
+
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      expect(call.method, 'embedLocalBatch');
+      throw PlatformException(
+        code: 'LOCAL_AI_ERROR',
+        message: 'REASONING_PENDING_TURN_MUST_BE_FINALIZED_OR_REJECTED',
+      );
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final adapter = AiLocalEmbeddingGatewayAdapter(
+      localAiService: LocalAiService(channel: channel),
+      tokenCounter: _FakeEmbeddingTokenCounter(count: 12),
+    );
+    await expectLater(
+      adapter.invoke(model: resolved, request: request),
+      throwsA(
+        isA<AiModelGatewayException>().having(
+          (error) => error.code,
+          'code',
+          AiLocalEmbeddingGatewayAdapter.reasoningTurnPendingCode,
+        ),
+      ),
+    );
+    expect(calls, ['embedLocalBatch']);
+    expect(
+      AiLocalEmbeddingGatewayAdapter.isReasoningTurnPendingError(
+        const AiModelGatewayException(
+          AiLocalEmbeddingGatewayAdapter.reasoningTurnPendingCode,
+        ),
+      ),
+      isTrue,
+    );
+  });
+
   test('matches pinned EmbeddingGemma query and document token IDs', () {
     final queryText = String.fromCharCodes([
       0x6842, 0x679d, 0x6c64, 0x7ec4, 0x6210,

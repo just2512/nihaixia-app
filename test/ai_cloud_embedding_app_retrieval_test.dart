@@ -733,8 +733,10 @@ void main() {
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final methodCalls = <String>[];
       var embeddingDispatches = 0;
+      int? failEmbeddingDispatchAt;
       AiCloudEmbeddingAppRetrieval? app;
       final completedBuilds = StreamController<void>.broadcast();
+      final failedBuilds = StreamController<void>.broadcast();
 
       final tokenizerBytes = Uint8List.fromList(
         gzip.decode(
@@ -760,6 +762,14 @@ void main() {
             };
           case 'embedLocalBatch':
             embeddingDispatches++;
+            if (failEmbeddingDispatchAt != null &&
+                embeddingDispatches == failEmbeddingDispatchAt) {
+              throw PlatformException(
+                code: 'LOCAL_AI_ERROR',
+                message:
+                    'REASONING_PENDING_TURN_MUST_BE_FINALIZED_OR_REJECTED',
+              );
+            }
             final request = call.arguments as Map<Object?, Object?>;
             final inputs = request['inputs'] as List<Object?>;
             return <String, Object?>{
@@ -798,6 +808,8 @@ void main() {
           onIndexBuildProgress: (progress) {
             if (progress.phase == AiEmbeddingIndexBuildPhase.completed) {
               completedBuilds.add(null);
+            } else if (progress.phase == AiEmbeddingIndexBuildPhase.failed) {
+              failedBuilds.add(null);
             }
           },
         );
@@ -952,6 +964,61 @@ void main() {
         expect(embeddingDispatches, greaterThan(dispatchesAfterBuild + 1));
         expect(credentialStorage.values, isEmpty);
 
+        // A user reasoning turn interleaved with the background build makes
+        // Native reject the next Embedding batch with the transient
+        // pending-turn guard. The verified staged generation must stay
+        // resumable (BUILDING) instead of FAILED, the old ACTIVE generation
+        // stays active, and the next natural turn resumes the build.
+        sourceCatalog.sourceVersion = 'synthetic-source-v3';
+        final interruptedBuildFailed = failedBuilds.stream.first;
+        final dispatchesBeforeInterruption = embeddingDispatches;
+        failEmbeddingDispatchAt = dispatchesBeforeInterruption + 2;
+        final interruptedTurn = await retrieve('interrupted-turn');
+        expect(interruptedTurn, isNull);
+        app.startPendingIndexBuild();
+        await interruptedBuildFailed.timeout(const Duration(seconds: 30));
+        failEmbeddingDispatchAt = null;
+        final interruptedIdentity =
+            AiLocalEmbeddingIndexModelIdentity.fromResolved(_localEmbedding());
+        const chunkingVersion = AiEmbeddingChunker.defaultChunkingVersion;
+        final interruptedSnapshotHash =
+            computeAiEmbeddingSourceSnapshotHash(await sourceCatalog.load());
+        final interruptedGenerationId =
+            AiEmbeddingIndexBuildService.stableLocalGenerationId(
+          model: interruptedIdentity,
+          sourceSnapshotHash: interruptedSnapshotHash,
+          chunkingVersion: chunkingVersion,
+        );
+        expect(
+          (await AiVectorIndexStore().getGeneration(interruptedGenerationId))
+              ?.status,
+          AiEmbeddingIndexGenerationStatus.building,
+        );
+        expect(
+          (await AiVectorIndexStore().loadActiveSnapshot())
+              ?.generation
+              .generationId,
+          schemaSnapshot.generation.generationId,
+        );
+
+        final resumeCompleted = completedBuilds.stream.first;
+        final resumeTurn = await retrieve('resume-turn');
+        expect(resumeTurn, isNull);
+        app.startPendingIndexBuild();
+        await resumeCompleted.timeout(const Duration(seconds: 30));
+        final resumedSnapshot = await AiVectorIndexStore().loadActiveSnapshot();
+        expect(resumedSnapshot, isNotNull);
+        expect(
+          resumedSnapshot!.generation.generationId,
+          interruptedGenerationId,
+        );
+        expect(
+          resumedSnapshot.generation.sourceSnapshotHash,
+          interruptedSnapshotHash,
+        );
+        final afterResume = await retrieve('after-resume');
+        expect(afterResume?.status, CandidateEvidenceBatchStatus.retrieved);
+
         // Revoking the single ai_access entitlement after a successful Local
         // index build must stop the next query before the Native dispatch.
         entitlement.value = EntitlementSnapshot(
@@ -1001,6 +1068,7 @@ void main() {
       } finally {
         app?.dispose();
         await completedBuilds.close();
+        await failedBuilds.close();
         messenger.setMockMethodCallHandler(channel, null);
         coordinator.dispose();
         entitlement.dispose();
