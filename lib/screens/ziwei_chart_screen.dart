@@ -365,21 +365,38 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
           // 安全区/外层留白后可能无法触发；640dp 仍能为两张卡片各留约 300dp。
           final isExpanded = constraints.maxWidth >= 640;
           if (_showPlateFullscreen && _chart != null && !_calculating) {
-            final fitWidth = _plateMaxWidthForHeight(constraints.maxHeight);
+            final textScale = MediaQuery.textScalerOf(context).scale(1);
+            final fitWidth = _plateMaxWidthForHeight(
+              constraints.maxHeight,
+              textScale,
+            );
+            // 横屏矮窗口或 150%–200% 字号下，按高度硬缩会把宫格压到
+            // 每格 40–50dp，宫名/星曜逐字换行后纵向溢出（实测最多 120px）。
+            // 这种情况下保持可读盘面宽度并允许整屏纵向滚动，不缩小字体。
+            final minReadableWidth = _minReadablePlateWidth(textScale);
+            final plateWidth = fitWidth < minReadableWidth
+                ? minReadableWidth
+                : fitWidth;
+            final plateHeight = _plateHeightForWidth(plateWidth, textScale);
+            final needsScroll = plateHeight > constraints.maxHeight + 0.5;
+            final plate = _buildPlate(
+              cs,
+              _chart!,
+              _flowMark,
+              flowMonthMingIndex: _flowMonthMark?.mingIndex,
+              flowDayMingIndex: _flowDayMark?.mingIndex,
+              maxWidthOverride: plateWidth,
+            );
             return SizedBox.expand(
               key: const ValueKey('ziwei-fullscreen-plate-viewport'),
               child: ColoredBox(
                 color: cs.surface,
-                child: Center(
-                  child: _buildPlate(
-                    cs,
-                    _chart!,
-                    _flowMark,
-                    flowMonthMingIndex: _flowMonthMark?.mingIndex,
-                    flowDayMingIndex: _flowDayMark?.mingIndex,
-                    maxWidthOverride: fitWidth,
-                  ),
-                ),
+                child: needsScroll
+                    ? SingleChildScrollView(
+                        key: const ValueKey('ziwei-fullscreen-plate-scroll'),
+                        child: Center(child: plate),
+                      )
+                    : Center(child: plate),
               ),
             );
           }
@@ -486,16 +503,48 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
   }
 
 
+  /// 当前字号下宫格使用的宽高比（与 [_buildPlate] 的判定保持一致）。
+  double _cellAspectRatioForWidth(double plateWidth, double textScale) {
+    if (textScale >= 1.75) {
+      return plateWidth < 420 ? 0.36 : 0.46;
+    }
+    if (textScale >= 1.5) {
+      return plateWidth < 420 ? 0.36 : 0.52;
+    }
+    return 0.72;
+  }
+
+  /// 4×4 盘面在给定宽度下的实际高度预算：
+  /// Card 外边距 8 + 内边距 16 + 三行主轴间距 12 = 36；四行宫格高度按宽高比换算。
+  double _plateHeightForWidth(double plateWidth, double textScale) {
+    const frameExtent = 36.0;
+    final aspect = _cellAspectRatioForWidth(plateWidth, textScale);
+    return (plateWidth - frameExtent) / aspect + frameExtent;
+  }
+
+  /// 保证宫格内文字不溢出所需的最小盘面宽度。数值来自 200% 字号实测：
+  /// 宽高比 0.72/0.52/0.46/0.36 下需约 340/420/420/420dp 才能容纳宫名与星曜。
+  double _minReadablePlateWidth(double textScale) {
+    if (textScale >= 1.5) return 420;
+    if (textScale > 1.0) return 440;
+    return 360;
+  }
+
   /// 将 4×4 盘面按当前可用高度缩放到单屏可见范围。
   /// 高度预算包含 Card 默认外边距、内边距和 GridView 主轴间距。
-  double _plateMaxWidthForHeight(double availableHeight) {
+  double _plateMaxWidthForHeight(double availableHeight, double textScale) {
     const frameExtent = 36.0;
-    const cellAspectRatio = 0.72;
     final safeHeight = availableHeight.isFinite ? availableHeight : 0.0;
-    final fitWidth =
-        (safeHeight - frameExtent).clamp(0.0, double.infinity) *
-            cellAspectRatio +
+    double fitFor(double aspect) =>
+        ((safeHeight - frameExtent).clamp(0.0, double.infinity) * aspect) +
         frameExtent;
+    final double fitWidth;
+    if (textScale >= 1.5) {
+      final wide = fitFor(textScale >= 1.75 ? 0.46 : 0.52);
+      fitWidth = wide >= 420 ? wide : fitFor(0.36);
+    } else {
+      fitWidth = fitFor(0.72);
+    }
     return fitWidth.clamp(1.0, 640.0).toDouble();
   }
 
@@ -1386,10 +1435,10 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
                   crossAxisSpacing: 4,
                   // 大字号下宫位文字自然换行会增加纵向行数；
                   // 窄外屏需要更多高度，宽内屏则保持较紧凑比例。
-                  childAspectRatio:
-                      MediaQuery.textScalerOf(context).scale(1) >= 1.5
-                      ? (plateWidth < 420 ? 0.36 : 0.52)
-                      : 0.72,
+                  childAspectRatio: _cellAspectRatioForWidth(
+                    plateWidth,
+                    MediaQuery.textScalerOf(context).scale(1),
+                  ),
                   children: [
                     for (int slot = 0; slot < 16; slot++)
                       slotToBranch[slot] == -1

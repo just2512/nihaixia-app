@@ -1075,9 +1075,13 @@ FoldAwareMaterialPageRoute(
                             ),
                             title: Row(
                               children: [
-                                Text(
-                                  herb.name,
-                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                // 药材名可能较长（如「赤芝黑芝青芝白芝黄芝紫芝」），
+                                // 200% 字号下必须允许换行，否则整行横向溢出。
+                                Expanded(
+                                  child: Text(
+                                    herb.name,
+                                    style: const TextStyle(fontWeight: FontWeight.bold),
+                                  ),
                                 ),
                                 const SizedBox(width: 6),
                                 Icon(herb.natureIcon, size: 14),

@@ -388,9 +388,12 @@ class _AcupunctureScreenState extends State<AcupunctureScreen>
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text('别名: ', style: TextStyle(color: context.colors.onSurfaceVariant)),
-                  Text(entry.aliases.join('、')),
+                  Expanded(
+                    child: Text(entry.aliases.join('、')),
+                  ),
                 ],
               ),
             ),
