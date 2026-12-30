@@ -24,6 +24,7 @@ import '../services/context_resolution_gateway.dart';
 import 'assistant_tool_router.dart';
 import '../services/ai_context_prompt_builder.dart';
 import '../widgets/contextual_ai_sheet.dart';
+import '../widgets/scrollable_dialog_frame.dart';
 
 /// 紫微斗数排盘界面。
 ///
@@ -2210,64 +2211,58 @@ class _CitySearchDialogState extends State<_CitySearchDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final screenH = MediaQuery.of(context).size.height;
-    return AlertDialog(
-      title: const Text('选择出生城市'),
-      content: SizedBox(
-        width: double.maxFinite,
-        height: screenH * 0.7,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('国内')),
-                ButtonSegment(value: false, label: Text('国外')),
-              ],
-              selected: {_isDomestic},
-              onSelectionChanged: (s) {
-                setState(() => _isDomestic = s.first);
-                _runSearch(_queryCtrl.text); // 切换后按当前关键字重搜
-              },
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _queryCtrl,
-              autofocus: true,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                labelText: '搜索城市 / 省份 / 英文名',
-                hintText: '如 北京、上海、广州、浙江、Tokyo',
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-              onChanged: _runSearch,
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: ListView.builder(
-                itemCount: _results.length,
-                itemBuilder: (_, i) {
-                  final c = _results[i];
-                  return ListTile(
-                    dense: true,
-                    title: Text(c.displayName),
-                    subtitle: Text(
-                      '${c.lng.toStringAsFixed(2)}°E, '
-                      '${c.lat.toStringAsFixed(2)}°N',
-                    ),
-                    onTap: () => Navigator.pop(context, c),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
+    return ScrollableDialogFrame(
+      title: '选择出生城市',
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('取消'),
+        ),
+      ],
+      children: [
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: true, label: Text('国内')),
+            ButtonSegment(value: false, label: Text('国外')),
+          ],
+          selected: {_isDomestic},
+          onSelectionChanged: (s) {
+            setState(() => _isDomestic = s.first);
+            _runSearch(_queryCtrl.text); // 切换后按当前关键字重搜
+          },
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _queryCtrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search),
+            labelText: '搜索城市 / 省份 / 英文名',
+            hintText: '如 北京、上海、广州、浙江、Tokyo',
+            isDense: true,
+            border: OutlineInputBorder(),
+          ),
+          onChanged: _runSearch,
+        ),
+        const SizedBox(height: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 320),
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: _results.length,
+            itemBuilder: (_, i) {
+              final c = _results[i];
+              return ListTile(
+                dense: true,
+                title: Text(c.displayName),
+                subtitle: Text(
+                  '${c.lng.toStringAsFixed(2)}°E, '
+                  '${c.lat.toStringAsFixed(2)}°N',
+                ),
+                onTap: () => Navigator.pop(context, c),
+              );
+            },
+          ),
         ),
       ],
     );
@@ -2300,17 +2295,8 @@ class _ZiweiSaveNameDialogState extends State<_ZiweiSaveNameDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('添加到命盘库'),
-      content: TextField(
-        controller: _controller,
-        decoration: const InputDecoration(
-          labelText: '命盘名称',
-          border: OutlineInputBorder(),
-        ),
-        autofocus: true,
-        textInputAction: TextInputAction.done,
-      ),
+    return ScrollableDialogFrame(
+      title: '添加到命盘库',
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
@@ -2322,6 +2308,17 @@ class _ZiweiSaveNameDialogState extends State<_ZiweiSaveNameDialog> {
             Navigator.pop(context, v.isEmpty ? widget.defaultName : v);
           },
           child: const Text('保存'),
+        ),
+      ],
+      children: [
+        TextField(
+          controller: _controller,
+          decoration: const InputDecoration(
+            labelText: '命盘名称',
+            border: OutlineInputBorder(),
+          ),
+          autofocus: true,
+          textInputAction: TextInputAction.done,
         ),
       ],
     );

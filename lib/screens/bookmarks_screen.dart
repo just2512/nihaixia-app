@@ -5,6 +5,7 @@ import '../theme/app_tokens.dart';
 import '../utils/fold_aware_routes.dart';
 import '../widgets/adaptive_master_detail.dart';
 import '../widgets/state_view.dart';
+import '../widgets/scrollable_dialog_frame.dart';
 import 'package:flutter/services.dart';
 import '../models/bookmark.dart';
 import '../data/database_helper.dart';
@@ -70,16 +71,8 @@ class _CreateFolderDialogState extends State<_CreateFolderDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('新建文件夹'),
-      content: TextField(
-        controller: _controller,
-        decoration: const InputDecoration(
-          hintText: '输入文件夹名称',
-          border: OutlineInputBorder(),
-        ),
-        autofocus: true,
-      ),
+    return ScrollableDialogFrame(
+      title: '新建文件夹',
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
@@ -88,6 +81,16 @@ class _CreateFolderDialogState extends State<_CreateFolderDialog> {
         FilledButton(
           onPressed: _submit,
           child: const Text('创建'),
+        ),
+      ],
+      children: [
+        TextField(
+          controller: _controller,
+          decoration: const InputDecoration(
+            hintText: '输入文件夹名称',
+            border: OutlineInputBorder(),
+          ),
+          autofocus: true,
         ),
       ],
     );

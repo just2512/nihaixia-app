@@ -743,8 +743,10 @@ class _GuanshaScreenState extends State<GuanshaScreen>
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
             const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
+            Wrap(
+              alignment: WrapAlignment.spaceEvenly,
+              spacing: 8,
+              runSpacing: 8,
               children: [
                 _pillar(cs, '年', pillars[0]),
                 _pillar(cs, '月', pillars[1]),
@@ -848,34 +850,54 @@ class _GuanshaScreenState extends State<GuanshaScreen>
   Widget _buildWikiTab(ColorScheme cs) {
     final results = searchGuansha(_query, _category);
     final categories = _allCategories();
-    return Column(
-      children: [
-        _buildSearchBar(cs),
-        _buildCategoryChips(cs, categories),
-        Expanded(
-          child: results.isEmpty
-              ? Center(
-                  child: Text('未找到相关条目',
-                      style:
-                          TextStyle(fontSize: 14, color: cs.onSurfaceVariant)),
-                )
-              : ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 短屏/横屏/键盘弹出时，搜索框与分类条在自身区域内滚动（上限 40%），
+        // 保证下方条目列表始终有可用高度，避免下方 RenderFlex 溢出。
+        final maxHeaderHeight = constraints.maxHeight > 0
+            ? constraints.maxHeight * 0.40
+            : 0.0;
+        return Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeaderHeight),
+              child: SingleChildScrollView(
+                key: const ValueKey('guansha-wiki-header-scroll'),
+                primary: false,
+                child: Column(
                   children: [
-                    for (var index = 0; index < results.length; index++) ...[
-                      _buildWikiCard(cs, results[index]),
-                      if (index < results.length - 1)
-                        Divider(
-                          height: 1,
-                          indent: 16,
-                          endIndent: 16,
-                          color: cs.outlineVariant,
-                        ),
-                    ],
+                    _buildSearchBar(cs),
+                    _buildCategoryChips(cs, categories),
                   ],
                 ),
-        ),
-      ],
+              ),
+            ),
+            Expanded(
+              child: results.isEmpty
+                  ? Center(
+                      child: Text('未找到相关条目',
+                          style: TextStyle(
+                              fontSize: 14, color: cs.onSurfaceVariant)),
+                    )
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      children: [
+                        for (var index = 0; index < results.length; index++) ...[
+                          _buildWikiCard(cs, results[index]),
+                          if (index < results.length - 1)
+                            Divider(
+                              height: 1,
+                              indent: 16,
+                              endIndent: 16,
+                              color: cs.outlineVariant,
+                            ),
+                        ],
+                      ],
+                    ),
+            ),
+          ],
+        );
+      },
     );
   }
 
