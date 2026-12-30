@@ -225,4 +225,73 @@ void main() {
       );
     },
   );
+
+  test(
+    'citation rule binds referencedEvidenceIds to this request rankedEvidence, '
+    'not previous-session sourceId (r18 session 188)',
+    () {
+      final request = ReasoningRequest(
+        requestId: 'request-consistency',
+        sessionId: 7,
+        userText: '用户原话',
+        mode: 'learning',
+        responseSchemaVersion: 1,
+        sessionState: SessionStateSnapshot(
+          sessionId: 7,
+          revision: 'rev-2',
+          status: SessionStateStatus.restored,
+          facts: const [],
+          evidenceReferences: const [
+            SessionEvidenceReference(
+              sourceId: 'formula:guizhi_tang',
+              evidenceId: 'context-entry-old',
+            ),
+          ],
+        ),
+        rankedEvidence: const [
+          ReasoningEvidenceReference(
+            evidenceId: 'context-entry-new',
+            sourceId: 'formula:guizhi_tang',
+          ),
+        ],
+        knownEvidenceIds: const ['context-entry-new'],
+      );
+
+      for (final schemaConstrained in [false, true]) {
+        final formatted =
+            ReasoningRequestPromptFormatter.formatSupplementalContext(
+          request,
+          schemaConstrained: schemaConstrained,
+        );
+        final envelope =
+            jsonDecode(
+                  formatted.substring(
+                    ReasoningRequestPromptFormatter.header.length + 1,
+                  ),
+                )
+                as Map<String, dynamic>;
+        final contract = envelope['responseContract'] as Map<String, dynamic>;
+        final rules = (contract['rules'] as List).join('\n');
+
+        expect(
+          rules,
+          contains(
+            "Use referencedEvidenceIds string-for-string from this request's rankedEvidence[].evidenceId only",
+          ),
+          reason: 'schemaConstrained=$schemaConstrained',
+        );
+        expect(
+          rules,
+          contains('never reuse sourceId or module:id values'),
+          reason: 'schemaConstrained=$schemaConstrained',
+        );
+        expect(rules, contains('prior-turn evidence IDs'));
+        expect(rules, contains('session_state_context'));
+        expect(rules, contains('conversation history'));
+        expect(envelope['rankedEvidence'], [
+          {'evidenceId': 'context-entry-new'},
+        ]);
+      }
+    },
+  );
 }
