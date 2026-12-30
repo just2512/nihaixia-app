@@ -1804,7 +1804,7 @@ void main() {
       expect(decision.needsClarification, isFalse, reason: query);
       expect(decision.expectsToolSelection, isFalse, reason: query);
     }
-    for (final query in const ['进入排盘工具', '打开起卦工具', '帮我排个盘', '帮我起卦']) {
+    for (final query in const ['进入排盘工具', '打开起卦工具', '帮我排个盘', '帮我起卦', '帮我算一卦']) {
       final decision = AssistantConversationOrchestrator.resolve(
         query: query,
         selectedMode: AssistantMode.automatic,
@@ -2011,6 +2011,34 @@ void main() {
     expect(meihua['method'], 'time');
     expect(meihua['date'], '2026-11-13');
     expect(meihua['hour_branch'], '申');
+  });
+
+  test('八字/紫微追问可接受裸城市短答，但自由叙述仍交由带证据槽位抽取', () {
+    for (final tool in [AssistantToolRouter.bazi, AssistantToolRouter.ziwei]) {
+      expect(
+        AssistantConversationOrchestrator.argumentsFor(tool, '上海市')['birthplace'],
+        '上海市',
+        reason: tool.id,
+      );
+      expect(
+        AssistantConversationOrchestrator.argumentsFor(tool, '出生于上海市')['birthplace'],
+        '上海市',
+        reason: tool.id,
+      );
+      final narrative = AssistantConversationOrchestrator.argumentsFor(
+        tool,
+        '我在上海市出生，1990年1月2日早上八点半，男性',
+      );
+      expect(narrative['birthplace'], isNull, reason: '${tool.id} 自由叙述不抢走 E4B');
+      expect(narrative['birth_time'], isNull, reason: '${tool.id} 自由叙述不抢走 E4B');
+      expect(
+        AssistantConversationOrchestrator.shouldUseBaziSlotModel(
+          '我在上海市出生，1990年1月2日早上八点半，男性',
+          const {'birth_time', 'birthplace'},
+        ),
+        isTrue,
+      );
+    }
   });
 
 }

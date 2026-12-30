@@ -97,6 +97,8 @@ class AssistantConversationOrchestrator {
     r'(?:(?:[:：]\s*([0-5]\d))|'
     r'(?:(?:点|时)(?:(半)|([0-9]{1,2}|[零〇一二两三四五六七八九十]{1,3})\s*分?)?))',
   );
+  static final RegExp _divinationCategoryPattern =
+      RegExp(r'(?:起|算|摇|占|卜|排)(?:一下|一|个)?卦');
 
   static bool _isDosageConversionRequest(String query) {
     final hasQuantityAndUnit = RegExp(
@@ -269,6 +271,34 @@ class AssistantConversationOrchestrator {
     final hasFemale = query.contains('女性') || query.contains('女');
     if (hasMale == hasFemale) return null;
     return hasMale ? 'male' : 'female';
+  }
+
+  /// Birth-slot birthplace extraction for Bazi/Ziwei/Guansha. Keeps the
+  /// existing evidence boundary for free-form narratives such as
+  /// "我在上海市出生" (handled by E4B slot extraction), while still accepting
+  /// explicit labels and a bare place answer to the birthplace follow-up.
+  static String? _extractStrictBirthplace(String query) {
+    final labelled = RegExp(
+      r'(?:(?:出生地点|出生地|出生城市)\s*(?:是|为|在|于)?\s*[：:]?\s*|'
+      r'出生\s*[：:]\s*)([^,，;；。\n]+)',
+    ).firstMatch(query);
+    if (labelled != null) {
+      final place = labelled.group(1)!.trim();
+      if (place.isNotEmpty) return place;
+    }
+    final born = RegExp(
+      r'(?:出生于|出生在)\s*([^,，;；。\n]+)',
+    ).firstMatch(query);
+    if (born != null) {
+      final place = born.group(1)!.trim();
+      if (place.isNotEmpty) return place;
+    }
+    final trimmed = query.trim();
+    if (RegExp(r'^[\u4e00-\u9fa5]{2,10}(?:市|区|县|省|州|旗|镇)$')
+        .hasMatch(trimmed)) {
+      return trimmed;
+    }
+    return null;
   }
 
   static const _learningCues = [
@@ -765,10 +795,7 @@ class AssistantConversationOrchestrator {
       }
       final gender = _extractGender(query);
       if (gender != null) values['gender'] = gender;
-      final birthplace = RegExp(
-        r'出生(?:地点|地)?\s*[：:]\s*([^,，;；\n]+)',
-      ).firstMatch(query);
-      final place = birthplace?.group(1)?.trim();
+      final place = _extractStrictBirthplace(query);
       if (place != null && place.isNotEmpty) values['birthplace'] = place;
     } else if (tool.id == 'ziwei') {
       final dateValues = _extractCalendarDates(query);
@@ -791,10 +818,7 @@ class AssistantConversationOrchestrator {
       }
       final gender = _extractGender(query);
       if (gender != null) values['gender'] = gender;
-      final birthplace = RegExp(
-        r'出生(?:地点|地)\s*[：:]\s*([^,，;；\n]+)',
-      ).firstMatch(query);
-      final place = birthplace?.group(1)?.trim();
+      final place = _extractStrictBirthplace(query);
       if (place != null && place.isNotEmpty) values['birthplace'] = place;
     } else if (tool.id == 'meihua') {
       final isTime = query.contains('时间起卦') || query.contains('按时间起卦');
@@ -1290,10 +1314,17 @@ class AssistantConversationOrchestrator {
         );
       }
       if (!_learningCues.any(text.contains)) {
-        if ((text.contains('排盘') || text.contains('排个盘') || text.contains('排一个盘') || text.contains('起卦') || text.contains('起课'))) {
+        if (text.contains('排盘') ||
+            text.contains('排个盘') ||
+            text.contains('排一个盘') ||
+            text.contains('命盘') ||
+            text.contains('起卦') ||
+            text.contains('起课') ||
+            _divinationCategoryPattern.hasMatch(text)) {
           final isChartRequest = text.contains('排盘') ||
               text.contains('排个盘') ||
-              text.contains('排一个盘');
+              text.contains('排一个盘') ||
+              text.contains('命盘');
           return AssistantDispatchDecision(
             mode: selectedMode,
             clarification: isChartRequest
@@ -1560,7 +1591,9 @@ class AssistantConversationOrchestrator {
         allowModelSelection: false,
       );
     }
-    if (text.contains('起卦') || text.contains('起课')) {
+    if (text.contains('起卦') ||
+        text.contains('起课') ||
+        _divinationCategoryPattern.hasMatch(text)) {
       return AssistantDispatchDecision(
         mode: AssistantMode.metaphysics,
         clarification: '你想使用哪一种起卦工具：易经、小六壬，还是梅花易数？',

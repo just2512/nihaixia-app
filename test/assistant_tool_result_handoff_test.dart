@@ -2104,4 +2104,61 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('八字缺参支持按单字段逐轮补齐，裸性别与城市短答也能识别', (tester) async {
+    final service = _RecordingAssistantService();
+    final store = _NoopAssistantConversationStore();
+    final executed = <Map<String, String>>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          service: service,
+          conversationStore: store,
+          imagePicker: _NoLostImagePicker(),
+          testHeadlessToolExecutor: (arguments) {
+            executed.add(Map<String, String>.unmodifiable(arguments));
+            return AssistantToolResult(
+              toolId: 'bazi',
+              title: '八字排盘',
+              values: const {'四柱': '庚午、己丑、甲子、戊辰'},
+              arguments: Map<String, String>.unmodifiable(arguments),
+              sourceIds: const ['local-engine:bazi'],
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Future<void> send(String value) async {
+      await tester.enterText(find.byType(TextField).first, value);
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+    }
+
+    await send('帮我排八字');
+    expect(find.textContaining('目前还缺少：出生日期（公历）'), findsOneWidget);
+    await send('出生日期：1990年1月2日');
+    expect(find.textContaining('目前还缺少：出生时间'), findsOneWidget);
+    await send('出生时间：08:30');
+    expect(find.textContaining('目前还缺少：性别'), findsOneWidget);
+    await send('男');
+    expect(find.textContaining('目前还缺少：出生地点'), findsOneWidget);
+    expect(executed, isEmpty);
+    expect(service.modelCalls, 0);
+
+    await send('上海市');
+    expect(executed, const [
+      {
+        'birth_date': '1990-01-02',
+        'birth_time': '08:30',
+        'gender': 'male',
+        'birthplace': '上海市',
+      },
+    ]);
+    expect(service.modelCalls, 1);
+    expect(find.textContaining('四柱：庚午、己丑、甲子、戊辰'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
 }
