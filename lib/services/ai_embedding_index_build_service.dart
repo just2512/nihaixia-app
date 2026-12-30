@@ -524,12 +524,9 @@ class AiEmbeddingIndexBuildService {
       createdAt: _clock(),
     );
 
-    Map<String, int>? chunkIndexById;
-    Map<String, int> chunkIndexLookup() =>
-        chunkIndexById ??= <String, int>{
-          for (var index = 0; index < chunks.length; index++)
-            chunks[index].chunkId: index,
-        };
+    _ChunkManifestIndex? chunkManifest;
+    _ChunkManifestIndex chunkManifestIndex() =>
+        chunkManifest ??= _ChunkManifestIndex(chunks);
     var committedVectorCount = 0;
     var batchCount = 0;
     var resumeFromValidating = false;
@@ -559,7 +556,7 @@ class AiEmbeddingIndexBuildService {
           generationId: generationId,
           chunks: chunks,
           expectedDimension: modelDimension,
-          chunkIndexById: chunkIndexLookup(),
+          chunkManifest: chunkManifestIndex(),
         );
         if (resumeFromValidating && committedVectorCount != chunks.length) {
           throw StateError('AI_EMBEDDING_VALIDATING_GENERATION_INCOMPLETE');
@@ -659,7 +656,7 @@ class AiEmbeddingIndexBuildService {
         await _sealStoredGenerationStreaming(
           generationId: generationId,
           chunks: chunks,
-          chunkIndexById: chunkIndexLookup(),
+          chunkManifest: chunkManifestIndex(),
         );
       }
 
@@ -742,7 +739,7 @@ class AiEmbeddingIndexBuildService {
     required String generationId,
     required List<AiEmbeddingTextChunk> chunks,
     required int expectedDimension,
-    required Map<String, int> chunkIndexById,
+    required _ChunkManifestIndex chunkManifest,
   }) async {
     final committedCount = await _store.countVectors(generationId);
     if (committedCount > chunks.length) {
@@ -761,7 +758,7 @@ class AiEmbeddingIndexBuildService {
         if (record.values.length != expectedDimension) {
           throw StateError('AI_EMBEDDING_RESUME_STORED_VECTOR_INVALID');
         }
-        final expectedIndex = chunkIndexById[record.chunkId];
+        final expectedIndex = chunkManifest.indexOf(record.chunkId);
         if (expectedIndex == null || expectedIndex >= committedCount) {
           throw StateError('AI_EMBEDDING_RESUME_PREFIX_MISMATCH');
         }
@@ -782,7 +779,7 @@ class AiEmbeddingIndexBuildService {
   Future<void> _sealStoredGenerationStreaming({
     required String generationId,
     required List<AiEmbeddingTextChunk> chunks,
-    required Map<String, int> chunkIndexById,
+    required _ChunkManifestIndex chunkManifest,
   }) async {
     String? lastChunkId;
     var seen = 0;
@@ -795,11 +792,11 @@ class AiEmbeddingIndexBuildService {
           throw StateError('AI_EMBEDDING_VECTOR_STORAGE_CORRUPT');
         }
         lastChunkId = record.chunkId;
-        final expectedIndex = chunkIndexById[record.chunkId];
-        if (expectedIndex == null) {
+        final expectedChunk = chunkManifest.chunkAt(record.chunkId);
+        if (expectedChunk == null) {
           throw StateError('AI_EMBEDDING_BUILD_STORED_CHUNK_UNEXPECTED');
         }
-        if (!_recordMatchesChunk(record, chunks[expectedIndex])) {
+        if (!_recordMatchesChunk(record, expectedChunk)) {
           throw StateError('AI_EMBEDDING_BUILD_STORED_CHUNK_IDENTITY_MISMATCH');
         }
         seen++;
@@ -898,5 +895,46 @@ class AiEmbeddingIndexBuildService {
         throw StateError('AI_EMBEDDING_BUILD_RESPONSE_VECTOR_INVALID');
       }
     }
+  }
+}
+
+/// Sorted ordinal index over the expected chunk identities.
+///
+/// Stored rows arrive in `chunk_id` (hash) order while the resume prefix and
+/// chunk identity are pinned by ordinal order. Keeping only sorted integer
+/// ordinals lets validation look up the expected chunk by binary search
+/// without building a full map or retaining any vector record.
+class _ChunkManifestIndex {
+  _ChunkManifestIndex(List<AiEmbeddingTextChunk> chunks)
+      : _chunks = chunks,
+        _sortedOrdinals = List<int>.generate(chunks.length, (index) => index)
+          ..sort(
+            (left, right) =>
+                chunks[left].chunkId.compareTo(chunks[right].chunkId),
+          );
+
+  final List<AiEmbeddingTextChunk> _chunks;
+  final List<int> _sortedOrdinals;
+
+  int? indexOf(String chunkId) {
+    var low = 0;
+    var high = _sortedOrdinals.length - 1;
+    while (low <= high) {
+      final middle = (low + high) >> 1;
+      final ordinal = _sortedOrdinals[middle];
+      final comparison = _chunks[ordinal].chunkId.compareTo(chunkId);
+      if (comparison == 0) return ordinal;
+      if (comparison < 0) {
+        low = middle + 1;
+      } else {
+        high = middle - 1;
+      }
+    }
+    return null;
+  }
+
+  AiEmbeddingTextChunk? chunkAt(String chunkId) {
+    final ordinal = indexOf(chunkId);
+    return ordinal == null ? null : _chunks[ordinal];
   }
 }
