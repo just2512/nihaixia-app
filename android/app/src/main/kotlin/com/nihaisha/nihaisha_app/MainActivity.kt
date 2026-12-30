@@ -1592,6 +1592,19 @@ class MainActivity : FlutterActivity() {
         renderedSystemInstruction: String,
         systemTokens: Int?
     ): Conversation {
+        if (systemTokens != null) {
+            val prefaceTokens =
+                systemTokens + LocalAiMessageInputPolicy.templateOverheadReserveTokens
+            if (prefaceTokens > LocalAiMessageInputPolicy.maxNativeAcceptedInputTokenIds) {
+                throw LocalAiInputBudgetException(
+                    "AI_INPUT_BUDGET_EXCEEDED",
+                    "固定系统前缀超出本地模型 4096 token 预算" +
+                        "（system=$systemTokens，templateReserve=" +
+                        "${LocalAiMessageInputPolicy.templateOverheadReserveTokens}）；" +
+                        "未调用本地模型。"
+                )
+            }
+        }
         val existing = prefaceConversation
         if (existing != null &&
             prefaceConversationEngine === engine &&
@@ -1612,6 +1625,14 @@ class MainActivity : FlutterActivity() {
             try {
                 existing.close()
             } catch (error: Exception) {
+                // The old preface cannot be released safely; stop using this
+                // Engine instead of leaking a native session or silently
+                // downgrading to a direct send on an uncertain runtime.
+                try {
+                    releaseRuntimePreservingConversationState()
+                } catch (releaseError: Exception) {
+                    error.addSuppressed(releaseError)
+                }
                 throw IllegalStateException("旧固定前缀会话未能安全释放", error)
             }
         }
@@ -1659,12 +1680,15 @@ class MainActivity : FlutterActivity() {
             LocalAiRequestConversationSource.CLEAN_CLONE -> "clean"
         }
         val cloneStarted = System.nanoTime()
+        // Preface preparation is part of source selection, not clone failure:
+        // if it throws, fail closed instead of silently hiding the failure and
+        // sending on the base conversation.
+        val sourceConversation = when (source) {
+            LocalAiRequestConversationSource.PREFACE_CLONE ->
+                ensurePrefaceConversation(engine, renderedSystemInstruction, systemTokens)
+            LocalAiRequestConversationSource.CLEAN_CLONE -> base
+        }
         return try {
-            val sourceConversation = when (source) {
-                LocalAiRequestConversationSource.PREFACE_CLONE ->
-                    ensurePrefaceConversation(engine, renderedSystemInstruction, systemTokens)
-                LocalAiRequestConversationSource.CLEAN_CLONE -> base
-            }
             val cloned = sourceConversation.clone()
             LocalAiBenchmarkRuntime.log(
                 "conversation_clone",
@@ -1792,6 +1816,7 @@ class MainActivity : FlutterActivity() {
         val historyBeforeBudget = conversationHistory.snapshot()
         val observedTokensBeforeBudget = observedConversationTokensForBudget()
         val tokenCounter = requireLocalAiTokenCounter()
+        val budgetPrepareStarted = System.nanoTime()
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = text,
             context = context,
@@ -1824,6 +1849,13 @@ class MainActivity : FlutterActivity() {
                 prepared
             )
         )
+        LocalAiMessageInputPolicy.requireReadyForNativeSend(prepared)
+        LocalAiBenchmarkRuntime.log(
+            "budget_prepare",
+            "requestId" to requestId,
+            "attachment" to false,
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(budgetPrepareStarted)
+        )
         val before = conversationHistory.snapshot()
         // Generate the structured envelope without committing it to the completed
         // transcript. Send on an isolated clone so the clean committed-history
@@ -1848,7 +1880,6 @@ class MainActivity : FlutterActivity() {
             requestClone = null
             clone.close()
         }
-        conversationContainsEphemeralContext = true
         val nativeSendStarted = System.nanoTime()
         val rawReply = try {
             sendWithFirstTurnGpuFallback(
@@ -1859,6 +1890,10 @@ class MainActivity : FlutterActivity() {
                 releaseInitialConversation = { releaseRequestClone() }
             ) { conversation ->
                 sentOnClonedConversation = conversation === requestClone
+                // Only the conversation that actually receives the request
+                // may hold ephemeral context; recovered clean conversations
+                // reset this flag in createConversationWithHistory().
+                conversationContainsEphemeralContext = true
                 val sendStarted = System.nanoTime()
                 val rawReply = conversation.sendMessage(
                     prepared.modelInput,
@@ -1908,7 +1943,6 @@ class MainActivity : FlutterActivity() {
                 rawReply
             }
         } catch (error: Exception) {
-            conversationContainsEphemeralContext = true
             try {
                 releaseRequestClone()
             } catch (releaseError: Exception) {
@@ -2006,6 +2040,7 @@ class MainActivity : FlutterActivity() {
         val historyBeforeBudget = conversationHistory.snapshot()
         val observedTokensBeforeBudget = observedConversationTokensForBudget()
         val tokenCounter = requireLocalAiTokenCounter()
+        val budgetPrepareStarted = System.nanoTime()
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = text,
             context = context,
@@ -2013,7 +2048,7 @@ class MainActivity : FlutterActivity() {
             reasoningContext = reasoningContext,
             maxContextTokens = modelContextLimitObservation.maxContextTokens,
             currentConversationTokens = observedTokensBeforeBudget,
-            additionalReservedTokens = 512,
+            additionalReservedTokens = LocalAiMessageInputPolicy.attachmentReservedTokens,
             systemInstruction = systemInstruction,
             historyTurns = historyBeforeBudget.turns,
             omittedHistoryTurnCount = historyBeforeBudget.omittedTurnCount,
@@ -2036,6 +2071,13 @@ class MainActivity : FlutterActivity() {
                     "maxOutputToken=$maxOutputToken",
                 prepared
             )
+        )
+        LocalAiMessageInputPolicy.requireReadyForNativeSend(prepared)
+        LocalAiBenchmarkRuntime.log(
+            "budget_prepare",
+            "requestId" to requestId,
+            "attachment" to true,
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(budgetPrepareStarted)
         )
         val before = conversationHistory.snapshot()
         require(attachmentType == "image") { "AI_AUDIO_INPUT_DISABLED" }
@@ -2069,7 +2111,6 @@ class MainActivity : FlutterActivity() {
             requestClone = null
             clone.close()
         }
-        conversationContainsEphemeralContext = true
         val nativeSendStarted = System.nanoTime()
         val rawReply = try {
             sendWithFirstTurnGpuFallback(
@@ -2080,6 +2121,10 @@ class MainActivity : FlutterActivity() {
                 releaseInitialConversation = { releaseRequestClone() }
             ) { conversation ->
                 sentOnClonedConversation = conversation === requestClone
+                // Only the conversation that actually receives the request
+                // may hold ephemeral context; recovered clean conversations
+                // reset this flag in createConversationWithHistory().
+                conversationContainsEphemeralContext = true
                 val sendStarted = System.nanoTime()
                 val rawReply = conversation.sendMessage(
                     contents,
@@ -2101,7 +2146,6 @@ class MainActivity : FlutterActivity() {
                 rawReply
             }
         } catch (error: Exception) {
-            conversationContainsEphemeralContext = true
             try {
                 releaseRequestClone()
             } catch (releaseError: Exception) {

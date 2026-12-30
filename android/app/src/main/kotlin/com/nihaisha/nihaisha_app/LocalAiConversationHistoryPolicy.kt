@@ -424,6 +424,24 @@ internal object LocalAiMessageInputPolicy {
     const val enforcedContextTokens = 4096
 
     /**
+     * LiteRT-LM `tasks.cc` rejects a prefill input vector at
+     * `input_token_ids.size() >= max_num_tokens` (4096):
+     * "Input token ids are too long. Exceeding the maximum number of tokens
+     * allowed: 4242 >= 4096". The accepted content ceiling is therefore 4095,
+     * not 4096; [prepare] and [requireReadyForNativeSend] both enforce it.
+     */
+    const val maxNativeAcceptedInputTokenIds = enforcedContextTokens - 1
+
+    /**
+     * Extra headroom for the image content of a structured attachment request.
+     * The pinned Gemma 4 E4B vision encoder emits 70/140/280 soft tokens per
+     * image (model sections `vision_70` / `vision_140` / `vision_280`), plus the
+     * `<|image|>` framing; 512 covers the largest image with margin and stays
+     * reserved both in the 4096 check and in maxOutputToken headroom.
+     */
+    const val attachmentReservedTokens = 512
+
+    /**
      * Headroom kept for the complete structured reply envelope the model must
      * produce. Do not lower this to make an oversized input fit; the observed
      * Native ceiling applies to input tokens while output still needs room to
@@ -437,18 +455,30 @@ internal object LocalAiMessageInputPolicy {
     const val outputReserveTokens = 1024
 
     /**
-     * Pinned token reserve for the LiteRT-LM chat template and constrained JSON
-     * response format around the counted sections. With the pinned 0.18.0
-     * runtime, Find N2 reports Native prefill = exact-tokenizer content + 13
-     * tokens (r4 content 3258 -> prefill 3271; r13 input 3562/prefill 3255 and
-     * r14 input 3441/prefill 3134 both imply content + 13). The old 304-token
-     * calibration predates this runtime and is not observed on 0.18.0.
-     * maxOutputTokenFor() assumes Native prefill <= inputTokenCount, so this
-     * reserve must never drop below the observed template overhead; 64 keeps a
-     * ~5x margin over 13 and leaves prefill + decode cap <= 4045 of 4096.
+     * Fixed template reserve for the single-turn Gemma 4 chat template framing:
+     * `<bos>` + `<|turn>system\n...<turn|>\n` + `<|turn>user\n...<turn|>\n` +
+     * `<|turn>model\n`. With the pinned runtime, Find N2 reports Native prefill
+     * = exact-tokenizer content + 13 tokens (r4 content 3258 -> prefill 3271;
+     * r13/r14 also imply content + 13), and the pinned fixture tokenizer counts
+     * the literal framing at 27 tokens, so 64 keeps a >2x margin over the
+     * fixture count and ~5x over Native. Multi-turn history framing is NOT
+     * covered by this constant: [prepare] adds the real-tokenizer count of one
+     * `<|turn>user\n...<turn|>\n<|turn>model\n...<turn|>\n` wrapper pair per
+     * retained history turn (see [gemmaHistoryTurnTemplateSample]).
      * Re-measure if the chat template, runtime version or schema changes.
      */
     const val templateOverheadReserveTokens = 64
+
+    /**
+     * Concatenation of one user turn wrapper and one model turn wrapper from
+     * the Gemma 4 chat template embedded in `gemma-4-E4B-it.litertlm`. Content
+     * is excluded so the tokenizer count is the pure framing cost that
+     * [prepare] adds per retained history turn. The pinned fixture tokenizer
+     * counts 20 tokens per pair; Native's single-token `<|turn>` / `<turn|>`
+     * specials count 10, so this is a conservative exact-tokenizer bound.
+     */
+    private const val gemmaHistoryTurnTemplateSample =
+        "<|turn>user\n<turn|>\n<|turn>model\n<turn|>\n"
 
     const val legacyRetrievedContextCharacters = 7000
 
@@ -471,9 +501,90 @@ internal object LocalAiMessageInputPolicy {
         val userTextTokens: Int,
         val modelInputTokens: Int,
         val persistentTokens: Int,
+        val templateReserveTokens: Int,
         val inputTokenCount: Int,
         val totalReservedTokenCount: Int
     )
+
+    /**
+     * Exact framing tokens added by the Gemma 4 chat template for [historyTurnCount]
+     * retained user/model turn pairs. Uses the pinned real tokenizer; zero for a
+     * first turn (its framing is covered by [templateOverheadReserveTokens]).
+     */
+    fun historyTemplateOverheadTokens(
+        historyTurnCount: Int,
+        tokenCounter: LocalAiTokenCounter
+    ): Int {
+        require(historyTurnCount >= 0) { "historyTurnCount cannot be negative" }
+        if (historyTurnCount == 0) return 0
+        return historyTurnCount * tokenCounter.countTokens(gemmaHistoryTurnTemplateSample)
+    }
+
+    /**
+     * Renders the exact Gemma 4 chat template for one reasoning request using
+     * the same role framing as the model's embedded template:
+     * `<bos><|turn>system\n{system}<turn|>\n` + per history turn
+     * `<|turn>user\n{user}<turn|>\n<|turn>model\n{model}<turn|>\n` + current
+     * `<|turn>user\n{modelInput}<turn|>\n<|turn>model\n`. Used to assert that
+     * [prepare]'s counted input never understates the rendered Native prompt.
+     */
+    fun renderedPromptTokensFor(
+        systemInstruction: String,
+        historyTurns: List<LocalAiCompletedTurn>,
+        modelInput: String,
+        tokenCounter: LocalAiTokenCounter
+    ): Int {
+        val rendered = buildString {
+            append("<bos>")
+            append("<|turn>system\n")
+            append(systemInstruction.trim())
+            append("<turn|>\n")
+            for (turn in historyTurns) {
+                append("<|turn>user\n")
+                append(turn.userText.trim())
+                append("<turn|>\n")
+                append("<|turn>model\n")
+                append(turn.modelText.trim())
+                append("<turn|>\n")
+            }
+            append("<|turn>user\n")
+            append(modelInput.trim())
+            append("<turn|>\n")
+            append("<|turn>model\n")
+        }
+        return tokenCounter.countTokens(rendered)
+    }
+
+    /**
+     * Final gate at the Native send boundary. Re-checks the prepared budget so
+     * no caller can hand an over-ceiling input to `conversation.sendMessage`
+     * after prepare(): Native rejects `num_tokens >= 4096`, the attachment
+     * reserve must stay inside the same ceiling, and the reserved total must
+     * still cover input + output + attachment headroom.
+     */
+    fun requireReadyForNativeSend(prepared: LocalAiPreparedMessage) {
+        val budget = prepared.budget ?: throw LocalAiInputBudgetException(
+            "AI_INPUT_BUDGET_EXCEEDED",
+            "本地模型输入预算明细缺失；未调用本地模型。"
+        )
+        val input = prepared.inputTokenCount
+        val total = prepared.totalReservedTokenCount
+        val additional = budget.additionalReservedTokens
+        val reserved = input + budget.outputReserveTokens + additional
+        if (input > maxNativeAcceptedInputTokenIds ||
+            input + additional > maxNativeAcceptedInputTokenIds ||
+            total > enforcedContextTokens ||
+            total < reserved
+        ) {
+            throw LocalAiInputBudgetException(
+                "AI_INPUT_BUDGET_EXCEEDED",
+                "本轮输入在 Native 发送前复核超出本地模型 4096 token 预算" +
+                    "（input=$input，" +
+                    "attachmentReserve=$additional，" +
+                    "totalReserved=$total）；未调用本地模型。"
+            )
+        }
+    }
 
     fun systemInstructionReserveTokens(
         systemInstruction: String,
@@ -509,6 +620,7 @@ internal object LocalAiMessageInputPolicy {
         require(omittedHistoryCharacterCount >= 0L) {
             "omittedHistoryCharacterCount cannot be negative"
         }
+        require(additionalReservedTokens >= 0) { "additionalReservedTokens cannot be negative" }
         LocalAiReasoningTurnPolicy.validateSupplementalContext(reasoningContext)
         var boundedSessionState = sessionStateContext.take(
             LocalAiSessionStateInputPolicy.maxContextCharacters
@@ -580,9 +692,18 @@ internal object LocalAiMessageInputPolicy {
                 reasoningContext = reasoningContext
             )
             val modelInputTokens = count(modelInput)
+            // The fixed reserve covers the single-turn framing. Every retained
+            // history turn adds one user + one model `<|turn>` wrapper pair that
+            // Native renders into the same prefill input vector; count it with
+            // the real tokenizer so multi-turn requests cannot slip past 4096.
+            val historyFramingTokens =
+                if (keptHistory.isEmpty()) 0
+                else keptHistory.size * count(gemmaHistoryTurnTemplateSample)
+            val templateReserveTokens =
+                templateOverheadReserveTokens + historyFramingTokens
             val inputTokens = persistentTokens +
                 modelInputTokens +
-                templateOverheadReserveTokens
+                templateReserveTokens
             val totalReserved = inputTokens + outputReserveTokens + additionalReservedTokens
             return BudgetCalculation(
                 modelInput = modelInput,
@@ -594,6 +715,7 @@ internal object LocalAiMessageInputPolicy {
                 userTextTokens = userTokens,
                 modelInputTokens = modelInputTokens,
                 persistentTokens = persistentTokens,
+                templateReserveTokens = templateReserveTokens,
                 inputTokenCount = inputTokens,
                 totalReservedTokenCount = totalReserved
             )
@@ -806,14 +928,19 @@ internal object LocalAiMessageInputPolicy {
                     "系统=${calculation.systemInstructionTokens}，" +
                     "历史=${calculation.historyTokens}，" +
                     "模型输入=${calculation.modelInputTokens}，" +
-                    "输出预留=$outputReserveTokens）；" +
+                    "模板预留=${calculation.templateReserveTokens}，" +
+                    "输出预留=$outputReserveTokens，" +
+                    "附件预留=$additionalReservedTokens）；" +
                     "请精简问题/历史或重新开始对话后重试。未调用本地模型。"
             )
         }
-        if (calculation.inputTokenCount > enforcedContextTokens) {
+        if (calculation.inputTokenCount > maxNativeAcceptedInputTokenIds ||
+            calculation.inputTokenCount + additionalReservedTokens > maxNativeAcceptedInputTokenIds
+        ) {
             throw LocalAiInputBudgetException(
                 "AI_INPUT_BUDGET_EXCEEDED",
-                "本轮 input token ids ${calculation.inputTokenCount} 超过 4096；" +
+                "本轮 input token ids ${calculation.inputTokenCount}（含附件预留 " +
+                    "$additionalReservedTokens）达到 Native 4096 上限；" +
                     "未调用本地模型。"
             )
         }
@@ -825,7 +952,7 @@ internal object LocalAiMessageInputPolicy {
             protocolMetadataTokens = calculation.protocolMetadataTokens,
             userTextTokens = calculation.userTextTokens,
             modelInputTokens = calculation.modelInputTokens,
-            conversationTemplateReserveTokens = templateOverheadReserveTokens,
+            conversationTemplateReserveTokens = calculation.templateReserveTokens,
             outputReserveTokens = outputReserveTokens,
             additionalReservedTokens = additionalReservedTokens,
             observedConversationTokenFloor = observedFloor ?: 0,
@@ -977,7 +1104,7 @@ internal data class LocalAiSingleShotBudget(
  */
 internal object LocalAiSingleShotPromptBudgetPolicy {
     const val maxNativeAcceptedInputTokenIds =
-        LocalAiMessageInputPolicy.enforcedContextTokens - 1
+        LocalAiMessageInputPolicy.maxNativeAcceptedInputTokenIds
 
     /**
      * Single-shot prompts return small classification/slot/symptom JSON, not
