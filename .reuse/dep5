@@ -1845,3 +1845,23 @@ Files:
  test/r18_route_layout_matrix_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored r18 regression tests (diagnosis formula mapping, route layout matrix).
+
+Files:
+ assets/shanghan/clause_119_upstream.md
+ assets/shanghan/clause_120_upstream.md
+ assets/shanghan/clause_121_upstream.md
+ assets/shanghan/clause_122_upstream.md
+ assets/shanghan/clause_123_upstream.md
+ assets/shanghan/clause_326_upstream.md
+License: NOASSERTION
+Comment: Knowledge-base/third-party excluded content; source-license review retained.
+
+Files:
+ lib/widgets/bazi_fortune_card.dart
+License: Apache-2.0 AND LicenseRef-Nihaixia-Fork-Commercial
+Comment: Modified upstream-derived files. Upstream Apache-2.0 retained; Fork commercial terms apply to the changes owned by just2512.
+
+Files:
+ test/r19_layout_matrix_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored r19 route layout and brand logo consistency regression tests.
