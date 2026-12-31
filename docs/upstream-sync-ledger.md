@@ -931,3 +931,68 @@ PR #193 仅新增本文件；本节落到当前 master 2a9929fa 后，分支必�
 
 - 已同步 6（#10 #25 #26 #31 #33 #34）、已存在 6（#1 #2 #6 #7 #20 #32）、BLOCKED 3（#9 #16 #27，均已有切片；#9 本轮 +方剂库离散同步）、REJECT 19（#3–#5、#8、#11–#15、#17–#19、#21–#24、#28–#30），合计 34。
 - 集成注意（许可登记由集成 Worker 处理）：新增 `test/formula_upstream_r20_slice_test.dart`；修改 `assets/data/formulas.json`、`test/fixtures/ai_retrieval_golden_metadata.json`（`formulaData.sha256`）、`docs/upstream-sync-ledger.md`。未改共享文件；未 push/merge/adb。
+
+## 29. 2026-12-31 r21 审核阶段：上游 main 基线纠偏 + 首批真实移植（Worker A）
+
+### 29.1 基线纠偏（同步方向）
+
+- 唯一上游源为 upstream `main`：`64e00c8828d2a508a456cb91b6e0439ba29c18a0`（`gh api` 与本地对象均核对）。相对共同祖先 `c0f14e77a7fb721fc332576d21fef5f100392d0b`：**ahead 739 / behind 0**；与旧 `master`（`7d9cb898…`）已分叉（main 领先 709、落后 4）。
+- 此前 r14–r20 追踪的「上游 34 commits」来自旧 master，§22–§28 保留为历史记录。**不再追旧 master 剩余 BLOCKED（#16/#27 桂枝系三卡、#9 伤寒/金匮讲稿等）**；后续同步只以 main 为准。
+- fork 基线 `dba1251e78fb827581bf3fea42fd553f844bab07`；分支 `work/r21-A-upstream-main`（未 push）。工作级逐提交日志暂存于 `D:/app/output/temp/20261231-r21/upstream-main-739-log.txt`。
+
+### 29.2 upstream main 切片地图（再次 `c0f14e77…main` = 739 commits / 6102 files）
+
+按领域分类（均以 main 源码 `git diff` 对照 fork HEAD）：
+
+- **方剂业务代码 + 数据资产**（本轮移植）：`ef17b6d7` 方剂「见于经典」预索引（fork 另有 `formula_classic_mentions.dart` 运行期方案，不引入 `formula_index.json`）；`fcd71ad9` 大黄蛰虫丸异体字；`dc397a3f` 抵挡汤；`cdce0249` 20 组异写 + `aliasNames`/链接白名单；`a47b0b13` 苦酒汤索引（仅工具）；`8fe708cb` 2 字白散放行；`d4e55b15` ALIASES 清理（仅工具）；`5574ae07` 医案方名归一（fork `31ed1c7a` 已有白名单过滤）。**本轮取 fcd71ad9/dc397a3f/cdce0249/8fe708cb 的数据与解析/成链部分**，不取旧 master 规则之外的同方合并删除，不引入 `formula_index.json`。
+- **穴位数据资产（未移植，规模最大）**：约 600 个提交（`ba85530e`…`b11751b2`、`7a9a54c7`…`93c469a7` 14 批、`bc43f44c` 合并重复、`9132b59e` 删反关脉穴 等）把 `assets/data/acupoints.json` 408 → 401 条并几乎重写 400 条（needling 224→387、moxibustion 210→371、attribute 172→392）。fork 当前数据 == 共同祖先（408 条）。冲突：fork 多份测试断言 408 条与既有重复变体条目（`禾髎穴/和髎穴/通谷穴/渊液穴/五里穴/阳关穴/人中/反关脉穴`）；`ai_context_resolver.dart` 固定 `assets/data/acupoints.json@cf955d1e…` 版本；整库替换属「整库覆盖」，本轮不落地，留待按经络/高频批次的离散切片单独评估。
+- **方剂库其余 / 药材 / 医案数据**：`688d6b30`（旧 master 已按离散切片同步，r20）；`herbs.json` 14972 行整库重写 + `herb_index.json` 结构重排，与 fork 465 味及索引契约冲突，不引入；`2fd328b2`/`61520ec2`/`f16dc2b0` 医案 +233 条、1278 例、新增第 13 列四诊，与 fork 1256 主键契约冲突，不引入。
+- **医案展示代码**（本轮移植）：`8f699a25` 标题收敛为「首句 + 20 字上限」并修 `findRelatedCases` 回退比对；`ce190b7e`/`fa42b673` 数据清理与质量门禁（数据契约冲突，不取）；`a0f51d0f` 日期格式（数据值，不取）。
+- **AI/问倪师模块**：`7e02db56` 问倪师 AI、`47d7e5b1` 会话持久化、`55c2b420` 出处审计、`b8f018e9` 禁忌入上下文、`7f48c36d` 回答内跳转、`d7d0af53` 空态自曝原因 等。fork 有自研双运行时 AI 架构（E4B/EmbeddingGemma/Cloud 单主模型），不搬运上游 `llm_service`/`llm_ask_screen`/`llm_chat_repository`。
+- **天纪/命理**：`3729cbb0`…`9b8355d0`（天纪讲义/地纪/盘面图）、`f1d18a97`/`5aad32c0`/`567236c3`（紫微/八字/易经接 AI）。fork 无 `assets/tianji` 与 `tianji_section_repository`，属整块新功能域，首批不动。
+- **辨证规则表**：`d714329b`…`b1c0129e` 172→230 条 + 鉴别题/可达性测试。fork `diagnostic_engine/rules` 已大幅分叉，规则逐条移植需单独审计，本轮不动。
+- **页面/UI**：`be4bf6b3` 症状自查、`1fdd2778`/`e319c2b0` 自查核对（fork 已有 `symptom_check_screen` 及 r14 吸收）；`52e582dc` 移除处方公式模块、`b8146d3a` 穴位收藏、`e7d1edae` 左右滑动切换、`d6912693` 古籍原文入口、`c90c17b5` 穴位 Markdown 渲染、`e9aab330` 稀疏穴详情、`cbb72f05` 窄屏标签 等已被 fork r14 `5a9c0271` 选择性吸收；`fe6dc2f2`/`e2f86fd9`/`ed07329e` 繁体显示 OpenCC（fork 无 opencc 插件，拒绝）；`6260574e`/`2d228f67` Web 构建与宽屏布局（fork 移动端架构，不取）；`d22661b8`/`4b2e4aff` 阅读进度 mixin（fork 阅读体系不同，本轮不动）。
+- **测试**：main 新增 37 个测试文件（穴位布局/定位/稀疏、AI 成链、辨证可达性/重叠、LLM 等）。fork 对已移植切片补独立回归 2 个；其余随对应功能不搬运。
+- **发布/构建/文档**：v1.11.30–v1.11.35 版本 bump、三语 README、Web Pages 部署、`5504ede8` iOS 未签名 IPA、上架素材迁移 `4163889d`、demo 视频 等。fork 不引入上游版本号/发布资产。
+
+### 29.3 本轮第一批真实移植
+
+**切片 1 — 上游 main 方剂别名与成链（commit `bad44122`）**
+
+- 来源：`fcd71ad9`（大黄蛰虫丸别名 + `getByName` 别名精确匹配）、`dc397a3f`（抵挡汤）、`cdce0249`（20 组异写 + `aliasNames`/`_linkWhitelist` + Markdown 成链候选并入别名）、`8fe708cb`（2 字「白散」放行）。
+- 改动：
+  - `assets/data/formulas.json`：20 首方剂补/改别名（大黄蟅虫丸、抵当汤、旋覆代赭石汤、旋覆花汤、木防己去石膏加茯苓芒硝汤、桂枝加厚朴杏仁汤、桂枝加黄芪汤、桂枝加龙骨牡蛎汤、桂枝去芍药加附子汤、橘皮汤、白虎加人参汤、白通加猪胆汁汤、百合鸡子黄汤、肾气丸、赤豆当归散、防己黄芪汤、麻子仁丸、麻杏甘石汤、黄芪建中汤、黄芪桂枝五物汤），总数保持 **328**、无重名；`肾气丸` 原含斜杠整串别名改为逗号分隔并补八味肾气丸。
+  - **不搬运** 8 处会与 fork 独立变体条目撞名的上游别名：栀子厚朴汤（撞 `栀子厚朴枳实汤`）、桂枝去芍药加蜀漆龙骨牡蛎救逆汤（撞 `…牡蛎龙骨救逆汤`）、猪膏发煎（撞 `猪膏髪煎`）、甘草干姜茯苓白术汤（撞 `肾著汤`/`甘姜苓术汤`，保留 fork `肾着汤`）、苓甘五味三首、蜜煎方（撞 `蜜煎导方`）。
+  - `lib/data/formula_repository.dart`：新增 `aliasNames` 候选过滤（≥3 字/剂型字结尾/无括注斜杠/不为正名或前缀/不与正名重复）+ 白名单（木防己长名、白通汤加猪胆汁汤/不加汤、桂枝汤去芍药方中加附子汤、白散）；`getByName` 在精确名后增加别名精确匹配；`蜜煎导` 明确不入成链。
+  - `lib/screens/markdown_doc_screen.dart`：`_injectLinks` 方剂候选并入 `aliasNames`（异写/简称可点）。
+  - `lib/services/ai_context_resolver.dart`：`formulaAssetVersion` 更新为新 blob（`47819d94…`；修正 r20 后既有的过期 pin）。
+  - `test/fixtures/ai_retrieval_golden_metadata.json`：仅 `formulaData.sha256` 更新为 `52773a19…`（LF blob sha256）；检索金样命中/候选/上下文不变。
+  - 新增 `test/formula_upstream_main_alias_slice_test.dart`（8 用例：总数/别名值/别名解析/aliasNames 过滤/Markdown 别名成链/蜜煎导排除）。
+
+**切片 2 — 医案长标题收敛（commit `413a491d`）**
+
+- 来源：`8f699a25`（`fix(医案): 标题收敛为「首句 + 20 字上限」…`）。
+- 改动：`lib/data/medical_case_data.dart`：`displayName` 经 `_titleOf` 折叠空白→取首句（。；;）→按逗号累加到 18 字内→仍超 20 字才硬截加 `…`；诊断空回退病机同规则；`findRelatedCases` 回退比较原始 `diagnosis` 而非截断后的 `displayName`。fork 1256 条实测诊断 >20 字 81 条、病机 >20 字 292 条、最长 100 字。
+- 新增 `test/medical_case_title_slice_test.dart`（6 用例：首句/逗号累加/硬截/空白与回退/相关医案不误并/真实 1256 条全部 ≤21 字）。
+
+### 29.4 未移植原因（main 剩余）
+
+- **穴位数据**：见 29.2；整库重写 400/408 条且改总数 408→401，需先解决 fork 既有重复变体条目与 408 断言及资产版本 pin，不适合作为首批「低冲突」切片；列为下一批优先候选（按经络/批次做离散切片）。
+- **天纪/命理、Web、OpenCC、问倪师 AI、辨证规则**：属 fork 架构或产品路线冲突（不引入 OpenCC/Web/整块新域/整库覆盖/上游版本号），且 fork 已有等价或更强实现。
+- **医案/药材/金匮/伤寒整库数据**：与 1256/465/1955 编号/金样契约冲突，维持离散切片原则。
+- **旧 master 34 commits 剩余 BLOCKED（#16/#27）**：上游源已纠偏为 main，不再追踪。
+
+### 29.5 测试证据（WSL `/home/actions/r21-a21`，分支树含两提交）
+
+- `flutter test --no-pub test/formula_upstream_main_alias_slice_test.dart test/medical_case_title_slice_test.dart test/data/formula_repository_test.dart test/formula_upstream_r20_slice_test.dart test/ai_retrieval_golden_snapshot_test.dart` → **50 passed**（exit 0；golden 仅 `formulaData.sha256` 变化）。
+- `flutter test --no-pub test/formula_contextual_entry_test.dart test/formula_deep_analysis_prompt_test.dart test/formula_diagnosis_mapping_test.dart test/formula_intro_test.dart test/formula_rich_text_bold_test.dart test/medical_case_data_integrity_test.dart test/medical_case_filter_bar_test.dart test/medical_case_detail_editorial_layout_test.dart test/medical_case_contextual_entry_test.dart test/medical_case_evidence_pipeline_test.dart test/medical_case_formula_alias_extract_test.dart test/medical_case_list_golden_test.dart` → **35 passed**（exit 0）。
+- `flutter test --no-pub test/markdown_link_href_test.dart test/markdown_doc_contrast_test.dart test/markdown_doc_contextual_selection_test.dart test/qa_herb_click_test.dart test/search_tab_classic_test.dart test/classic_search_test.dart test/assistant_knowledge_context_test.dart test/ai_context_prompt_builder_test.dart test/context_resolution_gateway_test.dart test/assistant_provenance_integration_test.dart` → **109 passed**（exit 0）。
+- 新增两测试复跑 → **13 passed**（exit 0）；`dart format --output=none --set-exit-if-changed` 新增两测试 → **0 changed**；`flutter analyze --no-pub` 两新测试 + `formula_repository.dart` + `medical_case_data.dart` → **No issues found**（`markdown_doc_screen.dart`/`ai_context_resolver.dart` 存量 `prefer_interpolation` info 与本次无关）。
+- 未跑：全量 `flutter test`（时间盒）；真机/adb（按约束禁止）；`flutter analyze` 全仓（存量 info 较多）。
+
+### 29.6 集成注意与风险
+
+- 新增测试文件需集成 Worker 登记许可清单（`test/formula_upstream_main_alias_slice_test.dart`、`test/medical_case_title_slice_test.dart`）。
+- 修改：`assets/data/formulas.json`、`lib/data/formula_repository.dart`、`lib/data/medical_case_data.dart`、`lib/screens/markdown_doc_screen.dart`、`lib/services/ai_context_resolver.dart`、`test/fixtures/ai_retrieval_golden_metadata.json`、`docs/upstream-sync-ledger.md`。
+- 风险：别名成链会把正文中「张氏白散」戏称误链到三物小白散（上游已接受 1 处换 3 处）；`白散` 为 2 字候选需靠最长优先防截断；医案标题截断会改变分享文本标题与部分列表/详情标题（上游行为，`findRelatedCases` 已同步改原始诊断比对）；`formulaAssetVersion` pin 更新后旧会话缓存的 formula 上下文 ref 会按 stale 处理（与上游版本语义一致）。
+- 未改共享文件；worktree 中既有 `.github/PULL_REQUEST_TEMPLATE.md` 改动未提交、未触碰（C 所有权）；未 push/merge/adb。
