@@ -130,23 +130,20 @@ void main() {
     // Composition / roles / doses / indication / boundary / preparation.
     for (final expected in const [
       '方名：桂枝汤',
-      '桂枝（原载用量：三两；条目角色：壮心阳，发汗解肌）',
-      '芍药（原载用量：三两；条目角色：敛阴和营）',
-      '生姜（原载用量：三两；条目角色：温胃散寒）',
-      '大枣（原载用量：十二枚；条目角色：补脾生津）',
-      '炙甘草（原载用量：二两；条目角色：调和诸药）',
+      '桂枝（三两；壮心阳，发汗解肌）',
+      '芍药（三两；敛阴和营）',
+      '生姜（三两；温胃散寒）',
+      '大枣（十二枚；补脾生津）',
+      '炙甘草（二两；调和诸药）',
       '证候/主治：太阳中风：发热，汗出，恶风，脉缓',
       '禁忌/限制：脉浮紧，发热，汗不出者不可与',
       '煎服法原载：水七升，微火煮取三升',
-      '讲稿整理观点（App 条目解说，非古籍原文）：',
-      '古籍原文摘录（经典原文）',
-      '相关方剂（App 本地条目，供鉴别与加减依据参考）',
-      '栝蒌桂枝汤（加减方；',
-      '桂枝加附子汤（加减方；',
-      '麻黄汤（同类鉴别方；',
-      '组成：桂枝三两、芍药三两、生姜三两、大枣十二枚、炙甘草二两、炮附子一枚',
-      '主治：太阳病，发汗，遂漏不止',
-      '讲稿整理观点：发汗太过，阳气虚脱，汗漏不止',
+      '讲稿整理观点（非古籍原文）：',
+      '古籍原文（经典原文）',
+      '相关方剂（App条目）：',
+      '栝蒌桂枝汤[加减]：栝蒌根、桂枝、芍药、甘草、生姜、大枣',
+      '麻黄汤[鉴别]：麻黄、桂枝、杏仁、炙甘草',
+      '太阳病，其证备，身体强几几然，脉反沉迟，此为痉',
       '【本轮必达要点】',
       '相关方剂',
       'UNKNOWN/MISSING',
@@ -163,7 +160,9 @@ void main() {
       modelContext,
       isNot(contains(fixture.context.sources.single.sourceId)),
     );
-    expect(modelContext.length, lessThanOrEqualTo(1800));
+    // Device budget: complete contextual model context <= 1000 characters
+    // (measured 993 for 桂枝汤 at commit time).
+    expect(modelContext.length, lessThanOrEqualTo(1000));
 
     // r19 device answer text (397 chars, two segments) stays accepted.
     const r19Seg0 =
@@ -195,8 +194,7 @@ void main() {
 
     // Follow-up: modification (加减) against attached modification formulas.
     final modification = fixture.decode(const [
-      '相关方剂中，桂枝加附子汤为桂枝汤加炮附子一枚，主治发汗后遂漏不止；'
-          '栝蒌桂枝汤为桂枝汤加栝蒌根二两，主治痉病项背强几几。'
+      '相关方剂中，栝蒌桂枝汤[加减]组成含栝蒌根，主治太阳病，其证备，身体强几几然，脉反沉迟，此为痉。'
           '讲稿观点：其余加减未载（UNKNOWN）。',
     ], userText: '桂枝汤有哪些加减方？');
     expect(modification.isUsable, isTrue, reason: modification.failureCode);
@@ -206,16 +204,13 @@ void main() {
       'plus grounded 加减/鉴别 follow-ups', () async {
     final fixture = await _workflowFor('麻黄附子细辛汤');
     final modelContext = fixture.modelContext;
-    expect(modelContext, contains('古籍原文摘录（经典原文）（伤寒论·三一五'));
+    expect(modelContext, contains('古籍原文（经典原文）（伤寒论·三一五）'));
     expect(modelContext, contains('“少阴病”，始得之，反发热，脉沉者，麻黄附子细辛汤主之。'));
     expect(modelContext, isNot(contains('本条未附古籍原文')));
-    expect(modelContext, contains('麻黄附子甘草汤（加减方；'));
-    expect(modelContext, contains('组成：麻黄二两、炮附子一枚、炙甘草二两'));
-    expect(
-      modelContext,
-      contains('讲稿整理观点：少阴病二三日，无里证（无吐利厥逆），故可微发汗。比麻黄附子细辛汤缓和，用甘草代细辛'),
-    );
-    expect(modelContext.length, lessThanOrEqualTo(1800));
+    expect(modelContext, contains('麻黄附子甘草汤[加减]：麻黄、炮附子、炙甘草'));
+    expect(modelContext, contains('少阴病，得之二三日，麻黄附子甘草汤微发汗'));
+    // Device budget: measured 849 characters for 麻黄附子细辛汤.
+    expect(modelContext.length, lessThanOrEqualTo(1000));
 
     // r20 device answer text stays accepted with the real quote attached.
     const r20Seg0 =
@@ -228,7 +223,7 @@ void main() {
 
     final differential = fixture.decode(const [
       '麻黄附子细辛汤与麻黄附子甘草汤鉴别：前方麻黄二两、细辛二两、炮附子一枚，'
-          '主少阴始得反发热脉沉；后方用炙甘草二两代细辛，发汗力缓。'
+          '主少阴始得反发热脉沉；后方用炙甘草代细辛，发汗力缓。'
           '讲稿观点：甘草代细辛，和中力增。',
     ], userText: '麻黄附子细辛汤和麻黄附子甘草汤怎么鉴别？');
     expect(differential.isUsable, isTrue, reason: differential.failureCode);
@@ -250,17 +245,17 @@ void main() {
     for (final expected in const [
       '小柴胡汤',
       '证候/主治：少阳病：口苦，咽干，目眩，往来寒热，胸胁苦满',
-      '柴胡（原载用量：半斤；条目角色：和解少阳）',
-      '半夏（原载用量：半升；条目角色：降逆和胃）',
-      '古籍原文摘录（经典原文）',
-      '柴胡加芒硝汤（加减方；',
-      '柴胡桂枝汤（加减方；',
-      '大柴胡汤（同类鉴别方；',
-      '讲稿整理观点：小柴胡去人参甘草',
+      '柴胡（半斤；和解少阳）',
+      '半夏（半升；降逆和胃）',
+      '古籍原文（经典原文）',
+      '柴胡加芒硝汤[加减]：柴胡、黄芩、人参、半夏、炙甘草、生姜、大枣、芒硝',
+      '大柴胡汤[鉴别]：柴胡、黄芩、芍药、半夏、生姜、枳实、大枣、大黄',
+      '少阳阳明合病：呕不止，',
     ]) {
       expect(modelContext, contains(expected), reason: expected);
     }
-    expect(modelContext.length, lessThanOrEqualTo(2000));
+    // Device budget: measured 991 characters for 小柴胡汤.
+    expect(modelContext.length, lessThanOrEqualTo(1000));
 
     final deep = fixture.decode(const [
       '小柴胡汤为少阳病和解剂，主治口苦、咽干、目眩、往来寒热、胸胁苦满、心烦喜呕，但见一证便是。'
@@ -268,23 +263,22 @@ void main() {
           '水一斗二升煮取六升，去滓再煎取三升，温服一升，日三服。阳明里实者不可单用，阴虚者慎用。',
       '柴胡半斤和解少阳，黄芩三两清热，人参三两益气扶正，半夏半升降逆和胃，生姜三两和胃止呕，'
           '大枣十二枚补脾和营，炙甘草三两调和诸药；柴胡为主，黄芩等三两相配。'
-          '相关方剂大柴胡汤主治少阳阳明合病，呕不止、心下急，为小柴胡去人参甘草兼通腑实（讲稿观点）；'
-          '柴胡加芒硝汤主治少阳兼潮热。',
+          '相关方剂大柴胡汤主治少阳阳明合病，呕不止、心下急（讲稿观点）；'
+          '柴胡加芒硝汤主治伤寒十三日不解、胸胁满而呕。',
     ]);
     expect(deep.isUsable, isTrue, reason: deep.failureCode);
     expect(deep.sourceIds, ['formula:xiaochaihu_tang']);
 
     final differential = fixture.decode(const [
       '小柴胡汤与大柴胡汤鉴别：小柴胡主治少阳病往来寒热、胸胁苦满；'
-          '大柴胡汤主治少阳阳明合病，呕不止、心下急，纯少阳证无阳明腑实者不可用大黄。'
-          '讲稿观点：大柴胡为小柴胡去人参甘草加芍药枳实大黄。',
+          '大柴胡汤主治少阳阳明合病，呕不止、心下急，组成柴胡、黄芩、芍药、半夏、生姜、枳实、大枣、大黄。'
+          '讲稿观点：大柴胡汤为同类方。',
     ], userText: '小柴胡汤和大柴胡汤怎么鉴别？');
     expect(differential.isUsable, isTrue, reason: differential.failureCode);
 
     final modification = fixture.decode(const [
-      '相关方剂中，柴胡加芒硝汤为小柴胡汤加芒硝二两，主伤寒十三日不解、胸胁满而呕、潮热；'
-          '柴胡桂枝汤为桂枝汤与小柴胡汤各半量，主太阳少阳合病。'
-          '讲稿观点：其余加减未载（UNKNOWN）。',
+      '相关方剂中，柴胡加芒硝汤[加减]组成为柴胡、黄芩、人参、半夏、炙甘草、生姜、大枣、芒硝，'
+          '主治伤寒十三日不解、胸胁满而呕。讲稿观点：其余加减未载（UNKNOWN）。',
     ], userText: '小柴胡汤有哪些加减方？');
     expect(modification.isUsable, isTrue, reason: modification.failureCode);
 
@@ -370,4 +364,20 @@ void main() {
       'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
     );
   });
+
+  test(
+    'large formula contexts stay under the 1000-character device budget',
+    () async {
+      for (final name in const ['肝癌标准方', '麻黄升麻汤', '尿毒症标准方', '牡蛎泽泻散', '大青龙汤']) {
+        final fixture = await _workflowFor(name);
+        expect(
+          fixture.modelContext.length,
+          lessThanOrEqualTo(1000),
+          reason: '$name context must fit the 4096-token evidence budget',
+        );
+        expect(fixture.modelContext, contains('【本轮必达要点】'));
+        expect(fixture.modelContext, contains('组成与条目角色：'));
+      }
+    },
+  );
 }

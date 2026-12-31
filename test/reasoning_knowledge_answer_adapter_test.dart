@@ -1005,8 +1005,8 @@ void main() {
             fixture.context.formulaInterpretation!.classicQuotes,
             isNotEmpty,
           );
-          expect(modelContext, contains('讲稿整理观点（App 条目解说，非古籍原文）：'));
-          expect(modelContext, contains('古籍原文摘录（经典原文）'));
+          expect(modelContext, contains('讲稿整理观点（非古籍原文）：'));
+          expect(modelContext, contains('古籍原文（经典原文）'));
           expect(modelContext, contains('【本轮必达要点】'));
           expect(modelContext, contains('讲稿/条目解说'));
           expect(modelContext, contains('剂量比例意义'));
@@ -1024,7 +1024,7 @@ void main() {
           expect(modelContext, contains('不得写到一半被截断'));
           expect(modelContext, contains('讲稿观点属可选补充'));
           expect(modelContext, contains('优先省略可选讲稿观点'));
-          expect(modelContext.length, lessThanOrEqualTo(1800));
+          expect(modelContext.length, lessThanOrEqualTo(1000));
         },
       );
 
@@ -1153,13 +1153,13 @@ void main() {
             ),
             containsAll(['麻黄', '细辛', '炮附子']),
           );
-          expect(modelContext, contains('原载用量：一枚'));
+          expect(modelContext, contains('炮附子（一枚；温经助阳）'));
           expect(modelContext, contains('少阴病，始得之，反发热，脉沉者'));
           if (fixture.context.formulaInterpretation!.classicQuotes.isEmpty) {
             expect(modelContext, contains('本条未附古籍原文'));
             expect(modelContext, contains('不得补造原文或出处'));
           }
-          expect(modelContext.length, lessThanOrEqualTo(1800));
+          expect(modelContext.length, lessThanOrEqualTo(1000));
         },
       );
 
@@ -1438,7 +1438,7 @@ void main() {
             fixture.context.formulaInterpretation!.classicQuotes,
             isNotEmpty,
           );
-          expect(fixture.context.modelContextText, contains('古籍原文摘录（经典原文）'));
+          expect(fixture.context.modelContextText, contains('古籍原文（经典原文）'));
           expect(fixture.context.modelContextText, contains(clause['quote']!));
 
           final withQuote = decodeSegments(fixture, [

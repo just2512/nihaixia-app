@@ -22,10 +22,11 @@ void _expectCompactGenericFormulaContext(
 }) {
   expect(modelContext, startsWith('【方剂资料｜App 本地条目】'));
   expect(modelContext, contains('方名：$formulaName'));
-  // r19/r20 two-segment checklist plus the rule-based related formulas
-  // (加减/鉴别, up to 3 entries) put the real 桂枝汤 context at ~1750
-  // characters. This remains inside the unchanged 4096-token model window.
-  expect(modelContext.length, lessThanOrEqualTo(1800));
+  // r23 device budget: the complete contextual formula model context must
+  // stay under ~1000 characters (local tokenizer ~1 token/Chinese char). The
+  // prompt builder caps its own output at 775 chars; the adapter adds the
+  // coverage checklist on top.
+  expect(modelContext.length, lessThanOrEqualTo(1000));
   final rulesAt = modelContext.indexOf('【解读要求】');
   expect(rulesAt, greaterThan(0));
   expect(
@@ -114,9 +115,9 @@ void main() {
       expect(modelContext, contains(realData));
     }
     for (final componentLine in const [
-      '桂枝（原载用量：三两；条目角色：壮心阳，发汗解肌）',
-      '大枣（原载用量：十二枚；条目角色：补脾生津）',
-      '炙甘草（原载用量：二两；条目角色：调和诸药）',
+      '桂枝（三两；壮心阳，发汗解肌）',
+      '大枣（十二枚；补脾生津）',
+      '炙甘草（二两；调和诸药）',
     ]) {
       expect(modelContext, contains(componentLine));
     }
@@ -129,7 +130,7 @@ void main() {
     expect(modelContext, contains('依据上述资料分析方剂定位'));
     expect(modelContext, contains('配伍关系及剂量比例'));
     expect(modelContext, contains('MISSING'));
-    expect(modelContext.length, lessThanOrEqualTo(1800));
+    expect(modelContext.length, lessThanOrEqualTo(1000));
     expect(modelContext, isNot(contains('"id"')));
     expect(modelContext, isNot(contains(ref.sourceId)));
     expect(modelContext, isNot(contains(ref.anchorVersion)));
@@ -149,9 +150,9 @@ void main() {
     expect(modelContext, contains('四逆汤'));
     expect(modelContext, isNot(contains('桂枝汤')));
     for (final componentLine in const [
-      '生附子（原载用量：一枚；条目角色：回阳救逆）',
-      '干姜（原载用量：一两半；条目角色：温中散寒）',
-      '炙甘草（原载用量：二两；条目角色：缓和药性，护中）',
+      '生附子（一枚；回阳救逆）',
+      '干姜（一两半；温中散寒）',
+      '炙甘草（二两；缓和药性，护中）',
     ]) {
       expect(modelContext, contains(componentLine));
     }
@@ -185,9 +186,9 @@ void main() {
         modelContext,
         formulaName: entry.key,
       );
-      final primaryContext = modelContext.contains('相关方剂（App 本地条目')
+      final primaryContext = modelContext.contains('相关方剂（App条目')
           ? modelContext.substring(
-              0, modelContext.indexOf('相关方剂（App 本地条目'))
+              0, modelContext.indexOf('相关方剂（App条目'))
           : modelContext;
       expect(
         primaryContext,
@@ -227,8 +228,8 @@ void main() {
         ref: AiContextResolver.buildFormulaContextRef(banxia),
       ).value!,
     );
-    expect(banxiaContext, contains('半夏（原载用量：等分）'));
-    expect(banxiaContext, contains('麻黄（原载用量：等分）'));
+    expect(banxiaContext, contains('半夏（等分）'));
+    expect(banxiaContext, contains('麻黄（等分）'));
   });
 
   test('formula missing component dosage is marked MISSING without fabricated amounts', () {
@@ -244,8 +245,8 @@ void main() {
       modelContext,
       formulaName: '牡蛎泽泻散',
     );
-    expect(modelContext, contains('泽泻（原载用量：MISSING；条目角色：利水渗湿）'));
-    expect(modelContext, contains('栝蒌根（原载用量：MISSING；条目角色：生津止渴）'));
+    expect(modelContext, contains('泽泻（MISSING；利水渗湿）'));
+    expect(modelContext, contains('栝蒌根（MISSING；生津止渴）'));
   });
 
   test('formula context retains only the first classic clause when more are supplied', () async {
@@ -331,7 +332,7 @@ void main() {
     expect(modelContext, contains('经典原文摘录'));
     expect(modelContext, contains(clauses.first['quote']!));
     expect(modelContext, startsWith('【方剂资料｜App 本地条目】'));
-    expect(modelContext.length, lessThanOrEqualTo(1800));
+    expect(modelContext.length, lessThanOrEqualTo(1000));
 
     final otherClauses = await FormulaClassicContextService.loadForFormula(
       '四逆汤',

@@ -205,7 +205,13 @@ class FormulaClassicContextService {
   static String _headingTitle(String text) {
     final first = text.split('\n').first.trim();
     if (!first.startsWith('#')) return '';
-    return first.replaceFirst(RegExp(r'^#+\s*'), '').trim();
+    final raw = first.replaceFirst(RegExp(r'^#+\s*'), '').trim();
+    // Keep the navigational article label only (for example "条文12" or
+    // "三一五"); the full heading often repeats the classic clause itself.
+    final label = RegExp(
+      r'^(条文\s*[0-9０-９]+|[0-9０-９一二三四五六七八九十百千零〇两]+)',
+    ).firstMatch(raw);
+    return label?.group(0)?.trim() ?? raw;
   }
 
   /// Some lecture assets carry the classic clause only in the heading (no
@@ -363,7 +369,7 @@ class _FormulaRelatedCandidate {
 class FormulaRelatedContextService {
   const FormulaRelatedContextService._();
 
-  static const int maxModifications = 2;
+  static const int maxModifications = 1;
   static const int maxContrasts = 1;
   static const int maxRelated = maxModifications + maxContrasts;
   static const double maxContrastRatio = 0.75;
