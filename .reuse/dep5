@@ -1877,3 +1877,10 @@ Files:
  test/create_folder_dialog_test.dart
 License: Apache-2.0 AND LicenseRef-Nihaixia-Fork-Commercial
 Comment: Modified upstream-derived files. Upstream Apache-2.0 retained; Fork commercial terms apply to the changes owned by just2512.
+
+Files:
+ test/formula_upstream_main_alias_slice_test.dart
+ test/medical_case_title_slice_test.dart
+ test/r21_experience_layout_matrix_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored r21 audit-phase regression tests (upstream main formula alias slice, medical-case title slice, experience layout matrix).
