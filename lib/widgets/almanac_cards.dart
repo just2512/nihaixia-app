@@ -307,9 +307,11 @@ class AlmanacTongShengCard extends StatelessWidget {
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  '玉匣记通书',
-                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                Expanded(
+                  child: Text(
+                    '玉匣记通书',
+                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                  ),
                 ),
               ],
             ),
@@ -685,9 +687,11 @@ class AlmanacDeityFestivalCard extends StatelessWidget {
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  '玉匣记',
-                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                Expanded(
+                  child: Text(
+                    '玉匣记',
+                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                  ),
                 ),
               ],
             ),
@@ -740,9 +744,11 @@ class AlmanacChaoshanCard extends StatelessWidget {
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(width: 6),
-                Text(
-                  '潮汕神诞 · 初一十五拜伯公',
-                  style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                Expanded(
+                  child: Text(
+                    '潮汕神诞 · 初一十五拜伯公',
+                    style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                  ),
                 ),
               ],
             ),

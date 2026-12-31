@@ -311,11 +311,13 @@ class _YiJingResultScreenState extends State<YiJingResultScreen> {
                     children: [
                       Icon(Icons.flag, size: 18, color: colorScheme.primary),
                       const SizedBox(width: 6),
-                      Text(widget.cast.movingTitles.join('、'),
-                          style: TextStyle(
-                              color: colorScheme.onPrimaryContainer,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16)),
+                      Expanded(
+                        child: Text(widget.cast.movingTitles.join('、'),
+                            style: TextStyle(
+                                color: colorScheme.onPrimaryContainer,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 16)),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 8),

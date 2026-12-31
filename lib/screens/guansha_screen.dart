@@ -457,19 +457,35 @@ class _GuanshaScreenState extends State<GuanshaScreen>
           ],
         ),
       ),
-      body: Column(
-        children: [
-          _buildDisclaimer(cs),
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                _buildCalcTab(cs),
-                _buildWikiTab(cs),
-              ],
-            ),
-          ),
-        ],
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          // 短屏 / 键盘弹出时说明条在自身区域内滚动（上限 40%），
+          // 保证下方测算与百科 Tab 始终有可用高度。
+          final maxDisclaimerHeight = constraints.maxHeight > 0
+              ? constraints.maxHeight * 0.40
+              : 0.0;
+          return Column(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxDisclaimerHeight),
+                child: SingleChildScrollView(
+                  key: const ValueKey('guansha-disclaimer-scroll'),
+                  primary: false,
+                  child: _buildDisclaimer(cs),
+                ),
+              ),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    _buildCalcTab(cs),
+                    _buildWikiTab(cs),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
