@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 
 import '../data/classic_lecture_data.dart';
 import '../data/formula_repository.dart';
+import '../models/formula.dart';
 
 /// 「XX主之」——方名之后紧接主治标记（跳过收尾引号括号）。
 /// 中间档精度：条文原文中只有「主之」才算专门介绍，舍去「宜/与/属/可/当」
@@ -117,10 +118,10 @@ class FormulaClassicContextService {
     };
     final candidates = <MapEntry<String, ClassicLecture>>[
       for (final lecture in kShangHanLectures)
-        if (terms.any((term) => lecture.name.contains(term)))
+        if (terms.any((term) => _lectureTitleMatches(lecture.name, term)))
           MapEntry('伤寒论', lecture),
       for (final lecture in kJinguiLectures)
-        if (terms.any((term) => lecture.name.contains(term)))
+        if (terms.any((term) => _lectureTitleMatches(lecture.name, term)))
           MapEntry('金匮要略', lecture),
     ];
 
@@ -168,6 +169,22 @@ class FormulaClassicContextService {
     return regex;
   }
 
+  /// Some lecture index titles are shortened with a trailing "…" that cuts the
+  /// formula name itself (for example "…麻黄附子细辛…"). Match such a title
+  /// when it ends with a distinctive prefix of [term]; the real passage is
+  /// still verified by [clauseIntroducesFormula] and the quote check, so a
+  /// truncated title can never attach an unrelated clause.
+  static bool _lectureTitleMatches(String title, String term) {
+    if (title.contains(term)) return true;
+    final trimmed = title.trim();
+    if (term.length < 5 || !trimmed.endsWith('…')) return false;
+    final cut = trimmed.substring(0, trimmed.length - 1).trim();
+    for (var length = term.length - 1; length >= 4; length--) {
+      if (cut.endsWith(term.substring(0, length))) return true;
+    }
+    return false;
+  }
+
   static bool _quoteExplicitlyPrescribesFormula(
     String quote,
     RegExp nameRe,
@@ -191,6 +208,25 @@ class FormulaClassicContextService {
     return first.replaceFirst(RegExp(r'^#+\s*'), '').trim();
   }
 
+  /// Some lecture assets carry the classic clause only in the heading (no
+  /// blockquote), for example 伤寒论 315 / 麻黄附子细辛汤. The heading is the
+  /// same original text shown by the detail page, so it is a valid fallback
+  /// when the strict "formula name + 主之" check accepts it. A leading clause
+  /// number such as "三一五：" is navigation metadata and is stripped.
+  static String _headingOriginalQuote(String text) {
+    final lines = text.split('\n');
+    if (lines.isEmpty) return '';
+    final first = lines.first.trim();
+    if (!first.startsWith('#')) return '';
+    return first
+        .replaceFirst(RegExp(r'^#+\s*'), '')
+        .replaceFirst(
+          RegExp(r'^[0-9０-９一二三四五六七八九十百千零〇两]+[：:]\s*'),
+          '',
+        )
+        .trim();
+  }
+
   static String _originalQuote(String text) {
     final lines = <String>[];
     var inBq = false;
@@ -206,7 +242,9 @@ class FormulaClassicContextService {
         inBq = false;
       }
     }
-    return lines.join('\n').trim();
+    final quote = lines.join('\n').trim();
+    if (quote.isNotEmpty) return quote;
+    return _headingOriginalQuote(text);
   }
 
   static String _clip(String value, int max) {
@@ -258,5 +296,237 @@ class FormulaClassicContextService {
     );
     _cache[name] = unmodifiable;
     return unmodifiable;
+  }
+}
+
+/// One App-recorded formula that is relevant to the current formula entry as
+/// a modification (加味/去味/单味替换) or as a same-category differential.
+class FormulaRelatedReference {
+  const FormulaRelatedReference({
+    required this.formula,
+    required this.isModification,
+  });
+
+  final Formula formula;
+  final bool isModification;
+
+  String get relationLabel => isModification ? '加减方' : '同类鉴别方';
+
+  Map<String, Object?> toContentJson() => <String, Object?>{
+    'name': formula.name,
+    'relation': isModification ? 'modification' : 'contrast',
+    'category': formula.category,
+    'meridian': formula.meridian,
+    'components': formula.components
+        .map(
+          (component) => <String, Object?>{
+            'name': component.name,
+            'dosage': component.dosage,
+          },
+        )
+        .toList(growable: false),
+    'indication': formula.indication,
+    'contraindication': formula.contraindication,
+    'explanation': formula.explanation,
+    'keywords': formula.keywords,
+  };
+}
+
+class _FormulaRelatedCandidate {
+  const _FormulaRelatedCandidate({
+    required this.formula,
+    required this.explicitMention,
+    required this.sameCategory,
+    required this.sameMeridian,
+    required this.sharedCount,
+    required this.delta,
+    required this.ratio,
+    required this.order,
+  });
+
+  final Formula formula;
+  final bool explicitMention;
+  final bool sameCategory;
+  final bool sameMeridian;
+  final int sharedCount;
+  final int delta;
+  final double ratio;
+  final int order;
+}
+
+/// Derives a small, deterministic set of related formulas from the bundled
+/// formula repository so differential diagnosis (鉴别) and modification
+/// (加减) questions have real App evidence instead of rejecting every other
+/// formula name as unsupported. No formula names are hardcoded; the call is
+/// generic over all bundled entries and fails to an empty list when the
+/// repository is not loaded.
+class FormulaRelatedContextService {
+  const FormulaRelatedContextService._();
+
+  static const int maxModifications = 2;
+  static const int maxContrasts = 1;
+  static const int maxRelated = maxModifications + maxContrasts;
+  static const double maxContrastRatio = 0.75;
+
+  static List<FormulaRelatedReference> relatedForName(String formulaName) {
+    final formula = FormulaRepository.getByName(formulaName);
+    if (formula == null || FormulaRepository.getAll().isEmpty) {
+      return const [];
+    }
+    return relatedFor(formula);
+  }
+
+  static List<FormulaRelatedReference> relatedFor(Formula target) {
+    final all = FormulaRepository.getAll();
+    if (all.isEmpty) return const [];
+    final targetComponents = _canonicalComponents(target);
+    if (targetComponents.isEmpty) return const [];
+    final targetMeridians = _meridians(target.meridian);
+    final targetText = _comparisonText(target);
+    final modifications = <_FormulaRelatedCandidate>[];
+    final contrasts = <_FormulaRelatedCandidate>[];
+    for (var index = 0; index < all.length; index++) {
+      final candidate = all[index];
+      if (candidate.name == target.name) continue;
+      final candidateComponents = _canonicalComponents(candidate);
+      final shared = targetComponents.intersection(candidateComponents);
+      if (shared.isEmpty) continue;
+      final sameCategory = candidate.category == target.category;
+      final sameMeridian = _meridians(candidate.meridian)
+          .intersection(targetMeridians)
+          .isNotEmpty;
+      final delta =
+          targetComponents.difference(candidateComponents).length +
+          candidateComponents.difference(targetComponents).length;
+      final explicitMention =
+          _textMentionsFormula(_comparisonText(candidate), target.name) ||
+          _textMentionsFormula(targetText, candidate.name);
+      final modification =
+          shared.length >= 2 &&
+          (delta <= 2 ||
+              targetComponents.containsAll(candidateComponents) ||
+              candidateComponents.containsAll(targetComponents));
+      final ratio = shared.length / targetComponents.length;
+      final entry = _FormulaRelatedCandidate(
+        formula: candidate,
+        explicitMention: explicitMention,
+        sameCategory: sameCategory,
+        sameMeridian: sameMeridian,
+        sharedCount: shared.length,
+        delta: delta,
+        ratio: ratio,
+        order: index,
+      );
+      if (modification) {
+        modifications.add(entry);
+      } else if (sameCategory && sameMeridian && ratio <= maxContrastRatio) {
+        contrasts.add(entry);
+      }
+    }
+    modifications.sort((a, b) {
+      var compare = _compareBool(a.explicitMention, b.explicitMention);
+      if (compare != 0) return compare;
+      compare = _compareBool(a.sameCategory, b.sameCategory);
+      if (compare != 0) return compare;
+      compare = _compareBool(a.sameMeridian, b.sameMeridian);
+      if (compare != 0) return compare;
+      compare = b.sharedCount.compareTo(a.sharedCount);
+      if (compare != 0) return compare;
+      compare = a.delta.compareTo(b.delta);
+      if (compare != 0) return compare;
+      return a.order.compareTo(b.order);
+    });
+    contrasts.sort((a, b) {
+      var compare = _compareBool(a.explicitMention, b.explicitMention);
+      if (compare != 0) return compare;
+      compare = a.ratio.compareTo(b.ratio);
+      if (compare != 0) return compare;
+      compare = a.formula.components.length.compareTo(
+        b.formula.components.length,
+      );
+      if (compare != 0) return compare;
+      return a.order.compareTo(b.order);
+    });
+
+    final picked = <FormulaRelatedReference>[];
+    void pick(
+      _FormulaRelatedCandidate candidate, {
+      required bool modification,
+    }) {
+      if (picked.length >= maxRelated) return;
+      final aliases = _aliases(candidate.formula);
+      for (final existing in picked) {
+        if (_aliases(existing.formula).contains(candidate.formula.name) ||
+            aliases.contains(existing.formula.name)) {
+          return;
+        }
+      }
+      picked.add(
+        FormulaRelatedReference(
+          formula: candidate.formula,
+          isModification: modification,
+        ),
+      );
+    }
+
+    for (final candidate in modifications) {
+      if (picked.length >= maxModifications) break;
+      pick(candidate, modification: true);
+    }
+    for (final candidate in contrasts) {
+      if (picked.length >= maxRelated) break;
+      if (picked.any((item) => !item.isModification)) break;
+      pick(candidate, modification: false);
+    }
+    return List<FormulaRelatedReference>.unmodifiable(picked);
+  }
+
+  static int _compareBool(bool a, bool b) {
+    if (a == b) return 0;
+    return a ? -1 : 1;
+  }
+
+  static Set<String> _aliases(Formula formula) => formula.alias
+      .split(',')
+      .map((alias) => alias.trim())
+      .where((alias) => alias.isNotEmpty)
+      .toSet();
+
+  static Set<String> _meridians(String meridian) => meridian
+      .split('/')
+      .map((part) => part.trim())
+      .where((part) => part.isNotEmpty)
+      .toSet();
+
+  static Set<String> _canonicalComponents(Formula formula) => formula.components
+      .map((component) => _canonicalComponentName(component.name))
+      .where((name) => name.isNotEmpty)
+      .toSet();
+
+  static String _canonicalComponentName(String raw) {
+    var name = raw.replaceAll(RegExp(r'[（(][^（()）]*[)）]'), '').trim();
+    name = name.replaceFirst(RegExp(r'^(炮|炙|生|制|炒|酒|醋|蜜|煅)'), '');
+    return name.trim();
+  }
+
+  static String _comparisonText(Formula formula) => [
+    formula.explanation,
+    formula.indication,
+    formula.contraindication,
+  ].where((part) => part.trim().isNotEmpty).join('。');
+
+  static bool _textMentionsFormula(String text, String formulaName) {
+    final name = formulaName.trim();
+    if (name.isEmpty || text.isEmpty) return false;
+    if (text.contains(name)) return true;
+    final core = name.replaceFirst(RegExp(r'[汤丸散膏丹煎方]$'), '');
+    if (core.length < 2 || core == name) return false;
+    const continuations = '加去汤方变类证主化裁';
+    for (final match in RegExp(RegExp.escape(core)).allMatches(text)) {
+      final nextIndex = match.end;
+      if (nextIndex >= text.length) continue;
+      if (continuations.contains(text[nextIndex])) return true;
+    }
+    return false;
   }
 }

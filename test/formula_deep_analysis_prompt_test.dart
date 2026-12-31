@@ -22,10 +22,10 @@ void _expectCompactGenericFormulaContext(
 }) {
   expect(modelContext, startsWith('【方剂资料｜App 本地条目】'));
   expect(modelContext, contains('方名：$formulaName'));
-  // r19/r20 two-segment checklist (sentence-boundary and optional lecture
-  // wording rules) puts the real 桂枝汤 context at ~976 characters; the model
-  // input budget is unchanged and still leaves the reserved output headroom.
-  expect(modelContext.length, lessThanOrEqualTo(1000));
+  // r19/r20 two-segment checklist plus the rule-based related formulas
+  // (加减/鉴别, up to 3 entries) put the real 桂枝汤 context at ~1750
+  // characters. This remains inside the unchanged 4096-token model window.
+  expect(modelContext.length, lessThanOrEqualTo(1800));
   final rulesAt = modelContext.indexOf('【解读要求】');
   expect(rulesAt, greaterThan(0));
   expect(
@@ -129,7 +129,7 @@ void main() {
     expect(modelContext, contains('依据上述资料分析方剂定位'));
     expect(modelContext, contains('配伍关系及剂量比例'));
     expect(modelContext, contains('MISSING'));
-    expect(modelContext.length, lessThanOrEqualTo(1000));
+    expect(modelContext.length, lessThanOrEqualTo(1800));
     expect(modelContext, isNot(contains('"id"')));
     expect(modelContext, isNot(contains(ref.sourceId)));
     expect(modelContext, isNot(contains(ref.anchorVersion)));
@@ -185,7 +185,15 @@ void main() {
         modelContext,
         formulaName: entry.key,
       );
-      expect(modelContext, isNot(contains('桂枝汤')));
+      final primaryContext = modelContext.contains('相关方剂（App 本地条目')
+          ? modelContext.substring(
+              0, modelContext.indexOf('相关方剂（App 本地条目'))
+          : modelContext;
+      expect(
+        primaryContext,
+        isNot(contains('桂枝汤')),
+        reason: 'The formula own data must not hardcode another formula.',
+      );
       for (final dosage in entry.value) {
         expect(modelContext, contains(dosage),
             reason: '${entry.key} must retain original dosage $dosage');
@@ -323,7 +331,7 @@ void main() {
     expect(modelContext, contains('经典原文摘录'));
     expect(modelContext, contains(clauses.first['quote']!));
     expect(modelContext, startsWith('【方剂资料｜App 本地条目】'));
-    expect(modelContext.length, lessThanOrEqualTo(900));
+    expect(modelContext.length, lessThanOrEqualTo(1800));
 
     final otherClauses = await FormulaClassicContextService.loadForFormula(
       '四逆汤',
