@@ -820,10 +820,12 @@ class _MarkdownDocScreenState extends State<MarkdownDocScreen> {
   /// 点击分别跳方剂 / 药材 / 穴位详情。
   /// 三类合并为单一候选集、长度降序、单次非重叠扫描，避免嵌套/二次包裹。
   String _injectLinks(String md) {
-    final formulaNames = FormulaRepository.getAll()
-        .map((f) => f.name)
-        .where((n) => n.length >= 2)
-        .toList();
+    final formulaNames = <String>{
+      ...FormulaRepository.getAll().map((f) => f.name),
+      // 异写/简称同池（上游 main cdce0249）：正文常写「防己黄耆汤」「麻仁丸」
+      // 「抵挡汤」，只收正名时这些写法不成链；称号/外治名已由 aliasNames 过滤。
+      ...FormulaRepository.aliasNames,
+    }.where((n) => n.length >= 2).toList();
     final herbCandidates = <String>{
       ...HerbRepository.getAll().map((h) => h.name),
       ...HerbRepository.aliasNames,
