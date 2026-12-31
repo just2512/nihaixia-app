@@ -996,3 +996,31 @@ PR #193 仅新增本文件；本节落到当前 master 2a9929fa 后，分支必�
 - 修改：`assets/data/formulas.json`、`lib/data/formula_repository.dart`、`lib/data/medical_case_data.dart`、`lib/screens/markdown_doc_screen.dart`、`lib/services/ai_context_resolver.dart`、`test/fixtures/ai_retrieval_golden_metadata.json`、`docs/upstream-sync-ledger.md`。
 - 风险：别名成链会把正文中「张氏白散」戏称误链到三物小白散（上游已接受 1 处换 3 处）；`白散` 为 2 字候选需靠最长优先防截断；医案标题截断会改变分享文本标题与部分列表/详情标题（上游行为，`findRelatedCases` 已同步改原始诊断比对）；`formulaAssetVersion` pin 更新后旧会话缓存的 formula 上下文 ref 会按 stale 处理（与上游版本语义一致）。
 - 未改共享文件；worktree 中既有 `.github/PULL_REQUEST_TEMPLATE.md` 改动未提交、未触碰（C 所有权）；未 push/merge/adb。
+
+## 30. 2026-12-31 r22 批次：上游 main 经典勘误切片 + 穴位/本草核验
+
+- 基线：`439a77f5`（PR #922 r21 头）；上游唯一源 upstream `main` = `64e00c88`（已核验未变）。
+
+### 30.1 任务书前提核验（重要纠正）
+- 金匮/伤寒 upstream-only 文件：main 相对 HEAD `comm -23` 差集为空；金匮 `clause_453/454`、伤寒 `clause_380–390`、`176_board.jpg`、`appendix_001–004` 共 18 个文件在 HEAD 已存在且逐 blob 与 main 一致（历史 master PR #198/#199/#201 已合入）→ 无新增文件可追加。
+- 本草 336 文件（335 讲稿 + `herb_index.json`）：HEAD `assets/bencao_lecture` 与 main 逐字节一致；`bencao_lecture_data.dart`/`bencao_lecture_index.dart`/`bencao_library_screen.dart` 在 HEAD（仅 screen 与 main 差 fork +2 行）；定向测试 `bencao_lecture_index_test` + `bencao_lecture_navigation_test` +5 passed → 无缺口，只读核验。
+
+### 30.2 本轮真实移植：金匮讲稿勘误切片（Worker A，commit `11e8bec7`）
+- 来源：`3dbf3399`（金匮讲稿 7 处方名错字勘误）+ `fcd71ad9`（clause_111 大黄蟅虫丸勘误）。
+- 改动：clause_068（猪苓字散→猪苓散）、139（栝萎薤白半夏汤→栝蒌薤白半夏汤）、232（标题→`白虎加人参汤方 上消`）、236（栝瞿麦丸→栝蒌瞿麦丸）、246（越加术汤→越婢加术汤）、328（黄苓加半夏生姜汤→黄芩加半夏生姜汤）；clause_111 3 处（大黄虫丸→大黄蛰虫丸；大黄虫丸→大黄蟅虫丸；大黄螗虫丸→大黄蟅虫丸）。`clause_269` 跳过（fork 为 1 行问句卡，无被改讲稿段）。仅改勘误行，不引入 main 整库标点/异体字改写。
+- 索引：`assets/guji/classic_index.json.gz` 定点重算 6 条 entry（068/111/139/236/246/328；232 子标题不在 `t`/`x`），1405 条总数/顺序/序列化不变；sha 旧 `a91eb5e0…` → 新 `daa4a5f7b5a9b1952667e525937277e141e40b7f5ca62baae934ed0f7f5b826b`。未整库重跑 `tool/build_classic_search_index.py`：该脚本 `build_lecture_entries` 用 `"assets/"+src` 拼路径，对 `zhenjiu_lecture`/`bencao_lecture` 产出错误 `assets/zhenjiu/...`/`assets/bencao/...`，整库重跑会与运行时补充索引重复 335 条 bencao 并改变 golden（既有 bug，待独立任务）。
+- 金样：`ai_retrieval_golden_metadata.json` 仅 classicIndex.sha256 更新，命中/候选/上下文无变化。
+- 新增测试：`test/r22_jingui_errata_slice_test.dart`（3 tests）；定向 19 文件 131 passed。
+
+### 30.3 穴位数据（Worker E）：BLOCKED
+- 400 条 common 条目全部改写了非空 clinicalNotes（fill_only=0、typ-only=0、最小总编辑距离 16）；fork-only 8 条均被 main 合并/更名/删除（禾髎/和髎/通谷/渊液/阳关/人中/五里 → 正规名；反关脉穴删除并入偏历/阳溪）。
+- 字段补空统计：needling 170、moxibustion 176、attribute 220，但 400/400 均伴随 clinicalNotes 改写 → 按「安全离散切片」定义无条目合格。
+- 若放宽为「字段级补空、忽略 clinicalNotes」有 13 条候选（手太阴肺经 7：中府/云门/侠白/列缺/天府/孔最/尺泽；经外奇穴 6：八邪/八风/十宣/四神聪/夹脊/腰眼），需架构/产品决策后再实施；本轮未改任何穴位数据。
+
+### 30.4 其它 main 差异（未扩大）
+- `1ac79321` clause_380 编号修正：HEAD 与 main 逐字节一致，已存在。
+- `fcd71ad9` 的 `lib/screens/search_tab.dart` 联想分支（toSimplified+name/alias）：HEAD `search_tab.dart:130` 仍 `f.name.contains(query)`，属方剂搜索联想小缺口，非经典资产，本轮未改（列为候选）。
+- main 其余提交为整库标点/引用块/条文卡改写/异体字统一等，按离散切片原则不整库覆盖。
+
+### 30.5 下一批候选
+- 穴位 13 条「字段补空」候选（需决策）；`search_tab.dart` 联想分支小切片；`tool/build_classic_search_index.py` asset 前缀修复（会影响索引全量与 golden，需独立验证）。
