@@ -48,6 +48,37 @@ void main() {
       isFalse,
     );
     expect(isLocalAiInputBudgetRejection(StateError('boom')), isFalse);
+    // A Native prefill overflow wrapped by runAiTask as LOCAL_AI_ERROR is
+    // still a definitive pre-dispatch budget rejection, not an UNKNOWN turn.
+    final nativeOverflow = PlatformException(
+      code: 'LOCAL_AI_ERROR',
+      message:
+          'INVALID_ARGUMENT: Input token ids are too long. Exceeding the maximum number of tokens allowed: 4242 >= 4096',
+    );
+    expect(isLocalAiInputBudgetRejection(nativeOverflow), isTrue);
+    expect(
+      localAiInputBudgetFailureCode(nativeOverflow),
+      localAiInputBudgetExceededCode,
+    );
+    final userMessage = localAiInputBudgetUserMessage(nativeOverflow);
+    expect(userMessage, localAiInputBudgetExceededUserMessage);
+    expect(userMessage, isNot(contains('INVALID_ARGUMENT')));
+    expect(userMessage, isNot(contains('4242')));
+    expect(
+      localAiInputBudgetUserMessage(
+        PlatformException(
+          code: 'AI_INPUT_BUDGET_EXCEEDED',
+          message: '本轮输入超出本地模型 4096 token 预算（真实 tokenizer 计数 4081 > 4096，系统=879）；请精简问题/历史或重新开始对话后重试。',
+        ),
+      ),
+      localAiInputBudgetExceededUserMessage,
+    );
+    expect(
+      localAiInputBudgetUserMessage(
+        PlatformException(code: 'LOCAL_AI_ERROR', message: '推理失败'),
+      ),
+      isNull,
+    );
   });
 
   group('LocalAiService natural-language TCM answer contract', () {

@@ -1577,6 +1577,7 @@ class MainActivity : FlutterActivity() {
             } catch (releaseError: Exception) {
                 error.addSuppressed(releaseError)
             }
+            if (error is LocalAiInputBudgetException) throw error
             throw IllegalStateException("Native 会话无法从已提交历史重建；当前运行时已释放", error)
         }
     }
@@ -1656,13 +1657,18 @@ class MainActivity : FlutterActivity() {
             }
         }
         val prefillStarted = System.nanoTime()
-        val created = engine.createConversation(
-            ConversationConfig(
-                systemInstruction = Contents.of(renderedSystemInstruction),
-                prefillPrefaceOnInit = true,
-                enableResponseFormat = true
+        val created = try {
+            engine.createConversation(
+                ConversationConfig(
+                    systemInstruction = Contents.of(renderedSystemInstruction),
+                    prefillPrefaceOnInit = true,
+                    enableResponseFormat = true
+                )
             )
-        )
+        } catch (error: Exception) {
+            LocalAiNativePrefillOverflowPolicy.budgetExceptionFor(error)?.let { throw it }
+            throw error
+        }
         prefaceConversation = created
         prefaceConversationEngine = engine
         prefaceConversationSystemInstruction = renderedSystemInstruction
@@ -2531,6 +2537,7 @@ class MainActivity : FlutterActivity() {
                 "validateMs" to validateMs,
                 "e2eMs" to failedTiming.endToEndMs
             )
+            if (error is LocalAiInputBudgetException) throw error
             throw IllegalStateException(
                 "REASONING_FINALIZE_FAILED; completed Native history was rolled back and runtime released",
                 error
@@ -2708,6 +2715,10 @@ class MainActivity : FlutterActivity() {
         try {
             generatedReply = send(conversation)
         } catch (error: Exception) {
+            LocalAiNativePrefillOverflowPolicy.budgetExceptionFor(error)?.let { budgetError ->
+                releaseInitialBeforeRecovery(error)
+                throw budgetError
+            }
             // 保留既有首轮 OpenCL 初始化/执行失败 CPU fallback。
             if (FirstTurnGpuFallbackPolicy.shouldFallback(
                     activeBackend,
@@ -2724,6 +2735,9 @@ class MainActivity : FlutterActivity() {
                     generatedConversation = cpuConversation
                     generatedOnGpu = false
                 } catch (cpuError: Exception) {
+                    LocalAiNativePrefillOverflowPolicy.budgetExceptionFor(cpuError)?.let {
+                        throw it
+                    }
                     throw IllegalStateException(
                         "GPU 首轮推理失败；已切换 CPU，但重试仍失败：${cpuError.message}",
                         cpuError
@@ -2820,18 +2834,23 @@ class MainActivity : FlutterActivity() {
             }
         }
         val createStarted = System.nanoTime()
-        val conversation = engine.createConversation(
-            ConversationConfig(
-                systemInstruction = Contents.of(
-                    LocalAiConversationHistoryPolicy.systemInstruction(
-                        systemInstruction,
-                        historySnapshot
-                    )
-                ),
-                initialMessages = initialMessages,
-                enableResponseFormat = true
+        val conversation = try {
+            engine.createConversation(
+                ConversationConfig(
+                    systemInstruction = Contents.of(
+                        LocalAiConversationHistoryPolicy.systemInstruction(
+                            systemInstruction,
+                            historySnapshot
+                        )
+                    ),
+                    initialMessages = initialMessages,
+                    enableResponseFormat = true
+                )
             )
-        )
+        } catch (error: Exception) {
+            LocalAiNativePrefillOverflowPolicy.budgetExceptionFor(error)?.let { throw it }
+            throw error
+        }
         LocalAiBenchmarkRuntime.log(
             "conversation_create",
             "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(createStarted)
@@ -2920,6 +2939,7 @@ class MainActivity : FlutterActivity() {
                 error.addSuppressed(closeError)
             }
             error.addSuppressed(originalError)
+            if (error is LocalAiInputBudgetException) throw error
             throw IllegalStateException(
                 "CPU 引擎已初始化，但无法创建问诊会话：${error.message}",
                 error

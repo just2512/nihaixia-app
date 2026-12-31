@@ -53,10 +53,56 @@ const Set<String> localAiInputBudgetRejectionCodes = {
   'AI_INPUT_BUDGET_LIMIT_INVALID',
 };
 
+const String localAiInputBudgetExceededCode = 'AI_INPUT_BUDGET_EXCEEDED';
+
+const String localAiInputBudgetExceededUserMessage =
+    '本轮输入超出本地模型 4096 token 预算，未调用本地模型。'
+    '请精简问题/历史或重新开始对话后重试。';
+
+/// Native too-long prefill rejections can arrive through the generic
+/// `LOCAL_AI_ERROR` channel code (or wrapped in an outer exception message).
+/// Both forms are definitive pre-dispatch failures: no model turn exists.
+bool _matchesLocalAiInputBudgetFailureMessage(String? message) {
+  final normalized = (message ?? '').toLowerCase();
+  return normalized.contains('input token ids are too long') ||
+      normalized.contains('exceeding the maximum number of tokens allowed') ||
+      normalized.contains('超出本地模型 4096 token 预算') ||
+      normalized.contains('超出本地模型可接受上限');
+}
+
 /// Whether [error] is a definitive Native pre-dispatch input-budget rejection.
 bool isLocalAiInputBudgetRejection(Object error) =>
     error is PlatformException &&
-    localAiInputBudgetRejectionCodes.contains(error.code);
+    (localAiInputBudgetRejectionCodes.contains(error.code) ||
+        _matchesLocalAiInputBudgetFailureMessage(error.message));
+
+/// Stable failure code recorded in the durable turn ledger for a definitive
+/// budget rejection, normalizing wrapped Native prefill overflows.
+String localAiInputBudgetFailureCode(PlatformException error) =>
+    localAiInputBudgetRejectionCodes.contains(error.code)
+        ? error.code
+        : localAiInputBudgetExceededCode;
+
+/// Readable user-facing explanation for a definitive input-budget rejection.
+/// Raw Native tokenizer counts and exception text stay in TRACE only.
+String? localAiInputBudgetUserMessage(PlatformException error) {
+  if (!isLocalAiInputBudgetRejection(error)) return null;
+  switch (error.code) {
+    case 'AI_INPUT_BUDGET_REQUIRED_EVIDENCE_EXCEEDED':
+      return '本轮必需资料超出本地模型输入预算，未调用本地模型。'
+          '请缩短当前条目或资料后重试。';
+    case 'AI_INPUT_BUDGET_TOKENIZER_UNAVAILABLE':
+      return '本地模型输入预算检查未能完成，未调用本地模型。'
+          '请重新加载模型后再试。';
+    case 'AI_INPUT_BUDGET_USER_TEXT_EMPTY':
+      return '请输入内容后再发送。';
+    case 'AI_INPUT_BUDGET_LIMIT_INVALID':
+      return '本地模型输入预算配置异常，未调用本地模型。'
+          '请重新加载模型后再试。';
+    default:
+      return localAiInputBudgetExceededUserMessage;
+  }
+}
 
 /// Sole owner of the Android Local AI MethodChannel for E4B and task-specific
 /// runtimes such as Local Embedding. Typed wrappers keep platform calls out
