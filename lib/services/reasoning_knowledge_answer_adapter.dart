@@ -74,6 +74,10 @@ class ReasoningKnowledgeAnswerAdapter {
       'REASONING_RESPONSE_ANSWER_WITHOUT_EVIDENCE',
       'REASONING_RESPONSE_EVIDENCE_BINDING_INVALID',
       'REASONING_RESPONSE_TOOL_RESULT_NOT_CITED',
+      // Formula interpretation grounding gate: the reply asserts a claim,
+      // unit or attribution the supplied evidence does not support. It is an
+      // evidence-grounding rejection, not a structural schema violation.
+      'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
     };
     if (evidence.contains(code)) return ReasoningFailureCategory.evidence;
     const evidencePrefixes = <String>[
@@ -88,7 +92,6 @@ class ReasoningKnowledgeAnswerAdapter {
       'REASONING_RESPONSE_EMPTY_RENDERED_ANSWER',
       'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
       'REASONING_RESPONSE_FORMULA_INTERPRETATION_SHALLOW',
-      'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
       'REASONING_RESPONSE_DUPLICATE_LIST_VALUE',
       'REASONING_RESPONSE_KIND_STATUS_MISMATCH',
       'REASONING_RESPONSE_ATTACHMENT_RESULT_INVALID_OR_MISMATCHED',

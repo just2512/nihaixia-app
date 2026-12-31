@@ -291,7 +291,7 @@ class AssistantReasoningTurnLedger {
       final statusText = switch (record.status) {
         AssistantReasoningTurnStatus.finalized => record.answerText!,
         AssistantReasoningTurnStatus.rejected =>
-          '上一轮结构化回复未通过协议校验，Native 已确认拒绝，未写入模型成功历史。可以调整问题后重新发送。',
+          _rejectedRecoveryText(record.failureCode ?? ''),
         AssistantReasoningTurnStatus.unknown =>
           '上一轮请求执行状态为 UNKNOWN。Native 完成状态无法确认，App 未自动重放；请确认后重新发送。',
         AssistantReasoningTurnStatus.pending =>
@@ -338,6 +338,30 @@ class AssistantReasoningTurnLedger {
     required String requestId,
   }) =>
       _read(conversationId, requestId);
+
+  /// User-facing recovery text for a Native-confirmed rejection. Budget and
+  /// transport rejections never produced a structured reply, so they must not
+  /// be reported as protocol-validation failures.
+  static String _rejectedRecoveryText(String failureCode) {
+    if (failureCode == 'AI_INPUT_BUDGET_REQUIRED_EVIDENCE_EXCEEDED') {
+      return '上一轮必需资料超出本地模型输入预算，未调用本地模型，也未写入成功历史。'
+          '请缩短当前条目或资料后重试。';
+    }
+    if (failureCode.startsWith('AI_INPUT_BUDGET_')) {
+      return '上一轮输入超出本地模型 4096 token 预算，未调用本地模型，'
+          '也未写入成功历史。请精简问题/历史或重新开始对话后重试。';
+    }
+    if (failureCode == 'NATIVE_REJECTED_AFTER_REQUEST_ERROR') {
+      return '上一轮请求未能完成，Native 已确认拒绝且未写入成功历史。'
+          '请确认会话状态后重新发送。';
+    }
+    if (failureCode == 'NATIVE_TOOL_REASONING_REJECTED') {
+      return '上一轮工具提案回复未通过校验，Native 已确认拒绝，未写入模型成功历史。'
+          '请重新发送请求。';
+    }
+    return '上一轮结构化回复未通过协议校验，Native 已确认拒绝，未写入模型成功历史。'
+        '可以调整问题后重新发送。';
+  }
 
   Future<AssistantReasoningTurnRecord?> _read(
     int conversationId,

@@ -1875,10 +1875,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               '本轮$modeLabel回复不是合法完整的 JSON，已拒绝并丢弃；'
                   '未写入成功历史。可以重新发送。',
             ReasoningFailureCategory.schema =>
-              '本轮$modeLabel回复不符合结构化协议字段要求，已拒绝并丢弃；'
+              '本轮$modeLabel回复不符合结构化协议字段或内容要求，已拒绝并丢弃；'
                   '未写入成功历史。可以补充信息后重新发送。',
             ReasoningFailureCategory.evidence =>
-              '本轮$modeLabel回复的证据引用缺失或超出本轮允许集合，已拒绝并丢弃；'
+              '本轮$modeLabel回复的证据引用或证据支持不符合要求'
+                  '（引用缺失、超出本轮允许集合，或包含证据未支持的声明/归属），已拒绝并丢弃；'
                   '未写入成功历史。可以补充信息或重新检索后发送。',
             ReasoningFailureCategory.internalProtocolBinding =>
               '本轮$modeLabel回复触发内部协议绑定校验失败，已拒绝并丢弃；'
@@ -1998,7 +1999,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               conversationId: conversationId,
               requestId: requestId,
               status: AssistantReasoningTurnStatus.rejected,
-              failureCode: (error as PlatformException).code,
+              failureCode: localAiInputBudgetFailureCode(
+                error as PlatformException,
+              ),
             );
           } catch (_) {}
         } else if (nativeRequestMayBePending) {
@@ -2648,7 +2651,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           // definitive rejection instead of polling a pending turn that never
           // existed and degrading to an execution-state UNKNOWN.
           nativeRequestMayBePending = false;
-          final failureCode = (error as PlatformException).code;
+          final failureCode =
+              localAiInputBudgetFailureCode(error as PlatformException);
           try {
             await reasoningLedger.recordTerminal(
               conversationId: conversationId,
@@ -7482,11 +7486,16 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           (error.code == 'REASONING_FINALIZE_ACK_UNKNOWN' ||
               error.code == 'REASONING_REJECT_ACK_UNKNOWN');
       if (mounted) {
+        final readableFailure = error is PlatformException
+            ? (localAiInputBudgetUserMessage(error) ??
+                error.message ??
+                error.code)
+            : error.toString();
         setState(() {
           _error = nativeCommitUnknown
               ? 'Native 提交确认状态未知：本轮未自动重放，也未写入成功历史。'
                   '请先确认会话状态后再继续。'
-              : 'AI 结果解释未完成：$error';
+              : 'AI 结果解释未完成：$readableFailure';
         });
       }
       await _traceRecorder.record(
@@ -8981,7 +8990,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       });
     } catch (error) {
       if (!mounted || generation != _historyRestoreGeneration) return;
-      setState(() => _error = '历史记录已显示，但模型上下文恢复失败：$error。请重新选择历史记录重试。');
+      final failureMessage = error is PlatformException
+          ? (localAiInputBudgetUserMessage(error) ??
+              error.message ??
+              error.code)
+          : error.toString();
+      setState(() => _error = '历史记录已显示，但模型上下文恢复失败：$failureMessage。请重新选择历史记录重试。');
     }
     } finally {
       final shouldRestoreLatestSelection =
@@ -11194,9 +11208,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         // Authorization denial must not be reported as a model failure; keep
         // the raw Native code visible for diagnosis.
         final accessMessage = aiAccessFailureMessage(error);
+        // Budget rejections are deterministic pre-dispatch failures. Show the
+        // readable reason without Native tokenizer counts or raw exception text
+        // (the raw message remains in TRACE as native_error_message).
+        final budgetMessage = localAiInputBudgetUserMessage(error);
         final message = accessMessage != null
             ? '$accessMessage（${error.code}）'
-            : error.message ?? '本地推理失败';
+            : budgetMessage ?? error.message ?? '本地推理失败';
         _error = cloudRemoteTurn
             ? (cloudInferenceReturned
                 ? '\u4e91\u7aef\u56de\u7b54\u5df2\u8fd4\u56de\uff0c\u4f46\u672c\u8f6e\u4f1a\u8bdd\u8bb0\u5f55\u672a\u80fd\u5b8c\u6574\u786e\u8ba4\uff1b\u8bf7\u5148\u68c0\u67e5\u5386\u53f2\uff0c\u4e0d\u8981\u7acb\u5373\u91cd\u53d1\u3002'

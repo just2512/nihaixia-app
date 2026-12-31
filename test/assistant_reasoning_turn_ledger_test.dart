@@ -314,6 +314,53 @@ void main() {
     expect(record?.answerText, isNull);
   });
 
+  test('recovery text matches the rejection stage without leaking codes', () async {
+    Future<String> recoveredRejectedText({
+      required String id,
+      required String failureCode,
+    }) async {
+      expect(await begin(id: id), AssistantReasoningTurnStartStatus.started);
+      expect(
+        await ledger.recordTerminal(
+          conversationId: conversationId,
+          requestId: id,
+          status: AssistantReasoningTurnStatus.rejected,
+          failureCode: failureCode,
+        ),
+        AssistantReasoningTurnTerminalWriteStatus.recorded,
+      );
+      await AssistantReasoningTurnLedger(
+        store,
+      ).recoverAndReconcile(conversationId: conversationId);
+      final rows = await store.getAssistantMessages(
+        conversationId: conversationId,
+      );
+      final assistant = rows.lastWhere(
+        (row) =>
+            row['role'] == 'assistant' &&
+            (row['metadata'] as String? ?? '').contains(id),
+      );
+      return assistant['content'] as String;
+    }
+
+    final budget = await recoveredRejectedText(
+      id: '11111111111111111111111111111111',
+      failureCode: 'AI_INPUT_BUDGET_EXCEEDED',
+    );
+    expect(budget, isNot(contains('系统=')));
+    expect(budget, contains('4096 token 预算'));
+    expect(budget, contains('未调用本地模型'));
+    expect(budget, isNot(contains('结构化回复未通过协议校验')));
+    expect(budget, isNot(contains('AI_INPUT_BUDGET')));
+
+    final protocol = await recoveredRejectedText(
+      id: '22222222222222222222222222222222',
+      failureCode: 'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+    );
+    expect(protocol, contains('结构化回复未通过协议校验'));
+    expect(protocol, isNot(contains('REASONING_RESPONSE')));
+  });
+
   test('rejected turn never becomes assistant history and cannot be finalized on retry', () async {
     expect(await begin(), AssistantReasoningTurnStartStatus.started);
     expect(

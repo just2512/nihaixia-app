@@ -1551,11 +1551,10 @@ void main() {
         },
       );
 
-      test('classifies formula quality failures as schema failures', () {
+      test('classifies formula quality failures by cause', () {
         for (final code in const [
           'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
           'REASONING_RESPONSE_FORMULA_INTERPRETATION_SHALLOW',
-          'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
         ]) {
           expect(
             ReasoningKnowledgeAnswerAdapter.failureCategory(code),
@@ -1563,6 +1562,13 @@ void main() {
             reason: code,
           );
         }
+        expect(
+          ReasoningKnowledgeAnswerAdapter.failureCategory(
+            'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+          ),
+          ReasoningFailureCategory.evidence,
+          reason: '证据接地失败不是结构化协议字段错误',
+        );
       });
     });
   });
