@@ -3376,7 +3376,7 @@ class AiContextResolver {
 
   static const formulaModuleId = 'formula';
   static const formulaAssetVersion =
-      'assets/data/formulas.json@58b299e95c47fd54fc1bca18c6762c544b8d87bc';
+      'assets/data/formulas.json@47819d94b8c6c878bbdd66b1b267ff16bda69eac';
 
   static AiContextRef buildFormulaContextRef(Formula formula) {
     return AiContextRef(
