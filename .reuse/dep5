@@ -1900,3 +1900,12 @@ Files:
  test/r22_jingui_errata_slice_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored r22 narrow-320dp layout matrix and jingui errata slice regression tests.
+
+Files:
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiNativePrefillOverflowPolicy.kt
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiNativePrefillOverflowPolicyTest.kt
+ test/r23_assistant_workflow_e2e_test.dart
+ test/r23_formula_deep_workflow_test.dart
+ test/r23_tool_page_return_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored r23 end-to-end user workflow sources and regression tests (assistant Q&A classification, tool result handoff, formula deep workflow).
