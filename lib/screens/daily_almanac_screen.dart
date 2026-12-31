@@ -273,20 +273,10 @@ class _DailyAlmanacScreenState extends State<DailyAlmanacScreen> {
   void _returnAssistantResult() {
     final a = _almanac;
     if (a == null) return;
-    final summary = [
-      '每日黄历（民俗文化参考）',
-      '公历：${a.solar.year}-${a.solar.month}-${a.solar.day} ${a.weekdayName}',
-      '农历：${a.lunarText}',
-      '干支：${a.ganzhiYear}年 ${a.ganzhiMonth}月 ${a.ganzhiDay}日',
-      '建除：${a.jianChu}；冲煞：${a.chong}，${a.sha}',
-      '宜：${a.yi.join('、')}',
-      '忌：${a.ji.join('、')}',
-      '吉时：${a.jiShi.join('、')}',
-      '方位：财神${a.caiShen}；喜神${a.xiShen}；福神${a.fuShen}',
-      if (a.solarTerm != null) '节气：${a.solarTerm}',
-      '说明：传统通胜民俗信息，不是事实预测或行为指令。',
-    ].join('\n');
-    Navigator.pop(context, summary);
+    final date = '${a.solar.year.toString().padLeft(4, '0')}-'
+        '${a.solar.month.toString().padLeft(2, '0')}-'
+        '${a.solar.day.toString().padLeft(2, '0')}';
+    Navigator.pop(context, AlmanacToolService.execute({'date': date}));
   }
 
   List<Widget> _buildContent(AlmanacDay a) {

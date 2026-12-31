@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/assistant_tool_result.dart';
 import '../theme/app_colors.dart';
 import '../services/dosage_conversion_service.dart';
 import '../services/ai_context_resolver.dart';
@@ -58,6 +59,9 @@ class _DosageConverterScreenState extends State<DosageConverterScreen> {
         unit: _unit,
         standard: DosageConversionService.standardIds[_standard],
       );
+
+  AssistantToolResult _buildAssistantResult() =>
+      DosageToolService.execute(_conversionArguments());
 
   Map<String, String> _conversionArguments() => <String, String>{
         'value': _inputController.text,
@@ -138,13 +142,7 @@ class _DosageConverterScreenState extends State<DosageConverterScreen> {
               icon: const Icon(Icons.reply),
               onPressed: () => Navigator.pop(
                 context,
-                [
-                  '经方度量衡换算结果',
-                  '标准：${_standards[_standard]}',
-                  '输入：${_inputController.text} $_unit',
-                  '换算：${_convert()}',
-                  '说明：这是单位换算，不构成临床剂量或用药建议。',
-                ].join('\n'),
+                _buildAssistantResult(),
               ),
             ),
         ],

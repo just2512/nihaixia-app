@@ -234,10 +234,15 @@ class AssistantToolRouter {
     aliases: ['五运六气', '运气推算', '岁运司天在泉'],
     actionWords: [
       '推算',
+      '推演',
       '计算',
+      '算',
       '算一下',
       '算算',
       '起算',
+      '查',
+      '查询',
+      '查一下',
       '帮我算',
       '帮我推算',
       '推算一下',
@@ -545,7 +550,7 @@ class AssistantToolRouter {
     title: '经方度量衡单位换算',
     description: '在当前对话中调用 App 原有单位换算函数，支持重量、容量和长度单位。只做单位换算，不提供处方或个体用药剂量建议。',
     modes: {AssistantMode.tools},
-    aliases: ['剂量换算', '经方换算', '两升铢', '古代度量衡', '单位换算', '经方度量衡', '换算器'],
+    aliases: ['剂量换算', '经方换算', '经方剂量', '两升铢', '古代度量衡', '单位换算', '经方度量衡', '换算器'],
     actionWords: [
       '换算',
       '换算一下',
@@ -594,6 +599,8 @@ class AssistantToolRouter {
       '开穴',
       '推算',
       '查穴',
+      '查',
+      '算',
       '查询',
       '查一下',
       '帮我查',
@@ -664,7 +671,7 @@ class AssistantToolRouter {
     description: '使用 App 本地黄历引擎计算指定日期；也可打开页面复核。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['黄历', '每日宜忌', '今日宜忌'],
-    actionWords: ['查询', '查一下', '查看', '看一下', '看看', '算一下', '帮我算', '推算', '帮我推算', '打开', '今天', '今日', '明天', '明日', '宜忌'],
+    actionWords: ['查询', '查一下', '查', '查看', '看', '看一下', '看看', '算一下', '帮我算', '推算', '帮我推算', '打开', '今天', '今日', '明天', '明日', '宜忌'],
     parameters: [
       AssistantToolParameter(
         key: 'date',
@@ -743,7 +750,7 @@ class AssistantToolRouter {
       '小寒',
       '大寒',
     ],
-    actionWords: ['查询', '查看', '学习', '查阅', '打开', '介绍', '解释', '讲解', '比较', '对比', '今天', '今日', '当前', '现在'],
+    actionWords: ['查询', '查看', '学习', '查阅', '介绍', '解释', '讲解', '比较', '对比', '今天', '今日', '当前', '现在'],
     builder: _buildSolarTerms,
     parameters: [
       AssistantToolParameter(

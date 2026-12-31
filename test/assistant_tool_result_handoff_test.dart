@@ -16,12 +16,15 @@ import 'package:nihaisha_app/data/sanshan_lingqian_data.dart';
 import 'package:nihaisha_app/data/saved_chart_repository.dart';
 import 'package:nihaisha_app/services/sanshan_lingqian_tool_executor.dart';
 import 'package:nihaisha_app/theme/app_colors.dart';
+import 'package:nihaisha_app/screens/ziwuliuzhu_screen.dart';
+import 'package:nihaisha_app/screens/dosage_converter_screen.dart';
 import 'package:nihaisha_app/screens/yunqi_screen.dart';
 import 'package:nihaisha_app/services/local_ai_service.dart';
 import 'package:nihaisha_app/services/local_ai_transcript_restore_policy.dart';
 import 'package:nihaisha_app/services/bazi_tool_executor.dart';
 import 'package:nihaisha_app/services/ziwei_tool_executor.dart';
 import 'package:nihaisha_app/services/yuxiaji_omen_tool_executor.dart';
+import 'package:nihaisha_app/services/yunqi_tool_executor.dart';
 
 Finder _assistantMarkdownContaining(Iterable<String> fragments) =>
     find.byWidgetPredicate(
@@ -451,6 +454,27 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('r23 五运六气结构化快照 displaySummary 不含执行状态、参数或来源 dump', () {
+    final snapshot = YunQiToolExecutor.createStructuredSnapshot(
+      DateTime(2026, 11, 18),
+    );
+    final displaySummary = snapshot['displaySummary']! as String;
+    expect(displaySummary, contains('推算日期：2026-11-18'));
+    expect(displaySummary, contains('司天：'));
+    for (final internal in const [
+      '工具：',
+      '执行状态',
+      'SUCCEEDED',
+      '执行参数',
+      '来源标识',
+      'local-engine:yunqi',
+      'ruleVersion',
+      'snapshotId',
+    ]) {
+      expect(displaySummary, isNot(contains(internal)), reason: internal);
+    }
+  });
+
 
   testWidgets('五运六气结果回到统一时间线并同步进本地模型上下文', (tester) async {
     final service = _RecordingAssistantService();
@@ -587,7 +611,7 @@ void main() {
 
   testWidgets('易经起卦结果可以返回统一助手', (tester) async {
     final cast = YiJingEngine.castByNumbers(3, 7);
-    String? returnedResult;
+    Object? returnedResult;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -595,7 +619,7 @@ void main() {
           builder: (context) => Scaffold(
             body: TextButton(
               onPressed: () async {
-                returnedResult = await Navigator.push<String>(
+                returnedResult = await Navigator.push<Object?>(
                   context,
                   MaterialPageRoute(
                     builder: (_) => YiJingResultScreen(
@@ -624,15 +648,23 @@ void main() {
     await tester.tap(find.byTooltip('返回 AI 助手'));
     await tester.pumpAndSettle();
 
-    expect(returnedResult, isNotNull);
-    expect(returnedResult, contains('易经起卦结果'));
-    expect(returnedResult, contains(cast.primary.name));
-    expect(returnedResult, contains('民俗文化参考'));
+    expect(returnedResult, isA<AssistantToolResult>());
+    final result = returnedResult! as AssistantToolResult;
+    expect(result.toolId, 'yijing');
+    expect(result.status, AssistantToolExecutionStatus.succeeded);
+    expect(result.values['本卦'], contains(cast.primary.name));
+    expect(result.values['起卦方式'], isNotEmpty);
+    expect(result.arguments, const {
+      'method': 'number',
+      'first': '3',
+      'second': '7',
+    });
+    expect(result.sourceIds, contains('local-engine:yijing'));
   });
 
 
   testWidgets('易经结果页返回时会继续退出工具页并回到统一助手', (tester) async {
-    String? returnedResult;
+    Object? returnedResult;
 
     await tester.pumpWidget(
       MaterialApp(
@@ -640,7 +672,7 @@ void main() {
           builder: (context) => Scaffold(
             body: TextButton(
               onPressed: () async {
-                returnedResult = await Navigator.push<String>(
+                returnedResult = await Navigator.push<Object?>(
                   context,
                   MaterialPageRoute(
                     builder: (_) =>
@@ -664,8 +696,11 @@ void main() {
     await tester.tap(find.byTooltip('返回 AI 助手'));
     await tester.pumpAndSettle();
 
-    expect(returnedResult, isNotNull);
-    expect(returnedResult, contains('易经起卦结果'));
+    expect(returnedResult, isA<AssistantToolResult>());
+    expect(
+      (returnedResult! as AssistantToolResult).values['本卦'],
+      isNotEmpty,
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -2238,4 +2273,392 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('r23 五运六气完整工作流：打开→真实结果→AI只收必要字段→展示无内部信息',
+      (tester) async {
+    final service = _RecordingAssistantService();
+    final store = _NoopAssistantConversationStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          service: service,
+          conversationStore: store,
+          imagePicker: _NoLostImagePicker(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '打开五运六气 2026-11-06');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(YunQiScreen), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('将本次推算结果带回助手对话'),
+      500,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.text('将本次推算结果带回助手对话'));
+    await tester.pumpAndSettle();
+
+    expect(service.modelCalls, 1);
+    final executionResults =
+        (service.sentEnvelopes.single['executionResults'] as List)
+            .cast<Map<String, dynamic>>();
+    expect(executionResults, hasLength(1));
+    expect(executionResults.single['capabilityId'], 'yunqi');
+    expect(executionResults.single['status'], 'SUCCEEDED');
+    expect(
+      (executionResults.single['actualArguments'] as Map)['date'],
+      '2026-11-06',
+    );
+    final resultValues =
+        executionResults.single['resultValues'] as Map<String, dynamic>;
+    expect(resultValues['推算日期'], '2026-11-06');
+    expect(resultValues['司天'], isNotEmpty);
+    expect(resultValues['在泉'], isNotEmpty);
+
+    // The visible timeline carries the real result but no internal status,
+    // source identifiers, rule versions or argument dumps.
+    final visibleResultFinder = _assistantMarkdownContaining(
+      const ['推算日期：2026-11-06', '司天：', '在泉：'],
+    );
+    expect(visibleResultFinder, findsOneWidget);
+    final visibleResult = tester.widget<MarkdownBody>(visibleResultFinder).data;
+    for (final internal in const [
+      '执行状态',
+      'SUCCEEDED',
+      '执行参数',
+      '来源标识',
+      'local-engine:yunqi',
+      'ruleVersion',
+      'snapshotId',
+      '旧式页面返回文本',
+    ]) {
+      expect(visibleResult, isNot(contains(internal)), reason: internal);
+    }
+    // Result body travels only through executionResults, not as duplicate context.
+    expect(service.sentContexts.last, isNot(contains('推算日期：2026-11-06')));
+    expect(service.sentContexts.last, isNot(contains('SUCCEEDED')));
+    expect(service.sentContexts.last, isNot(contains('local-engine:yunqi')));
+
+    final stored = store.savedMessages.singleWhere((message) =>
+        message['role'] == 'assistant' &&
+        (message['content'] as String).contains('推算日期：2026-11-06'));
+    final metadata =
+        AssistantMessageMetadata.decode(stored['metadata'] as String);
+    expect(metadata.toolId, 'yunqi');
+    expect(metadata.toolStatus, 'SUCCEEDED');
+    expect(metadata.toolArguments, const {'date': '2026-11-06'});
+    expect(metadata.sourceIds, contains('local-engine:yunqi'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('r23 子午流注完整工作流：打开页→真实开穴结果→结构化→AI解释', (tester) async {
+    final service = _RecordingAssistantService();
+    final store = _NoopAssistantConversationStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(
+          service: service,
+          conversationStore: store,
+          imagePicker: _NoLostImagePicker(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '打开子午流注开穴');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(ZiWuLiuZhuScreen), findsOneWidget);
+    expect(service.modelCalls, 0, reason: '打开工具页不得先调用模型解释');
+    await tester.tap(find.byTooltip('返回 AI 助手'));
+    await tester.pumpAndSettle();
+
+    expect(service.modelCalls, 1);
+    final executionResults =
+        (service.sentEnvelopes.single['executionResults'] as List)
+            .cast<Map<String, dynamic>>();
+    expect(executionResults, hasLength(1));
+    expect(executionResults.single['capabilityId'], 'ziwu_liuzhu');
+    expect(executionResults.single['status'], 'SUCCEEDED');
+    final actualArguments =
+        executionResults.single['actualArguments'] as Map<String, dynamic>;
+    expect(actualArguments['at'], isA<String>());
+    expect(actualArguments['at'], isNotEmpty);
+    final resultValues =
+        executionResults.single['resultValues'] as Map<String, dynamic>;
+    expect(resultValues['计算时间'], contains('（设备本地时间）'));
+    expect(resultValues['日干支'], isNotEmpty);
+    expect(resultValues['纳子法本穴'], isNotEmpty);
+    expect(resultValues['灵龟主穴'], isNotEmpty);
+    expect(resultValues['飞腾八法'], isNotEmpty);
+
+    final visibleResultFinder = _assistantMarkdownContaining(
+      const ['计算时间：', '纳子法本穴：', '灵龟八法：'],
+    );
+    expect(visibleResultFinder, findsOneWidget);
+    final visibleResult = tester.widget<MarkdownBody>(visibleResultFinder).data;
+    for (final internal in const [
+      '旧式页面返回文本',
+      '执行状态',
+      'SUCCEEDED',
+      '执行参数',
+      '来源标识',
+      'local-engine:ziwuliuzhu',
+      'local-data:ziwuliuzhu-reference-tables',
+      'ruleVersion',
+      'snapshotId',
+    ]) {
+      expect(visibleResult, isNot(contains(internal)), reason: internal);
+    }
+    expect(service.sentContexts.last, isNot(contains('纳子法本穴：')));
+    expect(service.sentContexts.last, isNot(contains('SUCCEEDED')));
+    expect(service.sentContexts.last, isNot(contains('local-engine:ziwuliuzhu')));
+
+    final stored = store.savedMessages.singleWhere((message) =>
+        message['role'] == 'assistant' &&
+        (message['content'] as String).contains('纳子法本穴'));
+    final metadata =
+        AssistantMessageMetadata.decode(stored['metadata'] as String);
+    expect(metadata.toolId, 'ziwu_liuzhu');
+    expect(metadata.toolStatus, 'SUCCEEDED');
+    expect(metadata.toolArguments['at'], isA<String>());
+    expect(metadata.sourceIds, contains('local-engine:ziwuliuzhu'));
+    expect(
+      store.savedMessages.where((message) =>
+          message['role'] == 'assistant' &&
+          (message['content'] as String).contains('已收到：')),
+      isNotEmpty,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('r23 经方剂量换算完整工作流：打开页→真实换算→结构化→AI解释', (tester) async {
+    final service = _RecordingAssistantService();
+    final store = _NoopAssistantConversationStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: AppColors.colorSchemeFor(Brightness.light),
+          extensions: [AppColors.light],
+        ),
+        home: LocalAiInterviewScreen(
+          service: service,
+          conversationStore: store,
+          imagePicker: _NoLostImagePicker(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '打开经方剂量换算器');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DosageConverterScreen), findsOneWidget);
+    expect(service.modelCalls, 0, reason: '打开工具页不得先调用模型解释');
+    await tester.tap(find.byTooltip('返回 AI 助手'));
+    await tester.pumpAndSettle();
+
+    expect(service.modelCalls, 1);
+    final executionResults =
+        (service.sentEnvelopes.single['executionResults'] as List)
+            .cast<Map<String, dynamic>>();
+    expect(executionResults, hasLength(1));
+    expect(executionResults.single['capabilityId'], 'dosage');
+    expect(executionResults.single['status'], 'SUCCEEDED');
+    expect(executionResults.single['actualArguments'], const {
+      'value': '1',
+      'unit': '两',
+      'standard': 'han',
+    });
+    final resultValues =
+        executionResults.single['resultValues'] as Map<String, dynamic>;
+    expect(resultValues['换算结果'], '15.625');
+    expect(resultValues['目标单位'], '克');
+    expect(resultValues['度量标准'], '汉制');
+
+    final visibleResultFinder = _assistantMarkdownContaining(
+      const ['换算结果：15.625', '目标单位：克'],
+    );
+    expect(visibleResultFinder, findsOneWidget);
+    final visibleResult = tester.widget<MarkdownBody>(visibleResultFinder).data;
+    for (final internal in const [
+      '旧式页面返回文本',
+      '执行状态',
+      'SUCCEEDED',
+      '执行参数',
+      '来源标识',
+      'local-engine:dosage-conversion',
+      'local-data:dosage-conversion-factors',
+      'ruleVersion',
+      'snapshotId',
+    ]) {
+      expect(visibleResult, isNot(contains(internal)), reason: internal);
+    }
+    final stored = store.savedMessages.singleWhere((message) =>
+        message['role'] == 'assistant' &&
+        (message['content'] as String).contains('换算结果：15.625'));
+    final metadata =
+        AssistantMessageMetadata.decode(stored['metadata'] as String);
+    expect(metadata.toolId, 'dosage');
+    expect(metadata.toolStatus, 'SUCCEEDED');
+    expect(metadata.toolArguments, const {
+      'value': '1',
+      'unit': '两',
+      'standard': 'han',
+    });
+    expect(metadata.sourceIds, contains('local-engine:dosage-conversion'));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('r23 剂量换算失败时展示真实失败原因，不调用模型也不伪造未收到结果',
+      (tester) async {
+    final service = _RecordingAssistantService();
+    final store = _NoopAssistantConversationStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: AppColors.colorSchemeFor(Brightness.light),
+          extensions: [AppColors.light],
+        ),
+        home: LocalAiInterviewScreen(
+          service: service,
+          conversationStore: store,
+          imagePicker: _NoLostImagePicker(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '打开经方剂量换算器');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+    expect(find.byType(DosageConverterScreen), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).last, '');
+    await tester.pump();
+    await tester.tap(find.byTooltip('返回 AI 助手'));
+    await tester.pumpAndSettle();
+
+    expect(service.modelCalls, 0, reason: '失败结果不得交给模型猜测或解释');
+    final visibleResultFinder = _assistantMarkdownContaining(
+      const ['未执行原因：缺少换算数值'],
+    );
+    expect(visibleResultFinder, findsOneWidget);
+    final visibleResult = tester.widget<MarkdownBody>(visibleResultFinder).data;
+    expect(visibleResult, isNot(contains('未收到结果')));
+    expect(visibleResult, isNot(contains('旧式页面返回文本')));
+    for (final internal in const [
+      '执行状态',
+      'FAILED',
+      '执行参数',
+      '来源标识',
+      'local-engine:dosage-conversion',
+    ]) {
+      expect(visibleResult, isNot(contains(internal)), reason: internal);
+    }
+    final stored = store.savedMessages.singleWhere((message) =>
+        message['role'] == 'assistant' &&
+        (message['content'] as String).contains('缺少换算数值'));
+    final metadata =
+        AssistantMessageMetadata.decode(stored['metadata'] as String);
+    expect(metadata.toolId, 'dosage');
+    expect(metadata.toolStatus, 'FAILED');
+    expect(metadata.sourceIds, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('r23 结果解释失败时报告真实失败原因，结果仍保留且不伪造未收到结果',
+      (tester) async {
+    final service = _ThrowingInterpretationService();
+    final store = _NoopAssistantConversationStore();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: AppColors.colorSchemeFor(Brightness.light),
+          extensions: [AppColors.light],
+        ),
+        home: LocalAiInterviewScreen(
+          service: service,
+          conversationStore: store,
+          imagePicker: _NoLostImagePicker(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '打开经方剂量换算器');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('返回 AI 助手'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('换算结果：15.625'), findsOneWidget);
+    final visibleTexts = tester
+        .widgetList<Text>(find.byType(Text))
+        .map((text) => text.data ?? '')
+        .where((text) => text.isNotEmpty)
+        .toList(growable: false);
+    expect(
+      visibleTexts.any((text) =>
+          text.contains('AI 结果解释未完成') &&
+          text.contains('INTERPRETATION_BACKEND_DOWN')),
+      isTrue,
+      reason: visibleTexts.join(' || '),
+    );
+    expect(find.textContaining('未收到结果'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+}
+
+class _ThrowingInterpretationService extends _RecordingAssistantService {
+  @override
+  Future<LocalAiReasoningPendingReply> sendReasoningMessage(
+    String text, {
+    required int conversationId,
+    required String requestId,
+    required String context,
+    required String reasoningContext,
+    String? sessionStateContext,
+    int? sessionStateConversationId,
+    bool requiredContext = false,
+    bool allowActionProposal = false,
+  }) async {
+    throw StateError('INTERPRETATION_BACKEND_DOWN');
+  }
+
+  @override
+  Future<LocalAiReasoningPendingReply> sendReasoningMessageWithTrace(
+    String text, {
+    required int conversationId,
+    required String requestId,
+    required String context,
+    required String reasoningContext,
+    required String traceId,
+    String? sessionStateContext,
+    int? sessionStateConversationId,
+    bool requiredContext = false,
+    bool allowActionProposal = false,
+  }) async {
+    throw StateError('INTERPRETATION_BACKEND_DOWN');
+  }
+
+  @override
+  Future<void> rejectReasoningTurn({
+    required int conversationId,
+    required String requestId,
+  }) async {}
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../models/ai_context_ref.dart';
+import '../models/assistant_tool_result.dart';
 import '../services/ai_context_resolver.dart';
 import '../services/context_resolution_gateway.dart';
 import '../services/ai_context_prompt_builder.dart';
@@ -239,25 +240,47 @@ class _BaZiPaipanScreenState extends State<BaZiPaipanScreen> {
 
   void _returnAssistantResult() {
     final result = _result;
-    if (result == null) return;
+    final input = _lastComputedInput;
+    if (result == null || input == null) return;
 
-    final solar = DateTime(_year, _month, _day, _birthHour, _birthMinute);
-    final locationDescription = _locName?.trim().isNotEmpty == true
-        ? '$_locName（经度：${_locLng ?? 'MISSING'}，纬度：${_locLat ?? 'MISSING'}）'
-        : _locLng != null
-            ? '经度：$_locLng，纬度：${_locLat ?? 'MISSING'}'
+    final solar = input.solar;
+    final locationDescription = input.cityName != null
+        ? '${input.cityName}（经度：${input.longitude ?? 'MISSING'}，纬度：${input.latitude ?? 'MISSING'}）'
+        : input.longitude != null
+            ? '经度：${input.longitude}，纬度：${input.latitude ?? 'MISSING'}'
             : '未指定；引擎默认地点为东经120°、北纬30°';
+    final date = '${solar.year.toString().padLeft(4, '0')}-'
+        '${solar.month.toString().padLeft(2, '0')}-'
+        '${solar.day.toString().padLeft(2, '0')}';
+    final time = '${solar.hour.toString().padLeft(2, '0')}:'
+        '${solar.minute.toString().padLeft(2, '0')}';
 
     Navigator.pop(
       context,
-      formatBaZiChartForAssistant(
-        solar: solar,
-        isMale: _isMale,
-        useTrueSolarTime: _useTrueSolarTime,
-        distinguishZiShi: _distinguishZiShi,
-        locationDescription: locationDescription,
-        result: result,
-        fortune: _fortune,
+      AssistantToolResult(
+        toolId: 'bazi',
+        title: '八字排盘',
+        values: {
+          '出生地坐标': '东经 ${input.longitude ?? 120}，北纬 ${input.latitude ?? 30}',
+          '完整排盘结果': formatBaZiChartForAssistant(
+            solar: solar,
+            isMale: input.isMale,
+            useTrueSolarTime: input.useTrueSolarTime,
+            distinguishZiShi: input.distinguishZiShi,
+            locationDescription: locationDescription,
+            result: result,
+            fortune: _fortune,
+          ),
+        },
+        sourceIds: const ['local-engine:bazi', 'local-data:city-locations'],
+        arguments: Map<String, String>.unmodifiable(<String, String>{
+          'birth_date': date,
+          'birth_time': time,
+          'gender': input.isMale ? 'male' : 'female',
+          if (input.cityName != null) 'birthplace': input.cityName!,
+        }),
+        disclaimer:
+            '本结果由 App 本地确定性排盘引擎计算，AI 只负责解释。出生时间按出生地当地钟表时间输入；当前引擎按地点经度执行真太阳时校正，不另做历史时区或夏令时换算。传统命理仅供文化学习参考，不是科学预测，不用于医疗、法律或投资决策。',
       ),
     );
   }

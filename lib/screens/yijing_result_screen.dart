@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/ai_context_ref.dart';
+import '../models/assistant_tool_result.dart';
 import '../services/ai_context_prompt_builder.dart';
 import '../services/ai_context_resolver.dart';
 import '../services/context_resolution_gateway.dart';
@@ -209,22 +210,8 @@ class _YiJingResultScreenState extends State<YiJingResultScreen> {
     super.dispose();
   }
 
-  String _assistantSummary() {
-    final buffer = StringBuffer()
-      ..writeln('易经起卦结果（${widget.cast.method}）')
-      ..writeln('本卦：第${widget.cast.primary.seq}卦 ${widget.cast.primary.name}')
-      ..writeln('卦辞：${widget.cast.primary.judgement}')
-      ..writeln('动爻：${widget.cast.movingTitles.isEmpty ? '无' : widget.cast.movingTitles.join('、')}')
-      ..writeln('爻辞：${widget.cast.movingLines.isEmpty ? widget.cast.movingText : widget.cast.movingTexts.join('；')}');
-    if (widget.cast.changed != null) {
-      buffer.writeln('变卦：第${widget.cast.changed!.seq}卦 ${widget.cast.changed!.name}；${widget.cast.changed!.judgement}');
-    }
-    if (widget.cast.nuclear != null) {
-      buffer.writeln('互卦：第${widget.cast.nuclear!.seq}卦 ${widget.cast.nuclear!.name}；${widget.cast.nuclear!.judgement}');
-    }
-    buffer.writeln('说明：民俗文化参考，不是科学预测或确定性结论。');
-    return buffer.toString().trim();
-  }
+  AssistantToolResult _assistantSummary() =>
+      YiJingToolService.execute(widget.executionArguments);
 
   @override
   Widget build(BuildContext context) {

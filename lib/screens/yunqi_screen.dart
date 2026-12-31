@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import '../models/assistant_tool_result.dart';
 import '../models/ai_context_ref.dart';
 import '../utils/fold_aware_routes.dart';
 
@@ -253,28 +252,11 @@ class _YunQiScreenState extends State<YunQiScreen> {
     super.dispose();
   }
 
-  void _returnResultToAssistant(YunQiYearData data) {
+  void _returnResultToAssistant() {
     final date =
         '${_selectedDate.year}-${_selectedDate.month.toString().padLeft(2, '0')}-'
         '${_selectedDate.day.toString().padLeft(2, '0')}';
-    Navigator.of(context).pop(
-      AssistantToolResult(
-        toolId: 'yunqi',
-        title: '五运六气推算',
-        values: {
-          '推算日期': date,
-          '运气年': '${data.ganZhi}年（${data.shengXiao}）',
-          '岁运': '${data.yun}运${data.taiGuo ? '太过' : '不及'}',
-          '司天': data.siTian,
-          '在泉': data.zaiQuan,
-          '岁运病候': data.yunBingText,
-          '司天病候': data.siTianBingText,
-          '《内经》大论原文': data.jz60['SAME'] ?? '',
-        },
-        sourceIds: const ['local-engine:yunqi'],
-        disclaimer: '按 App 本地五运六气引擎生成；仅供理论学习，不构成医疗建议。',
-      ),
-    );
+    Navigator.of(context).pop(YunQiToolService.execute({'date': date}));
   }
 
   /// 存图 / 分享长图：年运总览 + 三图 + 关键病候卡。
@@ -525,7 +507,7 @@ class _YunQiScreenState extends State<YunQiScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: () => _returnResultToAssistant(data),
+                onPressed: () => _returnResultToAssistant(),
                 icon: const Icon(Icons.chat_outlined),
                 label: const Text('将本次推算结果带回助手对话'),
               ),

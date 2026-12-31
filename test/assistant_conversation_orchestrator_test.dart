@@ -1095,9 +1095,8 @@ void main() {
         query: '打开节气养生',
         selectedMode: AssistantMode.automatic,
       );
-      expect(solar.tool, isNull);
-      expect(solar.needsClarification, isTrue);
-      expect(solar.clarification, contains('明确要查询哪一个节气'));
+      expect(solar.tool?.id, 'solar_terms');
+      expect(solar.needsClarification, isFalse);
     });
 
     test('显式打开工具走确定性路由，不被解释线索拖入模型', () {
@@ -2332,6 +2331,43 @@ void main() {
       '帮我用易经手动选卦，上卦为1，下卦为8，动爻为0',
     );
     expect(movingWei['moving'], '0');
+  });
+
+  test('r23 常见口语动作词直接命中工具，不落入说明或模型', () {
+    final cases = <({String query, String id})>[
+      (query: '查五运六气', id: 'yunqi'),
+      (query: '算五运六气', id: 'yunqi'),
+      (query: '五运六气推演', id: 'yunqi'),
+      (query: '五运六气查询一下', id: 'yunqi'),
+      (query: '查子午流注', id: 'ziwu_liuzhu'),
+      (query: '子午流注查询', id: 'ziwu_liuzhu'),
+      (query: '查黄历', id: 'almanac'),
+      (query: '看黄历', id: 'almanac'),
+      (query: '换算经方剂量', id: 'dosage'),
+      (query: '经方剂量转换', id: 'dosage'),
+    ];
+    for (final item in cases) {
+      final decision = AssistantConversationOrchestrator.resolve(
+        query: item.query,
+        selectedMode: AssistantMode.automatic,
+      );
+      expect(decision.tool?.id, item.id, reason: item.query);
+      expect(decision.needsClarification, isFalse, reason: item.query);
+    }
+
+    // Every registered tool's title or alias still opens its page directly
+    // when prefixed by the explicit navigation verb.
+    for (final tool in AssistantToolRouter.all) {
+      for (final name in <String>{tool.title, ...tool.aliases}) {
+        final query = '打开$name';
+        final decision = AssistantConversationOrchestrator.resolve(
+          query: query,
+          selectedMode: AssistantMode.automatic,
+        );
+        expect(decision.tool?.id, tool.id, reason: query);
+        expect(decision.needsClarification, isFalse, reason: query);
+      }
+    }
   });
 
 }

@@ -59,10 +59,6 @@ class _ZiWuLiuZhuScreenState extends State<ZiWuLiuZhuScreen>
     _execution = ZiWuLiuZhuToolService.executeWithSnapshot({'at': at});
   }
 
-  String _buildAssistantSummary() =>
-      _execution.calculationResult?.summary ?? '本次子午流注计算未成功。';
-
-
   Future<void> _askAiAboutMethod(String fieldPath) async {
     final snapshot = _execution.structuredSnapshot;
     if (!_execution.succeeded || snapshot == null) {
@@ -219,7 +215,7 @@ class _ZiWuLiuZhuScreenState extends State<ZiWuLiuZhuScreen>
             IconButton(
               tooltip: '返回 AI 助手',
               icon: const Icon(Icons.reply),
-              onPressed: () => Navigator.pop(context, _buildAssistantSummary()),
+              onPressed: () => Navigator.pop(context, _execution.result),
             ),
           if (_execution.succeeded)
             IconButton(
