@@ -19,6 +19,7 @@ import '../data/settings_repository.dart';
 import '../theme/app_colors.dart';
 import '../utils/ziwei_plate_layout.dart';
 import '../models/ai_context_ref.dart';
+import '../models/assistant_tool_result.dart';
 import '../services/ai_context_resolver.dart';
 import '../services/context_resolution_gateway.dart';
 import 'assistant_tool_router.dart';
@@ -744,25 +745,58 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
 
   void _returnAssistantResult() {
     final chart = _chart;
-    if (chart == null) return;
+    final solar = _calculatedSolar;
+    final useTrueSolarTime = _calculatedUseTrueSolarTime;
+    final distinguishZiShi = _calculatedDistinguishZiShi;
+    final locationDescription = _calculatedLocationDescription;
+    final longitude = _calculatedLongitude;
+    final latitude = _calculatedLatitude;
+    if (chart == null ||
+        solar == null ||
+        useTrueSolarTime == null ||
+        distinguishZiShi == null ||
+        locationDescription == null ||
+        longitude == null ||
+        latitude == null ||
+        _calculating ||
+        _error != null) {
+      return;
+    }
 
-    final solar = DateTime(_year, _month, _day, _birthHour, _birthMinute);
-    final locationDescription = _selectedCity?.displayName ??
-        (_longitudeCtrl.text.trim().isEmpty
-            ? '未指定；引擎使用默认地点'
-            : '经度：${_longitudeCtrl.text.trim()}');
+    final date = '${solar.year.toString().padLeft(4, '0')}-'
+        '${solar.month.toString().padLeft(2, '0')}-'
+        '${solar.day.toString().padLeft(2, '0')}';
+    final time = '${solar.hour.toString().padLeft(2, '0')}:'
+        '${solar.minute.toString().padLeft(2, '0')}';
 
     Navigator.pop(
       context,
-      formatZiweiChartForAssistant(
-        solar: solar,
-        useTrueSolarTime: _useTrueSolarTime,
-        distinguishZiShi: _distinguishZiShi,
-        locationDescription: locationDescription,
-        chart: chart,
-        flowYear: _flowMark,
-        flowMonth: _flowMonthMark,
-        flowDay: _flowDayMark,
+      AssistantToolResult(
+        toolId: 'ziwei',
+        title: '紫微斗数排盘',
+        values: {
+          '出生地坐标':
+              '东经 ${longitude.toStringAsFixed(4)}，北纬 ${latitude.toStringAsFixed(4)}',
+          '完整排盘结果': formatZiweiChartForAssistant(
+            solar: solar,
+            useTrueSolarTime: useTrueSolarTime,
+            distinguishZiShi: distinguishZiShi,
+            locationDescription: locationDescription,
+            chart: chart,
+            flowYear: _flowMark,
+            flowMonth: _flowMonthMark,
+            flowDay: _flowDayMark,
+          ),
+        },
+        sourceIds: const ['local-engine:ziwei', 'local-data:city-locations'],
+        arguments: Map<String, String>.unmodifiable(<String, String>{
+          'birth_date': date,
+          'birth_time': time,
+          'gender': chart.genderLabel == '男' ? 'male' : 'female',
+          'birthplace': locationDescription,
+        }),
+        disclaimer:
+            '本结果由 App 本地确定性紫微排盘引擎计算，AI 只负责解释。采用出生地当地钟表时间、App 当前真太阳时与早晚子时设置；不另做历史时区或夏令时换算。紫微斗数属于传统术数文化参考，不是科学预测，不用于医疗、法律或投资决策。',
       ),
     );
   }

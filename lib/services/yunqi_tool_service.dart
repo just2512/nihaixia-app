@@ -193,7 +193,7 @@ class YunQiToolService {
         'stepBounds': '公历日期边界，YYYY-MM-DD',
       },
       'missingFields': List<String>.unmodifiable(missingFields),
-      'displaySummary': toolResult.toConversationText(),
+      'displaySummary': toolResult.toUserVisibleText(),
       'ruleVersion': ruleVersion,
     };
     final snapshotId = AiToolResultSnapshot.createStructuredId(snapshot: base);

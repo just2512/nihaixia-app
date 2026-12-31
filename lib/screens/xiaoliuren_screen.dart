@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/xiaoliuren_data.dart';
+import '../models/assistant_tool_result.dart';
 import '../screens/assistant_tool_router.dart';
 import '../services/ai_context_prompt_builder.dart';
 import '../services/ai_context_resolver.dart';
@@ -32,6 +33,7 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
   XiaoliurenRule _rule = XiaoliurenRule.common;
   XiaoliurenChart? _chart;
   Map<String, Object?>? _contextSnapshot;
+  AssistantToolResult? _assistantResult;
   String? _error;
   final ScrollController _pageScrollController = ScrollController();
 
@@ -76,6 +78,7 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
         setState(() {
           _chart = null;
           _contextSnapshot = null;
+          _assistantResult = null;
           _error = execution.result.values['未执行原因'] ??
               '小六壬起课失败，结果状态 UNKNOWN。';
         });
@@ -84,12 +87,14 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
       setState(() {
         _chart = chart;
         _contextSnapshot = snapshot;
+        _assistantResult = execution.result;
         _error = null;
       });
     } catch (error) {
       setState(() {
         _chart = null;
         _contextSnapshot = null;
+        _assistantResult = null;
         _error = '小六壬起课异常：$error';
       });
     }
@@ -158,18 +163,7 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
             IconButton(
               tooltip: '返回 AI 助手',
               icon: const Icon(Icons.reply),
-              onPressed: () => Navigator.pop(
-                context,
-                [
-                  '小六壬起课结果（${_rule.source}）',
-                  '日期：${_date.year}-${_date.month}-${_date.day}；农历：${c.lunarMonth}月${c.lunarDay}日',
-                  '时辰：${_kShiChenNames[c.hourNumber - 1]}时',
-                  '月宫：${c.month.palace.name}',
-                  '日宫：${c.day.palace.name}',
-                  '正时主断：${c.hour.palace.name}（${c.hour.palace.deity}主事）',
-                  '说明：民俗文化参考，非吉凶指令。',
-                ].join('\n'),
-              ),
+              onPressed: () => Navigator.pop(context, _assistantResult),
             ),
         ],
       ),

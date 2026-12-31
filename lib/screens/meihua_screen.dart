@@ -6,6 +6,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 
 import '../data/meihua_data.dart';
 import '../data/yijing_data.dart';
+import '../models/assistant_tool_result.dart';
 import '../screens/assistant_tool_router.dart';
 import '../services/ai_context_prompt_builder.dart';
 import '../services/ai_context_resolver.dart';
@@ -49,6 +50,7 @@ class _MeihuaScreenState extends State<MeihuaScreen> {
   final _secondC = TextEditingController(text: '7');
   MeihuaChart? _chart;
   Map<String, Object?>? _contextSnapshot;
+  AssistantToolResult? _assistantResult;
   String? _error;
   bool _shakeEnabled = true;
   late final ShakeDetector _shake;
@@ -112,6 +114,7 @@ class _MeihuaScreenState extends State<MeihuaScreen> {
       _error = null;
       _chart = null;
       _contextSnapshot = null;
+      _assistantResult = null;
     });
     final arguments = <String, String>{
       'method': _method.name,
@@ -137,12 +140,14 @@ class _MeihuaScreenState extends State<MeihuaScreen> {
       setState(() {
         _chart = chart;
         _contextSnapshot = snapshot;
+        _assistantResult = execution.result;
       });
     } catch (error) {
       setState(() {
         _error = '梅花易数起卦异常：$error';
         _chart = null;
         _contextSnapshot = null;
+        _assistantResult = null;
       });
     }
   }
@@ -260,21 +265,9 @@ class _MeihuaScreenState extends State<MeihuaScreen> {
   }
 
   void _returnAssistantResult() {
-    final chart = _chart;
-    if (chart == null) return;
-    final summary = [
-      '梅花易数起卦结果（${chart.methodLabel}）',
-      '主卦：第${chart.main.seq}卦 ${chart.main.name}；卦辞：${chart.main.judgement}',
-      '互卦：第${chart.mutual.seq}卦 ${chart.mutual.name}',
-      '变卦：第${chart.changed.seq}卦 ${chart.changed.name}',
-      '动爻：第${chart.movingYao}爻；爻辞：${chart.movingYaoCi}',
-      '体卦五行：${chart.tiWuxing}；用卦五行：${chart.yongWuxing}',
-      '体用关系：${chart.mainRelation}；月令：${chart.monthBranch}；体卦旺衰：${chart.tiWangShuai}',
-      '主断：${chart.verdict}',
-      '推算过程：${chart.trace.join('；')}',
-      '说明：民俗文化参考，非吉凶指令。',
-    ].join('\n');
-    Navigator.pop(context, summary);
+    final result = _assistantResult;
+    if (result == null) return;
+    Navigator.pop(context, result);
   }
 
   /// 存图 / 分享长图：内容与结果区同源。

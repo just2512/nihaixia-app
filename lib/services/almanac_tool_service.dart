@@ -112,7 +112,7 @@ class AlmanacToolService {
         'personalizedOverlay.included': 'false 表示未读取最近保存命盘等个人化资料',
       },
       'missingFields': const <String>[],
-      'displaySummary': toolResult.toConversationText(),
+      'displaySummary': toolResult.toUserVisibleText(),
       'ruleVersion': ruleVersion,
     };
     final snapshotId = AiToolResultSnapshot.createStructuredId(snapshot: base);
