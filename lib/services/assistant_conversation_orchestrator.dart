@@ -704,8 +704,10 @@ class AssistantConversationOrchestrator {
         values['time'] = timeValues.single;
       } else if (timeValues.length > 1) {
         values['time'] = 'AMBIGUOUS_TIME_SELECTION';
-      } else if (RegExp(r'(\d{1,2}点|上午|下午|晚上|早上|凌晨|今晚|今早|午时|子时|酉时)')
-          .hasMatch(query)) {
+      } else if (RegExp(
+        r'(\d{1,2}点|上午|下午|晚上|早上|凌晨|今晚|今早|'
+        r'(?:子|丑|寅|卯|辰|巳|午|未|申|酉|戌|亥)时)',
+      ).hasMatch(query)) {
         values['time'] = 'UNPARSED_TIME';
       }
       if (dateValues.isEmpty) {
@@ -727,18 +729,9 @@ class AssistantConversationOrchestrator {
         values['date'] = 'AMBIGUOUS_DATE_SELECTION';
       } else if (dates.length == 1) {
         values['date'] = dates.single;
-      } else if (dates.isEmpty &&
-          (query.contains('今天') || query.contains('今日') ||
-              query.contains('明天') || query.contains('明日') ||
-              query.contains('昨天') || query.contains('昨日'))) {
-        final offset =
-            query.contains('明天') || query.contains('明日') ? 1 :
-            query.contains('昨天') || query.contains('昨日') ? -1 : 0;
-        final now = DateTime.now();
-        final date = DateTime(now.year, now.month, now.day + offset);
-        values['date'] = '${date.year.toString().padLeft(4, '0')}-'
-            '${date.month.toString().padLeft(2, '0')}-'
-            '${date.day.toString().padLeft(2, '0')}';
+      } else if (dates.isEmpty) {
+        final relative = _relativeCalendarDate(query, includeNow: false);
+        if (relative != null) values['date'] = relative;
       }
       final hours = AssistantToolRouter.xiaoliurenHourBranches
           .where(query.contains)
@@ -974,20 +967,9 @@ class AssistantConversationOrchestrator {
         values['date'] = 'AMBIGUOUS_DATE_SELECTION';
       } else if (dates.length == 1) {
         values['date'] = dates.single;
-      } else if (query.contains('明天') || query.contains('明日') ||
-          query.contains('昨天') || query.contains('昨日') ||
-          query.contains('今天') || query.contains('今日')) {
-        final offset =
-            query.contains('明天') || query.contains('明日')
-                ? 1
-                : query.contains('昨天') || query.contains('昨日')
-                    ? -1
-                    : 0;
-        final now = DateTime.now();
-        final date = DateTime(now.year, now.month, now.day + offset);
-        values['date'] = '${date.year.toString().padLeft(4, '0')}-'
-            '${date.month.toString().padLeft(2, '0')}-'
-            '${date.day.toString().padLeft(2, '0')}';
+      } else if (dates.isEmpty) {
+        final relative = _relativeCalendarDate(query, includeNow: false);
+        if (relative != null) values['date'] = relative;
       }
     } else if (tool.id == 'yunqi' || tool.id == 'almanac') {
       final dates = _extractCalendarDates(query);

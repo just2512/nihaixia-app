@@ -5805,6 +5805,62 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('梅花时间起卦后天不静默回退到今天，日期由执行参数带入',
+      (tester) async {
+    final service = _TextSendService();
+    final executedArguments = <Map<String, String>>[];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalAiInterviewScreen(conversationStore: _MemoryConversationStore(),
+          service: service,
+          testHeadlessToolExecutor: (arguments) {
+            executedArguments.add(Map<String, String>.unmodifiable(arguments));
+            return AssistantToolResult(
+              toolId: 'meihua',
+              title: '梅花易数时间起卦',
+              values: {
+                '起卦方式': '时间起卦',
+                '公历日期': arguments['date'] ?? 'MISSING',
+                '主卦': '第17卦 泽雷随',
+              },
+              arguments: Map<String, String>.unmodifiable(arguments),
+              sourceIds: const [
+                'local-engine:meihua',
+                'local-data:yijing-hexagrams',
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final now = DateTime.now();
+    final expected = DateTime(now.year, now.month, now.day + 2);
+    final expectedDate = '${expected.year.toString().padLeft(4, '0')}-'
+        '${expected.month.toString().padLeft(2, '0')}-'
+        '${expected.day.toString().padLeft(2, '0')}';
+
+    await tester.enterText(find.byType(TextField).first, '梅花易数时间起卦，后天');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(executedArguments, hasLength(1));
+    expect(executedArguments.single['method'], 'time');
+    expect(executedArguments.single['date'], expectedDate);
+    expect(
+      executedArguments.single['date'] ==
+          '${now.year.toString().padLeft(4, '0')}-'
+          '${now.month.toString().padLeft(2, '0')}-'
+          '${now.day.toString().padLeft(2, '0')}',
+      isFalse,
+      reason: '后天 must not silently fall back to today',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('称骨助手在当前对话分轮收集出生资料、后台执行并解释，不打开页面',
       (tester) async {
     final service = _TextSendService();
