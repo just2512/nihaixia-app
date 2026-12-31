@@ -386,8 +386,17 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
               _flowMark,
               flowMonthMingIndex: _flowMonthMark?.mingIndex,
               flowDayMingIndex: _flowDayMark?.mingIndex,
-              maxWidthOverride: plateWidth,
+              widthOverride: plateWidth,
             );
+            final needsHorizontalScroll =
+                plateWidth > constraints.maxWidth + 0.5;
+            final scrollablePlate = needsHorizontalScroll
+                ? SingleChildScrollView(
+                    key: const ValueKey('ziwei-fullscreen-plate-hscroll'),
+                    scrollDirection: Axis.horizontal,
+                    child: plate,
+                  )
+                : plate;
             return SizedBox.expand(
               key: const ValueKey('ziwei-fullscreen-plate-viewport'),
               child: ColoredBox(
@@ -395,9 +404,9 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
                 child: needsScroll
                     ? SingleChildScrollView(
                         key: const ValueKey('ziwei-fullscreen-plate-scroll'),
-                        child: Center(child: plate),
+                        child: Center(child: scrollablePlate),
                       )
-                    : Center(child: plate),
+                    : Center(child: scrollablePlate),
               ),
             );
           }
@@ -488,7 +497,7 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
             const SizedBox(height: 8),
             _buildFlowMonthDayBar(cs, _chart!),
             const SizedBox(height: 8),
-            _buildPlate(cs, _chart!, _flowMark,
+            _buildInlinePlate(cs, _chart!, _flowMark,
                 flowMonthMingIndex: _flowMonthMark?.mingIndex,
                 flowDayMingIndex: _flowDayMark?.mingIndex),
             const SizedBox(height: 12),
@@ -1097,41 +1106,26 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
             const SizedBox(height: 4),
-            if (MediaQuery.textScalerOf(context).scale(1) >= 1.5)
-              Wrap(
-                spacing: 4,
-                runSpacing: 2,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const Text(
-                    '八字',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+            // 大字号的八字行需要换行；原先仅在 ≥150% 时改用 Wrap，
+            // 在 320dp / 130% 下仍会横向溢出。
+            Wrap(
+              spacing: 4,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text(
+                  '八字',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  chart.baziFull,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
                   ),
-                  Text(
-                    chart.baziFull,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              )
-            else
-              Row(
-                children: [
-                  const Text(
-                    '八字 ',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    chart.baziFull,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
+            ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -1392,13 +1386,57 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
     );
   }
 
+  Widget _buildInlinePlate(
+    ColorScheme cs,
+    ZiweiChart chart,
+    FlowYearMark? flow, {
+    int? flowMonthMingIndex,
+    int? flowDayMingIndex,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textScale = MediaQuery.textScalerOf(context).scale(1);
+        final availableWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        final minReadableWidth = _minReadablePlateWidth(textScale);
+        // 可用宽度不足 360dp（320dp 外屏约 288dp）时，宫格会被压到逐字换行
+        // 并纵向溢出；保持可读盘面宽度，允许盘面在卡片区域内横向滚动，
+        // 与整屏查看口径一致。402dp 及以上维持现行宽度（既有布局矩阵要求）。
+        if (availableWidth > 0 &&
+            availableWidth < 360 &&
+            availableWidth < minReadableWidth) {
+          return SingleChildScrollView(
+            key: const ValueKey('ziwei-inline-plate-hscroll'),
+            scrollDirection: Axis.horizontal,
+            child: _buildPlate(
+              cs,
+              chart,
+              flow,
+              flowMonthMingIndex: flowMonthMingIndex,
+              flowDayMingIndex: flowDayMingIndex,
+              widthOverride: minReadableWidth,
+            ),
+          );
+        }
+        return _buildPlate(
+          cs,
+          chart,
+          flow,
+          flowMonthMingIndex: flowMonthMingIndex,
+          flowDayMingIndex: flowDayMingIndex,
+        );
+      },
+    );
+  }
+
   Widget _buildPlate(
     ColorScheme cs,
     ZiweiChart chart,
     FlowYearMark? flow, {
     int? flowMonthMingIndex,
     int? flowDayMingIndex,
-    double? maxWidthOverride,
+    double? widthOverride,
   }) {
     // 4×4 盘面：外围 12 宫按地支固定盘位，中心 2×2 为命盘核心。
     // slot(0..15) → 地支索引(0子..11亥) 或 -1(核心)
@@ -1416,10 +1454,8 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
         final availableWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
-        final plateWidth = ziweiPlateWidthFor(
-          availableWidth,
-          maxWidth: maxWidthOverride ?? 640,
-        );
+        final plateWidth = widthOverride ??
+            ziweiPlateWidthFor(availableWidth, maxWidth: 640);
         return Center(
           child: SizedBox(
             key: const ValueKey('ziwei-chart-plate-width'),

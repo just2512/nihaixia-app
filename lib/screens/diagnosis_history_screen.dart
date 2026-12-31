@@ -25,6 +25,7 @@ class _DiagnosisHistoryScreenState extends State<DiagnosisHistoryScreen> {
 
   Future<void> _loadHistory() async {
     final records = await DatabaseHelper.instance.getDiagnosisHistory(limit: 100);
+    if (!mounted) return;
     setState(() {
       _records = records;
       _loading = false;

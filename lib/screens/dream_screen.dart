@@ -108,28 +108,49 @@ class _DreamScreenState extends State<DreamScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          _buildDisclaimer(cs),
-          _buildSearchBar(cs),
-          _buildCategoryChips(cs),
-          Expanded(
-            child: results.isEmpty
-                ? Center(
-                    child: Text(
-                      '未找到相关梦境',
-                      style:
-                          TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
-                    ),
-                  )
-                : ListView(
-                    key: const ValueKey('dream-results-list'),
-                    controller: _resultsScrollController,
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                    children: results.map(_buildDreamCard).toList(),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          // 竖屏大字号 / 键盘弹出时，顶部说明、搜索与分类条在自身区域内滚动
+          // （上限 45%），确保下方结果列表始终有可用高度。
+          final maxHeaderHeight = constraints.maxHeight > 0
+              ? constraints.maxHeight * 0.45
+              : 0.0;
+          return Column(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeaderHeight),
+                child: SingleChildScrollView(
+                  key: const ValueKey('dream-header-scroll'),
+                  primary: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _buildDisclaimer(cs),
+                      _buildSearchBar(cs),
+                      _buildCategoryChips(cs),
+                    ],
                   ),
-          ),
-        ],
+                ),
+              ),
+              Expanded(
+                child: results.isEmpty
+                    ? Center(
+                        child: Text(
+                          '未找到相关梦境',
+                          style: TextStyle(
+                              fontSize: 14, color: cs.onSurfaceVariant),
+                        ),
+                      )
+                    : ListView(
+                        key: const ValueKey('dream-results-list'),
+                        controller: _resultsScrollController,
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                        children: results.map(_buildDreamCard).toList(),
+                      ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

@@ -444,8 +444,10 @@ class _NaZiTab extends StatelessWidget {
                   children: [
                     Icon(Icons.location_on, color: colorScheme.onTertiaryContainer),
                     const SizedBox(width: 8),
-                    Text('本穴推荐（纳子法）',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer)),
+                    Expanded(
+                      child: Text('本穴推荐（纳子法）',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer)),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -879,7 +881,7 @@ class _InfoCard extends StatelessWidget {
               children: [
                 Icon(icon, size: 20, color: color.primary),
                 const SizedBox(width: 8),
-                Text(title, style: TextStyle(fontSize: 14, color: color.onSurfaceVariant)),
+                Expanded(child: Text(title, style: TextStyle(fontSize: 14, color: color.onSurfaceVariant))),
               ],
             ),
             const SizedBox(height: 8),
@@ -918,7 +920,7 @@ class _ResultCard extends StatelessWidget {
               children: [
                 Icon(icon, size: 20, color: color.primary),
                 const SizedBox(width: 8),
-                Text(title, style: TextStyle(fontSize: 14, color: color.onSurfaceVariant)),
+                Expanded(child: Text(title, style: TextStyle(fontSize: 14, color: color.onSurfaceVariant))),
               ],
             ),
             const SizedBox(height: 8),

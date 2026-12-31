@@ -575,11 +575,12 @@ class _DateHeader extends StatelessWidget {
               children: <Widget>[
                 Icon(Icons.event, size: 20, color: cs.primary),
                 const SizedBox(width: 8),
-                Text(
-                  '所选日期',
-                  style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
+                Expanded(
+                  child: Text(
+                    '所选日期',
+                    style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
+                  ),
                 ),
-                const Spacer(),
                 TextButton.icon(
                   onPressed: onResetToday,
                   icon: const Icon(Icons.today, size: 18),
@@ -640,9 +641,11 @@ class _YearSummaryCard extends StatelessWidget {
               children: <Widget>[
                 Icon(Icons.auto_awesome, size: 20, color: color.onPrimaryContainer),
                 const SizedBox(width: 8),
-                Text(
-                  '运气年 ${data.year}',
-                  style: TextStyle(fontSize: 14, color: color.onPrimaryContainer),
+                Expanded(
+                  child: Text(
+                    '运气年 ${data.year}',
+                    style: TextStyle(fontSize: 14, color: color.onPrimaryContainer),
+                  ),
                 ),
               ],
             ),
@@ -818,9 +821,11 @@ class _TagsCard extends StatelessWidget {
               children: <Widget>[
                 Icon(Icons.sell_outlined, size: 20, color: color.primary),
                 const SizedBox(width: 8),
-                Text(
-                  '运气格局',
-                  style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                Expanded(
+                  child: Text(
+                    '运气格局',
+                    style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                  ),
                 ),
               ],
             ),
@@ -974,9 +979,11 @@ class _StepsCard<T> extends StatelessWidget {
               children: <Widget>[
                 Icon(icon, size: 20, color: color.primary),
                 const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                  ),
                 ),
               ],
             ),
@@ -1090,9 +1097,11 @@ class _CurrentStepCard extends StatelessWidget {
               children: <Widget>[
                 Icon(Icons.place, size: 20, color: color.onSecondaryContainer),
                 const SizedBox(width: 8),
-                Text(
-                  '今日所处之气',
-                  style: TextStyle(fontSize: 14, color: color.onSecondaryContainer),
+                Expanded(
+                  child: Text(
+                    '今日所处之气',
+                    style: TextStyle(fontSize: 14, color: color.onSecondaryContainer),
+                  ),
                 ),
               ],
             ),
@@ -1150,9 +1159,11 @@ class _JiaLinCard extends StatelessWidget {
               children: <Widget>[
                 Icon(Icons.compare_arrows, size: 20, color: color.primary),
                 const SizedBox(width: 8),
-                Text(
-                  '客主加临（顺逆）',
-                  style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                Expanded(
+                  child: Text(
+                    '客主加临（顺逆）',
+                    style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                  ),
                 ),
               ],
             ),
@@ -1284,9 +1295,11 @@ class _InfoCard extends StatelessWidget {
               children: <Widget>[
                 Icon(icon, size: 20, color: color.primary),
                 const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                  ),
                 ),
               ],
             ),
