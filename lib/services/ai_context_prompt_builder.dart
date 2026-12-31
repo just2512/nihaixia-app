@@ -219,6 +219,43 @@ class AiContextPromptBuilder {
 
   /// Keeps authoritative formula data ahead of optional instructions. Native
   /// may trim retrieved context by prefix, so the source must arrive first.
+  /// Hard character budget for one contextual formula model context (including
+  /// related formulas and interpretation rules). Find N2 measurements showed
+  /// the fixed system/protocol/output reserve leaves ~900-1000 tokens for
+  /// evidence; the local tokenizer is ~1 token per Chinese character. The
+  /// adapter adds a ~210-character coverage checklist on top, so the prompt
+  /// builder itself is bounded here to keep the complete model context under
+  /// 1000 characters.
+  static const int formulaModelContextMaxCharacters = 750;
+  static const int formulaModelContextMaxCharactersWithClause = 775;
+  static const int _formulaRelatedIndicationMaxCharacters = 30;
+
+  static const String _formulaInterpretationRules =
+      '【解读要求】依据上述资料分析方剂定位、证候、逐味药物角色、配伍关系及剂量比例；'
+      '把经典原文、App 条目和归纳推论分开（配伍/君臣佐使/方义属AI归纳，不写成原文）。\n'
+      '原载剂量必须按条目原载数值与原始计量单位分别呈现，不同单位不混写、不合并。\n'
+      '相对用量结构只依据条目原文数值说明（如等量或相对倍量）；'
+      '原文未给出时标 UNKNOWN，不臆测，不得将原载计量单位直接换算为现代克数（如“两→克”）。\n'
+      '缺失标 MISSING，出处无法确认标 UNKNOWN；不补造、不作个体用药建议，避免复述字段与空泛套话。\n'
+      '相关方剂只引已列条目；未列鉴别/加减标UNKNOWN/MISSING。';
+
+  static String _clipForContext(
+    String value,
+    int max, {
+    bool keepTail = false,
+  }) {
+    final text = value.trim();
+    if (max <= 0) return '';
+    if (text.length <= max) return text;
+    if (!keepTail || max <= 4) {
+      return '${text.substring(0, max - 1).trimRight()}…';
+    }
+    final tailLength = max > 12 ? 6 : 2;
+    final headLength = max - tailLength - 1;
+    return '${text.substring(0, headLength).trimRight()}…'
+        '${text.substring(text.length - tailLength)}';
+  }
+
   static String _buildFormulaModelContext({
     required AiResolvedKnowledgeEntry entry,
   }) {
@@ -242,8 +279,8 @@ class AiContextPromptBuilder {
             ? (item['role'] as String).trim()
             : '';
         final details = <String>[
-          dosage.isEmpty ? '原载用量：MISSING' : '原载用量：$dosage',
-          if (role.isNotEmpty) '条目角色：$role',
+          if (dosage.isEmpty) 'MISSING' else dosage,
+          if (role.isNotEmpty) role,
         ];
         componentLines.add(
           details.isEmpty ? name : '$name（${details.join('；')}）',
@@ -252,22 +289,29 @@ class AiContextPromptBuilder {
     }
 
     final clauses = content['relatedClassicClauses'];
-    final classicLines = <String>[];
+    var classicSource = '';
+    var classicQuote = '';
     if (clauses is List) {
       for (final item in clauses.take(1)) {
         if (item is! Map) continue;
-        final book = item['book'] is String ? (item['book'] as String).trim() : '';
-        final title = item['title'] is String ? (item['title'] as String).trim() : '';
-        final quote = item['quote'] is String ? (item['quote'] as String).trim() : '';
+        final book = item['book'] is String
+            ? (item['book'] as String).trim()
+            : '';
+        final title = item['title'] is String
+            ? (item['title'] as String).trim()
+            : '';
+        final quote = item['quote'] is String
+            ? (item['quote'] as String).trim()
+            : '';
         if (quote.isEmpty) continue;
-        final source = [book, title].where((part) => part.isNotEmpty).join('·');
-        classicLines.add(
-          source.isEmpty ? '经典原文摘录：$quote' : '经典原文摘录（$source）：$quote',
-        );
+        classicSource = [book, title]
+            .where((part) => part.isNotEmpty)
+            .join('·');
+        classicQuote = quote;
+        break;
       }
     }
 
-    final alias = value('alias');
     final meridian = value('meridian');
     final category = value('category');
     final indication = value('indication');
@@ -275,8 +319,12 @@ class AiContextPromptBuilder {
     final dosage = value('dosage');
     final preparation = value('preparation');
     final explanation = value('explanation');
+    final dosageText = [dosage, preparation]
+        .where((part) => part.isNotEmpty)
+        .toSet()
+        .join('。');
 
-    final relatedLines = <String>[];
+    final relatedItems = <Map<String, String>>[];
     final related = content['relatedFormulas'];
     if (related is List) {
       for (final item in related) {
@@ -286,27 +334,9 @@ class AiContextPromptBuilder {
             : '';
         if (name.isEmpty) continue;
         final relation = item['relation'] == 'modification'
-            ? '加减方'
-            : '同类鉴别方';
-        final relatedCategory = item['category'] is String
-            ? (item['category'] as String).trim()
-            : '';
-        final relatedMeridian = item['meridian'] is String
-            ? (item['meridian'] as String).trim()
-            : '';
-        final relatedIndication = item['indication'] is String
-            ? (item['indication'] as String).trim()
-            : '';
-        final relatedContraindication = item['contraindication'] is String
-            ? (item['contraindication'] as String).trim()
-            : '';
-        final relatedExplanationRaw = item['explanation'] is String
-            ? (item['explanation'] as String).trim()
-            : '';
-        final relatedExplanation = relatedExplanationRaw.length > 120
-            ? '${relatedExplanationRaw.substring(0, 120)}…'
-            : relatedExplanationRaw;
-        final relatedComponents = <String>[];
+            ? '[加减]'
+            : '[鉴别]';
+        final componentNames = <String>[];
         final rawComponents = item['components'];
         if (rawComponents is List) {
           for (final component in rawComponents) {
@@ -314,64 +344,172 @@ class AiContextPromptBuilder {
             final componentName = component['name'] is String
                 ? (component['name'] as String).trim()
                 : '';
-            if (componentName.isEmpty) continue;
-            final componentDosage = component['dosage'] is String
-                ? (component['dosage'] as String).trim()
-                : '';
-            relatedComponents.add(
-              componentDosage.isEmpty
-                  ? componentName
-                  : '$componentName$componentDosage',
-            );
+            if (componentName.isNotEmpty) componentNames.add(componentName);
           }
         }
-        final relatedKeywords = item['keywords'] is List
-            ? (item['keywords'] as List)
-                  .whereType<String>()
-                  .map((keyword) => keyword.trim())
-                  .where((keyword) => keyword.isNotEmpty)
-                  .take(4)
-                  .join('、')
-            : '';
-        final details = <String>[
-          relation,
-          if (relatedCategory.isNotEmpty || relatedMeridian.isNotEmpty)
-            '分类/归经：${[relatedCategory, relatedMeridian].where((part) => part.isNotEmpty).join(' / ')}',
-          if (relatedComponents.isNotEmpty) '组成：${relatedComponents.join('、')}',
-          if (relatedIndication.isNotEmpty) '主治：$relatedIndication',
-          if (relatedContraindication.isNotEmpty) '禁忌：$relatedContraindication',
-          if (relatedExplanation.isNotEmpty) '讲稿整理观点：$relatedExplanation',
-          if (relatedKeywords.isNotEmpty) '辨证关键词：$relatedKeywords',
-        ];
-        relatedLines.add('- $name（${details.join('；')}）');
+        relatedItems.add(<String, String>{
+          'name': name,
+          'relation': relation,
+          'components': componentNames.join('、'),
+          'indication': item['indication'] is String
+              ? (item['indication'] as String).trim()
+              : '',
+        });
       }
     }
 
-    return <String>[
-      '【方剂资料｜App 本地条目】',
-      '方名：${entry.title}',
-      if (alias.isNotEmpty) '别名：$alias',
-      if (meridian.isNotEmpty || category.isNotEmpty)
-        '归经/分类：${[meridian, category].where((part) => part.isNotEmpty).join(' / ')}',
-      if (componentLines.isNotEmpty)
-        '组成与条目角色：${componentLines.join('；')}',
-      if (indication.isNotEmpty) '证候/主治：$indication',
-      if (contraindication.isNotEmpty) '禁忌/限制：$contraindication',
-      if (dosage.isNotEmpty) '煎服法原载：$dosage',
-      if (preparation.isNotEmpty && preparation != dosage)
-        '补充制备信息：$preparation',
-      if (explanation.isNotEmpty) 'App 条目解说：$explanation',
-      ...classicLines,
-      if (relatedLines.isNotEmpty)
-        '相关方剂（App 本地条目，供鉴别与加减依据参考）：\n${relatedLines.join('\n')}',
-      '【解读要求】',
-      '依据上述资料分析方剂定位、证候、逐味药物角色、配伍关系及剂量比例；把经典原文、App 条目和归纳推论分开。',
-      '配伍、君臣佐使与方义属于AI归纳，不得写成古籍原文；只依据条目角色、组成与讲稿观点归纳，不补造原典依据。',
-      '原载剂量必须按条目原载数值与原始计量单位分别呈现（如两、枚、个、升、合），不同单位不混写、不合并。',
-      '相对用量结构只依据条目原文数值说明（如等量或某药相对多少）；原文未给出时标 UNKNOWN，不臆测，不得将原载计量单位直接换算为现代克数（如“两→克”）。',
-      '相关方剂只能引用上方列出的条目内容（组成、主治、禁忌、讲稿整理观点）；写明其来自相关方剂条目，不得补造其他方剂或把某个加减方说成主治全部加减。',
-      '缺失标 MISSING，出处无法确认标 UNKNOWN；不得补造，不得把条目记载当作个体用药建议。避免复述字段和空泛套话。',
-    ].join('\n');
+    String buildData({
+      required int explanationCap,
+      required int indicationCap,
+      required int contraindicationCap,
+      required int preparationCap,
+      required int quoteCap,
+    }) {
+      final nameSuffix = [meridian, category]
+          .where((part) => part.isNotEmpty)
+          .join('/');
+      final lines = <String>[
+        '【方剂资料｜App 本地条目】',
+        '方名：${entry.title}${nameSuffix.isEmpty ? '' : '（$nameSuffix）'}',
+        if (componentLines.isNotEmpty)
+          '组成与条目角色：${componentLines.join('、')}',
+        if (indication.isNotEmpty)
+          '证候/主治：${_clipForContext(indication, indicationCap)}',
+        if (contraindication.isNotEmpty)
+          '禁忌/限制：${_clipForContext(contraindication, contraindicationCap)}',
+        if (dosageText.isNotEmpty)
+          '煎服法原载：${_clipForContext(dosageText, preparationCap)}',
+        if (explanation.isNotEmpty && explanationCap > 0)
+          'App 条目解说：${_clipForContext(explanation, explanationCap)}',
+      ];
+      if (classicQuote.isNotEmpty) {
+        final clippedQuote = _clipForContext(
+          classicQuote,
+          quoteCap,
+          keepTail: true,
+        );
+        lines.add(
+          classicSource.isEmpty
+              ? '经典原文摘录：$clippedQuote'
+              : '经典原文摘录（$classicSource）：$clippedQuote',
+        );
+      }
+      return lines.join('\n');
+    }
+
+    String buildRelatedBlock({
+      required int indicationClip,
+      required int maxLines,
+    }) {
+      if (relatedItems.isEmpty || maxLines <= 0) return '';
+      final lines = <String>[];
+      for (final item in relatedItems.take(maxLines)) {
+        final componentsText = item['components'] ?? '';
+        final indicationText = indicationClip > 0
+            ? _clipForContext(item['indication'] ?? '', indicationClip)
+            : '';
+        final details = [
+          componentsText,
+          if (indicationText.isNotEmpty) indicationText,
+        ].where((part) => part.isNotEmpty).join('；');
+        lines.add('- ${item['name']}${item['relation']}：$details');
+      }
+      return '相关方剂（App条目）：\n${lines.join('\n')}';
+    }
+
+    final maxCharacters = classicQuote.isNotEmpty
+        ? formulaModelContextMaxCharactersWithClause
+        : formulaModelContextMaxCharacters;
+    const attempts = <List<int>>[
+      [90, 90, 60, 90, 90],
+      [60, 90, 60, 90, 90],
+      [40, 90, 60, 90, 80],
+      [24, 70, 48, 70, 60],
+      [0, 60, 40, 60, 50],
+      [0, 40, 24, 40, 40],
+      [0, 30, 18, 30, 30],
+    ];
+    const relatedConfigs = <List<int>>[
+      [_formulaRelatedIndicationMaxCharacters, 2],
+      [24, 2],
+      [18, 2],
+      [12, 2],
+      [24, 1],
+      [18, 1],
+      [0, 1],
+    ];
+    final rulesLength = _formulaInterpretationRules.length;
+    var dataText = '';
+    var usedAttempt = attempts.last;
+    for (final attempt in attempts) {
+      final candidate = buildData(
+        explanationCap: attempt[0],
+        indicationCap: attempt[1],
+        contraindicationCap: attempt[2],
+        preparationCap: attempt[3],
+        quoteCap: attempt[4],
+      );
+      dataText = candidate;
+      usedAttempt = attempt;
+      final baseLength = candidate.length + 1 + rulesLength;
+      if (baseLength <= maxCharacters) break;
+    }
+
+    String pickRelated(int remaining) {
+      if (remaining <= 0 || relatedItems.isEmpty) return '';
+      for (final config in relatedConfigs) {
+        final candidate = buildRelatedBlock(
+          indicationClip: config[0],
+          maxLines: config[1],
+        );
+        if (candidate.isEmpty) continue;
+        if (candidate.length <= remaining) return candidate;
+      }
+      return '';
+    }
+
+    int relatedLineCount(String block) =>
+        block.isEmpty ? 0 : block.split('\n').length - 1;
+
+    var relatedBlock = pickRelated(
+      maxCharacters - (dataText.length + 1 + rulesLength) - 1,
+    );
+    // The essential formula fields are already fixed; if a long lecture
+    // explanation prevented two related formulas from fitting, trim only the
+    // optional explanation until the supplied related set fits the budget.
+    if (relatedItems.length >= 2 &&
+        relatedLineCount(relatedBlock) < relatedItems.length) {
+      for (final explanationCap in const [60, 40, 24, 0]) {
+        if (explanationCap >= usedAttempt[0]) continue;
+        final candidate = buildData(
+          explanationCap: explanationCap,
+          indicationCap: usedAttempt[1],
+          contraindicationCap: usedAttempt[2],
+          preparationCap: usedAttempt[3],
+          quoteCap: usedAttempt[4],
+        );
+        final candidateBase = candidate.length + 1 + rulesLength;
+        if (candidateBase > maxCharacters - 1) continue;
+        final candidateBlock = pickRelated(maxCharacters - candidateBase - 1);
+        if (relatedLineCount(candidateBlock) >
+            relatedLineCount(relatedBlock)) {
+          dataText = candidate;
+          relatedBlock = candidateBlock;
+          usedAttempt = [
+            explanationCap,
+            usedAttempt[1],
+            usedAttempt[2],
+            usedAttempt[3],
+            usedAttempt[4],
+          ];
+          if (relatedLineCount(relatedBlock) >= relatedItems.length) break;
+        }
+      }
+    }
+    if (relatedBlock.isNotEmpty) {
+      return '$dataText\n$relatedBlock\n$_formulaInterpretationRules';
+    }
+    return '$dataText\n$_formulaInterpretationRules';
   }
 
   static String buildMeridianKnowledgeEntry({

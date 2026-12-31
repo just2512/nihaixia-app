@@ -171,9 +171,11 @@ class ReasoningKnowledgeAnswerAdapter {
             normalizedContext,
             reference.moduleId,
           )
-        : _enrichFormulaInterpretationContext(
-            normalizedContext,
-            formulaInterpretation,
+        : _fitFormulaInterpretationContext(
+            _enrichFormulaInterpretationContext(
+              normalizedContext,
+              formulaInterpretation,
+            ),
           );
     return AssistantKnowledgeContextResult(
       text: contextualModelContext,
@@ -200,7 +202,7 @@ class ReasoningKnowledgeAnswerAdapter {
 
   /// Promotional wording that separates lecture-derived entry commentary from
   /// the classic original clause in the model-visible contextual surface.
-  static const String _lectureCommentaryLabel = '讲稿整理观点（App 条目解说，非古籍原文）：';
+  static const String _lectureCommentaryLabel = '讲稿整理观点（非古籍原文）：';
 
   /// Two-segment plan appended to the contextual formula context so the local
   /// model can produce an answer that satisfies the quality gate instead of
@@ -218,17 +220,12 @@ class ReasoningKnowledgeAnswerAdapter {
   /// to end on a complete sentence; optional lecture wording may be dropped
   /// before any required item or sentence is clipped.
   static const String _formulaCoverageChecklist =
-      '【本轮必达要点】两段各不超过200字（尽量写满；每段必须在句末收尾，不得写到一半被截断）：\n'
-      '第1段：方名、方剂定位、证候依据与治法；古籍原文（照录并标“古籍原文”）；'
-      '煎服法（照录原载）；禁忌与适用边界。\n'
-      '第2段：每味药“药名+原载剂量+角色”；剂量比例意义；'
-      '配伍逻辑、君臣佐使与方义（写出两味以上药物关系，属AI归纳）；'
-      '若已提供【相关方剂】，可用一句写与其中一首的鉴别或加减依据（注明“相关方剂”或“讲稿观点”）；'
-      '未提供或未载的鉴别、加减、现代剂量标UNKNOWN/MISSING。\n'
-      '讲稿观点属可选补充，只能在上述必需项写完后、该段不超过200字且句末完整时追加；'
-      '接近上限时优先省略可选讲稿观点或压缩修饰语，不得让必需句被截断。\n'
-      '用证据实词改写为连贯解读，不照抄页面；讲稿/条目解说标“讲稿观点”，'
-      '现代解释标“现代解释”；不得把讲稿写成原文，不得补造剂量/出处。';
+      '【本轮必达要点】两段各不超过200字且句末收尾，不得写到一半被截断：\n'
+      '第1段：方名/定位/证候/古籍原文（标古籍原文）/煎服法/禁忌。\n'
+      '第2段：每味药药名+原载剂量+角色；剂量比例意义；配伍逻辑与方义（属AI归纳）；'
+      '有相关方剂可加一句鉴别/加减；未载加减/现代剂量标UNKNOWN/MISSING。\n'
+      '讲稿/条目解说标讲稿观点，现代解释标现代解释；讲稿观点属可选补充，'
+      '接近上限优先省略可选讲稿观点；不得写成古籍原文或补造。';
 
   /// Shown when the resolver could not attach a classic clause; the model must
   /// not invent a source or quotation for the missing clause.
@@ -311,7 +308,7 @@ class ReasoningKnowledgeAnswerAdapter {
       text = text.replaceFirst('App 条目解说：', _lectureCommentaryLabel);
     }
     if (evidence.classicQuotes.isNotEmpty) {
-      text = text.replaceFirst('经典原文摘录', '古籍原文摘录（经典原文）');
+      text = text.replaceFirst('经典原文摘录', '古籍原文（经典原文）');
     }
     if (text.contains(_formulaCoverageChecklist)) return text;
     final missingClassic = evidence.classicQuotes.isEmpty
@@ -367,6 +364,68 @@ class ReasoningKnowledgeAnswerAdapter {
             'source 标注资料来源（倪海厦经验或系统配方）；'
             '整理说明须与记录原文分开标注，不得补造未载穴位、机制或疗效。',
   };
+
+  /// Hard device budget for a complete contextual formula model context. The
+  /// local tokenizer is ~1 token per Chinese character and Find N2 proved that
+  /// the fixed system/protocol/output reserve leaves roughly 900-1000 tokens
+  /// for required evidence. The prompt builder already trims data to its own
+  /// budget; this final guard covers post-processing growth such as processing
+  /// note annotations and the coverage checklist. Related formulas are the
+  /// last-priority material and are dropped from the end first, then optional
+  /// lecture commentary is shortened, never the authoritative formula fields.
+  static const int maxFormulaInterpretationContextCharacters = 1000;
+
+  static String _fitFormulaInterpretationContext(String text) {
+    const maxChars = maxFormulaInterpretationContextCharacters;
+    if (text.length <= maxChars) return text;
+    var result = text;
+    const relatedMarker = '\n相关方剂（App条目）：\n';
+    final relatedStart = result.indexOf(relatedMarker);
+    if (relatedStart >= 0) {
+      final tailStart = result.indexOf('\n【解读要求】', relatedStart);
+      if (tailStart > relatedStart) {
+        final head = result.substring(0, relatedStart);
+        final tail = result.substring(tailStart);
+        final block = result.substring(
+          relatedStart + relatedMarker.length,
+          tailStart,
+        );
+        final lines = block
+            .split('\n')
+            .map((line) => line.trim())
+            .where((line) => line.isNotEmpty)
+            .toList(growable: false);
+        for (var keep = lines.length - 1; keep >= 1; keep--) {
+          final candidate =
+              '$head$relatedMarker${lines.take(keep).join('\n')}$tail';
+          if (candidate.length <= maxChars) return candidate;
+        }
+        result = '$head$tail';
+        if (result.length <= maxChars) return result;
+      }
+    }
+    final commentPrefix = '\n$_lectureCommentaryLabel';
+    final commentStart = result.indexOf(commentPrefix);
+    if (commentStart >= 0) {
+      final contentStart = commentStart + commentPrefix.length;
+      final lineEnd = result.indexOf('\n', contentStart);
+      if (lineEnd > contentStart) {
+        final overflow = result.length - maxChars;
+        final content = result.substring(contentStart, lineEnd);
+        final keep = content.length - overflow - 1;
+        if (keep > 0) {
+          final shortened = '${content.substring(0, keep)}…';
+          result =
+              result.substring(0, contentStart) +
+              shortened +
+              result.substring(lineEnd);
+          if (result.length <= maxChars) return result;
+        }
+        result = result.substring(0, commentStart) + result.substring(lineEnd);
+      }
+    }
+    return result;
+  }
 
   static String _appendContextualFieldAttribution(
     String modelContextText,
@@ -481,7 +540,8 @@ class ReasoningKnowledgeAnswerAdapter {
       final dosage = raw.trim();
       final annotated = 'UNKNOWN（原载炮制说明：$dosage）';
       text = text
-          .replaceAll('原载用量：$dosage', '原载用量：$annotated')
+          .replaceAll('（$dosage）', '（$annotated）')
+          .replaceAll('（$dosage；', '（$annotated；')
           .replaceAll(
             '"dosage":${jsonEncode(raw)}',
             '"dosage":${jsonEncode(annotated)}',
@@ -1105,23 +1165,18 @@ class ReasoningKnowledgeAnswerAdapter {
     final related = FormulaRelatedContextService.relatedForName(
       evidence.formulaName,
     );
+    // The rendered related-formula context only carries the name, component
+    // names and indication; keep the grounding allowlist aligned with what the
+    // model actually sees (related explanations still participate in the
+    // lecture-attribution check below).
     final relatedStructuredRaw = related
         .map(
           (reference) => [
             reference.formula.name,
-            reference.formula.category,
-            reference.formula.meridian,
+            ...reference.formula.components.map((component) => component.name),
             reference.formula.indication,
-            reference.formula.contraindication,
-            ...reference.formula.keywords,
-            ...reference.formula.components.map(
-              (component) => '${component.name}${component.dosage}',
-            ),
           ].join('。'),
         )
-        .join('。');
-    final relatedLectureRaw = related
-        .map((reference) => reference.formula.explanation)
         .join('。');
 
     final nonQuotePrimaryRaw = <String>[
@@ -1148,7 +1203,6 @@ class ReasoningKnowledgeAnswerAdapter {
         evidence.contraindication,
         evidence.preparation,
         evidence.explanation,
-        if (relatedLectureRaw.isNotEmpty) relatedLectureRaw,
       ].join('。'),
     );
 
