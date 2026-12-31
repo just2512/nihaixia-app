@@ -974,6 +974,59 @@ void main() {
       );
     });
 
+    test('梅花易数与小六壬同样解析后天日期，梅花不静默回退到今天', () {
+      final expectedDate = () {
+        final now = DateTime.now();
+        final date = DateTime(now.year, now.month, now.day + 2);
+        return '${date.year.toString().padLeft(4, '0')}-'
+            '${date.month.toString().padLeft(2, '0')}-'
+            '${date.day.toString().padLeft(2, '0')}';
+      }();
+
+      final meihua = AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.meihua,
+        '梅花易数时间起卦，后天',
+      );
+      expect(meihua['method'], 'time');
+      expect(meihua['date'], expectedDate);
+
+      final xiaoliuren = AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.xiaoliuren,
+        '小六壬起课，后天，午时，通行掌诀',
+      );
+      expect(xiaoliuren.values, {
+        'date': expectedDate,
+        'hour': '午时',
+        'rule': 'common',
+      });
+      expect(
+        xiaoliuren.validateAgainst(AssistantToolRouter.xiaoliuren),
+        isEmpty,
+      );
+    });
+
+    test('子午流注的全部十二时辰名都进入时刻追问，不静默按当前时刻计算', () {
+      for (final branch in const [
+        '子', '丑', '寅', '卯', '辰', '巳',
+        '午', '未', '申', '酉', '戌', '亥',
+      ]) {
+        final parsed = AssistantConversationOrchestrator.argumentsFor(
+          AssistantToolRouter.ziwu,
+          '${branch}时开穴',
+        );
+        expect(parsed['time'], 'UNPARSED_TIME', reason: branch);
+        expect(parsed['date'], isNull, reason: branch);
+      }
+      // No shichen/time word: "现在" still defers to the App execution clock.
+      expect(
+        AssistantConversationOrchestrator.argumentsFor(
+          AssistantToolRouter.ziwu,
+          '子午流注开穴',
+        ).values,
+        isEmpty,
+      );
+    });
+
     test('日期参数保留原始输入，由执行边界拒绝无效日历日期', () {
       final decision = AssistantConversationOrchestrator.resolve(
         query: '帮我推算五运六气 2026-02-30',

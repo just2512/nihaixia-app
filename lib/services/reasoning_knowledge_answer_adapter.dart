@@ -351,14 +351,17 @@ class ReasoningKnowledgeAnswerAdapter {
             'view 为整理观点（须注明“整理观点”，不得改写成病例原始事实，'
             '也不得把个案泛化为普遍疗效）；missingFields 列出原记录缺失字段，不得补造。',
     'acupoint':
-        '【字段归属】record 内“针刺”“灸法”“禁忌”和“倪海厦临床心悟”均为 App 本地资料字段；'
+        '【字段归属】entry 内 needling（针刺）、moxibustion（灸法）、'
+            'contraindication（禁忌）和 clinicalNotes（倪海厦临床心悟）均为 App 本地资料字段；'
             '须区分字段原文与整理内容，临床心悟属整理观点（标注“整理观点”），'
             '不代表经过独立临床证据验证。',
     'acupuncture':
-        '【字段归属】条目内穴位与操作字段为 App 本地资料记录；'
+        '【字段归属】entry 内 acupoints（穴位与方法）、notes、medicalCase 为 App 本地资料记录，'
+            'source 标注资料来源（倪海厦经验或系统配方）；'
             '整理说明须与记录原文分开标注，不得补造未载穴位、机制或疗效。',
     'acupuncture-prescriptions':
-        '【字段归属】条目内穴位与操作字段为 App 本地资料记录；'
+        '【字段归属】entry 内 acupoints（穴位与方法）、notes、medicalCase 为 App 本地资料记录，'
+            'source 标注资料来源（倪海厦经验或系统配方）；'
             '整理说明须与记录原文分开标注，不得补造未载穴位、机制或疗效。',
   };
 

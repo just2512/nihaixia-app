@@ -4,6 +4,8 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/formula_repository.dart';
 import 'package:nihaisha_app/data/herb_repository.dart';
+import 'package:nihaisha_app/data/acupoint_repository.dart';
+import 'package:nihaisha_app/data/acupuncture_repository.dart';
 import 'package:nihaisha_app/data/neijing_entries.dart';
 import 'package:nihaisha_app/models/reasoning_request.dart';
 import 'package:nihaisha_app/models/session_state_snapshot.dart';
@@ -1083,6 +1085,59 @@ void main() {
           expect(neijingContext.modelContextText, contains('original'));
           expect(neijingContext.modelContextText, contains('nishi'));
           expect(neijingContext.modelContextText, contains('讲稿观点'));
+
+          // Acupoint and acupuncture entries nest their data under `entry`;
+          // the attribution must name the real JSON keys so the model can map
+          // lecture-derived fields (clinicalNotes/source) correctly.
+          await AcupointRepository.load();
+          final acupoint = AcupointRepository.getAll().first;
+          final acupointRef = AiContextResolver.buildAcupointContextRef(
+            acupoint: acupoint,
+          );
+          final acupointResolution = AiContextResolver.resolveAcupoint(
+            ref: acupointRef,
+          );
+          expect(acupointResolution.isResolved, isTrue);
+          final acupointContext =
+              ReasoningKnowledgeAnswerAdapter.createContextualEntryContext(
+                entry: acupointResolution.value!,
+                evidenceId: 'context-entry-acupoint',
+              );
+          expect(acupointContext.formulaInterpretation, isNull);
+          expect(acupointContext.modelContextText, contains('【字段归属】'));
+          expect(acupointContext.modelContextText, contains('entry 内'));
+          expect(acupointContext.modelContextText, contains('needling'));
+          expect(acupointContext.modelContextText, contains('clinicalNotes'));
+          expect(
+            acupointContext.modelContextText,
+            isNot(contains(acupointRef.sourceId)),
+          );
+
+          await AcupunctureRepository.load();
+          final acupunctureCategory = AcupunctureRepository.getAll().singleWhere(
+            (item) => item.id == '01',
+          );
+          final acupunctureEntry = acupunctureCategory.entries.singleWhere(
+            (item) => item.id == 1,
+          );
+          final acupunctureRef =
+              AiContextResolver.buildAcupunctureEntryContextRef(
+                categoryId: acupunctureCategory.id,
+                entry: acupunctureEntry,
+              );
+          final acupunctureResolution =
+              AiContextResolver.resolveAcupunctureEntry(ref: acupunctureRef);
+          expect(acupunctureResolution.isResolved, isTrue);
+          final acupunctureContext =
+              ReasoningKnowledgeAnswerAdapter.createContextualEntryContext(
+                entry: acupunctureResolution.value!,
+                evidenceId: 'context-entry-acupuncture',
+              );
+          expect(acupunctureContext.formulaInterpretation, isNull);
+          expect(acupunctureContext.modelContextText, contains('【字段归属】'));
+          expect(acupunctureContext.modelContextText, contains('entry 内'));
+          expect(acupunctureContext.modelContextText, contains('acupoints'));
+          expect(acupunctureContext.modelContextText, contains('source'));
         },
       );
 
