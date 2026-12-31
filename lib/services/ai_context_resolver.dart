@@ -3421,6 +3421,9 @@ class AiContextResolver {
       );
     }
 
+    final relatedFormulas = FormulaRelatedContextService.relatedFor(formula)
+        .map((reference) => reference.toContentJson())
+        .toList(growable: false);
     final content = <String, Object?>{
       'id': formula.id,
       'name': formula.name,
@@ -3440,6 +3443,7 @@ class AiContextResolver {
       'preparation': formula.preparation,
       'explanation': formula.explanation,
       'keywords': formula.keywords,
+      if (relatedFormulas.isNotEmpty) 'relatedFormulas': relatedFormulas,
       if (relatedClassicClauses.isNotEmpty)
         'relatedClassicClauses': relatedClassicClauses,
     };

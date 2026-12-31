@@ -111,7 +111,7 @@ class AiContextPromptBuilder {
   }) {
     return switch (entry.ref.moduleId) {
       'formula' =>
-        '请基于当前方剂条目深入解读：说明方剂定位与证候依据、整体组方结构、逐味药物在方中的具体角色、药物间配伍逻辑与关系、真实剂量及比例意义、条文/证候对应、适用边界与核心配伍总结；不要只复述页面字段或泛泛而谈。',
+        '请基于当前方剂条目深入解读：方剂定位与证候依据、整体组方结构、逐味药物角色、配伍逻辑、真实剂量及比例意义、条文/证候对应、适用边界与核心配伍；如有相关方剂，补充鉴别与加减依据；勿复述字段或空泛。',
       'herb' =>
         '请深入解读当前本草条目，重点分析其特性、功用与条目内各项信息之间的联系；不要逐项复述页面已经展示的字段。',
       'acupoint' =>
@@ -276,6 +276,77 @@ class AiContextPromptBuilder {
     final preparation = value('preparation');
     final explanation = value('explanation');
 
+    final relatedLines = <String>[];
+    final related = content['relatedFormulas'];
+    if (related is List) {
+      for (final item in related) {
+        if (item is! Map) continue;
+        final name = item['name'] is String
+            ? (item['name'] as String).trim()
+            : '';
+        if (name.isEmpty) continue;
+        final relation = item['relation'] == 'modification'
+            ? '加减方'
+            : '同类鉴别方';
+        final relatedCategory = item['category'] is String
+            ? (item['category'] as String).trim()
+            : '';
+        final relatedMeridian = item['meridian'] is String
+            ? (item['meridian'] as String).trim()
+            : '';
+        final relatedIndication = item['indication'] is String
+            ? (item['indication'] as String).trim()
+            : '';
+        final relatedContraindication = item['contraindication'] is String
+            ? (item['contraindication'] as String).trim()
+            : '';
+        final relatedExplanationRaw = item['explanation'] is String
+            ? (item['explanation'] as String).trim()
+            : '';
+        final relatedExplanation = relatedExplanationRaw.length > 120
+            ? '${relatedExplanationRaw.substring(0, 120)}…'
+            : relatedExplanationRaw;
+        final relatedComponents = <String>[];
+        final rawComponents = item['components'];
+        if (rawComponents is List) {
+          for (final component in rawComponents) {
+            if (component is! Map) continue;
+            final componentName = component['name'] is String
+                ? (component['name'] as String).trim()
+                : '';
+            if (componentName.isEmpty) continue;
+            final componentDosage = component['dosage'] is String
+                ? (component['dosage'] as String).trim()
+                : '';
+            relatedComponents.add(
+              componentDosage.isEmpty
+                  ? componentName
+                  : '$componentName$componentDosage',
+            );
+          }
+        }
+        final relatedKeywords = item['keywords'] is List
+            ? (item['keywords'] as List)
+                  .whereType<String>()
+                  .map((keyword) => keyword.trim())
+                  .where((keyword) => keyword.isNotEmpty)
+                  .take(4)
+                  .join('、')
+            : '';
+        final details = <String>[
+          relation,
+          if (relatedCategory.isNotEmpty || relatedMeridian.isNotEmpty)
+            '分类/归经：${[relatedCategory, relatedMeridian].where((part) => part.isNotEmpty).join(' / ')}',
+          if (relatedComponents.isNotEmpty) '组成：${relatedComponents.join('、')}',
+          if (relatedIndication.isNotEmpty) '主治：$relatedIndication',
+          if (relatedContraindication.isNotEmpty) '禁忌：$relatedContraindication',
+          if (relatedExplanation.isNotEmpty) '讲稿整理观点：$relatedExplanation',
+          if (relatedKeywords.isNotEmpty) '辨证关键词：$relatedKeywords',
+        ];
+        relatedLines.add('- $name（${details.join('；')}）');
+      }
+    }
+
     return <String>[
       '【方剂资料｜App 本地条目】',
       '方名：${entry.title}',
@@ -291,10 +362,14 @@ class AiContextPromptBuilder {
         '补充制备信息：$preparation',
       if (explanation.isNotEmpty) 'App 条目解说：$explanation',
       ...classicLines,
+      if (relatedLines.isNotEmpty)
+        '相关方剂（App 本地条目，供鉴别与加减依据参考）：\n${relatedLines.join('\n')}',
       '【解读要求】',
       '依据上述资料分析方剂定位、证候、逐味药物角色、配伍关系及剂量比例；把经典原文、App 条目和归纳推论分开。',
+      '配伍、君臣佐使与方义属于AI归纳，不得写成古籍原文；只依据条目角色、组成与讲稿观点归纳，不补造原典依据。',
       '原载剂量必须按条目原载数值与原始计量单位分别呈现（如两、枚、个、升、合），不同单位不混写、不合并。',
       '相对用量结构只依据条目原文数值说明（如等量或某药相对多少）；原文未给出时标 UNKNOWN，不臆测，不得将原载计量单位直接换算为现代克数（如“两→克”）。',
+      '相关方剂只能引用上方列出的条目内容（组成、主治、禁忌、讲稿整理观点）；写明其来自相关方剂条目，不得补造其他方剂或把某个加减方说成主治全部加减。',
       '缺失标 MISSING，出处无法确认标 UNKNOWN；不得补造，不得把条目记载当作个体用药建议。避免复述字段和空泛套话。',
     ].join('\n');
   }

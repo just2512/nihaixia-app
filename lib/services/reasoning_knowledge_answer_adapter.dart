@@ -9,6 +9,7 @@ import '../models/session_state_snapshot.dart';
 import 'ai_context_prompt_builder.dart';
 import 'ai_context_resolver.dart';
 import 'assistant_knowledge_context.dart';
+import 'formula_classic_mentions.dart';
 import 'reasoning_response_codec.dart';
 
 /// Validates one knowledge-only Core-3 turn and resolves citations back to
@@ -221,7 +222,9 @@ class ReasoningKnowledgeAnswerAdapter {
       '第1段：方名、方剂定位、证候依据与治法；古籍原文（照录并标“古籍原文”）；'
       '煎服法（照录原载）；禁忌与适用边界。\n'
       '第2段：每味药“药名+原载剂量+角色”；剂量比例意义；'
-      '配伍逻辑与方义（写出两味以上药物关系，属AI归纳）；未载项（加减、现代剂量）标UNKNOWN/MISSING。\n'
+      '配伍逻辑、君臣佐使与方义（写出两味以上药物关系，属AI归纳）；'
+      '若已提供【相关方剂】，可用一句写与其中一首的鉴别或加减依据（注明“相关方剂”或“讲稿观点”）；'
+      '未提供或未载的鉴别、加减、现代剂量标UNKNOWN/MISSING。\n'
       '讲稿观点属可选补充，只能在上述必需项写完后、该段不超过200字且句末完整时追加；'
       '接近上限时优先省略可选讲稿观点或压缩修饰语，不得让必需句被截断。\n'
       '用证据实词改写为连贯解读，不照抄页面；讲稿/条目解说标“讲稿观点”，'
@@ -813,6 +816,7 @@ class ReasoningKnowledgeAnswerAdapter {
     '讲义',
     '整理观点',
     '讲稿观点',
+    '相关方剂',
   };
 
   /// Modern/physiological explanation derived from the entry commentary may
@@ -993,6 +997,43 @@ class ReasoningKnowledgeAnswerAdapter {
     '未提供',
   };
 
+  /// Narrow follow-up questions that explicitly ask for a differential (鉴别)
+  /// or modification (加减) answer. When the App supplied related formulas for
+  /// the current entry, the answer must actually use at least one of them (or
+  /// acknowledge the gap) instead of answering with generic wording.
+  static const List<String> _differentialQuestionMarkers = [
+    '鉴别',
+    '区别',
+    '异同',
+    '不同',
+    '对比',
+    '比较',
+    '区分',
+    '相比',
+  ];
+
+  /// Comparison wording that is explicit even without another formula name;
+  /// "区别/不同" alone may describe syndrome-level questions that do not ask
+  /// for a formula differential.
+  static const List<String> _explicitDifferentialQuestionMarkers = [
+    '鉴别',
+    '异同',
+    '对比',
+    '比较',
+    '区分',
+    '相比',
+  ];
+
+  static const List<String> _modificationQuestionMarkers = [
+    '加减',
+    '化裁',
+    '变方',
+    '衍生',
+    '类方',
+    '加味',
+    '减味',
+  ];
+
   static final RegExp _quantityTokenPattern = RegExp(
     r'[0-9０-９一二三四五六七八九十百千半]+(?:两|枚|个|升|合|钱|铢|斤|克|片|只|具|株|斗)',
   );
@@ -1061,6 +1102,27 @@ class ReasoningKnowledgeAnswerAdapter {
     }
     final answerText = segmentTexts.join('\n');
     final answerClean = _stripForFormulaMatch(answerText);
+    final related = FormulaRelatedContextService.relatedForName(
+      evidence.formulaName,
+    );
+    final relatedStructuredRaw = related
+        .map(
+          (reference) => [
+            reference.formula.name,
+            reference.formula.category,
+            reference.formula.meridian,
+            reference.formula.indication,
+            reference.formula.contraindication,
+            ...reference.formula.keywords,
+            ...reference.formula.components.map(
+              (component) => '${component.name}${component.dosage}',
+            ),
+          ].join('。'),
+        )
+        .join('。');
+    final relatedLectureRaw = related
+        .map((reference) => reference.formula.explanation)
+        .join('。');
 
     final nonQuotePrimaryRaw = <String>[
       evidence.formulaName,
@@ -1072,6 +1134,7 @@ class ReasoningKnowledgeAnswerAdapter {
       ...evidence.components.map(
         (component) => '${component.name}${component.dosage}',
       ),
+      if (relatedStructuredRaw.isNotEmpty) relatedStructuredRaw,
     ].join('。');
     final primaryRaw = <String>[
       nonQuotePrimaryRaw,
@@ -1085,11 +1148,13 @@ class ReasoningKnowledgeAnswerAdapter {
         evidence.contraindication,
         evidence.preparation,
         evidence.explanation,
+        if (relatedLectureRaw.isNotEmpty) relatedLectureRaw,
       ].join('。'),
     );
 
     final attributionFailure = _formulaAttributionFailure(
       evidence: evidence,
+      related: related,
       segmentTexts: segmentTexts,
       primaryClean: primaryClean,
       answerClean: answerClean,
@@ -1109,6 +1174,15 @@ class ReasoningKnowledgeAnswerAdapter {
       evidenceClean: evidenceClean,
     );
     if (otherFormulaFailure != null) return otherFormulaFailure;
+
+    final relatedFollowUpFailure = _formulaRelatedFollowUpFailure(
+      evidence: evidence,
+      related: related,
+      answerText: answerText,
+      answerClean: answerClean,
+      userText: userText,
+    );
+    if (relatedFollowUpFailure != null) return relatedFollowUpFailure;
 
     if (!_requiresWholeFormulaInterpretation(userText)) {
       return null;
@@ -1132,6 +1206,7 @@ class ReasoningKnowledgeAnswerAdapter {
 
   static String? _formulaAttributionFailure({
     required FormulaInterpretationEvidence evidence,
+    required List<FormulaRelatedReference> related,
     required List<String> segmentTexts,
     required String primaryClean,
     required String answerClean,
@@ -1139,7 +1214,13 @@ class ReasoningKnowledgeAnswerAdapter {
     // Lecture-only wording reused by the answer needs an explicit source
     // attribution somewhere in the answer; modern mechanism terms need a
     // same-segment attribution and must not be attributed to a classic text.
-    final explanationClean = _stripForFormulaMatch(evidence.explanation);
+    // Related formulas' explanations are lecture-derived as well.
+    final explanationClean = _stripForFormulaMatch(
+      [
+        evidence.explanation,
+        ...related.map((reference) => reference.formula.explanation),
+      ].join('。'),
+    );
     final lectureOnlyTrigrams = _formulaTrigrams(explanationClean)
         .where((trigram) => !primaryClean.contains(trigram))
         .toSet();
@@ -1247,6 +1328,76 @@ class ReasoningKnowledgeAnswerAdapter {
       return _unsupportedClaimCode;
     }
     return null;
+  }
+
+  static bool _hasUncertaintyMarker(String text) {
+    final upper = text.toUpperCase();
+    return _uncertaintyMarkers.any(upper.contains);
+  }
+
+  static String? _formulaRelatedFollowUpFailure({
+    required FormulaInterpretationEvidence evidence,
+    required List<FormulaRelatedReference> related,
+    required String answerText,
+    required String answerClean,
+    required String userText,
+  }) {
+    if (_requiresWholeFormulaInterpretation(userText)) return null;
+    final otherFormulaNamed = FormulaRepository.getAll().any((formula) {
+      final name = formula.name.trim();
+      return name.length >= 3 &&
+          name != evidence.formulaName &&
+          !evidence.aliases.contains(name) &&
+          userText.contains(name);
+    });
+    final asksModification = _modificationQuestionMarkers.any(
+      userText.contains,
+    );
+    final asksDifference =
+        _explicitDifferentialQuestionMarkers.any(userText.contains) ||
+        (_differentialQuestionMarkers.any(userText.contains) &&
+            otherFormulaNamed);
+    if (!asksDifference && !asksModification) return null;
+
+    if (related.isEmpty) {
+      return _hasUncertaintyMarker(answerText)
+          ? null
+          : _incompleteFormulaCode;
+    }
+
+    final mentionedRelated = related.any(
+      (reference) => answerClean.contains(
+        _stripForFormulaMatch(reference.formula.name),
+      ),
+    );
+    if (asksModification) {
+      if (mentionedRelated) return null;
+      if (related.any((reference) => reference.isModification)) {
+        return _incompleteFormulaCode;
+      }
+      return _hasUncertaintyMarker(answerText)
+          ? null
+          : _incompleteFormulaCode;
+    }
+    if (mentionedRelated) return null;
+    // The user asked to compare against a formula that the App did not attach:
+    // an explicit unknown boundary is acceptable; silently using generic
+    // wording or inventing the comparison is not.
+    final suppliedNames = <String>{
+      evidence.formulaName,
+      ...evidence.aliases,
+      ...related.map((reference) => reference.formula.name),
+    };
+    final namesUnsuppliedFormula = FormulaRepository.getAll().any((formula) {
+      final name = formula.name.trim();
+      return name.length >= 3 &&
+          !suppliedNames.contains(name) &&
+          userText.contains(name);
+    });
+    if (namesUnsuppliedFormula && _hasUncertaintyMarker(answerText)) {
+      return null;
+    }
+    return _incompleteFormulaCode;
   }
 
   static String? _formulaCoverageFailure({

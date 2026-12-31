@@ -1024,7 +1024,7 @@ void main() {
           expect(modelContext, contains('不得写到一半被截断'));
           expect(modelContext, contains('讲稿观点属可选补充'));
           expect(modelContext, contains('优先省略可选讲稿观点'));
-          expect(modelContext.length, lessThanOrEqualTo(1080));
+          expect(modelContext.length, lessThanOrEqualTo(1800));
         },
       );
 
@@ -1159,7 +1159,7 @@ void main() {
             expect(modelContext, contains('本条未附古籍原文'));
             expect(modelContext, contains('不得补造原文或出处'));
           }
-          expect(modelContext.length, lessThanOrEqualTo(900));
+          expect(modelContext.length, lessThanOrEqualTo(1800));
         },
       );
 
@@ -1515,7 +1515,7 @@ void main() {
         );
 
         final otherFormula = decodeSegments(fixture, [
-          '$baseFirst可与麻黄汤鉴别。',
+          '$baseFirst可与小柴胡汤鉴别。',
           '桂枝三两壮心阳、发汗解肌，$baseSecond',
         ]);
         expect(otherFormula.isUsable, isFalse);
