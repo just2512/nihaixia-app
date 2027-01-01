@@ -1,3 +1,6 @@
+import 'package:flutter/foundation.dart'
+    show debugPrint, kDebugMode, visibleForTesting;
+
 import '../data/ai_cloud_reasoning_consent_repository.dart';
 import '../models/ai_embedding_index_generation.dart';
 import '../models/ai_model_config.dart';
@@ -6,6 +9,7 @@ import 'ai_cloud_embedding_adapter.dart';
 import 'ai_local_embedding_gateway_adapter.dart';
 import 'ai_embedding_candidate_evidence_mapper.dart';
 import 'ai_embedding_chunker.dart';
+import 'ai_embedding_chunk_manifest_cache.dart';
 import 'ai_embedding_classic_source_catalog.dart';
 import 'ai_embedding_index_build_service.dart';
 import 'ai_model_gateway.dart';
@@ -18,6 +22,8 @@ typedef AiEmbeddingQuerySnapshotLoader =
     Future<AiActiveEmbeddingIndexSnapshot?> Function();
 typedef AiEmbeddingQuerySourceLoader =
     Future<List<AiEmbeddingSourceDocument>> Function();
+typedef AiEmbeddingQuerySourceSnapshotLoader =
+    Future<AiEmbeddingSourceSnapshot> Function();
 typedef AiCloudEmbeddingQueryInvoker = Future<AiCloudEmbeddingResponse> Function({
   required AiCloudEmbeddingRequest request,
   required AiCloudEmbeddingDataScope dataScope,
@@ -85,16 +91,20 @@ class AiCloudEmbeddingVectorRetrievalService {
         const AiVectorSimilaritySearch(),
     AiEmbeddingCandidateEvidenceMapper candidateMapper =
         const AiEmbeddingCandidateEvidenceMapper(),
+    AiEmbeddingQuerySourceSnapshotLoader? loadSourceSnapshot,
+    AiEmbeddingChunkManifestCache? manifestCache,
   })  : _resolveEmbeddingModel = resolveEmbeddingModel,
         _loadActiveSnapshot = loadActiveSnapshot,
         _loadCurrentSources = loadCurrentSources,
+        _loadSourceSnapshot = loadSourceSnapshot,
         _tokenCounter = tokenCounter,
         _documentTokenCounter = documentTokenCounter ?? tokenCounter,
         _invokeCloudEmbedding = invokeCloudEmbedding,
         _invokeLocalEmbedding = invokeLocalEmbedding,
         _chunker = chunker,
         _similaritySearch = similaritySearch,
-        _candidateMapper = candidateMapper;
+        _candidateMapper = candidateMapper,
+        _manifestCache = manifestCache ?? AiEmbeddingChunkManifestCache();
 
   /// Production dependency composition. Gateway remains the only dispatch
   /// boundary and re-checks ai_access, entitlement, AI switch, credentials,
@@ -111,17 +121,21 @@ class AiCloudEmbeddingVectorRetrievalService {
         const AiVectorSimilaritySearch(),
     AiEmbeddingCandidateEvidenceMapper candidateMapper =
         const AiEmbeddingCandidateEvidenceMapper(),
+    AiEmbeddingChunkManifestCache? manifestCache,
   }) {
     return AiCloudEmbeddingVectorRetrievalService(
       resolveEmbeddingModel: () =>
           taskModelResolver.resolve(AiTaskKind.embedding),
       loadActiveSnapshot: vectorIndexStore.loadActiveSnapshot,
       loadCurrentSources: sourceCatalog.load,
+      loadSourceSnapshot: sourceCatalog.loadSnapshot,
       tokenCounter: tokenCounter,
       invokeCloudEmbedding: invocationService.embed,
       chunker: chunker,
       similaritySearch: similaritySearch,
       candidateMapper: candidateMapper,
+      manifestCache:
+          manifestCache ?? AiEmbeddingChunkManifestCache.shared,
     );
   }
 
@@ -140,12 +154,14 @@ class AiCloudEmbeddingVectorRetrievalService {
         const AiVectorSimilaritySearch(),
     AiEmbeddingCandidateEvidenceMapper candidateMapper =
         const AiEmbeddingCandidateEvidenceMapper(),
+    AiEmbeddingChunkManifestCache? manifestCache,
   }) {
     return AiCloudEmbeddingVectorRetrievalService(
       resolveEmbeddingModel: () =>
           taskModelResolver.resolve(AiTaskKind.embedding),
       loadActiveSnapshot: vectorIndexStore.loadActiveSnapshot,
       loadCurrentSources: sourceCatalog.load,
+      loadSourceSnapshot: sourceCatalog.loadSnapshot,
       tokenCounter: AiLocalEmbeddingQueryTokenCounter(tokenCounter),
       documentTokenCounter: AiLocalEmbeddingDocumentTokenCounter(tokenCounter),
       invokeLocalEmbedding: ({required request}) async {
@@ -163,6 +179,8 @@ class AiCloudEmbeddingVectorRetrievalService {
       chunker: chunker,
       similaritySearch: similaritySearch,
       candidateMapper: candidateMapper,
+      manifestCache:
+          manifestCache ?? AiEmbeddingChunkManifestCache.shared,
     );
   }
 
@@ -177,6 +195,7 @@ class AiCloudEmbeddingVectorRetrievalService {
     AiEmbeddingClassicSourceCatalog sourceCatalog =
         const AiEmbeddingClassicSourceCatalog(),
     AiEmbeddingChunker chunker = const AiEmbeddingChunker(),
+    AiEmbeddingChunkManifestCache? manifestCache,
   }) {
     final invocationService = AiCloudEmbeddingInvocationService.fromDependencies(
       taskModelResolver: taskModelResolver,
@@ -190,12 +209,14 @@ class AiCloudEmbeddingVectorRetrievalService {
       tokenCounter: tokenCounter,
       sourceCatalog: sourceCatalog,
       chunker: chunker,
+      manifestCache: manifestCache,
     );
   }
 
   final AiEmbeddingQueryModelResolver _resolveEmbeddingModel;
   final AiEmbeddingQuerySnapshotLoader _loadActiveSnapshot;
   final AiEmbeddingQuerySourceLoader _loadCurrentSources;
+  final AiEmbeddingQuerySourceSnapshotLoader? _loadSourceSnapshot;
   final AiEmbeddingTokenCounter _tokenCounter;
   final AiEmbeddingTokenCounter _documentTokenCounter;
   final AiCloudEmbeddingQueryInvoker? _invokeCloudEmbedding;
@@ -203,6 +224,26 @@ class AiCloudEmbeddingVectorRetrievalService {
   final AiEmbeddingChunker _chunker;
   final AiVectorSimilaritySearch _similaritySearch;
   final AiEmbeddingCandidateEvidenceMapper _candidateMapper;
+  final AiEmbeddingChunkManifestCache _manifestCache;
+  int _documentTokenizerCallCount = 0;
+  int _lastQueryEmbeddingMs = 0;
+  int _lastSimilarityRankMs = 0;
+  int _lastTotalMs = 0;
+
+  @visibleForTesting
+  AiEmbeddingChunkManifestCache get manifestCache => _manifestCache;
+
+  @visibleForTesting
+  int get debugDocumentTokenizerCallCount => _documentTokenizerCallCount;
+
+  @visibleForTesting
+  int get debugLastQueryEmbeddingMs => _lastQueryEmbeddingMs;
+
+  @visibleForTesting
+  int get debugLastSimilarityRankMs => _lastSimilarityRankMs;
+
+  @visibleForTesting
+  int get debugLastTotalMs => _lastTotalMs;
 
   Future<CandidateEvidenceBatch> retrieve({
     required String requestId,
@@ -217,6 +258,18 @@ class AiCloudEmbeddingVectorRetrievalService {
     _requireText(queryId, 'queryId');
     if (topK <= 0) {
       throw ArgumentError.value(topK, 'topK', 'Must be positive');
+    }
+
+    final totalWatch = Stopwatch()..start();
+    final manifestBuildsBefore = _manifestCache.buildCount;
+    final manifestHitsBefore = _manifestCache.hitCount;
+    final catalogLoadsBefore =
+        AiEmbeddingClassicSourceCatalog.projectionCount;
+    var documentTokenizerCalls = 0;
+    Future<int> countDocumentTokens(String text) async {
+      documentTokenizerCalls++;
+      _documentTokenizerCallCount++;
+      return _documentTokenCounter.countTokens(text);
     }
 
     // A persisted explicit task selection chooses exactly one runtime.
@@ -235,6 +288,7 @@ class AiCloudEmbeddingVectorRetrievalService {
       cloudIdentity = null;
       if (_tokenCounter.tokenizerId != localIdentity.tokenizerId ||
           _tokenCounter.tokenizerRevision != localIdentity.tokenizerRevision) {
+        _manifestCache.invalidate();
         throw StateError('AI_EMBEDDING_QUERY_TOKENIZER_IDENTITY_MISMATCH');
       }
     } else {
@@ -247,6 +301,7 @@ class AiCloudEmbeddingVectorRetrievalService {
       localIdentity = null;
       if (_tokenCounter.tokenizerId != cloudIdentity.tokenizerId ||
           _tokenCounter.tokenizerRevision != cloudIdentity.tokenizerRevision) {
+        _manifestCache.invalidate();
         throw StateError('AI_EMBEDDING_QUERY_TOKENIZER_IDENTITY_MISMATCH');
       }
     }
@@ -277,6 +332,8 @@ class AiCloudEmbeddingVectorRetrievalService {
 
     final snapshot = await _loadActiveSnapshot();
     if (snapshot == null) {
+      // No ACTIVE generation means no cached manifest may stay reusable.
+      _manifestCache.invalidate();
       return _missingBatch(
         requestId: requestId,
         originalQuery: originalQuery,
@@ -288,39 +345,78 @@ class AiCloudEmbeddingVectorRetrievalService {
 
     final generation = snapshot.generation;
     if (generation.status != AiEmbeddingIndexGenerationStatus.active) {
+      _manifestCache.invalidate();
       throw StateError('AI_EMBEDDING_QUERY_GENERATION_NOT_ACTIVE');
     }
     if (!generationMatches(generation)) {
+      _manifestCache.invalidate();
       throw StateError('AI_EMBEDDING_QUERY_MODEL_SPACE_MISMATCH');
     }
     if (generation.chunkingVersion != _chunker.chunkingVersion) {
+      _manifestCache.invalidate();
       throw StateError('AI_EMBEDDING_QUERY_CHUNKING_VERSION_MISMATCH');
     }
+    if (generation.indexSchemaVersion !=
+        AiEmbeddingIndexBuildService.indexSchemaVersion) {
+      _manifestCache.invalidate();
+      throw StateError('AI_EMBEDDING_QUERY_INDEX_SCHEMA_VERSION_MISMATCH');
+    }
 
-    final sources = await _loadCurrentSources();
+    final sourceSnapshot = _loadSourceSnapshot != null
+        ? await _loadSourceSnapshot()
+        : await _loadSourcesWithSnapshot();
+    final sources = sourceSnapshot.sources;
     if (sources.isEmpty) {
+      _manifestCache.invalidate();
       throw StateError('AI_EMBEDDING_QUERY_CURRENT_SOURCES_EMPTY');
     }
-    final currentSourceSnapshotHash =
-        computeAiEmbeddingSourceSnapshotHash(sources);
-    if (currentSourceSnapshotHash != generation.sourceSnapshotHash) {
+    if (sourceSnapshot.snapshotHash != generation.sourceSnapshotHash) {
+      _manifestCache.invalidate();
       throw StateError('AI_EMBEDDING_QUERY_SOURCE_SNAPSHOT_STALE');
     }
-    final chunks = <AiEmbeddingTextChunk>[];
-    for (final source in sources) {
-      final bounded = await _chunker.chunkWithinTokenBudget(
-        source: source,
-        maxInputTokens: maxInputTokens,
-        countTokens: _documentTokenCounter.countTokens,
-        tokenCountUnknownErrorCode: 'AI_EMBEDDING_QUERY_TOKEN_COUNT_INVALID',
-        inputLimitExceededErrorCode: 'AI_EMBEDDING_QUERY_INPUT_LIMIT_EXCEEDED',
-      );
-      chunks.addAll(bounded.map((item) => item.chunk));
-    }
-    if (chunks.isEmpty) {
-      throw StateError('AI_EMBEDDING_QUERY_CURRENT_CHUNKS_EMPTY');
-    }
 
+    // Reuse the verified manifest of this exact ACTIVE generation. The
+    // identity check covers generation ID, source snapshot, model space,
+    // tokenizer, chunking version, input budget and index schema version; any
+    // mismatch evicts the old manifest and forces a verified rebuild below.
+    final manifestIdentity = AiEmbeddingChunkManifestIdentity.fromGeneration(
+      generation: generation,
+      maxInputTokens: maxInputTokens,
+    );
+    var manifest = _manifestCache.matching(manifestIdentity);
+    if (manifest == null) {
+      final orderedSources = List<AiEmbeddingSourceDocument>.of(sources)
+        ..sort((left, right) => left.sourceId.compareTo(right.sourceId));
+      final chunks = <AiEmbeddingTextChunk>[];
+      final tokenCounts = <int>[];
+      for (final source in orderedSources) {
+        final bounded = await _chunker.chunkWithinTokenBudget(
+          source: source,
+          maxInputTokens: maxInputTokens,
+          countTokens: countDocumentTokens,
+          tokenCountUnknownErrorCode: 'AI_EMBEDDING_QUERY_TOKEN_COUNT_INVALID',
+          inputLimitExceededErrorCode:
+              'AI_EMBEDDING_QUERY_INPUT_LIMIT_EXCEEDED',
+        );
+        for (final item in bounded) {
+          chunks.add(item.chunk);
+          tokenCounts.add(item.tokenCount);
+        }
+      }
+      if (chunks.isEmpty) {
+        throw StateError('AI_EMBEDDING_QUERY_CURRENT_CHUNKS_EMPTY');
+      }
+      manifest = AiEmbeddingChunkManifest(
+        identity: manifestIdentity,
+        sources: orderedSources,
+        chunks: chunks,
+        tokenCounts: tokenCounts,
+      );
+      _manifestCache.store(manifest);
+    }
+    final chunks = manifest.chunks;
+
+    final queryEmbeddingWatch = Stopwatch()..start();
     final tokenCount = await _tokenCounter.countTokens(embeddingQuery);
     if (tokenCount <= 0) {
       throw StateError('AI_EMBEDDING_QUERY_TOKEN_COUNT_INVALID');
@@ -354,12 +450,15 @@ class AiCloudEmbeddingVectorRetrievalService {
       );
       vector = _validateQueryResponse(response, cloudIdentity!);
     }
+    queryEmbeddingWatch.stop();
+    final similarityRankWatch = Stopwatch()..start();
     final matches = _similaritySearch.rank(
       snapshot: snapshot,
       query: vector,
       limit: topK,
     );
-    return _candidateMapper.map(
+    similarityRankWatch.stop();
+    final batch = _candidateMapper.map(
       requestId: requestId,
       originalQuery: originalQuery,
       queryId: queryId,
@@ -367,6 +466,37 @@ class AiCloudEmbeddingVectorRetrievalService {
       snapshot: snapshot,
       matches: matches,
       currentChunks: chunks,
+    );
+    totalWatch.stop();
+    _lastQueryEmbeddingMs = queryEmbeddingWatch.elapsedMilliseconds;
+    _lastSimilarityRankMs = similarityRankWatch.elapsedMilliseconds;
+    _lastTotalMs = totalWatch.elapsedMilliseconds;
+    if (kDebugMode) {
+      final manifestBuilds = _manifestCache.buildCount - manifestBuildsBefore;
+      final manifestHit = _manifestCache.hitCount > manifestHitsBefore;
+      final catalogLoads = AiEmbeddingClassicSourceCatalog.projectionCount -
+          catalogLoadsBefore;
+      debugPrint(
+        'AI_EMBEDDING_RETRIEVAL_PERF manifest_cache_hit=$manifestHit '
+        'source_catalog_loads=$catalogLoads '
+        'chunk_manifest_builds=$manifestBuilds '
+        'document_tokenizer_calls=$documentTokenizerCalls '
+        'query_embedding_ms=$_lastQueryEmbeddingMs '
+        'similarity_rank_ms=$_lastSimilarityRankMs '
+        'total_ms=$_lastTotalMs '
+        'source_catalog_loads_total='
+        '${AiEmbeddingClassicSourceCatalog.projectionCount} '
+        'chunk_manifest_builds_total=${_manifestCache.buildCount}',
+      );
+    }
+    return batch;
+  }
+
+  Future<AiEmbeddingSourceSnapshot> _loadSourcesWithSnapshot() async {
+    final sources = await _loadCurrentSources();
+    return AiEmbeddingSourceSnapshot(
+      sources: sources,
+      snapshotHash: computeAiEmbeddingSourceSnapshotHash(sources),
     );
   }
 
