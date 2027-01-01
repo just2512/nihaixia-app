@@ -588,7 +588,7 @@ PR #193 仅新增本文件；本节落到当前 master 2a9929fa 后，分支必�
 | upstream 对象 | `refs/remotes/upstream/master` = `7d9cb8989e7ca3ef073ac4dfaebdf6ab3a8096e5` |
 | merge base | `c0f14e77a7fb721fc332576d21fef5f100392d0b` |
 | merge commit | `9ef4e11d479979a5f5f0aeb502fe9209a13064ed`（parents：`0d389814…` + `7d9cb898…`，`--no-ff`） |
-| PR | 由本分支单独创建同步 PR（仅同步分支；不合并 master，不改 PR #922） |
+| PR | [#926](https://github.com/just2512/nihaixia-app/pull/926)（OPEN；仅同步分支；不合并 master，不改 PR #922） |
 
 本分支在 merge 之后追加的修整提交：
 - `75fef4c6` chore(sync): 登记 960 个合并新增路径 + 24 个上游删除到 license inventory/DEP5；颜色 token 违例 `withValues(alpha: 0.16)` 改为等价 `Color.lerp(surface, color, 0.16)`。
