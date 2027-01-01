@@ -2533,7 +2533,7 @@ void main() {
       final service = _TextSendService()
         ..historyBudgetState = LocalAiHistoryBudgetState.allHistoryEvicted
         ..historyKeptTurns = 0;
-      const userText = '继续解释刚才的方剂';
+      const userText = '上一轮问诊内容';
 
       await tester.pumpWidget(
         MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store, service: service)),
@@ -2574,7 +2574,7 @@ void main() {
       final service = _TextSendService()
         ..historyBudgetState = LocalAiHistoryBudgetState.partialHistoryKept
         ..historyKeptTurns = 2;
-      const userText = '继续解释刚才的方剂';
+      const userText = '上一轮问诊内容';
 
       await tester.pumpWidget(
         MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store, service: service)),
@@ -2609,7 +2609,7 @@ void main() {
       final service = _TextSendService()
         ..historyBudgetState = LocalAiHistoryBudgetState.fullHistoryKept
         ..historyKeptTurns = 3;
-      const userText = '本轮上下文完整';
+      const userText = '上一轮问诊内容';
 
       await tester.pumpWidget(
         MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store, service: service)),
