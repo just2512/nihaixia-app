@@ -251,8 +251,8 @@ class ReasoningKnowledgeAnswerAdapter {
   /// `_formulaDepthFailure`.
   static const String _formulaCoverageChecklist =
       '【本轮必达要点】两段各不超过200字且句末收尾，不得写到一半被截断：\n'
-      '第1段：方名/定位/证候/古籍原文（标古籍原文）/煎服法/禁忌；无古籍原文标「古籍原文：MISSING」，出处不明标UNKNOWN。\n'
-      '第2段：逐味药名+原载剂量+角色→剂量比例意义→配伍/君臣佐使/方义（AI归纳）→相关方剂仅引已列条目供鉴别/加减，未列标UNKNOWN/MISSING→有讲稿标「讲稿观点（非古籍原文）」，无讲稿标「讲稿观点：MISSING」。\n'
+      '第1段：方名/定位/证候/古籍原文（须标注）/煎服法/禁忌；无古籍原文标「古籍原文：MISSING」，出处不明标UNKNOWN。\n'
+      '第2段：逐味药名+原载剂量+角色→须写「剂量比例」意义与「配伍」关系/君臣佐使/方义（AI归纳）→相关方剂仅引已列条目，未列加减标UNKNOWN/MISSING→有讲稿标「讲稿观点（非古籍原文）」，无讲稿标「讲稿观点：MISSING」。\n'
       '古籍原文/App条目/讲稿观点/AI归纳分开，不混写不补造。';
 
   /// Shown when the resolver could not attach a classic clause; the model must
@@ -1154,6 +1154,12 @@ class ReasoningKnowledgeAnswerAdapter {
     '主导',
     '为主',
     '为辅',
+    '配比',
+    '相合',
+    '相协',
+    '相伍',
+    '伍用',
+    '搭配',
   ];
 
   /// Sentence-level markers that explain what the original dosage ratio means
@@ -1180,6 +1186,12 @@ class ReasoningKnowledgeAnswerAdapter {
     '各',
     '均',
     '用量',
+    '等份',
+    '均等',
+    '同等',
+    '配比',
+    '剂量比',
+    '比例关系',
   ];
 
   /// Explicit acknowledgement of aspects the entry does not provide (for
