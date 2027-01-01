@@ -49,13 +49,13 @@ class ShangHanJinguiScreen extends StatelessWidget {
           _BookCard(
             icon: Icons.account_tree_outlined,
             title: '伤寒论',
-            subtitle: '六经辨证 · ${kShangHanLectures.length} 篇（条文级 + 五经概述）',
-            onTap: () => _open(context, ClassicLibraryScreen(
+            subtitle: '六经辨证 · ${kShangHanLectures.length} 篇（宋本条文 + 六经附录）',
+            onTap: () => _open(context, const ClassicLibraryScreen(
               title: '伤寒论 · 阅读库',
               lectures: kShangHanLectures,
               contextualAskModuleId: 'shanghan',
               contextualAskParagraphs: true,
-              seqLabel: (seq) => seq == 395 ? '上游176' : seq <= 379 ? '${seq + 1}' : seq <= 390 ? '宋本${seq}' : '附录${seq - 390}',
+              seqLabel: (seq) => seq < 390 ? '${seq + 1}' : '附录${seq - 389}',
               footer: '出处：《人纪·伤寒论》倪师讲稿 · 传统文化参考',
             )),
           ),
@@ -68,7 +68,7 @@ class ShangHanJinguiScreen extends StatelessWidget {
               lectures: kJinguiLectures,
               contextualAskModuleId: 'jingui',
               contextualAskParagraphs: true,
-              seqLabel: (seq) => seq <= 452 ? '${seq + 1}' : '补录${seq - 452}',
+              seqLabel: (seq) => seq <= 430 ? '${seq + 1}' : '补录${seq - 430}',
               footer: '出处：《人纪·金匮要略》倪师讲稿 · 传统文化参考',
             )),
           ),

@@ -221,15 +221,21 @@ android {
         }
     }
 
-    // ABI splits remain available for local builds. CI uses one ordinary arm64 Debug APK.
+    // ABI 分包：生成 armeabi-v7a / arm64-v8a / x86_64 独立 APK + 通用包，
+    // 单架构 APK 体积约减半（原 52MB 通用包），便于 GitHub 直发与 Play 上架。
+    //
+    // 本地测试包只出 arm64（2026-11-07 用户定）：LOCAL_ARM64_ONLY=1。
+    // CI 单包由 Gradle 属性 ciArm64Only=true 控制，两开关任一开启都不做 ABI splits。
+    val localArm64Only = System.getenv("LOCAL_ARM64_ONLY") == "1"
     splits {
         abi {
-            isEnable = !ciArm64Only
-            if (!ciArm64Only) {
+            isEnable = !ciArm64Only && !localArm64Only
+            if (!ciArm64Only && !localArm64Only) {
                 reset()
                 include("armeabi-v7a", "arm64-v8a", "x86_64")
                 isUniversalApk = true
             }
+
         }
     }
 }
