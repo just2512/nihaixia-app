@@ -37,7 +37,9 @@ void main() {
     expect(find.textContaining('太阳·结胸痞'), findsOneWidget);
     expect(find.textContaining('条文1（总纲）'), findsOneWidget);
 
-    await tester.enterText(find.byType(TextField), '条文191');
+    // 同步上游宋本统一版后，索引标题改用宋本条号（「一八一、…」），用
+    // clause_181 独有的正文词「何缘得」验证列表搜索命中索引正文而非仅篇名。
+    await tester.enterText(find.byType(TextField), '何缘得');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     await tester.runAsync(() async {

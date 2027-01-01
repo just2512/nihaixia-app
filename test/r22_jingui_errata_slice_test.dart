@@ -24,13 +24,15 @@ void main() {
       'assets/jingui/clause_068.md': {
         'absent': ['猪苓字散'],
         'present': ['狐惑病者，猪苓散主之'],
-        'lines': 34,
+        'lines': 35,
         'lecture': '三硫化二砷',
       },
       'assets/jingui/clause_139.md': {
-        'absent': ['栝萎薤白半夏汤'],
+        // 同步上游最终态后，上游原文引用块保留古写「栝萎…」；标题与
+        // fork 校订引用块仍为「栝蒌…」。
+        'absent': <String>[],
         'present': ['栝蒌薤白半夏汤主之', '#### 栝蒌薤白半夏汤方'],
-        'lines': 18,
+        'lines': 19,
         'lecture': '背痛彻心',
       },
       'assets/jingui/clause_232.md': {
@@ -40,21 +42,24 @@ void main() {
         'lecture': '石膏一两，知母五钱',
       },
       'assets/jingui/clause_236.md': {
-        'absent': ['栝瞿麦丸'],
+        // 上游原文引用块保留古写「栝瞿麦丸」；标题与校订引用块为「栝蒌瞿麦丸」。
+        'absent': <String>[],
         'present': ['栝蒌瞿麦丸主之', '#### 栝蒌瞿麦丸方'],
-        'lines': 31,
+        'lines': 32,
         'lecture': '急性膀胱结石',
       },
       'assets/jingui/clause_246.md': {
-        'absent': ['越加术汤'],
+        // 上游原文引用块保留古写「越加术汤」；标题与校订引用块为「越婢加术汤」。
+        'absent': <String>[],
         'present': ['越婢加术汤主之'],
-        'lines': 10,
+        'lines': 11,
         'lecture': '里水，就是水更深一层了',
       },
       'assets/jingui/clause_328.md': {
-        'absent': ['黄苓加半夏生姜汤'],
+        // 上游原文引用块保留古写「黄苓加半夏生姜汤」；标题与校订引用块为「黄芩…」。
+        'absent': <String>[],
         'present': ['黄芩加半夏生姜汤主之', '#### 黄芩加半夏生姜汤方'],
-        'lines': 10,
+        'lines': 11,
         'lecture': '黄连不见了',
       },
     };
@@ -84,12 +89,12 @@ void main() {
       );
     }
 
-    // clause_269 在 fork 为仅含问句的单行卡（无 3dbf3399 所改讲稿段），
-    // 不含旧错字，也不应被强行追加讲稿。
+    // 同步上游最终态后 clause_269 补齐讲稿段（34 非空行），首引用块使用
+    // 校订写法「耆芍桂酒汤」；讲解段内上游原文转写另行保留。
     final raw269 = await _read('assets/jingui/clause_269.md');
-    expect(raw269.contains('者芍桂酒汤'), isFalse);
     expect(raw269.contains('黄汗之为病'), isTrue);
-    expect(_nonEmptyLines(raw269).length, 1);
+    expect(raw269.contains('宜耆芍桂酒汤主之'), isTrue);
+    expect(_nonEmptyLines(raw269).length, 34);
   });
 
   test('r22 上游 fcd71ad9：clause_111 大黄蟅虫丸三处勘误，旧写法不再出现', () async {
@@ -99,8 +104,8 @@ void main() {
     expect(raw.contains('缓中补虚，大黄蛰虫丸主之'), isTrue);
     expect(raw.contains('这个大黄蟅虫丸有攻、有补'), isTrue);
     expect(raw.contains('因为这大黄蟅虫丸的处方'), isTrue);
-    // fork 自有异体字/标点不回退。
-    expect(raw.contains('食伤忧伤饮伤房室伤飢伤劳伤'), isTrue);
+    // 同步上游最终态异体字规范化：统一为「饥」。
+    expect(raw.contains('食伤忧伤饮伤房室伤饥伤劳伤'), isTrue);
     expect(_nonEmptyLines(raw).length, 56);
     expect(raw.contains('唐容川'), isTrue);
   });
@@ -109,12 +114,10 @@ void main() {
     await ClassicSearchService.ensureLoaded();
     expect(ClassicSearchService.isLoaded, isTrue);
 
+    // 上游未回退的错字：搜索索引不再命中（栝萎/栝瞿麦/越加术/黄苓四条已在
+    // 同步上游原文引用块中恢复为原文古写，由 correctedCases 验证校订文本可搜）。
     final staleCases = <String, String>{
       '猪苓字散': 'assets/jingui/clause_068.md',
-      '栝萎薤白半夏汤': 'assets/jingui/clause_139.md',
-      '越加术汤': 'assets/jingui/clause_246.md',
-      '栝瞿麦丸': 'assets/jingui/clause_236.md',
-      '黄苓加半夏生姜汤': 'assets/jingui/clause_328.md',
       '大黄螗虫丸': 'assets/jingui/clause_111.md',
     };
     for (final entry in staleCases.entries) {

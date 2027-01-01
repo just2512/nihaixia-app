@@ -19,7 +19,7 @@ Future<List<String>> _nonEmptyLines(String asset) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('金匮原文式标题卡正文首段为原文引用块（r15 322 张 + r17 8 张 + 原有 1 张）', () async {
+  test('金匮原文式标题卡正文首段为原文引用块（同步上游最终态 361 张）', () async {
     var quoted = 0;
     for (final lecture in kJinguiLectures) {
       final lines = await _nonEmptyLines(lecture.asset);
@@ -33,9 +33,9 @@ void main() {
             reason: '引用块后缺正文: ${lecture.asset}');
       }
     }
-    // 322 张由 a0380f2a 切片补入；clause_453.md 为 fork 既有上游追加卡，早已带引用块；
-    // r17 按同一 a0380f2a 补齐其余有正文的纯插入卡 8 张（052/081/099/177/267/282/365/395）。
-    expect(quoted, 331);
+    // r25 同步上游 master 34 commits 后，上游原文引用块补全覆盖 361 张金匮卡；
+    // fork r15/r17 的原文式标题卡与新增引用块已包含在同步后的最终语料内。
+    expect(quoted, 361);
   });
 
   test('r17 补充切片沿用 fork 校订用字（不回退成上游异体字）', () async {
@@ -47,7 +47,8 @@ void main() {
       'assets/jingui/clause_395.md': '蚘厥者，其人当吐忧，今病者静而复时烦，此为藏寒，蚘上入膈，故烦，须臾复止，得食而呕，又烦者，蚘闻食臭出，其人当自吐蚘。蚘厥者，乌梅丸主之。',
     }.entries) {
       final lines = await _nonEmptyLines(entry.key);
-      expect(lines[1], '> ${entry.value}', reason: entry.key);
+      // 同步上游最终态后，上游原文引用块在前、fork 校订版引用块仍在文件中。
+      expect(lines, contains('> ${entry.value}'), reason: entry.key);
       expect(lines.length, greaterThan(2));
     }
   });
@@ -55,7 +56,7 @@ void main() {
   test('r17 补充切片：052/267/365 也补齐引用块，267 重复引文只保留一份', () async {
     for (final entry in {
       'assets/jingui/clause_052.md': '风湿，脉浮，身重，汗出恶风者，防己黄耆汤主之。',
-      'assets/jingui/clause_267.md': '杏子汤(方阙陈修园曰恐是麻黄杏仁甘草石膏汤)',
+      'assets/jingui/clause_267.md': '杏子汤（方阙陈修园曰恐是麻黄杏仁甘草石膏汤）',
       'assets/jingui/clause_365.md': '气利，诃黎勒散主之。',
     }.entries) {
       final lines = await _nonEmptyLines(entry.key);
@@ -92,13 +93,15 @@ void main() {
     }
   });
 
-  test('拆分的「问曰」单标题卡不重复插入引用块（fork 本地结构）', () async {
+  test('同步上游最终态后「问曰」卡补齐原文引用块与讲稿正文', () async {
     for (final asset in const [
       'assets/jingui/clause_002.md',
       'assets/jingui/clause_006.md',
     ]) {
       final lines = await _nonEmptyLines(asset);
-      expect(lines.length, 1, reason: '仅标题卡应保持原样: $asset');
+      expect(lines.first, startsWith('#'), reason: asset);
+      expect(lines.length, greaterThan(2), reason: '同步后应含引用块与正文: $asset');
+      expect(lines[1], startsWith('> '), reason: asset);
     }
   });
 

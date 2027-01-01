@@ -72,8 +72,8 @@ void main() {
     expect(byName('桂枝甘草龙骨牡蛎汤').keywords, containsAll(<String>['烧针', '心阳浮越']));
   });
 
-  test('方剂总数保持 fork 既有条目并追加 1 首（327 → 328）', () {
-    expect(FormulaRepository.getAll().length, 328);
+  test('方剂总数采用上游去重合并最终态（314，含桂苓甘草龙骨牡蛎汤）', () {
+    expect(FormulaRepository.getAll().length, 314);
     final names = FormulaRepository.getAll().map((f) => f.name).toList();
     expect(names.toSet().length, names.length, reason: '不应有重名方剂');
   });

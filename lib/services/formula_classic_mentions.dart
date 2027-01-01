@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 
 import '../data/classic_lecture_data.dart';
+import '../data/formula_mention_index.dart';
 import '../data/formula_repository.dart';
 import '../models/formula.dart';
 
@@ -15,8 +16,18 @@ final RegExp _versePrescribe = RegExp(r'^\s*[」』】\]）)]?\s*主之');
 String normalizeFormulaMentionText(String text) =>
     text.replaceAll(RegExp(r'[\[\]「」『』]'), '');
 
+/// 宋本原文中与 App 正名词序不同、但确为同一方的写法（如宋本 301
+/// 写「麻黄细辛附子汤」，App 正名为「麻黄附子细辛汤」）。
+const Map<String, List<String>> _classicFormulaAliases = {
+  '麻黄附子细辛汤': ['麻黄细辛附子汤'],
+};
+
+bool _matchesFormulaName(String matched, String name) =>
+    matched == name ||
+    (_classicFormulaAliases[name]?.contains(matched) ?? false);
+
 bool _maximalHas(String text, RegExp nameRe, String name) =>
-    nameRe.allMatches(text).any((m) => m.group(0) == name);
+    nameRe.allMatches(text).any((m) => _matchesFormulaName(m.group(0) ?? '', name));
 
 /// 少数条文原文用「宜」而非「主之」，或原文夹在讲解段里不在引用块，
 /// 「XX主之」规则扫不到；按方名显式补挂资产。
@@ -62,7 +73,7 @@ bool clauseIntroducesFormula(
   }
   final region = normalizeFormulaMentionText(b.toString());
   for (final m in nameRe.allMatches(region)) {
-    if (m.group(0) != name) continue;
+    if (!_matchesFormulaName(m.group(0) ?? '', name)) continue;
     final after = region.substring(m.end, (m.end + 5).clamp(0, region.length));
     if (_versePrescribe.hasMatch(after)) return true;
   }
@@ -116,14 +127,42 @@ class FormulaClassicContextService {
             .map((alias) => alias.trim())
             .where((alias) => alias.isNotEmpty),
     };
-    final candidates = <MapEntry<String, ClassicLecture>>[
-      for (final lecture in kShangHanLectures)
-        if (terms.any((term) => _lectureTitleMatches(lecture.name, term)))
-          MapEntry('伤寒论', lecture),
-      for (final lecture in kJinguiLectures)
-        if (terms.any((term) => _lectureTitleMatches(lecture.name, term)))
-          MapEntry('金匮要略', lecture),
-    ];
+    // Upstream 宋本 titles are the full clause text and are truncated with
+    // "…", so a formula name can fall past the cut. Prefer the generated
+    // formula mention index (same 见于经典 source used by the detail page)
+    // and keep title matching as a fallback for index-missing setups.
+    final index = await FormulaMentionIndex.load();
+    final hits = index.hitsFor(formulaName);
+    final seenAssets = <String>{};
+    final candidates = <MapEntry<String, ClassicLecture>>[];
+    void addCandidate(String book, ClassicLecture lecture) {
+      if (seenAssets.add(lecture.asset)) {
+        candidates.add(MapEntry(book, lecture));
+      }
+    }
+
+    if (hits != null) {
+      for (final seq in hits.shanghan) {
+        if (seq >= 0 && seq < kShangHanLectures.length) {
+          addCandidate('伤寒论', kShangHanLectures[seq]);
+        }
+      }
+      for (final seq in hits.jingui) {
+        if (seq >= 0 && seq < kJinguiLectures.length) {
+          addCandidate('金匮要略', kJinguiLectures[seq]);
+        }
+      }
+    }
+    for (final lecture in kShangHanLectures) {
+      if (terms.any((term) => _lectureTitleMatches(lecture.name, term))) {
+        addCandidate('伤寒论', lecture);
+      }
+    }
+    for (final lecture in kJinguiLectures) {
+      if (terms.any((term) => _lectureTitleMatches(lecture.name, term))) {
+        addCandidate('金匮要略', lecture);
+      }
+    }
 
     final future = _loadCandidateLectures(candidates);
     _corpusFutures[formulaName] = future;
@@ -161,9 +200,14 @@ class FormulaClassicContextService {
     final names = FormulaRepository.getAll()
         .map((formula) => formula.name)
         .where((name) => name.isNotEmpty)
-        .toList()
+        .toList();
+    final forms = <String>{
+      ...names,
+      for (final entry in _classicFormulaAliases.entries)
+        if (names.contains(entry.key)) ...entry.value,
+    }.toList()
       ..sort((a, b) => b.length.compareTo(a.length));
-    final effective = names.isEmpty ? <String>[fallbackName] : names;
+    final effective = forms.isEmpty ? <String>[fallbackName] : forms;
     final regex = RegExp(effective.map(RegExp.escape).join('|'));
     if (names.isNotEmpty) _nameRe = regex;
     return regex;
@@ -192,7 +236,7 @@ class FormulaClassicContextService {
   ) {
     final normalized = normalizeFormulaMentionText(quote);
     for (final match in nameRe.allMatches(normalized)) {
-      if (match.group(0) != formulaName) continue;
+      if (!_matchesFormulaName(match.group(0) ?? '', formulaName)) continue;
       final after = normalized.substring(
         match.end,
         (match.end + 5).clamp(0, normalized.length),

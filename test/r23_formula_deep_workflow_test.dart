@@ -204,8 +204,8 @@ void main() {
       'plus grounded 加减/鉴别 follow-ups', () async {
     final fixture = await _workflowFor('麻黄附子细辛汤');
     final modelContext = fixture.modelContext;
-    expect(modelContext, contains('古籍原文（经典原文）（伤寒论·三一五）'));
-    expect(modelContext, contains('“少阴病”，始得之，反发热，脉沉者，麻黄附子细辛汤主之。'));
+    expect(modelContext, contains('古籍原文（经典原文）（伤寒论·三〇一）'));
+    expect(modelContext, contains('「少阴病」始得之，反发热，脉沉者，麻黄细辛「附子汤」主之。'));
     expect(modelContext, isNot(contains('本条未附古籍原文')));
     expect(modelContext, contains('麻黄附子甘草汤[加减]：麻黄、炮附子、炙甘草'));
     expect(modelContext, contains('少阴病，得之二三日，麻黄附子甘草汤微发汗'));
@@ -214,7 +214,7 @@ void main() {
 
     // r20 device answer text stays accepted with the real quote attached.
     const r20Seg0 =
-        '麻黄附子细辛汤为少阴病始得之、反发热、脉沉者的太少两感方。条文：少阴病，始得之，反发热，脉沉者，麻黄附子细辛汤主之。';
+        '麻黄附子细辛汤为少阴病始得之、反发热、脉沉者的太少两感方。条文：「少阴病」始得之，反发热，脉沉者，麻黄细辛「附子汤」主之。';
     const r20Seg1 =
         '麻黄二两发汗解表，细辛二两温经散寒化饮，炮附子一枚温经助阳；麻黄细辛等量相配，附子一枚为温里主药，三药合力表里双解（AI归纳）。水一斗先煮麻黄减二升去上沫，内诸药煮取三升，温服一升，日三服。少阴病久、阳气已衰者不可发汗。讲稿观点：三药合力；加减未载（UNKNOWN）。';
     final deep = fixture.decode([r20Seg0, r20Seg1]);

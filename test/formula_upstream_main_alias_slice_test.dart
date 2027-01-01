@@ -50,9 +50,9 @@ void main() {
   });
 
   group('formulas.json 别名数据切片', () {
-    test('总数保持 328 且无重名方剂', () {
+    test('总数采用上游去重最终态 314 且无重名方剂', () {
       final names = FormulaRepository.getAll().map((f) => f.name).toList();
-      expect(names.length, 328);
+      expect(names.length, 314);
       expect(names.toSet().length, names.length);
     });
 
@@ -92,11 +92,14 @@ void main() {
       );
       expect(aliasOf('肾气丸'), isNot(contains('/')));
 
-      // 与 fork 独立变体条目冲突的上游别名不搬运（保持 328 条策略）。
-      expect(aliasOf('栀子厚朴汤'), isEmpty);
-      expect(aliasOf('猪膏发煎'), isEmpty);
-      expect(aliasOf('蜜煎方'), isEmpty);
-      expect(aliasOf('甘草干姜茯苓白术汤'), '肾着汤');
+      // 上游合并同方重复条目后，原独立条目名成为正名的别名。
+      expect(aliasOf('栀子厚朴汤'), '栀子厚朴枳实汤');
+      expect(aliasOf('猪膏发煎'), '猪膏髪煎');
+      expect(aliasOf('蜜煎方'), '蜜煎导方');
+      expect(
+        aliasOf('甘草干姜茯苓白术汤').split(','),
+        containsAll(<String>['肾著汤', '肾着汤', '甘姜苓术汤', '干姜苓术汤']),
+      );
     });
   });
 

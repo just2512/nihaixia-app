@@ -947,21 +947,19 @@ void main() {
         );
       }
 
-      /// Reads the real bundled 伤寒论 315 clause for the second benchmark
-      /// formula. The production resolver currently projects no clause for it
-      /// because the lecture index title is truncated; injecting the real
-      /// asset text exercises the classic-quote gate without fabricating it.
+      /// Reads the real bundled 宋本 301 clause for the second benchmark
+      /// formula through the production classic-clause resolver (the synced
+      /// 宋本 wording is 麻黄细辛「附子汤」). This exercises the classic-quote
+      /// gate with real evidence instead of fabricating a clause.
       Future<Map<String, String>> realMahuangClassicClause() async {
-        final raw = await rootBundle.loadString(
-          'assets/shanghan/clause_287.md',
+        final clauses = await FormulaClassicContextService.loadForFormula(
+          '麻黄附子细辛汤',
         );
-        final firstLine = raw.split('\n').first.trim();
-        final quote = firstLine
-            .replaceFirst(RegExp(r'^#+\s*'), '')
-            .replaceFirst(RegExp(r'^[^：]+：'), '')
-            .trim();
-        expect(quote, contains('麻黄附子细辛汤主之'));
-        return <String, String>{'book': '伤寒论', 'title': '三一五', 'quote': quote};
+        expect(clauses, isNotEmpty);
+        final clause = clauses.first;
+        expect(clause['book'], '伤寒论');
+        expect(clause['quote'], contains('主之'));
+        return clause;
       }
 
       ReasoningKnowledgeAnswerResult decodeSegments(
@@ -992,7 +990,7 @@ void main() {
       const guizhiDeepSecond =
           '桂枝三两壮心阳、发汗解肌，芍药三两敛阴和营，生姜三两温胃散寒，大枣十二枚补脾生津，炙甘草二两调和诸药，桂枝芍药等量相配、一散一收（AI归纳）。水七升微火煮取三升，温服一升。酒客、吐家及脉浮紧无汗者不可与。讲稿观点：白芍助静脉回流；加减未载（UNKNOWN）。';
       const mahuangDeepFirst =
-          '麻黄附子细辛汤为少阴病始得之、反发热、脉沉者的太少两感方。条文：少阴病，始得之，反发热，脉沉者，麻黄附子细辛汤主之。';
+          '麻黄附子细辛汤为少阴病始得之、反发热、脉沉者的太少两感方。条文：「少阴病」始得之，反发热，脉沉者，麻黄细辛「附子汤」主之。';
       const mahuangDeepSecond =
           '麻黄二两发汗解表，细辛二两温经散寒化饮，炮附子一枚温经助阳；麻黄细辛等量相配，附子一枚为温里主药，三药合力表里双解（AI归纳）。水一斗先煮麻黄减二升去上沫，内诸药煮取三升，温服一升，日三服。少阴病久、阳气已衰者不可发汗。讲稿观点：三药合力；加减未载（UNKNOWN）。';
 

@@ -91,9 +91,9 @@ void main() {
         expect(HerbRepository.canonicalOf(e.key), e.value,
             reason: 'canonicalOf("${e.key}")');
       }
-      // 本仓库无「石菖蒲」条目（仅「水菖蒲」，为另一味药），不得误归并。
-      expect(HerbRepository.canonicalOf('石菖蒲'), '石菖蒲');
-      expect(HerbRepository.canonicalOf('菖蒲'), '菖蒲');
+      // 同步上游最终态后药库正名为「石菖蒲（九节菖蒲）」（「水菖蒲」仍为另一味药）。
+      expect(HerbRepository.canonicalOf('石菖蒲'), '石菖蒲（九节菖蒲）');
+      expect(HerbRepository.canonicalOf('菖蒲'), '石菖蒲（九节菖蒲）');
     });
   });
 
