@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/models/ai_embedding_index_generation.dart';
 import 'package:nihaisha_app/models/ai_local_model_asset.dart';
@@ -8,10 +10,13 @@ import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
 import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_vector_retrieval_service.dart';
+import 'package:nihaisha_app/services/ai_embedding_candidate_evidence_mapper.dart';
+import 'package:nihaisha_app/services/ai_embedding_chunk_manifest.dart';
 import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
 import 'package:nihaisha_app/services/ai_embedding_index_build_service.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
 import 'package:nihaisha_app/services/ai_vector_index_store.dart';
+import 'package:nihaisha_app/services/ai_vector_similarity_search.dart';
 
 
 class _FixedLocalTokenCounter implements AiLocalEmbeddingTokenCounter {
@@ -187,6 +192,134 @@ AiCloudEmbeddingVectorRetrievalService _service({
       return response == null ? _response() : response(request);
     },
   );
+}
+
+class _ChunkManifestTokenCounter implements AiEmbeddingTokenCounter {
+  @override
+  String tokenizerId = 'tokenizer-v1';
+
+  @override
+  String tokenizerRevision = 'revision-1';
+
+  final int count = 5;
+  int calls = 0;
+  Object? failWith;
+  Completer<void>? gate;
+
+  @override
+  Future<int> countTokens(String text) async {
+    calls++;
+    final pending = gate;
+    if (pending != null) {
+      await pending.future;
+    }
+    final error = failWith;
+    if (error != null) {
+      throw error;
+    }
+    return count;
+  }
+}
+
+List<double> _cacheVector(int dimension) => dimension == 1
+    ? const [1.0]
+    : [0.6, 0.8, for (var index = 2; index < dimension; index++) 0.0];
+
+class _ChunkManifestFixture {
+  _ChunkManifestFixture({
+    this.sourceContent = 'Solar disease clause. Fever and chills.',
+  });
+
+  String generationId = 'generation-1';
+  int indexSchemaVersion = 1;
+  String modelConfigId = 'embedding-config-1';
+  String modelFingerprint = 'embedding-fingerprint-v1';
+  int dimension = 2;
+  String normalization = 'l2';
+  String tokenizerId = 'tokenizer-v1';
+  String tokenizerRevision = 'revision-1';
+  int maxInputTokens = 16;
+  String sourceVersion = 'source-version-1';
+  String sourceContent;
+
+  final _ChunkManifestTokenCounter documentCounter =
+      _ChunkManifestTokenCounter();
+  final _ChunkManifestTokenCounter queryCounter = _ChunkManifestTokenCounter();
+
+  AiEmbeddingSourceDocument get source =>
+      _source(sourceVersion: sourceVersion, content: sourceContent);
+
+  AiResolvedTaskModel get resolved => _resolved(
+        modelConfigId: modelConfigId,
+        modelFingerprint: modelFingerprint,
+        tokenizerId: tokenizerId,
+        tokenizerRevision: tokenizerRevision,
+        normalization: normalization,
+        dimension: dimension,
+        maxInputTokens: maxInputTokens,
+      );
+
+  AiActiveEmbeddingIndexSnapshot get snapshot {
+    final currentSource = source;
+    final chunker = const AiEmbeddingChunker();
+    final chunks = chunker.chunk(currentSource);
+    final values = _cacheVector(dimension);
+    return AiActiveEmbeddingIndexSnapshot(
+      generation: AiEmbeddingIndexGeneration(
+        generationId: generationId,
+        modelConfigId: modelConfigId,
+        modelFingerprint: modelFingerprint,
+        dimension: dimension,
+        normalization: normalization == 'l2'
+            ? AiEmbeddingNormalization.l2
+            : AiEmbeddingNormalization.none,
+        tokenizerId: tokenizerId,
+        tokenizerRevision: tokenizerRevision,
+        chunkingVersion: chunker.chunkingVersion,
+        sourceSnapshotHash: computeAiEmbeddingSourceSnapshotHash([
+          currentSource,
+        ]),
+        indexSchemaVersion: indexSchemaVersion,
+        status: AiEmbeddingIndexGenerationStatus.active,
+        createdAt: DateTime.utc(2026, 12, 4),
+      ),
+      vectors: [
+        for (final chunk in chunks) chunk.toVectorRecord(values),
+      ],
+    );
+  }
+
+  late final AiCloudEmbeddingVectorRetrievalService service =
+      AiCloudEmbeddingVectorRetrievalService(
+    resolveEmbeddingModel: () async => resolved,
+    loadActiveSnapshot: () async => snapshot,
+    loadCurrentSources: () async => [source],
+    tokenCounter: queryCounter,
+    documentTokenCounter: documentCounter,
+    invokeCloudEmbedding: ({
+      required AiCloudEmbeddingRequest request,
+      required AiCloudEmbeddingDataScope dataScope,
+    }) async =>
+        AiCloudEmbeddingResponse(
+      embeddings: [_cacheVector(dimension)],
+      dimension: dimension,
+      normalization: normalization,
+      reportedModel: 'embedding-model-v1',
+      usage: null,
+    ),
+  );
+
+  Future<CandidateEvidenceBatch> retrieve({String requestId = 'request-1'}) {
+    queryCounter.tokenizerId = tokenizerId;
+    queryCounter.tokenizerRevision = tokenizerRevision;
+    return service.retrieve(
+      requestId: requestId,
+      originalQuery: 'original question',
+      embeddingQuery: 'embedding query',
+      queryId: 'query-1',
+      topK: 3,
+    );
+  }
 }
 
 void main() {
@@ -579,6 +712,271 @@ void main() {
         )),
       );
       expect(invocationCount, 1);
+    });
+  });
+
+  group('chunk manifest query cache', () {
+    test('reuses the validated manifest for the same identity', () async {
+      final fixture = _ChunkManifestFixture();
+
+      final first = await fixture.retrieve();
+      expect(first.status, CandidateEvidenceBatchStatus.retrieved);
+      expect(fixture.documentCounter.calls, 1);
+      final cached = fixture.service.debugCachedChunkManifest;
+      expect(cached, isNotNull);
+      expect(cached!.entries, hasLength(1));
+
+      final second = await fixture.retrieve();
+      expect(fixture.documentCounter.calls, 1);
+      expect(
+        identical(fixture.service.debugCachedChunkManifest, cached),
+        isTrue,
+      );
+      expect(second.status, CandidateEvidenceBatchStatus.retrieved);
+      expect(second.candidates.single.excerpt, first.candidates.single.excerpt);
+    });
+
+    test('cache key covers every manifest identity field', () {
+      const hash =
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+      AiEmbeddingChunkManifestKey key({
+        String generationId = 'generation-1',
+        String sourceSnapshotHash = hash,
+        String modelConfigId = 'embedding-config-1',
+        String modelFingerprint = 'embedding-fingerprint-v1',
+        int dimension = 2,
+        AiEmbeddingNormalization normalization = AiEmbeddingNormalization.l2,
+        String tokenizerId = 'tokenizer-v1',
+        String tokenizerRevision = 'revision-1',
+        String chunkingVersion = AiEmbeddingChunker.defaultChunkingVersion,
+        int maxInputTokens = 16,
+        int indexSchemaVersion = 1,
+      }) =>
+          AiEmbeddingChunkManifestKey(
+            generationId: generationId,
+            sourceSnapshotHash: sourceSnapshotHash,
+            modelConfigId: modelConfigId,
+            modelFingerprint: modelFingerprint,
+            dimension: dimension,
+            normalization: normalization,
+            tokenizerId: tokenizerId,
+            tokenizerRevision: tokenizerRevision,
+            chunkingVersion: chunkingVersion,
+            maxInputTokens: maxInputTokens,
+            indexSchemaVersion: indexSchemaVersion,
+          );
+
+      final base = key();
+      expect(key(), base);
+      final variants = <String, AiEmbeddingChunkManifestKey>{
+        'generationId': key(generationId: 'generation-2'),
+        'sourceSnapshotHash': key(sourceSnapshotHash: 'b' * 64),
+        'modelConfigId': key(modelConfigId: 'embedding-config-2'),
+        'modelFingerprint': key(modelFingerprint: 'embedding-fingerprint-v2'),
+        'dimension': key(dimension: 3),
+        'normalization': key(normalization: AiEmbeddingNormalization.none),
+        'tokenizerId': key(tokenizerId: 'tokenizer-v2'),
+        'tokenizerRevision': key(tokenizerRevision: 'revision-2'),
+        'chunkingVersion': key(chunkingVersion: 'token-budget-v3'),
+        'maxInputTokens': key(maxInputTokens: 32),
+        'indexSchemaVersion': key(indexSchemaVersion: 2),
+      };
+      expect(variants, hasLength(11));
+      for (final entry in variants.entries) {
+        expect(entry.value == base, isFalse, reason: entry.key);
+      }
+    });
+
+    final invalidations = <String, void Function(_ChunkManifestFixture)>{
+      'generationId': (fixture) => fixture.generationId = 'generation-2',
+      'indexSchemaVersion': (fixture) => fixture.indexSchemaVersion = 2,
+      'maxInputTokens': (fixture) => fixture.maxInputTokens = 32,
+      'sourceSnapshot': (fixture) => fixture.sourceVersion = 'source-version-2',
+      'modelConfigId': (fixture) =>
+          fixture.modelConfigId = 'embedding-config-2',
+      'modelFingerprint': (fixture) =>
+          fixture.modelFingerprint = 'embedding-fingerprint-v2',
+      'tokenizerId': (fixture) => fixture.tokenizerId = 'tokenizer-v2',
+      'tokenizerRevision': (fixture) =>
+          fixture.tokenizerRevision = 'revision-2',
+      'dimension': (fixture) => fixture.dimension = 3,
+      'normalization': (fixture) => fixture.normalization = 'none',
+    };
+    for (final entry in invalidations.entries) {
+      test('rebuilds the manifest when ${entry.key} changes', () async {
+        final fixture = _ChunkManifestFixture();
+        final first = await fixture.retrieve();
+        expect(first.status, CandidateEvidenceBatchStatus.retrieved);
+        expect(fixture.documentCounter.calls, 1);
+        await fixture.retrieve();
+        expect(fixture.documentCounter.calls, 1);
+
+        entry.value(fixture);
+        final rebuilt = await fixture.retrieve();
+        expect(rebuilt.status, CandidateEvidenceBatchStatus.retrieved);
+        expect(fixture.documentCounter.calls, 2);
+
+        final manifest = fixture.service.debugCachedChunkManifest;
+        await fixture.retrieve();
+        expect(fixture.documentCounter.calls, 2);
+        expect(
+          identical(fixture.service.debugCachedChunkManifest, manifest),
+          isTrue,
+        );
+      });
+    }
+
+    test('builds the manifest once for concurrent first requests', () async {
+      final fixture = _ChunkManifestFixture();
+      final gate = Completer<void>();
+      fixture.documentCounter.gate = gate;
+
+      final first = fixture.retrieve(requestId: 'request-1');
+      final second = fixture.retrieve(requestId: 'request-2');
+      await Future<void>.delayed(Duration.zero);
+      expect(fixture.documentCounter.calls, 1);
+
+      gate.complete();
+      final batches = await Future.wait([first, second]);
+      expect(fixture.documentCounter.calls, 1);
+      expect(batches[0].status, CandidateEvidenceBatchStatus.retrieved);
+      expect(batches[1].status, CandidateEvidenceBatchStatus.retrieved);
+      expect(fixture.service.debugCachedChunkManifest, isNotNull);
+    });
+
+    test('does not reuse a previous manifest after a failed rebuild', () async {
+      final fixture = _ChunkManifestFixture();
+      await fixture.retrieve();
+      expect(fixture.documentCounter.calls, 1);
+      expect(fixture.service.debugCachedChunkManifest, isNotNull);
+
+      fixture.maxInputTokens = 32;
+      fixture.documentCounter.failWith =
+          StateError('AI_EMBEDDING_QUERY_TOKEN_COUNT_INVALID');
+      await expectLater(
+        fixture.retrieve(),
+        throwsA(isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_QUERY_TOKEN_COUNT_INVALID',
+        )),
+      );
+      expect(fixture.documentCounter.calls, 2);
+      expect(fixture.service.debugCachedChunkManifest, isNull);
+
+      fixture.documentCounter.failWith = null;
+      fixture.maxInputTokens = 16;
+      final recovered = await fixture.retrieve();
+      expect(recovered.status, CandidateEvidenceBatchStatus.retrieved);
+      expect(fixture.documentCounter.calls, 3);
+      expect(fixture.service.debugCachedChunkManifest, isNotNull);
+    });
+
+    test('keeps candidate order and evidence content identical to the chunk-scan path', () async {
+      final longContent = List<String>.generate(
+        80,
+        (index) => '第${index + 1}条：太阳之为病，脉浮，头项强痛而恶寒。',
+      ).join('\n');
+      final fixture = _ChunkManifestFixture(sourceContent: longContent);
+      final batch = await fixture.retrieve();
+      expect(batch.candidates.length, greaterThan(1));
+
+      final source = fixture.source;
+      final chunks = (await const AiEmbeddingChunker().chunkWithinTokenBudget(
+        source: source,
+        maxInputTokens: 16,
+        countTokens: (_) async => 5,
+      ))
+          .map((item) => item.chunk)
+          .toList(growable: false);
+      expect(chunks.length, greaterThan(1));
+      final snapshot = fixture.snapshot;
+      final matches = const AiVectorSimilaritySearch().rank(
+        snapshot: snapshot,
+        query: AiEmbeddingQueryVector(
+          modelFingerprint: 'embedding-fingerprint-v1',
+          dimension: 2,
+          normalization: AiEmbeddingNormalization.l2,
+          values: const [0.6, 0.8],
+        ),
+        limit: 3,
+      );
+      final reference = const AiEmbeddingCandidateEvidenceMapper().map(
+        requestId: 'request-1',
+        originalQuery: 'original question',
+        queryId: 'query-1',
+        embeddingQuery: 'embedding query',
+        snapshot: snapshot,
+        matches: matches,
+        currentChunks: chunks,
+      );
+
+      expect(batch.status, reference.status);
+      expect(batch.diagnostics, reference.diagnostics);
+      expect(
+        batch.derivedQueries.single.queryId,
+        reference.derivedQueries.single.queryId,
+      );
+      expect(batch.candidates.length, reference.candidates.length);
+      for (var index = 0; index < batch.candidates.length; index++) {
+        final actual = batch.candidates[index];
+        final expected = reference.candidates[index];
+        expect(actual.evidenceId, expected.evidenceId);
+        expect(actual.sourceId, expected.sourceId);
+        expect(actual.sourceVersion, expected.sourceVersion);
+        expect(actual.materialKind, expected.materialKind);
+        expect(actual.title, expected.title);
+        expect(actual.excerpt, expected.excerpt);
+        expect(actual.queryId, expected.queryId);
+        expect(actual.retrievalMethod, expected.retrievalMethod);
+        expect(actual.matchBasis, expected.matchBasis);
+        expect(actual.completeness, expected.completeness);
+        expect(actual.sourceKey, expected.sourceKey);
+        expect(actual.sourceLabel, expected.sourceLabel);
+        expect(actual.localBacklink, expected.localBacklink);
+        expect(actual.hasLocalBacklink, expected.hasLocalBacklink);
+        expect(actual.assetId, expected.assetId);
+        expect(actual.bookId, expected.bookId);
+        expect(actual.chapterIndex, expected.chapterIndex);
+        expect(actual.chunkId, expected.chunkId);
+        expect(actual.chapterPath, expected.chapterPath);
+        expect(actual.verificationStatus, expected.verificationStatus);
+      }
+    });
+
+    test('cached manifest keeps lightweight descriptors without source text', () async {
+      const sentinel = 'MANIFEST-RETENTION-SENTINEL';
+      final content = List<String>.generate(
+        3,
+        (index) => '$sentinel-$index：太阳之为病，脉浮，头项强痛而恶寒。',
+      ).join('\n');
+      final fixture = _ChunkManifestFixture(sourceContent: content);
+      final batch = await fixture.retrieve();
+
+      final manifest = fixture.service.debugCachedChunkManifest!;
+      final descriptor = manifest.toString();
+      expect(descriptor, contains('startCodeUnit'));
+      expect(descriptor, isNot(contains(sentinel)));
+
+      final expectedChunks = const AiEmbeddingChunker().chunk(fixture.source);
+      expect(manifest.entries, hasLength(expectedChunks.length));
+      for (var index = 0; index < expectedChunks.length; index++) {
+        final entry = manifest.entries[index];
+        final chunk = expectedChunks[index];
+        expect(entry.chunkId, chunk.chunkId);
+        expect(entry.sourceId, chunk.source.sourceId);
+        expect(entry.ordinal, chunk.identity.ordinal);
+        expect(entry.startCodeUnit, chunk.startCodeUnit);
+        expect(entry.endCodeUnit, chunk.endCodeUnit);
+        expect(entry.contentHash, chunk.contentHash);
+        expect(entry.tokenCount, 5);
+      }
+
+      final entry = manifest.entries.first;
+      expect(
+        batch.candidates.first.excerpt,
+        content.substring(entry.startCodeUnit, entry.endCodeUnit),
+      );
     });
   });
 }

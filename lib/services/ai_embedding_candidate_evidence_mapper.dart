@@ -1,10 +1,6 @@
-import 'dart:convert';
-
-import 'package:crypto/crypto.dart';
-
-import '../models/ai_embedding_chunk_identity.dart';
 import '../models/ai_embedding_index_generation.dart';
 import '../models/ai_evidence.dart';
+import 'ai_embedding_chunk_manifest.dart';
 import 'ai_embedding_chunker.dart';
 import 'ai_vector_index_store.dart';
 import 'ai_vector_similarity_search.dart';
@@ -61,7 +57,7 @@ class AiEmbeddingCandidateEvidenceMapper {
     final sourcesById = <String, AiEmbeddingSourceDocument>{};
     final chunksById = <String, AiEmbeddingTextChunk>{};
     for (final chunk in currentChunks) {
-      _validateChunk(chunk, generation.chunkingVersion);
+      validateAiEmbeddingTextChunk(chunk, generation.chunkingVersion);
       final previousSource = sourcesById[chunk.source.sourceId];
       if (previousSource != null &&
           previousSource.sourceSnapshotHash != chunk.source.sourceSnapshotHash) {
@@ -162,42 +158,152 @@ class AiEmbeddingCandidateEvidenceMapper {
     );
   }
 
-  static void _validateChunk(
-    AiEmbeddingTextChunk chunk,
-    String expectedChunkingVersion,
-  ) {
-    final source = chunk.source;
-    final identity = chunk.identity;
-    if (identity.sourceId != source.sourceId ||
-        identity.sourceSnapshotHash != source.sourceSnapshotHash) {
-      throw StateError('AI_EMBEDDING_EVIDENCE_CHUNK_SOURCE_IDENTITY_MISMATCH');
+  /// Maps ranked hits against a fully validated chunk manifest.
+  ///
+  /// Unlike [map] this method does not iterate or revalidate every current
+  /// chunk. The manifest was validated once for one exact cache identity
+  /// (generation, source snapshot, model space, tokenizer, chunking version,
+  /// token budget and index schema). Only ranked candidates are rebuilt from
+  /// the current source text and rechecked against their stored records.
+  CandidateEvidenceBatch mapFromManifest({
+    required String requestId,
+    required String originalQuery,
+    required String queryId,
+    required String embeddingQuery,
+    required AiActiveEmbeddingIndexSnapshot snapshot,
+    required List<AiRankedEmbeddingMatch> matches,
+    required AiEmbeddingChunkManifest manifest,
+    required List<AiEmbeddingSourceDocument> currentSources,
+  }) {
+    _requireText(requestId, 'requestId');
+    _requireText(originalQuery, 'originalQuery');
+    _requireText(queryId, 'queryId');
+    _requireText(embeddingQuery, 'embeddingQuery');
+
+    final generation = snapshot.generation;
+    if (generation.status != AiEmbeddingIndexGenerationStatus.active) {
+      throw StateError('AI_EMBEDDING_EVIDENCE_GENERATION_NOT_ACTIVE');
     }
-    if (identity.chunkingVersion != expectedChunkingVersion) {
-      throw StateError('AI_EMBEDDING_EVIDENCE_CHUNKING_VERSION_MISMATCH');
+    if (manifest.key.generationId != generation.generationId ||
+        manifest.key.sourceSnapshotHash != generation.sourceSnapshotHash ||
+        manifest.key.chunkingVersion != generation.chunkingVersion) {
+      throw StateError('AI_EMBEDDING_EVIDENCE_CHUNK_MANIFEST_STALE');
     }
-    if (chunk.content.trim().isEmpty ||
-        chunk.startCodeUnit < 0 ||
-        chunk.endCodeUnit <= chunk.startCodeUnit ||
-        chunk.endCodeUnit > source.content.length ||
-        source.content.substring(chunk.startCodeUnit, chunk.endCodeUnit) !=
-            chunk.content) {
-      throw StateError('AI_EMBEDDING_EVIDENCE_CHUNK_SOURCE_SLICE_MISMATCH');
-    }
-    final expectedContentHash =
-        sha256.convert(utf8.encode(chunk.content)).toString();
-    if (expectedContentHash != identity.contentHash) {
-      throw StateError('AI_EMBEDDING_EVIDENCE_CHUNK_CONTENT_HASH_MISMATCH');
-    }
-    final recomputedIdentity = AiEmbeddingChunkIdentity.create(
-      sourceId: source.sourceId,
-      sourceSnapshotHash: source.sourceSnapshotHash,
-      chunkingVersion: identity.chunkingVersion,
-      ordinal: identity.ordinal,
-      content: chunk.content,
+
+    final derivedQuery = DerivedEvidenceQuery(
+      queryId: queryId,
+      query: embeddingQuery,
+      reasons: const ['ACTIVE_GENERATION_EMBEDDING_SIMILARITY'],
     );
-    if (recomputedIdentity.chunkId != identity.chunkId) {
-      throw StateError('AI_EMBEDDING_EVIDENCE_CHUNK_IDENTITY_INVALID');
+    if (matches.isEmpty) {
+      return CandidateEvidenceBatch(
+        requestId: requestId,
+        originalQuery: originalQuery,
+        derivedQueries: [derivedQuery],
+        status: CandidateEvidenceBatchStatus.missing,
+        candidates: const [],
+        diagnostics: const ['AI_EMBEDDING_VECTOR_NO_MATCHES'],
+      );
     }
+
+    final sourcesById = <String, AiEmbeddingSourceDocument>{};
+    for (final source in currentSources) {
+      final previousSource = sourcesById[source.sourceId];
+      if (previousSource != null &&
+          previousSource.sourceSnapshotHash != source.sourceSnapshotHash) {
+        throw StateError('AI_EMBEDDING_EVIDENCE_DUPLICATE_SOURCE_SNAPSHOT');
+      }
+      sourcesById[source.sourceId] = source;
+    }
+    if (manifest.entries.isEmpty || sourcesById.isEmpty) {
+      throw StateError('AI_EMBEDDING_EVIDENCE_CURRENT_SOURCES_EMPTY');
+    }
+    final currentSnapshotHash = computeAiEmbeddingSourceSnapshotHash(
+      sourcesById.values.toList(growable: false),
+    );
+    if (currentSnapshotHash != generation.sourceSnapshotHash) {
+      throw StateError('AI_EMBEDDING_EVIDENCE_SOURCE_SNAPSHOT_STALE');
+    }
+
+    final snapshotRecords = <String, AiEmbeddingVectorRecord>{};
+    for (final record in snapshot.vectors) {
+      if (snapshotRecords.containsKey(record.chunkId)) {
+        throw StateError('AI_EMBEDDING_EVIDENCE_DUPLICATE_SNAPSHOT_CHUNK_ID');
+      }
+      snapshotRecords[record.chunkId] = record;
+    }
+
+    final seenMatches = <String>{};
+    final seenEvidenceIds = <String>{};
+    final candidates = <CandidateEvidence>[];
+    for (final match in matches) {
+      final record = match.record;
+      if (!match.cosineSimilarity.isFinite ||
+          match.cosineSimilarity < -1.0 ||
+          match.cosineSimilarity > 1.0) {
+        throw StateError('AI_EMBEDDING_EVIDENCE_SIMILARITY_INVALID');
+      }
+      if (!seenMatches.add(record.chunkId)) {
+        throw StateError('AI_EMBEDDING_EVIDENCE_DUPLICATE_MATCH_CHUNK_ID');
+      }
+      final snapshotRecord = snapshotRecords[record.chunkId];
+      if (snapshotRecord == null ||
+          !_sameVectorRecord(snapshotRecord, record)) {
+        throw StateError('AI_EMBEDDING_EVIDENCE_MATCH_NOT_IN_ACTIVE_SNAPSHOT');
+      }
+      final entry = manifest.entryFor(record.chunkId);
+      final source = entry == null ? null : sourcesById[entry.sourceId];
+      if (entry == null || source == null) {
+        throw StateError('AI_EMBEDDING_EVIDENCE_CURRENT_CHUNK_NOT_FOUND');
+      }
+      final chunk = manifest.restoreChunk(entry: entry, source: source);
+      _validateRecordAgainstChunk(record, chunk, generation);
+      final locator = _resolveLocator(chunk.source);
+      final evidenceId = '$requestId:embedding:$queryId:${record.chunkId}';
+      if (!seenEvidenceIds.add(evidenceId)) {
+        throw StateError('AI_EMBEDDING_EVIDENCE_DUPLICATE_EVIDENCE_ID');
+      }
+
+      candidates.add(
+        CandidateEvidence(
+          evidenceId: evidenceId,
+          sourceId: record.sourceId,
+          origin: CandidateEvidenceOrigin.appData,
+          materialKind: record.materialKind,
+          title: record.title,
+          excerpt: chunk.content,
+          queryId: queryId,
+          retrievalMethod: retrievalMethod,
+          matchBasis: matchBasis,
+          completeness: _completeness(record.contentCompleteness),
+          sourceKey: record.sourceKey,
+          sourceLabel: record.sourceLabel,
+          localBacklink: record.localBacklink,
+          hasLocalBacklink: record.hasLocalBacklink,
+          assetId: record.assetId,
+          bookId: locator.bookId,
+          chapterIndex: locator.chapterIndex,
+          chunkId: record.chunkId,
+          chapterPath: record.chapterPath,
+          sourceVersion: record.sourceVersion,
+          // The current source catalog has no explicit verification field.
+          // Never infer VERIFIED from index membership or content completeness.
+          verificationStatus: _verificationUnknown,
+        ),
+      );
+    }
+
+    return CandidateEvidenceBatch(
+      requestId: requestId,
+      originalQuery: originalQuery,
+      derivedQueries: [derivedQuery],
+      status: CandidateEvidenceBatchStatus.retrieved,
+      candidates: candidates,
+      diagnostics: const [
+        'AI_EMBEDDING_CANDIDATE_ORDER_PRESERVED',
+        'SOURCE_PROVENANCE_REVALIDATED',
+      ],
+    );
   }
 
   static void _validateRecordAgainstChunk(
