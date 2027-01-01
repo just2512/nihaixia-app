@@ -1608,7 +1608,8 @@ class MainActivity : FlutterActivity() {
                     "固定系统前缀超出本地模型 4096 token 预算" +
                         "（system=$systemTokens，templateReserve=" +
                         "${LocalAiMessageInputPolicy.templateOverheadReserveTokens}）；" +
-                        "未调用本地模型。"
+                        "未调用本地模型。",
+                    LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
                 )
             }
         }
@@ -2019,6 +2020,15 @@ class MainActivity : FlutterActivity() {
         if (historyEvicted) {
             conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
         }
+        // Read the eviction counters AFTER retainNewestTurns so the log records
+        // the eviction that actually executed for this request; the pre-retain
+        // snapshot still shows the previous count on the eviction turn.
+        val historyAfterBudget = conversationHistory.snapshot()
+        val historyBudgetLog = LocalAiHistoryBudgetPolicy.logSnapshot(
+            historyTurnCount = historyBeforeBudget.turns.size,
+            keptHistoryTurnCount = prepared.keptHistoryTurns.size,
+            budgetEvictedTurnCountAfterRetain = historyAfterBudget.budgetEvictedTurnCount
+        )
         val maxOutputToken = LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
             inputTokenCount = prepared.inputTokenCount,
             additionalReservedTokens = 0
@@ -2027,9 +2037,9 @@ class MainActivity : FlutterActivity() {
             "LocalAiContextTokens",
             reasoningBudgetLog(
                 "reasoning_budget observed=$observedTokensBeforeBudget " +
-                    "historyKept=${prepared.keptHistoryTurns.size}/" +
-                    "${historyBeforeBudget.turns.size} " +
-                    "historyBudgetEvicted=${historyBeforeBudget.budgetEvictedTurnCount} " +
+                    "historyKept=${historyBudgetLog.keptTurns}/${historyBudgetLog.totalTurns} " +
+                    "historyBudgetEvicted=${historyBudgetLog.budgetEvictedTurns} " +
+                    "historyBudgetState=${historyBudgetLog.historyBudgetState} " +
                     "maxOutputToken=$maxOutputToken " +
                     "contextChars=${context.take(LocalAiMessageInputPolicy.legacyRetrievedContextCharacters).length}",
                 prepared
@@ -2042,7 +2052,7 @@ class MainActivity : FlutterActivity() {
             "attachment" to false,
             "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(budgetPrepareStarted)
         )
-        val before = conversationHistory.snapshot()
+        val before = historyAfterBudget
         // Generate the structured envelope without committing it to the completed
         // transcript. Send on an isolated clone so the clean committed-history
         // conversation never holds the raw JSON envelope. If cloning is
@@ -2218,7 +2228,9 @@ class MainActivity : FlutterActivity() {
         return mapOf(
             "request_id" to requestId,
             "reply" to rawReply,
-            "backend" to activeBackend
+            "backend" to activeBackend,
+            "history_budget_state" to historyBudgetLog.historyBudgetState.name,
+            "history_kept_turns" to historyBudgetLog.keptTurns
         )
     }
 
@@ -2262,6 +2274,13 @@ class MainActivity : FlutterActivity() {
         if (historyEvicted) {
             conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
         }
+        // Read the eviction counters AFTER retainNewestTurns (see the text path).
+        val historyAfterBudget = conversationHistory.snapshot()
+        val historyBudgetLog = LocalAiHistoryBudgetPolicy.logSnapshot(
+            historyTurnCount = historyBeforeBudget.turns.size,
+            keptHistoryTurnCount = prepared.keptHistoryTurns.size,
+            budgetEvictedTurnCountAfterRetain = historyAfterBudget.budgetEvictedTurnCount
+        )
         val maxOutputToken = LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
             inputTokenCount = prepared.inputTokenCount,
             additionalReservedTokens = LocalAiMessageInputPolicy.attachmentReservedTokens
@@ -2270,9 +2289,9 @@ class MainActivity : FlutterActivity() {
             "LocalAiContextTokens",
             reasoningBudgetLog(
                 "attachment_budget observed=$observedTokensBeforeBudget " +
-                    "historyKept=${prepared.keptHistoryTurns.size}/" +
-                    "${historyBeforeBudget.turns.size} " +
-                    "historyBudgetEvicted=${historyBeforeBudget.budgetEvictedTurnCount} " +
+                    "historyKept=${historyBudgetLog.keptTurns}/${historyBudgetLog.totalTurns} " +
+                    "historyBudgetEvicted=${historyBudgetLog.budgetEvictedTurns} " +
+                    "historyBudgetState=${historyBudgetLog.historyBudgetState} " +
                     "maxOutputToken=$maxOutputToken",
                 prepared
             )
@@ -2284,7 +2303,7 @@ class MainActivity : FlutterActivity() {
             "attachment" to true,
             "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(budgetPrepareStarted)
         )
-        val before = conversationHistory.snapshot()
+        val before = historyAfterBudget
         require(attachmentType == "image") { "AI_AUDIO_INPUT_DISABLED" }
         val image = requireCachedInput(path, "照片")
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -2470,7 +2489,9 @@ class MainActivity : FlutterActivity() {
         return mapOf(
             "request_id" to requestId,
             "reply" to rawReply,
-            "backend" to activeBackend
+            "backend" to activeBackend,
+            "history_budget_state" to historyBudgetLog.historyBudgetState.name,
+            "history_kept_turns" to historyBudgetLog.keptTurns
         )
     }
 

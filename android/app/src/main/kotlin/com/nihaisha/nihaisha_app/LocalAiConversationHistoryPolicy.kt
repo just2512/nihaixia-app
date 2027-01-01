@@ -40,6 +40,76 @@ internal data class LocalAiConversationHistorySnapshot(
 )
 
 /**
+ * How one budgeted Native request treated the committed conversation history.
+ *
+ * Budget eviction never deletes UI/SQLite history; it only records how many
+ * whole committed turns actually entered the model this turn.
+ * [REQUEST_OVER_BUDGET] means the request itself (system instruction, protocol
+ * metadata, required evidence, current question and output reserve) cannot fit
+ * the enforced 4096-token window even after history and optional sections are
+ * dropped; prepare() fails closed before Native send.
+ */
+internal enum class LocalAiHistoryBudgetState {
+    FULL_HISTORY_KEPT,
+    PARTIAL_HISTORY_KEPT,
+    ALL_HISTORY_EVICTED,
+    REQUEST_OVER_BUDGET
+}
+
+/** Post-retain budget fields recorded for one Native request. */
+internal data class LocalAiHistoryBudgetLog(
+    val keptTurns: Int,
+    val totalTurns: Int,
+    val budgetEvictedTurns: Int,
+    val historyBudgetState: LocalAiHistoryBudgetState
+)
+
+internal object LocalAiHistoryBudgetPolicy {
+    fun classify(
+        historyTurnCount: Int,
+        keptHistoryTurnCount: Int,
+        requestOverBudget: Boolean = false
+    ): LocalAiHistoryBudgetState {
+        require(historyTurnCount >= 0) { "historyTurnCount cannot be negative" }
+        require(keptHistoryTurnCount in 0..historyTurnCount) {
+            "keptHistoryTurnCount cannot exceed historyTurnCount"
+        }
+        if (requestOverBudget) {
+            return LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
+        }
+        if (keptHistoryTurnCount == historyTurnCount) {
+            return LocalAiHistoryBudgetState.FULL_HISTORY_KEPT
+        }
+        if (keptHistoryTurnCount == 0) {
+            return LocalAiHistoryBudgetState.ALL_HISTORY_EVICTED
+        }
+        return LocalAiHistoryBudgetState.PARTIAL_HISTORY_KEPT
+    }
+
+    /**
+     * Captures the eviction outcome that actually executed for one request.
+     * Callers must pass the `budgetEvictedTurnCount` read AFTER
+     * [LocalAiConversationHistory.retainNewestTurns]; the snapshot captured
+     * before retain still shows the previous count on the eviction turn.
+     */
+    fun logSnapshot(
+        historyTurnCount: Int,
+        keptHistoryTurnCount: Int,
+        budgetEvictedTurnCountAfterRetain: Int
+    ): LocalAiHistoryBudgetLog {
+        require(budgetEvictedTurnCountAfterRetain >= 0) {
+            "budgetEvictedTurnCount cannot be negative"
+        }
+        return LocalAiHistoryBudgetLog(
+            keptTurns = keptHistoryTurnCount,
+            totalTurns = historyTurnCount,
+            budgetEvictedTurns = budgetEvictedTurnCountAfterRetain,
+            historyBudgetState = classify(historyTurnCount, keptHistoryTurnCount)
+        )
+    }
+}
+
+/**
  * Deterministic guard for obvious empty or degenerate model output.
  *
  * This intentionally detects only high-confidence repetition loops. It is not a
@@ -433,7 +503,8 @@ internal class LocalAiConversationHistory(
  */
 internal class LocalAiInputBudgetException(
     val code: String,
-    message: String
+    message: String,
+    val historyBudgetState: LocalAiHistoryBudgetState? = null
 ) : IllegalStateException(message)
 
 /**
@@ -465,7 +536,9 @@ internal data class LocalAiPreparedMessage(
     val totalReservedTokenCount: Int = 0,
     val contextTruncated: Boolean = false,
     val sessionStateTruncated: Boolean = false,
-    val budget: LocalAiInputBudgetBreakdown? = null
+    val budget: LocalAiInputBudgetBreakdown? = null,
+    val historyBudgetState: LocalAiHistoryBudgetState =
+        LocalAiHistoryBudgetState.FULL_HISTORY_KEPT
 ) {
     /** Historical test/telemetry alias; now an exact tokenizer count. */
     val estimatedInputTokens: Int
@@ -632,7 +705,8 @@ internal object LocalAiMessageInputPolicy {
     fun requireReadyForNativeSend(prepared: LocalAiPreparedMessage) {
         val budget = prepared.budget ?: throw LocalAiInputBudgetException(
             "AI_INPUT_BUDGET_EXCEEDED",
-            "本地模型输入预算明细缺失；未调用本地模型。"
+            "本地模型输入预算明细缺失；未调用本地模型。",
+            LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
         )
         val input = prepared.inputTokenCount
         val total = prepared.totalReservedTokenCount
@@ -648,7 +722,8 @@ internal object LocalAiMessageInputPolicy {
                 "本轮输入在 Native 发送前复核超出本地模型 4096 token 预算" +
                     "（input=$input，" +
                     "attachmentReserve=$additional，" +
-                    "totalReserved=$total）；未调用本地模型。"
+                    "totalReserved=$total）；未调用本地模型。",
+                LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
             )
         }
     }
@@ -835,7 +910,8 @@ internal object LocalAiMessageInputPolicy {
             throw LocalAiInputBudgetException(
                 requiredEvidenceExceededCode,
                 "无法确认当前会话的 Native token 占用；本轮必需证据无法证明可完整进入" +
-                    "本地模型 4096 token 预算；未调用本地模型，不会基于缺失资料猜测。"
+                    "本地模型 4096 token 预算；未调用本地模型，不会基于缺失资料猜测。",
+                LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
             )
         }
         var keptHistory = historyTurns.toList()
@@ -994,7 +1070,8 @@ internal object LocalAiMessageInputPolicy {
                         "必需证据=${calculation.retrievedContextTokens}，" +
                         "协议=${calculation.protocolMetadataTokens}，" +
                         "输出预留=$outputReserveTokens）；" +
-                        "未调用本地模型，不会基于被截断的证据猜测。请缩短当前条目/资料后重试。"
+                        "未调用本地模型，不会基于被截断的证据猜测。请缩短当前条目/资料后重试。",
+                    LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
                 )
             }
         } else if (calculation.totalReservedTokenCount > limit) {
@@ -1041,7 +1118,8 @@ internal object LocalAiMessageInputPolicy {
                     "模板预留=${calculation.templateReserveTokens}，" +
                     "输出预留=$outputReserveTokens，" +
                     "附件预留=$additionalReservedTokens）；" +
-                    "请精简问题/历史或重新开始对话后重试。未调用本地模型。"
+                    "请精简问题/历史或重新开始对话后重试。未调用本地模型。",
+                LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
             )
         }
         if (calculation.inputTokenCount > maxNativeAcceptedInputTokenIds ||
@@ -1051,9 +1129,14 @@ internal object LocalAiMessageInputPolicy {
                 "AI_INPUT_BUDGET_EXCEEDED",
                 "本轮 input token ids ${calculation.inputTokenCount}（含附件预留 " +
                     "$additionalReservedTokens）达到 Native 4096 上限；" +
-                    "未调用本地模型。"
+                    "未调用本地模型。",
+                LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
             )
         }
+        val historyBudgetState = LocalAiHistoryBudgetPolicy.classify(
+            historyTurnCount = historySize,
+            keptHistoryTurnCount = keptHistory.size
+        )
         val breakdown = LocalAiInputBudgetBreakdown(
             systemInstructionTokens = calculation.systemInstructionTokens,
             historyTokens = calculation.historyTokens,
@@ -1077,7 +1160,8 @@ internal object LocalAiMessageInputPolicy {
             totalReservedTokenCount = calculation.totalReservedTokenCount,
             contextTruncated = contextTruncated,
             sessionStateTruncated = sessionStateTruncated,
-            budget = breakdown
+            budget = breakdown,
+            historyBudgetState = historyBudgetState
         )
     }
 

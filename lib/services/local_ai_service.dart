@@ -5,6 +5,66 @@ import 'local_ai_transcript_restore_policy.dart';
 /// Android 本地 Gemma 4 E4B 通道。
 ///
 /// 模型文件存放在应用私有目录，不进入 APK；非 Android 平台明确返回不可用。
+/// Mirrors Native `LocalAiHistoryBudgetState` for one budgeted request.
+///
+/// The four states are mutually exclusive:
+/// - [fullHistoryKept]: every committed Native history turn entered the request.
+/// - [partialHistoryKept]: oldest whole turns were evicted; a newest suffix stayed.
+/// - [allHistoryEvicted]: every committed Native history turn was evicted.
+/// - [requestOverBudget]: the request itself cannot fit the 4096-token window
+///   even after history and optional sections are dropped; Native fails closed
+///   before sending and reports it through a pre-dispatch budget rejection.
+///
+/// Unknown or missing wire values map to null so the UI never invents a notice.
+enum LocalAiHistoryBudgetState {
+  fullHistoryKept('FULL_HISTORY_KEPT'),
+  partialHistoryKept('PARTIAL_HISTORY_KEPT'),
+  allHistoryEvicted('ALL_HISTORY_EVICTED'),
+  requestOverBudget('REQUEST_OVER_BUDGET');
+
+  const LocalAiHistoryBudgetState(this.wireName);
+
+  final String wireName;
+
+  static LocalAiHistoryBudgetState? fromWire(Object? value) {
+    if (value is! String) return null;
+    for (final state in values) {
+      if (state.wireName == value) return state;
+    }
+    return null;
+  }
+
+  bool get requiresBoundaryNotice =>
+      this == partialHistoryKept || this == allHistoryEvicted;
+}
+
+/// Concise, fixed user-facing context boundary notice for a budgeted turn.
+///
+/// It never includes user content or tokenizer/model numbers, never fabricates
+/// a history summary, and never triggers replay or further trimming. The
+/// complete transcript stays in the App dialogue history.
+String? localAiHistoryBudgetNotice({
+  LocalAiHistoryBudgetState? state,
+  int? keptTurns,
+}) {
+  switch (state) {
+    case LocalAiHistoryBudgetState.allHistoryEvicted:
+      return '本轮此前的完整对话历史因本地模型输入预算未能带入，本次回答未参考这些历史轮次；'
+          '历史记录仍完整保留在 App 中。';
+    case LocalAiHistoryBudgetState.partialHistoryKept:
+      if (keptTurns != null && keptTurns > 0) {
+        return '本轮因本地模型输入预算，仅带入最近 $keptTurns 轮完整对话历史，'
+            '更早的轮次未参与本次回答；历史记录仍完整保留在 App 中。';
+      }
+      return '本轮因本地模型输入预算，仅带入最近部分完整对话历史，'
+          '更早的轮次未参与本次回答；历史记录仍完整保留在 App 中。';
+    case LocalAiHistoryBudgetState.fullHistoryKept:
+    case LocalAiHistoryBudgetState.requestOverBudget:
+    case null:
+      return null;
+  }
+}
+
 /// Raw structured response held only by the Dart verifier between Native phases.
 class LocalAiReasoningPendingReply {
   const LocalAiReasoningPendingReply({
@@ -12,12 +72,19 @@ class LocalAiReasoningPendingReply {
     required this.reply,
     required this.backend,
     this.traceId,
+    this.historyBudgetState,
+    this.historyKeptTurns,
   });
 
   final String requestId;
   final String reply;
   final String backend;
   final String? traceId;
+
+  /// Native budget outcome for this request; null when the response predates
+  /// the field or the value is unrecognized.
+  final LocalAiHistoryBudgetState? historyBudgetState;
+  final int? historyKeptTurns;
 }
 
 /// Native authorization error codes surfaced by `AiModelAccessGate` through
@@ -340,6 +407,9 @@ class LocalAiService {
       reply: reply,
       backend: backend,
       traceId: normalizedTraceId,
+      historyBudgetState:
+          LocalAiHistoryBudgetState.fromWire(data?['history_budget_state']),
+      historyKeptTurns: _historyKeptTurns(data),
     );
   }
 
@@ -494,7 +564,15 @@ class LocalAiService {
       reply: reply,
       backend: backend,
       traceId: normalizedTraceId,
+      historyBudgetState:
+          LocalAiHistoryBudgetState.fromWire(data?['history_budget_state']),
+      historyKeptTurns: _historyKeptTurns(data),
     );
+  }
+
+  int? _historyKeptTurns(Map<String, dynamic>? data) {
+    final raw = data?['history_kept_turns'];
+    return raw is int && raw >= 0 ? raw : null;
   }
 
   Future<void> finalizeReasoningTurn({

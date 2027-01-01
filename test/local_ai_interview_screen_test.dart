@@ -495,6 +495,8 @@ class _TextSendService extends LocalAiService {
   final rejectedReasoningRequestIds = <String>[];
   final Map<String, String> _pendingReasoningReplies = {};
   String? responseTextOverride;
+  LocalAiHistoryBudgetState? historyBudgetState;
+  int? historyKeptTurns;
   bool failReasoningFinalize = false;
   bool failReasoningReject = false;
 
@@ -571,6 +573,8 @@ class _TextSendService extends LocalAiService {
       reply: reply,
       backend: responseBackend,
       traceId: traceId,
+      historyBudgetState: historyBudgetState,
+      historyKeptTurns: historyKeptTurns,
     );
   }
 
@@ -2520,6 +2524,107 @@ void main() {
         findsOneWidget,
       );
       expect(find.byTooltip('释放模型内存'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'all history budget eviction shows a context boundary notice and persists the state',
+    (tester) async {
+      final service = _TextSendService()
+        ..historyBudgetState = LocalAiHistoryBudgetState.allHistoryEvicted
+        ..historyKeptTurns = 0;
+      const userText = '继续解释刚才的方剂';
+
+      await tester.pumpWidget(
+        MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store, service: service)),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), userText);
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+
+      expect(_assistantMarkdown('已收到你的描述：$userText'), findsOneWidget);
+      expect(
+        find.text(
+          '本轮此前的完整对话历史因本地模型输入预算未能带入，本次回答未参考这些历史轮次；'
+          '历史记录仍完整保留在 App 中。',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('assistant-context-boundary-notice')),
+        findsOneWidget,
+      );
+      final conversationId = _store._conversations.keys.single;
+      final assistantRow = _store._messages[conversationId]!
+          .firstWhere((row) => row['role'] == 'assistant');
+      final metadata = AssistantMessageMetadata.decode(
+        assistantRow['metadata'] as String,
+      );
+      expect(metadata.historyBudgetState, 'ALL_HISTORY_EVICTED');
+      expect(metadata.historyKeptTurns, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'partial history budget eviction names the retained turn count without leaking content',
+    (tester) async {
+      final service = _TextSendService()
+        ..historyBudgetState = LocalAiHistoryBudgetState.partialHistoryKept
+        ..historyKeptTurns = 2;
+      const userText = '继续解释刚才的方剂';
+
+      await tester.pumpWidget(
+        MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store, service: service)),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), userText);
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(
+          '本轮因本地模型输入预算，仅带入最近 2 轮完整对话历史，'
+          '更早的轮次未参与本次回答；历史记录仍完整保留在 App 中。',
+        ),
+        findsOneWidget,
+      );
+      final conversationId = _store._conversations.keys.single;
+      final assistantRow = _store._messages[conversationId]!
+          .firstWhere((row) => row['role'] == 'assistant');
+      final metadata = AssistantMessageMetadata.decode(
+        assistantRow['metadata'] as String,
+      );
+      expect(metadata.historyBudgetState, 'PARTIAL_HISTORY_KEPT');
+      expect(metadata.historyKeptTurns, 2);
+    },
+  );
+
+  testWidgets(
+    'full history retention and missing Native state show no boundary notice',
+    (tester) async {
+      final service = _TextSendService()
+        ..historyBudgetState = LocalAiHistoryBudgetState.fullHistoryKept
+        ..historyKeptTurns = 3;
+      const userText = '本轮上下文完整';
+
+      await tester.pumpWidget(
+        MaterialApp(home: LocalAiInterviewScreen(conversationStore: _store, service: service)),
+      );
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), userText);
+      await tester.pump();
+      await tester.tap(find.byTooltip('发送'));
+      await tester.pumpAndSettle();
+
+      expect(_assistantMarkdown('已收到你的描述：$userText'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('assistant-context-boundary-notice')),
+        findsNothing,
+      );
     },
   );
 
