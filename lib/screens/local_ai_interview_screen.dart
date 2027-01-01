@@ -345,6 +345,8 @@ class _AssistantTurnResponse {
     this.toolId,
     this.toolStatus,
     this.toolArguments = const {},
+    this.historyBudgetState,
+    this.historyKeptTurns,
   });
 
   final String text;
@@ -357,6 +359,46 @@ class _AssistantTurnResponse {
   final String? toolId;
   final String? toolStatus;
   final Map<String, String> toolArguments;
+  final LocalAiHistoryBudgetState? historyBudgetState;
+  final int? historyKeptTurns;
+
+  String? get contextBoundaryNotice => localAiHistoryBudgetNotice(
+        state: historyBudgetState,
+        keptTurns: historyKeptTurns,
+      );
+
+  /// Only a bounded context notice is persisted; FULL_HISTORY_KEPT stays out of
+  /// every normal turn's metadata.
+  String? get persistedHistoryBudgetState =>
+      historyBudgetState?.requiresBoundaryNotice == true
+          ? historyBudgetState!.wireName
+          : null;
+
+  int? get persistedHistoryKeptTurns =>
+      historyBudgetState?.requiresBoundaryNotice == true
+          ? historyKeptTurns
+          : null;
+
+  _AssistantTurnResponse withHistoryBudget(
+    LocalAiHistoryBudgetState? state,
+    int? keptTurns,
+  ) {
+    if (state == null) return this;
+    return _AssistantTurnResponse(
+      text: text,
+      sourceIds: sourceIds,
+      knowledgeStatus: knowledgeStatus,
+      nativeInferenceStatus: nativeInferenceStatus,
+      protocolValidated: protocolValidated,
+      protocolFailureCode: protocolFailureCode,
+      reasoningRequestId: reasoningRequestId,
+      toolId: toolId,
+      toolStatus: toolStatus,
+      toolArguments: toolArguments,
+      historyBudgetState: state,
+      historyKeptTurns: keptTurns,
+    );
+  }
 }
 
 /// Bounded user-authored context retained for symptom extraction and history replay.
@@ -1709,6 +1751,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       var cloudRequestMayBePending = false;
       var cloudResponseReceived = false;
       var cloudProtocolRejected = false;
+      LocalAiHistoryBudgetState? pendingHistoryBudgetState;
+      int? pendingHistoryKeptTurns;
       String? cloudFailureCode;
       String? validatedAnswer;
       List<String> validatedSourceIds = const [];
@@ -1821,6 +1865,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           nativeRequestMayBePending = true;
           final nativeCallWatch = Stopwatch()..start();
           final pending = await invokeReasoning();
+          pendingHistoryBudgetState = pending.historyBudgetState;
+          pendingHistoryKeptTurns = pending.historyKeptTurns;
           nativeCallWatch.stop();
           // Channel round-trip only: Native queue wait + prompt build +
           // generation + response envelope. Decode/finalize stay outside this
@@ -1893,6 +1939,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             protocolValidated: false,
             protocolFailureCode: failureCode,
             reasoningRequestId: requestId,
+            historyBudgetState: pendingHistoryBudgetState,
+            historyKeptTurns: pendingHistoryKeptTurns,
           );
         }
         validatedAnswer = decoded.answerText;
@@ -1925,6 +1973,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           nativeInferenceStatus:
               useCloudText ? AiTraceStatus.notStarted : AiTraceStatus.succeeded,
           reasoningRequestId: requestId,
+          historyBudgetState: pendingHistoryBudgetState,
+          historyKeptTurns: pendingHistoryKeptTurns,
         );
       } catch (error, stackTrace) {
         if (useCloudText && cloudResponseReceived && validatedAnswer != null) {
@@ -2080,7 +2130,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       );
     }
 
-    Future<_AssistantTurnResponse> sendStructuredTools(
+    LocalAiHistoryBudgetState? toolsHistoryBudgetState;
+    int? toolsHistoryKeptTurns;
+
+    Future<_AssistantTurnResponse> sendStructuredToolsInner(
       AssistantKnowledgeContextResult knowledge,
     ) async {
       if (_cloudTextSelected) {
@@ -2327,6 +2380,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         );
         final pending = await invokeNative(request, roleContext);
         nativeReplyReceived = true;
+        toolsHistoryBudgetState = pending.historyBudgetState;
+        toolsHistoryKeptTurns = pending.historyKeptTurns;
         final prepared = ReasoningActionProposalAdapter.decodeAndPrepare(
           raw: pending.reply,
           request: request,
@@ -2592,6 +2647,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final followupPending =
             await invokeNative(followupRequest, resultContext);
         nativeReplyReceived = true;
+        toolsHistoryBudgetState = followupPending.historyBudgetState;
+        toolsHistoryKeptTurns = followupPending.historyKeptTurns;
         final followup = ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
           raw: followupPending.reply,
           request: followupRequest,
@@ -2709,6 +2766,16 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           reasoningRequestId: activeRequestId,
         );
       }
+    }
+
+    Future<_AssistantTurnResponse> sendStructuredTools(
+      AssistantKnowledgeContextResult knowledge,
+    ) async {
+      final response = await sendStructuredToolsInner(knowledge);
+      return response.withHistoryBudget(
+        toolsHistoryBudgetState,
+        toolsHistoryKeptTurns,
+      );
     }
 
     _AssistantTurnResponse? configuredEmbeddingRetrievalFailureResponse(
@@ -3015,6 +3082,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     String? knowledgeStatus,
     String? traceId,
     String? reasoningRequestId,
+    String? historyBudgetState,
+    int? historyKeptTurns,
     List<AssistantToolPlanStepMetadata> toolPlanSteps = const [],
     bool assistantReplayable = true,
   }) async {
@@ -3057,6 +3126,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           knowledgeStatus: knowledgeStatus,
           traceId: traceId,
           reasoningRequestId: reasoningRequestId,
+          historyBudgetState: historyBudgetState,
+          historyKeptTurns: historyKeptTurns,
           invocationOrigin: _pendingToolOrigin?.name,
           contextRef: _activeContextRef,
           toolPlanSteps: toolPlanSteps,
@@ -7437,6 +7508,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           sourceIds: response.sourceIds,
           onSourceTap: _openKnowledgeSource,
           knowledgeStatus: response.knowledgeStatus,
+          contextBoundaryNotice: response.contextBoundaryNotice,
         ));
       });
       if (response.protocolValidated) {
@@ -7450,6 +7522,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           knowledgeStatus: response.knowledgeStatus,
           traceId: traceContext.traceId,
           reasoningRequestId: response.reasoningRequestId,
+          historyBudgetState: response.persistedHistoryBudgetState,
+          historyKeptTurns: response.persistedHistoryKeptTurns,
         );
   
         await _traceRecorder.record(
@@ -8246,6 +8320,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         sourceIds: message.sourceIds,
         onSourceTap: message.onSourceTap,
         knowledgeStatus: message.knowledgeStatus,
+        contextBoundaryNotice: message.contextBoundaryNotice,
         diagnosisResult: message.diagnosisResult,
         onBookmark: message.onBookmark,
         onShare: message.onShare,
@@ -8712,6 +8787,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         sourceIds: isUser ? const [] : messageMetadata.sourceIds,
         onSourceTap: _openKnowledgeSource,
         knowledgeStatus: isUser ? null : messageMetadata.knowledgeStatus,
+        contextBoundaryNotice: isUser
+            ? null
+            : localAiHistoryBudgetNotice(
+                state: LocalAiHistoryBudgetState.fromWire(
+                  messageMetadata.historyBudgetState,
+                ),
+                keptTurns: messageMetadata.historyKeptTurns,
+              ),
         actionLabel: retryFailedTool
             ? '重试${pendingTool.title}'
             : openPendingTool
@@ -11031,6 +11114,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           sourceIds: turnResponse.sourceIds,
           knowledgeStatus: turnResponse.knowledgeStatus,
           reasoningRequestId: turnResponse.reasoningRequestId,
+          historyBudgetState: turnResponse.persistedHistoryBudgetState,
+          historyKeptTurns: turnResponse.persistedHistoryKeptTurns,
           toolId: turnResponse.toolId,
           toolStatus: turnResponse.toolStatus,
           toolArguments: turnResponse.toolArguments,
@@ -11086,6 +11171,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               sourceIds: turnResponse.sourceIds,
               onSourceTap: _openKnowledgeSource,
               knowledgeStatus: turnResponse.knowledgeStatus,
+              contextBoundaryNotice: turnResponse.contextBoundaryNotice,
             ));
           _confirmedDraft = null;
         } else {
@@ -11095,6 +11181,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             sourceIds: turnResponse.sourceIds,
             onSourceTap: _openKnowledgeSource,
             knowledgeStatus: turnResponse.knowledgeStatus,
+            contextBoundaryNotice: turnResponse.contextBoundaryNotice,
           ));
         }
         _sending = false;
@@ -12477,6 +12564,9 @@ class _InterviewMessage {
   final List<String> sourceIds;
   final ValueChanged<String>? onSourceTap;
   final String? knowledgeStatus;
+  /// Fixed user-facing notice shown when Native history budget could not carry
+  /// the full prior history for this turn; never contains user content.
+  final String? contextBoundaryNotice;
   final DiagnosisResult? diagnosisResult;
   final VoidCallback? onBookmark;
   final VoidCallback? onShare;
@@ -12493,6 +12583,7 @@ class _InterviewMessage {
     this.sourceIds = const [],
     this.onSourceTap,
     this.knowledgeStatus,
+    this.contextBoundaryNotice,
     this.diagnosisResult,
     this.onBookmark,
     this.onShare,
@@ -12599,7 +12690,40 @@ class _InterviewMessageBubble extends StatelessWidget {
                       height: 1.55,
                     ),
                   )
-                else
+                else ...[
+                  if (message.contextBoundaryNotice != null) ...[
+                    Container(
+                      key: const ValueKey('assistant-context-boundary-notice'),
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            size: 16,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Expanded(
+                            child: Text(
+                              message.contextBoundaryNotice!,
+                              style: TextStyle(
+                                fontSize: AppType.caption,
+                                height: 1.4,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
                   MarkdownBody(
                     data: message.text,
                     selectable: true,
@@ -12626,6 +12750,7 @@ class _InterviewMessageBubble extends StatelessWidget {
                       ),
                     ),
                   ),
+                ],
                 if (retrievedSourceIds.isNotEmpty &&
                     message.onSourceTap != null) ...[
                   const SizedBox(height: AppSpacing.xs),
