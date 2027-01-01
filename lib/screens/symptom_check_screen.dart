@@ -248,7 +248,8 @@ class _SymptomCheckScreenState extends State<SymptomCheckScreen> {
   Widget _pill(String text, Color color) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.16),
+          // 颜色 token 门禁：以 surface 为底做 16% 混合，等价于原 16% 透明叠色。
+          color: Color.lerp(Theme.of(context).colorScheme.surface, color, 0.16)! ,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(text,
