@@ -8,7 +8,6 @@ import '../models/ai_embedding_index_generation.dart';
 import '../models/ai_model_config.dart';
 import '../models/ai_task_model_selection.dart';
 import 'ai_embedding_chunker.dart';
-import 'ai_embedding_chunk_manifest_cache.dart';
 import 'ai_embedding_classic_source_catalog.dart';
 import 'ai_embedding_index_build_service.dart';
 import 'ai_cloud_embedding_adapter.dart';
@@ -107,7 +106,6 @@ class AiCloudEmbeddingAppRetrieval {
     AiCredentialVault? credentialVault,
     AiEmbeddingClassicSourceCatalog? sourceCatalog,
     AiEmbeddingIndexBuildProgressCallback? onIndexBuildProgress,
-    AiEmbeddingChunkManifestCache? manifestCache,
   }) async {
     final configRepository = repository ?? AiModelConfigRepository();
     final AiTaskModelSelection? priorSelection;
@@ -226,11 +224,6 @@ class AiCloudEmbeddingAppRetrieval {
       ]),
       tokenBudgetPolicy: const AiTokenBudgetPolicy(),
     );
-    // One process-wide single-slot manifest cache: the index builder publishes
-    // the verified generation manifest and query retrieval reuses it instead
-    // of re-chunking the full source catalog on every turn.
-    final chunkManifestCache =
-        manifestCache ?? AiEmbeddingChunkManifestCache.shared;
     final retrieval = AiCloudEmbeddingVectorRetrievalService.fromLocalGateway(
       taskModelResolver: resolver,
       gateway: gateway,
@@ -238,7 +231,6 @@ class AiCloudEmbeddingAppRetrieval {
       tokenCounter: localCounter,
       sourceCatalog: sourceReader,
       chunker: chunker,
-      manifestCache: chunkManifestCache,
     );
     final indexBuilder = AiEmbeddingIndexBuildService.fromLocalGateway(
       store: vectorIndexStore,
@@ -247,7 +239,6 @@ class AiCloudEmbeddingAppRetrieval {
       tokenCounter: localCounter,
       releaseLocalRuntime: localAiService.releaseEmbeddingModel,
       chunker: chunker,
-      manifestCache: chunkManifestCache,
     );
 
     void reportIndexProgress(AiEmbeddingIndexBuildProgress progress) {
@@ -275,16 +266,12 @@ class AiCloudEmbeddingAppRetrieval {
         final latestResolved = await resolver.resolve(AiTaskKind.embedding);
         final latestIdentity =
             AiLocalEmbeddingIndexModelIdentity.fromResolved(latestResolved);
-        // Ready checks reuse the immutable projected catalog and its cached
-        // snapshot hash; the bundled source inventory is only projected and
-        // hashed once per process instead of on every assistant turn.
-        final sourceSnapshot = await sourceReader.loadSnapshot();
-        sources = sourceSnapshot.sources;
+        sources = await sourceReader.load();
         if (sources.isEmpty) {
-          chunkManifestCache.invalidate();
           throw StateError('AI_EMBEDDING_INDEX_SOURCE_CATALOG_EMPTY');
         }
-        final sourceSnapshotHash = sourceSnapshot.snapshotHash;
+        final sourceSnapshotHash =
+            computeAiEmbeddingSourceSnapshotHash(sources);
         final expectedNormalization = latestIdentity.normalization == 'l2'
             ? AiEmbeddingNormalization.l2
             : AiEmbeddingNormalization.none;
@@ -321,10 +308,6 @@ class AiCloudEmbeddingAppRetrieval {
             generation.indexSchemaVersion ==
                 AiEmbeddingIndexBuildService.indexSchemaVersion;
         if (existingMatches) return true;
-        // The ACTIVE generation is missing or no longer matches the current
-        // source snapshot / model identity: drop any cached manifest so a
-        // rebuild starts from freshly verified sources.
-        chunkManifestCache.invalidate();
       } on Object {
         reportIndexProgress(AiEmbeddingIndexBuildProgress(
           phase: AiEmbeddingIndexBuildPhase.failed,

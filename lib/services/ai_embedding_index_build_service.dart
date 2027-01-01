@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart'
-    show debugPrint, kDebugMode, visibleForTesting;
+    show visibleForTesting;
 
 
 
@@ -13,7 +13,6 @@ import 'ai_cloud_embedding_adapter.dart';
 import 'ai_local_embedding_gateway_adapter.dart';
 import 'ai_model_gateway.dart';
 import 'ai_embedding_chunker.dart';
-import 'ai_embedding_chunk_manifest_cache.dart';
 import 'ai_vector_index_store.dart';
 
 /// Counts with the exact tokenizer identity pinned by the selected model.
@@ -228,7 +227,6 @@ class AiEmbeddingIndexBuildService {
     AiEmbeddingChunker chunker = const AiEmbeddingChunker(),
     DateTime Function()? clock,
     int commitGroupSize = defaultCommitGroupSize,
-    AiEmbeddingChunkManifestCache? manifestCache,
   })  : assert(commitGroupSize > 0),
         _store = store,
         _resolveEmbeddingModel = resolveEmbeddingModel,
@@ -238,8 +236,7 @@ class AiEmbeddingIndexBuildService {
         _releaseLocalRuntime = releaseLocalRuntime,
         _chunker = chunker,
         _clock = clock ?? DateTime.now,
-        _commitGroupSize = commitGroupSize,
-        _manifestCache = manifestCache;
+        _commitGroupSize = commitGroupSize;
 
   factory AiEmbeddingIndexBuildService.fromCloudInvocation({
     required AiVectorIndexStore store,
@@ -278,7 +275,6 @@ class AiEmbeddingIndexBuildService {
     Future<void> Function()? releaseLocalRuntime,
     AiEmbeddingChunker chunker = const AiEmbeddingChunker(),
     DateTime Function()? clock,
-    AiEmbeddingChunkManifestCache? manifestCache,
   }) {
     return AiEmbeddingIndexBuildService(
       store: store,
@@ -300,7 +296,6 @@ class AiEmbeddingIndexBuildService {
       releaseLocalRuntime: releaseLocalRuntime,
       chunker: chunker,
       clock: clock,
-      manifestCache: manifestCache,
     );
   }
 
@@ -349,7 +344,6 @@ class AiEmbeddingIndexBuildService {
   final AiEmbeddingChunker _chunker;
   final DateTime Function() _clock;
   final int _commitGroupSize;
-  final AiEmbeddingChunkManifestCache? _manifestCache;
 
   /// Process-wide single-flight guard for one deterministic generation ID.
   ///
@@ -755,16 +749,6 @@ class AiEmbeddingIndexBuildService {
           throw StateError('AI_EMBEDDING_GENERATION_VECTOR_COUNT_MISMATCH');
         }
       }
-      // Publish the verified manifest for the generation that is now ACTIVE
-      // before notifying observers, so the next query reuses the exact source
-      // documents, chunks, identities and tokenizer counts from this build.
-      _publishChunkManifest(
-        generation: active,
-        sources: orderedSources,
-        chunks: chunks,
-        tokenCounts: tokenCounts,
-        maxInputTokens: maxInputTokens,
-      );
       report(
         AiEmbeddingIndexBuildPhase.completed,
         completedBatches: batchCount,
@@ -816,45 +800,6 @@ class AiEmbeddingIndexBuildService {
           // Preserve the primary build failure. Native marks a failed release
           // as process-unavailable and rejects subsequent AI operations.
         }
-      }
-    }
-  }
-
-  /// Publishes the exact verified chunks of the newly ACTIVE generation to the
-  /// process-bounded query manifest cache.
-  ///
-  /// Only an ACTIVE generation may populate the cache; a staged, failed or
-  /// interrupted build never publishes partial data. Publication happens after
-  /// atomic activation, so a cache failure can never invalidate or fail an
-  /// already durable generation.
-  void _publishChunkManifest({
-    required AiEmbeddingIndexGeneration generation,
-    required List<AiEmbeddingSourceDocument> sources,
-    required List<AiEmbeddingTextChunk> chunks,
-    required List<int> tokenCounts,
-    required int maxInputTokens,
-  }) {
-    final cache = _manifestCache;
-    if (cache == null ||
-        generation.status != AiEmbeddingIndexGenerationStatus.active) {
-      return;
-    }
-    try {
-      cache.store(AiEmbeddingChunkManifest(
-        identity: AiEmbeddingChunkManifestIdentity.fromGeneration(
-          generation: generation,
-          maxInputTokens: maxInputTokens,
-        ),
-        sources: sources,
-        chunks: chunks,
-        tokenCounts: tokenCounts,
-      ));
-    } on Object catch (error) {
-      if (kDebugMode) {
-        debugPrint(
-          'AI_EMBEDDING_CHUNK_MANIFEST_PUBLISH_SKIPPED '
-          'error_type=${error.runtimeType}',
-        );
       }
     }
   }
