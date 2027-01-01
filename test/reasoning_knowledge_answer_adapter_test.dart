@@ -644,9 +644,10 @@ void main() {
 
     test('classifies truncated JSON as parse failure and yields no answer', () {
       final context = knowledge();
+      final requestValue = request(context);
       final result = ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
         raw: payload().substring(0, 24),
-        request: request(context),
+        request: requestValue,
         knowledge: context,
       );
 
@@ -654,6 +655,12 @@ void main() {
       expect(result.failureCode, 'REASONING_RESPONSE_INVALID_JSON');
       expect(result.answerText, isEmpty);
       expect(result.sourceIds, isEmpty);
+      expect(result.rawDiagnostics['requestId'], requestValue.requestId);
+      expect(result.rawDiagnostics['truncationAssessment'], 'UNKNOWN');
+      expect(
+        result.rawDiagnostics['truncationHint'],
+        'NON_CLOSING_LAST_CHARACTER',
+      );
     });
 
     test(
