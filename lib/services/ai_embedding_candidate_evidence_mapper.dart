@@ -178,6 +178,7 @@ class AiEmbeddingCandidateEvidenceMapper {
     required List<AiRankedEmbeddingMatch> matches,
     required AiEmbeddingChunkManifest manifest,
     required List<AiEmbeddingSourceDocument> currentSources,
+    required String currentSourceSnapshotHash,
   }) {
     _requireText(requestId, 'requestId');
     _requireText(originalQuery, 'originalQuery');
@@ -188,9 +189,7 @@ class AiEmbeddingCandidateEvidenceMapper {
     if (generation.status != AiEmbeddingIndexGenerationStatus.active) {
       throw StateError('AI_EMBEDDING_EVIDENCE_GENERATION_NOT_ACTIVE');
     }
-    if (manifest.key.generationId != generation.generationId ||
-        manifest.key.sourceSnapshotHash != generation.sourceSnapshotHash ||
-        manifest.key.chunkingVersion != generation.chunkingVersion) {
+    if (!_manifestKeyMatchesGeneration(manifest.key, generation)) {
       throw StateError('AI_EMBEDDING_EVIDENCE_CHUNK_MANIFEST_STALE');
     }
 
@@ -222,10 +221,9 @@ class AiEmbeddingCandidateEvidenceMapper {
     if (manifest.entries.isEmpty || sourcesById.isEmpty) {
       throw StateError('AI_EMBEDDING_EVIDENCE_CURRENT_SOURCES_EMPTY');
     }
-    final currentSnapshotHash = computeAiEmbeddingSourceSnapshotHash(
-      sourcesById.values.toList(growable: false),
-    );
-    if (currentSnapshotHash != generation.sourceSnapshotHash) {
+    // The caller already hashed the freshly loaded current sources once. Reuse
+    // that verified hash instead of re-hashing the whole inventory per hit.
+    if (currentSourceSnapshotHash != generation.sourceSnapshotHash) {
       throw StateError('AI_EMBEDDING_EVIDENCE_SOURCE_SNAPSHOT_STALE');
     }
 
@@ -561,12 +559,15 @@ class AiEmbeddingChunkManifest {
 
   /// Builds and fully validates a manifest from token-bounded current chunks.
   ///
-  /// Chunk identity, source slice, content hash, duplicate chunk IDs and the
-  /// source snapshot hash are validated once here with the same rejection
-  /// codes the evidence mapper uses, so cache hits do not rescan every chunk.
+  /// Chunk identity, source slice, content hash and duplicate chunk IDs are
+  /// validated once here with the same rejection codes the evidence mapper
+  /// uses, so cache hits do not rescan every chunk. [currentSourceSnapshotHash]
+  /// is the hash the caller already computed for the freshly loaded sources;
+  /// it is compared with the generation instead of hashing sources again.
   factory AiEmbeddingChunkManifest.build({
     required AiEmbeddingChunkManifestKey key,
     required AiEmbeddingIndexGeneration generation,
+    required String currentSourceSnapshotHash,
     required List<AiEmbeddingTokenBoundedChunk> boundedChunks,
   }) {
     final entries = <AiEmbeddingChunkManifestEntry>[];
@@ -600,11 +601,11 @@ class AiEmbeddingChunkManifest {
     if (entries.isEmpty) {
       throw StateError('AI_EMBEDDING_EVIDENCE_CURRENT_SOURCES_EMPTY');
     }
-    final currentSnapshotHash = computeAiEmbeddingSourceSnapshotHash(
-      sourcesById.values.toList(growable: false),
-    );
-    if (currentSnapshotHash != generation.sourceSnapshotHash) {
+    if (currentSourceSnapshotHash != generation.sourceSnapshotHash) {
       throw StateError('AI_EMBEDDING_EVIDENCE_SOURCE_SNAPSHOT_STALE');
+    }
+    if (!_manifestKeyMatchesGeneration(key, generation)) {
+      throw StateError('AI_EMBEDDING_EVIDENCE_CHUNK_MANIFEST_STALE');
     }
     return AiEmbeddingChunkManifest._(key: key, entries: entries);
   }
@@ -659,6 +660,25 @@ class AiEmbeddingChunkManifest {
 
   @override
   String toString() => 'AiEmbeddingChunkManifest(key: $key, entries: $entries)';
+}
+
+/// True only when the manifest key matches every identity field that the
+/// persisted generation carries. `maxInputTokens` is intentionally absent:
+/// it belongs to the resolved query model, not the generation contract.
+bool _manifestKeyMatchesGeneration(
+  AiEmbeddingChunkManifestKey key,
+  AiEmbeddingIndexGeneration generation,
+) {
+  return key.generationId == generation.generationId &&
+      key.sourceSnapshotHash == generation.sourceSnapshotHash &&
+      key.modelConfigId == generation.modelConfigId &&
+      key.modelFingerprint == generation.modelFingerprint &&
+      key.dimension == generation.dimension &&
+      key.normalization == generation.normalization &&
+      key.tokenizerId == generation.tokenizerId &&
+      key.tokenizerRevision == generation.tokenizerRevision &&
+      key.chunkingVersion == generation.chunkingVersion &&
+      key.indexSchemaVersion == generation.indexSchemaVersion;
 }
 
 /// Validates one chunk against its source and stable identity contract.

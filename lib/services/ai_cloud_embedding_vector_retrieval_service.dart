@@ -339,6 +339,7 @@ class AiCloudEmbeddingVectorRetrievalService {
       generation: generation,
       sources: sources,
       maxInputTokens: maxInputTokens,
+      currentSourceSnapshotHash: currentSourceSnapshotHash,
     );
 
     final tokenCount = await _tokenCounter.countTokens(embeddingQuery);
@@ -388,6 +389,7 @@ class AiCloudEmbeddingVectorRetrievalService {
       matches: matches,
       manifest: manifest,
       currentSources: sources,
+      currentSourceSnapshotHash: currentSourceSnapshotHash,
     );
   }
 
@@ -401,6 +403,7 @@ class AiCloudEmbeddingVectorRetrievalService {
     required AiEmbeddingIndexGeneration generation,
     required List<AiEmbeddingSourceDocument> sources,
     required int maxInputTokens,
+    required String currentSourceSnapshotHash,
   }) async {
     final cached = _cachedManifest;
     if (cached != null && cached.key == key) {
@@ -417,6 +420,7 @@ class AiCloudEmbeddingVectorRetrievalService {
         generation: generation,
         sources: sources,
         maxInputTokens: maxInputTokens,
+        currentSourceSnapshotHash: currentSourceSnapshotHash,
       );
     }
 
@@ -437,6 +441,7 @@ class AiCloudEmbeddingVectorRetrievalService {
         generation: generation,
         sources: sources,
         maxInputTokens: maxInputTokens,
+        currentSourceSnapshotHash: currentSourceSnapshotHash,
       );
       _cachedManifest = manifest;
       _pendingManifestBuild = null;
@@ -455,6 +460,7 @@ class AiCloudEmbeddingVectorRetrievalService {
     required AiEmbeddingIndexGeneration generation,
     required List<AiEmbeddingSourceDocument> sources,
     required int maxInputTokens,
+    required String currentSourceSnapshotHash,
   }) async {
     final boundedChunks = <AiEmbeddingTokenBoundedChunk>[];
     for (final source in sources) {
@@ -473,6 +479,7 @@ class AiCloudEmbeddingVectorRetrievalService {
     return AiEmbeddingChunkManifest.build(
       key: key,
       generation: generation,
+      currentSourceSnapshotHash: currentSourceSnapshotHash,
       boundedChunks: boundedChunks,
     );
   }

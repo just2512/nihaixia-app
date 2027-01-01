@@ -54,19 +54,27 @@ AiEmbeddingIndexGeneration _generation(
   AiEmbeddingIndexGenerationStatus status =
       AiEmbeddingIndexGenerationStatus.active,
   String chunkingVersion = AiEmbeddingChunker.defaultChunkingVersion,
+  String generationId = 'generation-1',
+  String modelConfigId = 'embedding-config-1',
+  String modelFingerprint = 'model-fingerprint-v1',
+  int dimension = 2,
+  AiEmbeddingNormalization normalization = AiEmbeddingNormalization.none,
+  String tokenizerId = 'tokenizer-v1',
+  String tokenizerRevision = 'revision-1',
+  int indexSchemaVersion = 1,
 }) =>
     AiEmbeddingIndexGeneration(
-      generationId: 'generation-1',
-      modelConfigId: 'embedding-config-1',
-      modelFingerprint: 'model-fingerprint-v1',
-      dimension: 2,
-      normalization: AiEmbeddingNormalization.none,
-      tokenizerId: 'tokenizer-v1',
-      tokenizerRevision: 'revision-1',
+      generationId: generationId,
+      modelConfigId: modelConfigId,
+      modelFingerprint: modelFingerprint,
+      dimension: dimension,
+      normalization: normalization,
+      tokenizerId: tokenizerId,
+      tokenizerRevision: tokenizerRevision,
       chunkingVersion: chunkingVersion,
       sourceSnapshotHash:
           computeAiEmbeddingSourceSnapshotHash(sources),
-      indexSchemaVersion: 1,
+      indexSchemaVersion: indexSchemaVersion,
       status: status,
       createdAt: DateTime.utc(2026, 12, 4),
     );
@@ -154,19 +162,13 @@ AiEmbeddingChunkManifestKey _manifestKey(
       indexSchemaVersion: generation.indexSchemaVersion,
     );
 
-AiEmbeddingChunkManifest _manifestFrom(
-  List<AiEmbeddingSourceDocument> sources, {
-  AiEmbeddingIndexGenerationStatus status =
-      AiEmbeddingIndexGenerationStatus.active,
-  String chunkingVersion = AiEmbeddingChunker.defaultChunkingVersion,
+AiEmbeddingChunkManifest _manifestForGeneration(
+  List<AiEmbeddingSourceDocument> sources,
+  AiEmbeddingIndexGeneration generation, {
   int maxInputTokens = 16,
 }) {
-  final generation = _generation(
-    sources,
-    status: status,
-    chunkingVersion: chunkingVersion,
-  );
-  final chunker = AiEmbeddingChunker(chunkingVersion: chunkingVersion);
+  final chunker =
+      AiEmbeddingChunker(chunkingVersion: generation.chunkingVersion);
   final boundedChunks = <AiEmbeddingTokenBoundedChunk>[
     for (final source in sources)
       for (final chunk in chunker.chunk(source))
@@ -175,15 +177,34 @@ AiEmbeddingChunkManifest _manifestFrom(
   return AiEmbeddingChunkManifest.build(
     key: _manifestKey(generation, maxInputTokens: maxInputTokens),
     generation: generation,
+    currentSourceSnapshotHash: computeAiEmbeddingSourceSnapshotHash(sources),
     boundedChunks: boundedChunks,
   );
 }
+
+AiEmbeddingChunkManifest _manifestFrom(
+  List<AiEmbeddingSourceDocument> sources, {
+  AiEmbeddingIndexGenerationStatus status =
+      AiEmbeddingIndexGenerationStatus.active,
+  String chunkingVersion = AiEmbeddingChunker.defaultChunkingVersion,
+  int maxInputTokens = 16,
+}) =>
+    _manifestForGeneration(
+      sources,
+      _generation(
+        sources,
+        status: status,
+        chunkingVersion: chunkingVersion,
+      ),
+      maxInputTokens: maxInputTokens,
+    );
 
 CandidateEvidenceBatch _mapFromManifest({
   required AiActiveEmbeddingIndexSnapshot snapshot,
   required List<AiRankedEmbeddingMatch> matches,
   required AiEmbeddingChunkManifest manifest,
   required List<AiEmbeddingSourceDocument> sources,
+  String? sourceSnapshotHash,
 }) =>
     _mapper.mapFromManifest(
       requestId: 'request-1',
@@ -194,6 +215,8 @@ CandidateEvidenceBatch _mapFromManifest({
       matches: matches,
       manifest: manifest,
       currentSources: sources,
+      currentSourceSnapshotHash: sourceSnapshotHash ??
+          computeAiEmbeddingSourceSnapshotHash(sources),
     );
 
 void main() {
@@ -903,6 +926,7 @@ void main() {
           matches: [_match(lectureRecord)],
           manifest: manifestForLecture,
           sources: [lecture, changedLecture],
+          sourceSnapshotHash: computeAiEmbeddingSourceSnapshotHash([lecture]),
         ),
         throwsA(isA<StateError>().having(
           (error) => error.message,
@@ -938,9 +962,72 @@ void main() {
           matches: [_match(record)],
           manifest: _manifestFrom([source]),
           currentSources: [source],
+          currentSourceSnapshotHash:
+              computeAiEmbeddingSourceSnapshotHash([source]),
         ),
         throwsA(isA<ArgumentError>()),
       );
+    });
+
+    test('rejects a passed source snapshot hash that differs from the generation', () {
+      final source = _lecture();
+      final chunk = _chunk(source);
+      final record = _record(chunk);
+      expect(
+        () => _mapFromManifest(
+          snapshot: _snapshot([record], [source]),
+          matches: [_match(record)],
+          manifest: _manifestFrom([source]),
+          sources: [source],
+          sourceSnapshotHash: 'c' * 64,
+        ),
+        throwsA(isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_EVIDENCE_SOURCE_SNAPSHOT_STALE',
+        )),
+      );
+    });
+
+    test('rejects manifests whose key does not match every generation identity field', () {
+      final source = _lecture();
+      final chunk = _chunk(source);
+      final record = _record(chunk);
+      final baseSnapshot = _snapshot([record], [source]);
+      final variants = <String, AiEmbeddingIndexGeneration>{
+        'generationId': _generation([source], generationId: 'generation-2'),
+        'modelConfigId':
+            _generation([source], modelConfigId: 'embedding-config-2'),
+        'modelFingerprint':
+            _generation([source], modelFingerprint: 'model-fingerprint-v2'),
+        'dimension': _generation([source], dimension: 3),
+        'normalization':
+            _generation([source], normalization: AiEmbeddingNormalization.l2),
+        'tokenizerId': _generation([source], tokenizerId: 'tokenizer-v2'),
+        'tokenizerRevision':
+            _generation([source], tokenizerRevision: 'revision-2'),
+        'chunkingVersion':
+            _generation([source], chunkingVersion: 'different-v2'),
+        'indexSchemaVersion': _generation([source], indexSchemaVersion: 2),
+      };
+      expect(variants, hasLength(9));
+      for (final entry in variants.entries) {
+        final manifest = _manifestForGeneration([source], entry.value);
+        expect(
+          () => _mapFromManifest(
+            snapshot: baseSnapshot,
+            matches: [_match(record)],
+            manifest: manifest,
+            sources: [source],
+          ),
+          throwsA(isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'AI_EMBEDDING_EVIDENCE_CHUNK_MANIFEST_STALE',
+          )),
+          reason: entry.key,
+        );
+      }
     });
   });
 
@@ -959,6 +1046,8 @@ void main() {
         () => AiEmbeddingChunkManifest.build(
           key: key,
           generation: generation,
+          currentSourceSnapshotHash:
+              computeAiEmbeddingSourceSnapshotHash([source]),
           boundedChunks: [bounded, bounded],
         ),
         throwsA(isA<StateError>().having(
@@ -979,6 +1068,8 @@ void main() {
         () => AiEmbeddingChunkManifest.build(
           key: key,
           generation: generation,
+          currentSourceSnapshotHash:
+              computeAiEmbeddingSourceSnapshotHash([source]),
           boundedChunks: [
             AiEmbeddingTokenBoundedChunk(chunk: tampered, tokenCount: 5),
           ],
@@ -996,6 +1087,8 @@ void main() {
         () => AiEmbeddingChunkManifest.build(
           key: key,
           generation: generation,
+          currentSourceSnapshotHash:
+              computeAiEmbeddingSourceSnapshotHash([changedSource]),
           boundedChunks: [
             AiEmbeddingTokenBoundedChunk(chunk: changedChunk, tokenCount: 5),
           ],
@@ -1011,6 +1104,8 @@ void main() {
         () => AiEmbeddingChunkManifest.build(
           key: key,
           generation: generation,
+          currentSourceSnapshotHash:
+              computeAiEmbeddingSourceSnapshotHash([source]),
           boundedChunks: const [],
         ),
         throwsA(isA<StateError>().having(
@@ -1019,6 +1114,76 @@ void main() {
           'AI_EMBEDDING_EVIDENCE_CURRENT_SOURCES_EMPTY',
         )),
       );
+    });
+
+    test('build rejects a stale passed snapshot hash and a mismatched key identity', () {
+      final source = _lecture();
+      final generation = _generation([source]);
+      final chunk = _chunk(source);
+      final bounded = AiEmbeddingTokenBoundedChunk(
+        chunk: chunk,
+        tokenCount: 5,
+      );
+      final sourceHash = computeAiEmbeddingSourceSnapshotHash([source]);
+
+      expect(
+        () => AiEmbeddingChunkManifest.build(
+          key: _manifestKey(generation),
+          generation: generation,
+          currentSourceSnapshotHash: 'c' * 64,
+          boundedChunks: [bounded],
+        ),
+        throwsA(isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          'AI_EMBEDDING_EVIDENCE_SOURCE_SNAPSHOT_STALE',
+        )),
+      );
+
+      final mismatchedKeys = <String, AiEmbeddingChunkManifestKey>{
+        'generationId': _manifestKey(
+          _generation([source], generationId: 'generation-2'),
+        ),
+        'modelConfigId': _manifestKey(
+          _generation([source], modelConfigId: 'embedding-config-2'),
+        ),
+        'modelFingerprint': _manifestKey(
+          _generation([source], modelFingerprint: 'model-fingerprint-v2'),
+        ),
+        'dimension': _manifestKey(_generation([source], dimension: 3)),
+        'normalization': _manifestKey(
+          _generation([source], normalization: AiEmbeddingNormalization.l2),
+        ),
+        'tokenizerId': _manifestKey(
+          _generation([source], tokenizerId: 'tokenizer-v2'),
+        ),
+        'tokenizerRevision': _manifestKey(
+          _generation([source], tokenizerRevision: 'revision-2'),
+        ),
+        'chunkingVersion': _manifestKey(
+          _generation([source], chunkingVersion: 'different-v2'),
+        ),
+        'indexSchemaVersion': _manifestKey(
+          _generation([source], indexSchemaVersion: 2),
+        ),
+      };
+      expect(mismatchedKeys, hasLength(9));
+      for (final entry in mismatchedKeys.entries) {
+        expect(
+          () => AiEmbeddingChunkManifest.build(
+            key: entry.value,
+            generation: generation,
+            currentSourceSnapshotHash: sourceHash,
+            boundedChunks: [bounded],
+          ),
+          throwsA(isA<StateError>().having(
+            (error) => error.message,
+            'message',
+            'AI_EMBEDDING_EVIDENCE_CHUNK_MANIFEST_STALE',
+          )),
+          reason: entry.key,
+        );
+      }
     });
 
     test('keeps only lightweight descriptors and restores text from the source', () {
