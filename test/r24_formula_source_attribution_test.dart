@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/formula_repository.dart';
 import 'package:nihaisha_app/models/reasoning_request.dart';
@@ -133,6 +134,33 @@ const _mahuangSecond =
     '内诸药煮取三升，温服一升，日三服。少阴病久、阳气已衰者不可发汗。'
     '讲稿观点：三药合力；加减未载（UNKNOWN）。';
 
+/// Concise answers written exactly in the checklist order and short labels
+/// (讲稿观点 / （AI归纳）). These guard against false rejections caused by the
+/// new attribution labels competing with the 2 x 200 character allowance.
+const _conciseGuizhiFirst =
+    '桂枝汤为太阳中风解表剂，主治发热、汗出、恶风、脉缓。古籍原文：太阳中风，'
+    '阳浮而阴弱，阳浮者热自发，阴弱者汗自出，啬啬恶寒，淅淅恶风，翕翕发热，鼻鸣干呕，'
+    '桂枝汤主之。水七升微火煮取三升，温服一升。脉浮紧发热汗不出及酒客吐家不可与。';
+const _conciseGuizhiSecond =
+    '桂枝三两壮心阳，芍药三两敛阴和营，生姜三两温胃散寒，大枣十二枚补脾生津，'
+    '炙甘草二两调和诸药；桂枝芍药等量相配（AI归纳）。相关方剂麻黄汤[鉴别]太阳伤寒。'
+    '讲稿观点：五味药调和营卫（非古籍原文）。';
+const _conciseMahuangFirst =
+    '麻黄附子细辛汤为少阴病始得之、反发热、脉沉者的太少两感方。古籍原文：少阴病，'
+    '始得之，反发热，脉沉者，麻黄附子细辛汤主之。水一斗先煮麻黄减二升去上沫，'
+    '内诸药煮取三升，温服一升。少阴病久、阳气已衰者不可发汗。';
+const _conciseMahuangSecond =
+    '麻黄二两发汗解表，细辛二两温经散寒化饮，炮附子一枚温经助阳；麻黄细辛等量相配（AI归纳）。'
+    '讲稿观点：三药合力，表里双解（非古籍原文）。加减未载（UNKNOWN）。';
+const _conciseXiaochaihuFirst =
+    '小柴胡汤为少阳病和解剂，主治口苦、咽干、目眩、往来寒热、胸胁苦满、心烦喜呕。'
+    '古籍原文：伤寒四五日，身热恶风，颈项强，胁下满，手足温而渴者，小柴胡汤主之。'
+    '水一斗二升煮取六升，去滓再煎取三升，温服一升，日三服。阳明里实者不可单用，阴虚者慎用。';
+const _conciseXiaochaihuSecond =
+    '柴胡半斤和解少阳，黄芩三两清热，人参三两益气扶正，半夏半升降逆和胃，生姜三两和胃止呕，'
+    '大枣十二枚补脾和营，炙甘草三两调和诸药；柴胡为主，黄芩等三两相配（AI归纳）。'
+    '讲稿观点：柴胡和解少阳，黄芩清热（非古籍原文）。加减未载（UNKNOWN）。';
+
 FormulaInterpretationEvidence _syntheticEvidence({
   String explanation = '',
   List<String> classicQuotes = const ['测试原文主之'],
@@ -229,11 +257,11 @@ void main() {
     final fixture = await _workflowFor('桂枝汤');
     final modelContext = fixture.modelContext;
     expect(modelContext, contains('讲稿整理观点（非古籍原文）：'));
-    expect(modelContext, contains('有讲稿标「讲稿整理观点（非古籍原文）」'));
+    expect(modelContext, contains('有讲稿标「讲稿观点（非古籍原文）」'));
     expect(modelContext, contains('讲稿观点：MISSING'));
     expect(modelContext, contains('古籍原文/App条目/讲稿观点/AI归纳分开'));
     expect(modelContext, contains('古籍原文（经典原文）'));
-    expect(modelContext, contains('配伍/君臣佐使/方义标AI归纳'));
+    expect(modelContext, contains('配伍/君臣佐使/方义（AI归纳）'));
     expect(modelContext, isNot(contains('可选补充')));
     // Four provenance layers stay distinct in the supplied context.
     expect(modelContext, contains('【方剂资料｜App 本地条目】'));
@@ -277,6 +305,12 @@ void main() {
     final accepted = _decodeSynthetic(context, const [first, second]);
     expect(accepted.isUsable, isTrue, reason: accepted.failureCode);
 
+    final halfWidthColon = _decodeSynthetic(context, const [
+      first,
+      '测试药一两，测试角色；剂量比例意义为单味药。讲稿观点:MISSING。',
+    ]);
+    expect(halfWidthColon.isUsable, isTrue, reason: halfWidthColon.failureCode);
+
     final missingDisclosure = _decodeSynthetic(context, const [
       first,
       '测试药一两，测试角色；剂量比例意义为单味药。',
@@ -310,6 +344,16 @@ void main() {
       _expectSegmentsWithinSchema(const [_mahuangFirst, withDisclosure]);
       final accepted = fixture.decode(const [_mahuangFirst, withDisclosure]);
       expect(accepted.isUsable, isTrue, reason: accepted.failureCode);
+
+      final halfWidthColon = fixture.decode(const [
+        _mahuangFirst,
+        '$_mahuangSecond古籍原文:MISSING。',
+      ]);
+      expect(
+        halfWidthColon.isUsable,
+        isTrue,
+        reason: halfWidthColon.failureCode,
+      );
 
       final unknownVariant = fixture.decode(const [
         _mahuangFirst,
@@ -476,6 +520,211 @@ void main() {
         vague.failureCode,
         'REASONING_RESPONSE_FORMULA_INTERPRETATION_INCOMPLETE',
       );
+    },
+  );
+
+  test('concise answers written exactly in the checklist short-label order '
+      'pass for all three retest formulas', () async {
+    final cases = <String, List<String>>{
+      '桂枝汤': const [_conciseGuizhiFirst, _conciseGuizhiSecond],
+      '麻黄附子细辛汤': const [_conciseMahuangFirst, _conciseMahuangSecond],
+      '小柴胡汤': const [_conciseXiaochaihuFirst, _conciseXiaochaihuSecond],
+    };
+    for (final entry in cases.entries) {
+      final fixture = await _workflowFor(entry.key);
+      _expectSegmentsWithinSchema(entry.value);
+      final result = fixture.decode(entry.value);
+      expect(
+        result.isUsable,
+        isTrue,
+        reason: '${entry.key}: ${result.failureCode}',
+      );
+    }
+  });
+
+  test(
+    'reasonable attribution label variants are not falsely rejected',
+    () async {
+      final fixture = await _workflowFor('桂枝汤');
+      final variantWithNote = fixture.decode([
+        _conciseGuizhiFirst,
+        _conciseGuizhiSecond
+            .replaceAll('（AI归纳）', 'AI分析')
+            .replaceAll('讲稿观点：', '讲稿观点（非古籍原文）：'),
+      ]);
+      expect(
+        variantWithNote.isUsable,
+        isTrue,
+        reason: variantWithNote.failureCode,
+      );
+
+      final variantWithArchiveLabel = fixture.decode([
+        _conciseGuizhiFirst,
+        _conciseGuizhiSecond
+            .replaceAll('（AI归纳）', '（归纳）')
+            .replaceAll('讲稿观点：', '讲稿整理观点：'),
+      ]);
+      expect(
+        variantWithArchiveLabel.isUsable,
+        isTrue,
+        reason: variantWithArchiveLabel.failureCode,
+      );
+
+      final variantWithNiShi = fixture.decode([
+        _conciseGuizhiFirst,
+        _conciseGuizhiSecond
+            .replaceAll('（AI归纳）', 'AI归纳')
+            .replaceAll('讲稿观点：', '倪师观点：'),
+      ]);
+      expect(
+        variantWithNiShi.isUsable,
+        isTrue,
+        reason: variantWithNiShi.failureCode,
+      );
+    },
+  );
+
+  test(
+    'formula gate failures log content-free sub-reasons for device diagnosis',
+    () async {
+      final logs = <String>[];
+      final originalDebugPrint = debugPrint;
+      debugPrint = (String? message, {int? wrapWidth}) {
+        if (message != null) logs.add(message);
+      };
+      try {
+        final guizhi = await _workflowFor('桂枝汤');
+        final ratioMissing = guizhi.decode([
+          _conciseGuizhiFirst,
+          _conciseGuizhiSecond.replaceAll('等量相配', '相配'),
+        ]);
+        expect(ratioMissing.isUsable, isFalse);
+        expect(
+          logs.any(
+            (line) =>
+                line.contains('gate=depth') &&
+                line.contains('sub=ratio_missing'),
+          ),
+          isTrue,
+          reason: logs.join('\n'),
+        );
+
+        final lectureMissing = guizhi.decode([
+          _conciseGuizhiFirst,
+          _conciseGuizhiSecond.replaceAll('讲稿观点：五味药调和营卫（非古籍原文）。', ''),
+        ]);
+        expect(lectureMissing.isUsable, isFalse);
+        expect(
+          logs.any(
+            (line) =>
+                line.contains('gate=source_attribution') &&
+                line.contains('sub=lecture_attribution_missing'),
+          ),
+          isTrue,
+          reason: logs.join('\n'),
+        );
+
+        final aiMissing = guizhi.decode([
+          _conciseGuizhiFirst,
+          _conciseGuizhiSecond.replaceAll('（AI归纳）', ''),
+        ]);
+        expect(aiMissing.isUsable, isFalse);
+        expect(
+          logs.any(
+            (line) =>
+                line.contains('gate=source_attribution') &&
+                line.contains('sub=ai_synthesis_missing'),
+          ),
+          isTrue,
+          reason: logs.join('\n'),
+        );
+
+        final xiaochaihu = await _workflowFor('小柴胡汤');
+        final coverage = xiaochaihu.decode([
+          _conciseXiaochaihuFirst,
+          _conciseXiaochaihuSecond.replaceAll('人参三两益气扶正，', ''),
+        ]);
+        expect(coverage.isUsable, isFalse);
+        expect(
+          logs.any(
+            (line) =>
+                line.contains('gate=coverage') &&
+                line.contains('sub=coverage_missing:component_name'),
+          ),
+          isTrue,
+          reason: logs.join('\n'),
+        );
+
+        final mahuangNoClause = await _workflowFor(
+          '麻黄附子细辛汤',
+          relatedClauses: const [],
+        );
+        final missingClassic = mahuangNoClause.decode(const [
+          _mahuangFirst,
+          _mahuangSecond,
+        ]);
+        expect(missingClassic.isUsable, isFalse);
+        expect(
+          logs.any(
+            (line) =>
+                line.contains('gate=depth') &&
+                line.contains('sub=classic_missing_disclosure'),
+          ),
+          isTrue,
+          reason: logs.join('\n'),
+        );
+
+        final fabricatedDose = guizhi.decode([
+          _conciseGuizhiFirst,
+          '相关方剂麻黄汤中麻黄九两。$_conciseGuizhiSecond',
+        ]);
+        expect(fabricatedDose.isUsable, isFalse);
+        expect(
+          logs.any(
+            (line) =>
+                line.contains('gate=quantity') &&
+                line.contains('sub=fabricated_quantity'),
+          ),
+          isTrue,
+          reason: logs.join('\n'),
+        );
+
+        final zhufu = await _workflowFor('猪肤汤');
+        final invented = zhufu.decode(const [
+          '桂枝汤主治太阳中风，发热汗出恶风脉缓，故与猪肤汤不同。',
+        ], userText: '猪肤汤和桂枝汤怎么鉴别？');
+        expect(invented.isUsable, isFalse);
+        expect(
+          logs.any(
+            (line) =>
+                line.contains('gate=formula_name') &&
+                line.contains('sub=unsupported_formula_name'),
+          ),
+          isTrue,
+          reason: logs.join('\n'),
+        );
+
+        // The probe and failure lines carry only stable codes/booleans/lengths,
+        // never answer or user text.
+        expect(
+          logs.any(
+            (line) =>
+                line.startsWith('[FormulaGate] gate=probe') &&
+                line.contains('segLengths=') &&
+                line.contains('lecturePresent='),
+          ),
+          isTrue,
+          reason: logs.join('\n'),
+        );
+        for (final line in logs) {
+          expect(line, startsWith('[FormulaGate] '));
+          expect(line, isNot(contains('太阳中风')));
+          expect(line, isNot(contains('五味药')));
+          expect(line, isNot(contains('猪肤汤和')));
+        }
+      } finally {
+        debugPrint = originalDebugPrint;
+      }
     },
   );
 

@@ -1008,7 +1008,7 @@ void main() {
           expect(modelContext, contains('讲稿整理观点（非古籍原文）：'));
           expect(modelContext, contains('古籍原文（经典原文）'));
           expect(modelContext, contains('【本轮必达要点】'));
-          expect(modelContext, contains('有讲稿标「讲稿整理观点（非古籍原文）」'));
+          expect(modelContext, contains('有讲稿标「讲稿观点（非古籍原文）」'));
           expect(modelContext, contains('讲稿观点：MISSING'));
           expect(modelContext, contains('剂量比例意义'));
           expect(modelContext, contains('AI归纳'));
