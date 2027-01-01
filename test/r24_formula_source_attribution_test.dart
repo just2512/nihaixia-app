@@ -143,14 +143,15 @@ const _conciseGuizhiFirst =
     '桂枝汤主之。水七升微火煮取三升，温服一升。脉浮紧发热汗不出及酒客吐家不可与。';
 const _conciseGuizhiSecond =
     '桂枝三两壮心阳，芍药三两敛阴和营，生姜三两温胃散寒，大枣十二枚补脾生津，'
-    '炙甘草二两调和诸药；桂枝芍药等量相配（AI归纳）。相关方剂麻黄汤[鉴别]太阳伤寒。'
-    '讲稿观点：五味药调和营卫（非古籍原文）。';
+    '炙甘草二两调和诸药；剂量比例：桂枝芍药等量；配伍：一散一收（AI归纳）。'
+    '相关方剂麻黄汤[鉴别]太阳伤寒。讲稿观点：五味药调和营卫（非古籍原文）。';
 const _conciseMahuangFirst =
     '麻黄附子细辛汤为少阴病始得之、反发热、脉沉者的太少两感方。古籍原文：少阴病，'
     '始得之，反发热，脉沉者，麻黄附子细辛汤主之。水一斗先煮麻黄减二升去上沫，'
     '内诸药煮取三升，温服一升。少阴病久、阳气已衰者不可发汗。';
 const _conciseMahuangSecond =
-    '麻黄二两发汗解表，细辛二两温经散寒化饮，炮附子一枚温经助阳；麻黄细辛等量相配（AI归纳）。'
+    '麻黄二两发汗解表，细辛二两温经散寒化饮，炮附子一枚温经助阳；'
+    '剂量比例：麻黄细辛等量；配伍：三药合力，表里双解（AI归纳）。'
     '讲稿观点：三药合力，表里双解（非古籍原文）。加减未载（UNKNOWN）。';
 const _conciseXiaochaihuFirst =
     '小柴胡汤为少阳病和解剂，主治口苦、咽干、目眩、往来寒热、胸胁苦满、心烦喜呕。'
@@ -158,8 +159,9 @@ const _conciseXiaochaihuFirst =
     '水一斗二升煮取六升，去滓再煎取三升，温服一升，日三服。阳明里实者不可单用，阴虚者慎用。';
 const _conciseXiaochaihuSecond =
     '柴胡半斤和解少阳，黄芩三两清热，人参三两益气扶正，半夏半升降逆和胃，生姜三两和胃止呕，'
-    '大枣十二枚补脾和营，炙甘草三两调和诸药；柴胡为主，黄芩等三两相配（AI归纳）。'
-    '讲稿观点：柴胡和解少阳，黄芩清热（非古籍原文）。加减未载（UNKNOWN）。';
+    '大枣十二枚补脾和营，炙甘草三两调和诸药；剂量比例：柴胡半斤，黄芩等三两；'
+    '配伍：柴胡为主，黄芩相配（AI归纳）。讲稿观点：柴胡和解少阳，黄芩清热（非古籍原文）。'
+    '加减未载（UNKNOWN）。';
 
 FormulaInterpretationEvidence _syntheticEvidence({
   String explanation = '',
@@ -261,7 +263,7 @@ void main() {
     expect(modelContext, contains('讲稿观点：MISSING'));
     expect(modelContext, contains('古籍原文/App条目/讲稿观点/AI归纳分开'));
     expect(modelContext, contains('古籍原文（经典原文）'));
-    expect(modelContext, contains('配伍/君臣佐使/方义（AI归纳）'));
+    expect(modelContext, contains('须写「剂量比例」意义与「配伍」关系/君臣佐使/方义（AI归纳）'));
     expect(modelContext, isNot(contains('可选补充')));
     // Four provenance layers stay distinct in the supplied context.
     expect(modelContext, contains('【方剂资料｜App 本地条目】'));
@@ -533,6 +535,9 @@ void main() {
     for (final entry in cases.entries) {
       final fixture = await _workflowFor(entry.key);
       _expectSegmentsWithinSchema(entry.value);
+      // Checklist literal wording: second segment carries 剂量比例 and 配伍.
+      expect(entry.value.last, contains('剂量比例'));
+      expect(entry.value.last, contains('配伍'));
       final result = fixture.decode(entry.value);
       expect(
         result.isUsable,
@@ -594,9 +599,34 @@ void main() {
       };
       try {
         final guizhi = await _workflowFor('桂枝汤');
+        // No compatibility/relationship wording at all -> relationship_missing.
+        const relationshipMissingSecond =
+            '桂枝三两壮心阳、发汗解肌，芍药三两敛阴和营，生姜三两温胃散寒，大枣十二枚补脾生津，'
+            '炙甘草二两调和诸药。水七升微火煮取三升，温服一升。酒客、吐家及脉浮紧无汗者不可与。'
+            '讲稿观点：白芍助静脉回流。';
+        final relationshipMissing = guizhi.decode(const [
+          _conciseGuizhiFirst,
+          relationshipMissingSecond,
+        ]);
+        expect(relationshipMissing.isUsable, isFalse);
+        expect(
+          relationshipMissing.failureCode,
+          'REASONING_RESPONSE_FORMULA_INTERPRETATION_SHALLOW',
+        );
+        expect(
+          logs.any(
+            (line) =>
+                line.contains('gate=depth') &&
+                line.contains('sub=relationship_missing'),
+          ),
+          isTrue,
+          reason: logs.join('\n'),
+        );
+
+        // Compatibility wording present but no ratio wording -> ratio_missing.
         final ratioMissing = guizhi.decode([
           _conciseGuizhiFirst,
-          _conciseGuizhiSecond.replaceAll('等量相配', '相配'),
+          _conciseGuizhiSecond.replaceAll('剂量比例：桂枝芍药等量', '桂枝芍药相配'),
         ]);
         expect(ratioMissing.isUsable, isFalse);
         expect(
