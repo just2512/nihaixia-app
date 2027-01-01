@@ -79,7 +79,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byType(SelectionArea), findsNWidgets(2));
+    // 上游 34 commits 在 clause_450 增加「条文对照」引用块：共 4 个引用块。
+    expect(find.byType(SelectionArea), findsNWidgets(4));
     expect(find.textContaining('解释文字'), findsOneWidget);
 
     final firstQuote = find
@@ -152,7 +153,7 @@ void main() {
     expect(find.byType(SelectionArea), findsOneWidget);
   });
 
-  testWidgets('a Jingui asset with verse quote opens each commentary quote with its own anchored context',
+  testWidgets('a two-quote Jingui asset opens each quote with its own anchored context',
       (tester) async {
     await tester.pumpWidget(
       ContextualAiConversationStoreScope(
@@ -183,9 +184,8 @@ void main() {
     expect(doc.contextualAskModuleId, 'jingui');
     expect(doc.contextualAskAnchorId, 'jingui:passage:assets/jingui/clause_450.md');
     expect(doc.contextualAskSourceId, 'assets/jingui/clause_450.md');
-    // clause_450 now carries the upstream a0380f2a verse quote as passage 0,
-    // so the two commentary quotes are passages 1 and 2.
-    expect(find.byType(SelectionArea), findsNWidgets(3));
+    // 上游 34 commits 在 clause_450 增加「条文对照」引用块：共 4 个引用块。
+    expect(find.byType(SelectionArea), findsNWidgets(4));
 
     await tester.longPress(
       find.textContaining('胃家有寒证', findRichText: true),
@@ -201,7 +201,7 @@ void main() {
     expect(assistant.contextRef['moduleId'], 'jingui');
     expect(
       assistant.contextRef['anchorId'],
-      'jingui:passage:assets/jingui/clause_450.md:passage:1',
+      'jingui:passage:assets/jingui/clause_450.md:passage:2',
     );
     final firstSelected = assistant.contextRef['selectedText']!;
     const firstPassage =
@@ -226,7 +226,7 @@ void main() {
     expect(assistant.contextRef['moduleId'], 'jingui');
     expect(
       assistant.contextRef['anchorId'],
-      'jingui:passage:assets/jingui/clause_450.md:passage:2',
+      'jingui:passage:assets/jingui/clause_450.md:passage:3',
     );
     final secondSelected = assistant.contextRef['selectedText']!;
     const secondPassage = '嘴巴里的口水怎么这么多，吐掉了又来，都是胃上，就是心周围有寒证。';

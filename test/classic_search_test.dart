@@ -87,45 +87,21 @@ void main() {
     expect(r.hits.first.snippet.isNotEmpty, isTrue);
   });
 
-  test('上游 #27 补录的宋本条文可检索且可反查独立资产', () async {
-    const expected = {
-      '加温针，必惊': 'assets/shanghan/clause_119_upstream.md',
-      '关上脉细数': 'assets/shanghan/clause_120_upstream.md',
-      '吐之内烦': 'assets/shanghan/clause_121_upstream.md',
-      '消谷引食': 'assets/shanghan/clause_122_upstream.md',
-      '心下温温欲吐': 'assets/shanghan/clause_123_upstream.md',
-      '气上撞心': 'assets/shanghan/clause_326_upstream.md',
-    };
-    for (final entry in expected.entries) {
-      final result = await ClassicSearchService.search(entry.key);
-      final hit = result.hits.firstWhere(
-        (item) => item.asset == entry.value,
-        orElse: () => fail('搜「${entry.key}」应命中 ${entry.value}'),
-      );
-      expect(hit.source, 'shanghan');
-      expect(hit.title.isNotEmpty, isTrue);
-      final resolved = await ClassicSearchService.findBySourceId(hit.sourceId);
-      expect(resolved, isNotNull);
-      expect(resolved!.asset, entry.value);
-    }
-  });
-
   test('展示条数封顶 40，但总数照实统计', () async {
     final r = await ClassicSearchService.search('太阳');
     expect(r.hits.length, lessThanOrEqualTo(ClassicSearchService.maxHits));
     expect(r.total, greaterThanOrEqualTo(r.hits.length));
   });
 
-  // —— 上游 ffff7ba4 列表搜索切片：阅读库按索引标题+正文筛选（不截断）——
+  // ── 阅读库列表搜索回归（2026-11-05 建）──
+  // 列表原先只匹配 ClassicLecture.name，而伤寒 395 条里仅 5 条 name 含
+  // 「条文N」，于是搜不到；改为同时命中讲稿索引的标题+正文。
+  // 切换 shanghan_unified 后编号统一为宋本条号，讲稿号体系整体废弃，
+  // 不再为旧编号保留孤例对照注（YAGNI）。
   group('matchAssets（列表筛选用，不截断）', () {
-    test('「条文191」精确命中 assets/shanghan/clause_181.md', () async {
-      final r = await ClassicSearchService.matchAssets('条文191');
-      expect(r, contains('assets/shanghan/clause_181.md'));
-    });
-
     test('繁体输入可命中（繁简归一）', () async {
-      final r = await ClassicSearchService.matchAssets('條文191');
-      expect(r, contains('assets/shanghan/clause_181.md'));
+      final r = await ClassicSearchService.matchAssets('傷寒');
+      expect(r, contains('assets/shanghan/clause_176.md'));
     });
 
     test('不套 40 条截断，否则列表会丢结果', () async {

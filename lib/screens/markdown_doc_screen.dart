@@ -8,7 +8,9 @@ import '../widgets/state_view.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 
+import '../widgets/traditional_toggle_button.dart';
 import '../data/formula_repository.dart';
+import '../data/traditional_display.dart';
 import '../data/herb_repository.dart';
 import '../data/acupoint_repository.dart';
 import '../data/zhenjiu_lecture_index.dart';
@@ -586,6 +588,7 @@ class _MarkdownDocScreenState extends State<MarkdownDocScreen> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         selectable: true,
         onTapLink: (text, href, title) => _onTapLink(href),
+        sizedImageBuilder: _buildSizedImage,
         styleSheet: MarkdownDocScreen.buildStyleSheet(context),
       );
     }
@@ -680,6 +683,31 @@ class _MarkdownDocScreenState extends State<MarkdownDocScreen> {
     );
   }
 
+  /// 本地资产图（如倪师板书照片）显式映射到 Image.asset；
+  /// http(s) 仍走网络图。来自上游 v1.11.30 阅读页图片修复。
+  Widget _buildSizedImage(MarkdownImageConfig config) {
+    final cs = Theme.of(context).colorScheme;
+    var src = Uri.decodeComponent(config.uri.toString());
+    // flutter_markdown 对本地图片可能给出 resource:assets/... 形式。
+    if (src.startsWith('resource:')) {
+      src = src.substring('resource:'.length);
+    }
+    if (src.startsWith('assets/')) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Image.asset(
+          src,
+          fit: BoxFit.contain,
+          errorBuilder: (_, _, _) => Text(
+            '（图片未能加载：$src）',
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+          ),
+        ),
+      );
+    }
+    return Image.network(src);
+  }
+
   Widget _buildPlainMarkdownBody(
     String data, {
     required bool selectable,
@@ -692,6 +720,7 @@ class _MarkdownDocScreenState extends State<MarkdownDocScreen> {
         data: data,
         selectable: selectable,
         onTapLink: (text, href, title) => _onTapLink(href),
+        sizedImageBuilder: _buildSizedImage,
         styleSheet: MarkdownDocScreen.buildStyleSheet(context),
       ),
     );
@@ -704,6 +733,7 @@ class _MarkdownDocScreenState extends State<MarkdownDocScreen> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         selectable: true,
         onTapLink: (text, href, title) => _onTapLink(href),
+        sizedImageBuilder: _buildSizedImage,
         styleSheet: MarkdownDocScreen.buildStyleSheet(context),
       );
     }
@@ -726,6 +756,7 @@ class _MarkdownDocScreenState extends State<MarkdownDocScreen> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         selectable: true,
         onTapLink: (text, href, title) => _onTapLink(href),
+        sizedImageBuilder: _buildSizedImage,
         styleSheet: MarkdownDocScreen.buildStyleSheet(context),
       );
     }
@@ -809,9 +840,12 @@ class _MarkdownDocScreenState extends State<MarkdownDocScreen> {
   Future<String> _load() async {
     final raw = widget.content ?? await rootBundle.loadString(widget.asset);
     _rawDocumentContent = raw;
-    return widget.linkFormulas ? _injectLinks(raw) : raw;
+    final md = widget.linkFormulas ? _injectLinks(raw) : raw;
+    // 繁简转换在注入链接之后：href 会被 trMarkdown 还原为简体，保证跳转命中。
+    return trMarkdown(md);
   }
 
+  /// 重载正文（切换繁体显示后调用）。
   void _reload() {
     setState(() => _future = _load());
   }
@@ -906,7 +940,13 @@ class _MarkdownDocScreenState extends State<MarkdownDocScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title)),
+      appBar: AppBar(
+        title: Text(widget.title),
+        actions: [
+          // 繁体显示开关（原在「设置 → 外观」，挪到阅读页更易发现）
+          TraditionalToggleButton(onChanged: _reload),
+        ],
+      ),
       body: FutureBuilder<String>(
         future: _future,
         builder: (context, snapshot) {

@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
-import '../data/chinese_convert.dart';
 import '../data/guji_data.dart';
 import '../data/yijing_lecture_data.dart';
 import '../data/minggua_data.dart';
+import '../data/traditional_display.dart';
 import 'gzip_codec_stub.dart' if (dart.library.io) 'gzip_codec_io.dart';
 
 /// 经典（讲稿 + 古籍原文）全文检索。
@@ -546,7 +546,7 @@ class ClassicSearchService {
     final entries = _entries!;
     // 繁简归一：繁体输入（如「當歸」「湯」）也能命中简体索引。
     // 索引正文已在构建期统一为简体，故只需归一查询词。
-    final needle = toSimplified(q).toLowerCase();
+    final needle = (await normalizeQuery(q)).toLowerCase();
 
     final titleHits = <ClassicHit>[];
     final bodyHits = <ClassicHit>[];
@@ -588,7 +588,7 @@ class ClassicSearchService {
     final q = query.trim();
     if (q.isEmpty) return const <String>{};
     await ensureLoaded();
-    final needle = toSimplified(q).toLowerCase();
+    final needle = (await normalizeQuery(q)).toLowerCase();
     final out = <String>{};
     for (final e in _entries!) {
       final a = e.asset;

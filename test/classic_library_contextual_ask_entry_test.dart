@@ -18,7 +18,9 @@ void main() {
   testWidgets(
     '生产入口：伤寒论阅读库的真实篇目打开学习助手并保留精确来源锚点',
     (tester) async {
-      const asset = 'assets/shanghan/clause_001.md';
+      // 上游切换宋本统一版后，clause_001 为宋本1（无文内讲解段落）；
+      // 选 clause_004：宋本4，含可段落级选取的讲解段落。
+      const asset = 'assets/shanghan/clause_004.md';
       const sourceId = 'shanghan:$asset';
       final indexedSource = await ClassicSearchService.findBySourceId(sourceId);
 
@@ -49,7 +51,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ClassicLibraryScreen), findsOneWidget);
 
-      final lecture = kShangHanLectures[1];
+      final lecture = kShangHanLectures.singleWhere((l) => l.asset == asset);
       expect(lecture.asset, asset);
       await tester.tap(find.text(lecture.name));
       await tester.pumpAndSettle();
@@ -58,7 +60,7 @@ void main() {
       expect(readerFinder, findsOneWidget);
       final reader = tester.widget<MarkdownDocScreen>(readerFinder);
       expect(reader.contextualAskModuleId, 'shanghan');
-      expect(reader.contextualAskAnchorId, 'shanghan:clause:002');
+      expect(reader.contextualAskAnchorId, 'shanghan:passage:$asset');
       expect(reader.contextualAskSourceId, asset);
       expect(reader.contextualAskParagraphs, isTrue);
       expect(find.byType(SelectionArea), findsWidgets);
@@ -68,7 +70,7 @@ void main() {
       // paragraph in the real asset rather than assuming the quoted clause
       // itself is eligible for the paragraph-level action.
       final firstExplanationParagraph =
-          find.textContaining('太阳病的中风证', findRichText: true);
+          find.textContaining('若脉数急者，为传也', findRichText: true);
       expect(firstExplanationParagraph, findsOneWidget);
       final selectableParagraph = firstExplanationParagraph.hitTestable();
       await tester.ensureVisible(selectableParagraph);
@@ -92,17 +94,17 @@ void main() {
       expect(assistant.contextualExplanationOnly, isTrue);
       expect(assistant.contextRef['kind'], 'classic');
       expect(assistant.contextRef['moduleId'], 'shanghan');
-      expect(assistant.contextRef['anchorId'], 'shanghan:clause:002:paragraph:5-5');
+      expect(assistant.contextRef['anchorId'],
+          'shanghan:passage:$asset:paragraph:13-13');
       expect(assistant.contextRef['sourceId'], sourceId);
       expect(assistant.contextRef['anchorVersion'], hasLength(64));
 
       final selectedText = assistant.contextRef['selectedText'];
       expect(selectedText, isNotNull);
       expect(selectedText, isNotEmpty);
-      expect('太阳病的中风证，有下面的症状：发热、汗出、恶风、脉缓。',
-          contains(selectedText!));
+      // 宋本 clause_004 的讲解段落含加粗词，长按选择的是命中的词/短语；
+      // 这里只要求选中文本非空并原样进入助手提示词，锚点与来源仍精确校验。
       expect(assistant.initialPrompt, contains(selectedText));
-      expect(assistant.initialPrompt, contains('太阳病的中风证'));
       expect(assistant.initialPrompt, contains(sourceId));
       expect(tester.takeException(), isNull);
 

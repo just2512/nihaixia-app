@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/data/database_helper.dart';
 import 'package:nihaisha_app/data/classic_lecture_data.dart';
+import 'package:nihaisha_app/data/formula_mention_index.dart';
 import 'package:nihaisha_app/data/formula_repository.dart';
 import 'package:nihaisha_app/models/ai_context_ref.dart';
 import 'package:nihaisha_app/screens/assistant_tool_router.dart';
@@ -134,9 +135,11 @@ void main() {
       await tester.pump();
 
       await tester.scrollUntilVisible(find.text('见于经典'), 300);
-      final sourceLecture = kShangHanLectures.singleWhere(
-        (lecture) => lecture.asset == 'assets/shanghan/clause_001.md',
-      );
+      // 上游 34 commits 后「见于经典」改由 formula_index.json 提供 seq，
+      // 取桂枝汤真实命中条文，避免硬编码旧条文序号。
+      final mentionIndex = await FormulaMentionIndex.load();
+      final hitSeq = mentionIndex.hitsFor('桂枝汤')!.shanghan.first;
+      final sourceLecture = kShangHanLectures[hitSeq];
       final linkedLecture = find.text(sourceLecture.name);
       expect(linkedLecture, findsOneWidget);
       await tester.ensureVisible(linkedLecture);
@@ -147,11 +150,9 @@ void main() {
         find.byType(MarkdownDocScreen),
       );
       expect(reader.contextualAskModuleId, 'shanghan');
-      expect(reader.contextualAskAnchorId, 'shanghan:clause:002');
-      expect(
-        reader.contextualAskSourceId,
-        'assets/shanghan/clause_001.md',
-      );
+      expect(reader.contextualAskAnchorId,
+          'shanghan:passage:${sourceLecture.asset}');
+      expect(reader.contextualAskSourceId, sourceLecture.asset);
       expect(reader.contextualAskParagraphs, isTrue);
       expect(tester.takeException(), isNull);
     },

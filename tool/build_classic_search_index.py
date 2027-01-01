@@ -91,17 +91,19 @@ def build_lecture_entries(missing_titles=None):
                 # 没有标题行 → 标题退化成文件名（搜索里会出现「clause_173」这种结果）。
                 # 数据缺标题是根因，这里只报警，不静默。
                 if missing_titles is not None:
-                    missing_titles.append(
-                        os.path.relpath(path, ROOT).replace("\\", "/"))
+                    missing_titles.append(os.path.relpath(path, ROOT).replace("\\", "/"))
             body = strip_markdown(raw)
             if not body:
                 # 部分讲稿文件只有一行标题（如单条伤寒条文），标题本身就是全部内容
                 body = title
+            # 资产路径用真实目录名（folder 相对 ROOT），而非逻辑 source。
+            # 否则 zhenjiu/bencao 等 source≠目录名的讲稿会指向不存在的 assets/<src>/ 路径。
+            rel = os.path.relpath(path, ROOT).replace("\\", "/")
             entries.append(
                 {
                     "s": src,
                     "t": title,
-                    "a": "assets/" + src + "/" + name,
+                    "a": rel,
                     "x": body,
                 }
             )
@@ -165,8 +167,7 @@ def main():
     print("[OK] raw=%.1fMB gz=%.2fMB chars=%d" % (len(raw) / 1048576.0, os.path.getsize(OUT) / 1048576.0, chars))
     print("[OK] -> " + OUT)
     if missing:
-        print("[WARN] %d 个讲稿缺标题行，搜索标题退化为文件名（补 #### 标题后重跑）:"
-              % len(missing))
+        print("[WARN] %d 个讲稿缺标题行，搜索标题退化为文件名（补 #### 标题后重跑）:" % len(missing))
         for m in missing:
             print("        " + m)
 

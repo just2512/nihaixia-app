@@ -108,3 +108,10 @@ apk-output/
 /tool/license_issuer/*.private.pem
 /tool/license_issuer/*.sqlite*
 /tool/license_issuer/*.db
+
+# 本地备份/交付物，不入库
+backups/
+deliverables/
+
+# 商店上架素材：大图不入库，仅保留说明文档
+store_assets/**/*.png
