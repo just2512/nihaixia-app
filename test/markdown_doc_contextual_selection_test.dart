@@ -79,8 +79,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 上游 34 commits 在 clause_450 增加「条文对照」引用块：共 4 个引用块。
-    expect(find.byType(SelectionArea), findsNWidgets(4));
+    expect(find.byType(SelectionArea), findsNWidgets(2));
     expect(find.textContaining('解释文字'), findsOneWidget);
 
     final firstQuote = find

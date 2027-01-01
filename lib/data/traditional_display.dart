@@ -79,9 +79,9 @@ Future<String> trMarkdown(String md) async {
 Future<String> normalizeQuery(String query) async {
   final q = query.trim();
   if (q.isEmpty) return q;
-  try {
-    return await ChineseConverter.convert(q, T2S(), inBackground: false);
-  } catch (_) {
-    return toSimplified(q);
-  }
+  // 检索查询词走纯 Dart 全量映射表（3786 条，由 OpenCC 生成），
+  // 不调用原生 MethodChannel：原生插件不可用/未注册时 invokeMethod
+  // 在 Flutter widget test fake-async 下会悬空，拖住整个检索链路。
+  // 查询词只需逐字归一即可命中简体索引；显示层 trText/trMarkdown 仍用 OpenCC。
+  return toSimplified(q);
 }

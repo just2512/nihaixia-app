@@ -7569,7 +7569,7 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     expect(openedDocument.asset, indexedHit.asset,
         reason: '来源回链必须打开索引精确匹配的 Markdown asset');
     expect(
-      find.textContaining('名为「中风」', findRichText: true),
+      find.textContaining('手指轻轻碰到就摸到脉', findRichText: true),
       findsOneWidget,
       reason: '目标资产正文必须实际加载，而不只是创建了一个同名页面',
     );

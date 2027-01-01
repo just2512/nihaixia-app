@@ -1024,3 +1024,120 @@ PR #193 仅新增本文件；本节落到当前 master 2a9929fa 后，分支必�
 
 ### 30.5 下一批候选
 - 穴位 13 条「字段补空」候选（需决策）；`search_tab.dart` 联想分支小切片；`tool/build_classic_search_index.py` asset 前缀修复（会影响索引全量与 golden，需独立验证）。
+
+## 31. 2027-01-01/02 r25 上游 master 34 commits 真实 merge 同步
+
+### 31.1 基线与提交
+
+| 项目 | 值 |
+|---|---|
+| 同步分支 | `work/r25-upstream-sync-20270101`（worktree `D:\app-worktrees\r25-A-sync`） |
+| fork base | `0d3898141d06908903d1cbe06a1e0e06cf2c0fad`（origin/master） |
+| upstream 对象 | `refs/remotes/upstream/master` = `7d9cb8989e7ca3ef073ac4dfaebdf6ab3a8096e5` |
+| merge base | `c0f14e77a7fb721fc332576d21fef5f100392d0b` |
+| merge commit | `9ef4e11d479979a5f5f0aeb502fe9209a13064ed`（parents：`0d389814…` + `7d9cb898…`，`--no-ff`） |
+| PR | [#926](https://github.com/just2512/nihaixia-app/pull/926)（OPEN；仅同步分支；不合并 master，不改 PR #922） |
+
+本分支在 merge 之后追加的修整提交：
+- `75fef4c6` chore(sync): 登记 960 个合并新增路径 + 24 个上游删除到 license inventory/DEP5；颜色 token 违例 `withValues(alpha: 0.16)` 改为等价 `Color.lerp(surface, color, 0.16)`。
+- `34c6eaf3` fix(sync): 删除 herb_detail 自动合并产生的重复 `_buildLectureEntry/_showLectureSheet` 与重复 import；shanghan_jingui 路由去掉与 `seqLabel` 闭包冲突的 `const`。
+- `3094b20f` fix(sync): markdown 本地图片 `sizedImageBuilder` 兼容 `resource:` 前缀；本草索引测试 465→466；clause_001→clause_004 / formula_index 真实命中适配。
+- `d5c3cb99` fix(sync): symptom-check/formula lecture 路由改 `FoldAwareMaterialPageRoute`；diagnostic_rules 注释去掉 `ChatScreen` 字样；方剂别名/金匮双引用/宋本段落测试适配。
+- `34c62b69` fix(sync): `normalizeQuery` 改用纯 Dart 3786 条映射（OpenCC MethodChannel 在 widget test fake-async 下悬空，23 个 local_ai 测试失败）；刷新 AI 检索黄金元数据并审查差异。
+- `ace010f3` fix(test): 修正两引用合成夹具的 SelectionArea 计数（仅真实 clause_450 为 4）。
+
+### 31.2 上游 34 个提交（全部为最终 HEAD 祖先，逐条 `git merge-base --is-ancestor` 通过 34/34）
+
+- `7b3d9b453f8491522bbdcd78a23a12d30ccf5833` — fix: 药名归一表修正（互联网裁决 7 条）
+- `b120bc04cd6894ac329c94d05401d2c5cb2fd085` — feat: 《人纪·神农本草经》讲稿阅读库 335 篇 + 讲稿↔药材双向联动
+- `12ad0ab47a458e00172963cf437490cfaa76e9ef` — docs: README v1.11.29 截图更新（针灸讲稿库）+ 历史版本折叠排版
+- `d1792b24b8aa24d3b5c2560582fd880efa291101` — ci: gitee-sync tag 核验容错 + 本机 arm64 单包上传脚本（绝对路径 + 禁 100-continue）
+- `63e4f0e2c46c59b60ba92054072d2a56593d8f04` — feat: 《人纪·金匮要略》书面版讲稿 30 篇 + bump 1.11.30+8039
+- `ef17b6d77ba6cd55422be29543222bac1ecfe7c2` — feat: 方剂「见于经典」预索引 + 修复整条出处丢失 + 合并同方重复条目
+- `066f0baa006d5cdf7ac1e719a3f7c44cf42fa6b4` — revert: 撤下《金匮要略》书面整理版讲稿 30 篇（与「见于经典」金匮条文卡重叠），保留本草讲稿 + 方剂预索引
+- `1ac793216168031ca0bd204783d64c4535299fa6` — fix: 条文381 编号撞号修正 + 标注《伤寒论》标准条号
+- `688d6b30fddc31e0683570bb9029ed38f9666755` — feat: 条文卡讲解覆盖 100% + 问答卡合并 + 医案简体化 + 药材索引优化
+- `9be168f7500735b54540a6ca5cc3b3973e51ba81` — feat: 繁体输入可搜（三处检索入口繁简归一）+ 全库异体字规范化
+- `fe6dcf2f403e00a480f06a70962cbf907098e7ac` — feat: 繁体显示开关（OpenCC PoC）+ 1.11.30+8042 构建
+- `e2f86fd92762c8a414e15eb387cfb0dfb3fc7fdd` — refactor(繁体显示): 开关挪到阅读页 + 药材/方剂详情页正文纳入转换
+- `ed07329ec894de7f19c84a94fc34955de91ad0a3` — feat(繁体显示): 药材/方剂详情页 AppBar 加繁简切换按钮
+- `65e80314074db1ae95d169b592a9267436a431fc` — release: v1.11.30+8043（版本 bump + release_notes + README 下载区）
+- `00ff0d03dfaa420cf8e95604a027b8454f432096` — docs: README 回填 v1.11.30 四包实测体积
+- `a0380f2afd7531e084c61a6db2e758499aab8560` — fix(条文卡): 839 张卡片补齐原文引用块（原文不再只存在于标题）
+- `5a2f79a20864a74f075bc0695a894da598175eab` — docs: 条文卡原文补齐清单（519 张分类明细）
+- `f9f0d05991e5a0c15934afce6710d33365163d2e` — style(条文卡): 全库标点符号统一为「」+ 全角
+- `6e6374e80fd56643bbc8b92e516dc47fdd049419` — docs: 条文卡格式审计报告 + 审计工具
+- `7db994f4752ee3864aed90d2c60829a21ff67c19` — style(条文卡): 统一解读标记——16 张「倪师讲解（人纪讲稿节选）」→「倪海厦解读」
+- `415279c7836e86e592a342df212890c44268eff5` — docs: 伤寒论条号标注检查清单
+- `516378ee5c377c114975881f5612779a0ca06da1` — docs: 宋本398条对照库 + 全局对齐映射表（待审）
+- `050635c64154897be35b62335b22ad9efc37217c` — docs: 宋本标注方案预览（未改卡片）+ 幂等标注工具
+- `3faa63286a50be926e8bb3e4015c31733332a971` — docs: 补充 1.11.30 内容整备 changelog（构建前）
+- `bc57dce00ab05b183934adbc37dc05fcdedd17c1` — fix(方剂索引): 抵当丸「见于经典」补关联（FORCED 表）
+- `91c07d0fa1e841cf5ab4c76c01ab9bfbf7767e41` — fix(条文卡): 26 处夹在讲解里的原文改为 > 引用块
+- `ffff7ba46d8906473ac2084736e68dc1c6fd0efb` — content: 伤寒论条文卡全面校订 + 补录 11 条 + 列表搜索/繁简修复
+- `741afaa685c4307afb78dd116eefcab067a1d711` — release: v1.11.31+8044（伤寒论切换宋本统一版 + 方剂见于经典修复 + 排版规范化）
+- `e29610fd9be0494d51ffb27e61d3ea0b32b24002` — docs: 新增繁体中文/英文 README，三语并列可切换
+- `266674c088d5122cb281887cfa4a6c5a6c69a65c` — docs: 隐私政策、三语 README 的 Obtainium 说明、三家商店上架资料与大模型接入设计
+- `5e3974d3859b6d49a4b70bd824ad3b7e0f775750` — fix: 方剂「见于经典」关联——书名号拆词导致漏挂/误挂
+- `81c2c49586a801c204609e3821702a5d74b2cb47` — chore: 本地编译开关 LOCAL_ARM64_ONLY——只出 arm64 单包
+- `cb45fc9a2903c373f03174d4b9b9fab36272b366` — fix: 穴位库「消渴穴」与病名「消渴」撞词
+- `7d9cb8989e7ca3ef073ac4dfaebdf6ab3a8096e5` — feat: 症状自查——把十问做成一页勾选（辨证 Tab）
+
+revert 语义：`066f0baa` 撤下《金匮要略》书面整理版讲稿 30 篇；最终树中 `assets/jingui_lecture/**` 为 0 个文件，未重新移植。`git ls-tree -r --name-only HEAD | grep -c '^assets/jingui_lecture/'` = 0。
+
+### 31.3 22 个冲突文件及裁决依据
+
+| 文件 | 冲突 | 裁决 |
+|---|---|---|
+| `.github/workflows/gitee-sync.yml` | DU（fork 删除、上游修改） | 保持删除（§2.5 不恢复上游 gitee 同步工作流） |
+| `.gitignore` | 双方追加 | 双方条目并集 |
+| `README.md` | 5 处（语言切换/下载区/版本/FAQ） | 保留 fork 研纪产品身份、版本与本地构建边界；不引入上游下载/Obtainium/Release 链接；上游新增 README.en/zh-Hant 保留为文档 |
+| `RELEASE_NOTES.md` | 顶部版本条目 | 保留 fork 2.x 发布说明；不混入上游 1.11.30/1.11.31 发布条目 |
+| `android/app/build.gradle.kts` | ABI splits 开关 | 合并 fork `ciArm64Only` 与上游 `LOCAL_ARM64_ONLY`：任一开启不做 splits |
+| `assets/data/changelog.json` | 整个变更列表 | 保留 fork 2.0.0 应用内 changelog；上游版本条目未并入 |
+| `lib/data/classic_lecture_data.dart` | 伤寒/金匮整表 | 采用上游最终态：伤寒宋本统一版 394 条、金匮问答合并后 433 条；fork `clause_176_upstream.md` 资产保留为未引用文件 |
+| `lib/data/herb_repository.dart` | 两条映射/注释 | 保留 fork 注释（雀瓮/姑活等已一致）并接纳上游医案简写与异名映射（无重复键） |
+| `lib/data/medical_case_data.dart` | 顶部注释 | 保留 fork「运行时解析、保留全部病例」说明（解析得 1256 条，跳过占位行） |
+| `lib/screens/bencao_library_screen.dart` | add/add | 保留 fork 情境提问参数 + 上游 `seqLabel` |
+| `lib/screens/chat_screen.dart` | import 行 | 保留双方 import；上游症状自查按钮路由改 FoldAware |
+| `lib/screens/formula_detail_screen.dart` | 7 处 | 保留 fork 情境提问 clause 卡（moduleId/anchor）与 AppType；接纳上游繁体 `_t()` 与针灸/本草讲稿提及分组；删除已被预索引取代的运行时扫描残留 |
+| `lib/screens/herb_detail_screen.dart` | 注释 + 自动合并重复 | 保留上游讲义讲解注释与繁体转换；重复的讲义入口方法保留 fork（缓存 future + 情境提问跳转）版本 |
+| `lib/screens/knowledge_screen.dart` | 计数行/讲稿入口 | 保留 fork 主从预览 + 讲稿入口（与上游新增等价且功能更全） |
+| `lib/screens/markdown_doc_screen.dart` | 加载/渲染体 | 分段落情境提问渲染 + 上游 `trMarkdown` 繁体 + `sizedImageBuilder`（兼容 `resource:assets/...`） |
+| `lib/screens/shanghan_jingui_screen.dart` | 副标题/const | 采用上游宋本副标题；保留 fork 情境提问；seqLabel 适配 394/433（宋本 N / 附录 N / 补录 N） |
+| `lib/services/classic_search_service.dart` | import 行 | 保留 fork yijing/minggua + 上游 traditional_display |
+| `lib/services/native_files_io.dart` | import 行 | 保留 fork 仅清临时缓存的精简实现（已无重复 import/更新下载代码） |
+| `pubspec.lock` | 依赖块 | fork 依赖 + 上游 `flutter_open_chinese_convert 1.0.0` |
+| `pubspec.yaml` | 版本/依赖/assets | 版本保持 `2.0.0+8054`；依赖并入 OpenCC；assets 并入 `formula_index.json`；保留 fork 移除的 `prescriptions.json` |
+| `test/classic_lecture_assets_test.dart` | 资产计数/用例 | 上游 394/433 + 宋本176/首行标题用例 + fork 本草335/176板书图用例 |
+| `test/medical_case_filter_bar_test.dart` | 1256 vs 1089 | 保留 fork 1256 全量病例计数（fork 解析器不按方剂门禁过滤） |
+
+### 31.4 合并后数据完整性与质量检查
+
+- 经典列表：`kShangHanLectures` 394、`kJinguiLectures` 433。
+- 经典全文索引 `assets/guji/classic_index.json.gz`：1728 条 = shanghan 394 + jingui 433 + bencao 335 + neijing 73 + zhenjiu 72 + guji 421；引用的 asset 全部存在。
+- 方剂预索引 `assets/data/formula_index.json`：279 个方剂条目；伤寒 seq 均在 0..393、金匮 seq 均在 0..432；`tool/build_formula_index.py --selfcheck` PASS。
+- 本草讲稿 335 篇；`herbs.json` 466 味（上游新增石菖蒲（九节菖蒲））；讲稿反向索引 440 键全部命中本地药库。
+- 医案表：上游简体化并删除占位行，fork 解析器仍得到 1256 条（seq 2..1257）。
+- 上游删除 22 个金匮问答已合并文件 + `assets/shanghan/clause_000.md` + `test/formula_intro_test.dart`；无悬空引用（全量测试与索引校验通过）。
+- 冲突解决文件抽查：formula_detail/herb_detail/markdown_doc 保留上下文 AI 与繁体显示；`pubspec.lock`/`pubspec.yaml` YAML 解析通过；`test/classic_lecture_assets_test.dart` 全部资产可加载。
+
+### 31.5 门禁结果（最终分支 HEAD）
+
+| 门禁 | 命令 | 结果 |
+|---|---|---|
+| 34 祖先 | 逐条 `git merge-base --is-ancestor <sha> HEAD` | PASS 34/34（日志 `gates/ancestor-check.txt`） |
+| License | `PYTHONUTF8=1 python tool/check_fork_license_inventory.py` | PASS：2205 changed paths / 39 deletions；APACHE_2_0_AND_FORK_COMMERCIAL 161、FORK_COMMERCIAL 720、KNOWLEDGE_BASE_EXCLUDED 1321、THIRD_PARTY_EXCLUDED 3 |
+| 颜色 token | `PYTHONUTF8=1 python tool/audit_color_tokens.py --changed-only --base-ref origin/master` | PASS：无新增 token 外颜色用法 |
+| Analyze | WSL `flutter analyze --no-pub` | Exit 0；0 error / 0 warning；515 info（既有风格项） |
+| Flutter 全量 | WSL `flutter test --no-pub` | PASS：2950 passed / 15 skipped / 0 failed（2m56s；日志 `gates/fulltest2.log`） |
+| JVM 单测 | WSL `gradle :app:testDebugUnitTest --no-daemon`（在 `android/`） | BUILD SUCCESSFUL；206 tests / 0 failures / 0 errors / 0 skipped（32 XML，1m59s）。**偏离**：上游新依赖 `flutter_open_chinese_convert` 的 buildscript 需 AGP 8.12.3 / Kotlin 2.1.0，`--offline` 缓存缺失失败，联网 Gradle 成功。 |
+| Debug APK | `wsl_build_apk.sh /home/actions/r25-a25 /mnt/d/app/output/find-n2/20270101-r25/evidence/sync-a25.apk sync-a25.apk` | PASS：123.7s；142,427,342 B；SHA-256 `ef08fd82de6a1a41567a263032bcb9d0cd8ffab62d61463195eaff029a768d55` |
+
+补充说明：
+- WSL 树首次 `wsl_tree.sh` 的 `flutter pub get --offline` 因新依赖未缓存失败；对 `/home/actions/r25-a25` 一次性执行 `flutter pub get --enforce-lockfile` 联网拉取成功，后续以 `--no-pub` 运行。
+- 全量首跑 31 个失败已全部定位并修复：23 个为 OpenCC MethodChannel 在 widget test 悬空（真实合并缺陷，`normalizeQuery` 改纯 Dart 表）；2 个为路由/审计契约（`FoldAware`、`ChatScreen` 注释）；6 个为上游宋本/金匮/方剂数据变化导致的固定断言/黄金夹具更新（含 1 个合并脚本误改已修正）。
+- 基线对照：`0d389814` 上 `local_ai_interview_screen_test.dart` 103/103 通过，确证 merge 前无此失败。
+- 同步分支 CI 以 GitHub 该 PR HEAD 实际运行为准；本台账不将本地结果外推为 CI/设备结果。
+- Find N2 真机不在 Worker A 范围（DEVICE MISSING/UNKNOWN），未使用 adb。
+- 未修改 `docs/ai-modernization-execution-ledger.md` 与两份并行协议；未修改 PR #922；未合并 master。
