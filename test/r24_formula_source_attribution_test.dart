@@ -976,6 +976,39 @@ void main() {
       expect(accepted.isUsable, isTrue, reason: accepted.failureCode);
       expect(accepted.answerText, contains('半夏半升'));
       expect(accepted.answerText, contains('大枣十二枚'));
+
+      // A compliant exclusion wording must not be false-killed: the herbs
+      // excluded before 其余 are not bound to the claimed unit, and the four
+      // remaining herbs really are all 两.
+      final exclusionSecond = correctedSecond.replaceAll(
+        '剂量比例上，柴胡半斤为主，黄芩、人参、生姜、炙甘草各三两，半夏半升，大枣十二枚。',
+        '柴胡半斤、半夏半升、大枣十二枚单列；除柴胡、半夏、大枣外，其余四味均以“两”为单位。',
+      );
+      final exclusionAccepted = fixture.decode([
+        r24First,
+        exclusionSecond,
+      ]);
+      expect(
+        exclusionAccepted.isUsable,
+        isTrue,
+        reason: exclusionAccepted.failureCode,
+      );
+
+      // A partial exclusion that still sweeps 柴胡 (半斤) into the "两" group
+      // contradicts the entry and remains rejected.
+      final partialExclusionSecond = correctedSecond.replaceAll(
+        '剂量比例上，柴胡半斤为主，黄芩、人参、生姜、炙甘草各三两，半夏半升，大枣十二枚。',
+        '半夏半升、大枣十二枚，其余各药均以两为单位。',
+      );
+      final partialExclusion = fixture.decode([
+        r24First,
+        partialExclusionSecond,
+      ]);
+      expect(partialExclusion.isUsable, isFalse);
+      expect(
+        partialExclusion.failureCode,
+        'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+      );
     } finally {
       debugPrint = originalDebugPrint;
     }

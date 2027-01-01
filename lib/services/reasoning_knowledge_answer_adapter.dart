@@ -1817,6 +1817,82 @@ class ReasoningKnowledgeAnswerAdapter {
     return units;
   }
 
+  static bool _dosageMissing(String dosage) {
+    final trimmed = dosage.trim();
+    return trimmed.isEmpty ||
+        trimmed.contains('MISSING') ||
+        trimmed.contains('UNKNOWN');
+  }
+
+  static int _firstRestMarkerIndex(String text) {
+    var best = -1;
+    for (final marker in const ['其余', '其他', '余药', '余下', '剩余', '剩下']) {
+      final index = text.indexOf(marker);
+      if (index >= 0 && (best < 0 || index < best)) best = index;
+    }
+    return best;
+  }
+
+  /// Components explicitly excluded by "除…外" or listed before "其余/其他…".
+  static List<FormulaInterpretationComponent> _excludedComponentsIn(
+    String sentence,
+    List<FormulaInterpretationComponent> components,
+  ) {
+    final excludedNames = <String>{};
+    for (final match in RegExp(r'除([^，。；]*)外').allMatches(sentence)) {
+      for (final component in _componentsNamedIn(match.group(1)!, components)) {
+        excludedNames.add(_stripForFormulaMatch(component.name));
+      }
+    }
+    final restIndex = _firstRestMarkerIndex(sentence);
+    if (restIndex > 0) {
+      for (final component in _componentsNamedIn(
+        sentence.substring(0, restIndex),
+        components,
+      )) {
+        excludedNames.add(_stripForFormulaMatch(component.name));
+      }
+    }
+    return components
+        .where(
+          (component) =>
+              excludedNames.contains(_stripForFormulaMatch(component.name)),
+        )
+        .toList(growable: false);
+  }
+
+  /// Components that a unit/quantity claim actually refers to.
+  ///
+  /// A rest/complement clause ("除半夏半升、大枣十二枚外，其余各药均以两为
+  /// 单位" or "半夏半升、大枣十二枚，其余药物均以两为单位") excludes the named
+  /// herbs before the marker; those excluded herbs must not be bound to the
+  /// claimed unit. When the claim names no included herb, the caller checks the
+  /// remaining (non-excluded) components as a whole.
+  static List<FormulaInterpretationComponent> _claimTargetComponents({
+    required String sentence,
+    required String subject,
+    required List<FormulaInterpretationComponent> components,
+    required List<FormulaInterpretationComponent> excluded,
+  }) {
+    final excludedNames = excluded
+        .map((component) => _stripForFormulaMatch(component.name))
+        .toSet();
+    final restIndex = _firstRestMarkerIndex(subject);
+    final targetText = restIndex >= 0 ? subject.substring(restIndex) : subject;
+    final inTarget = _componentsNamedIn(targetText, components)
+        .where(
+          (component) =>
+              !excludedNames.contains(_stripForFormulaMatch(component.name)),
+        )
+        .toList(growable: false);
+    if (inTarget.isNotEmpty || excluded.isNotEmpty || restIndex >= 0) {
+      return inTarget;
+    }
+    // Plain claim without an exclusion marker: resolve names from the whole
+    // sentence when the clause itself does not repeat them.
+    return _componentsNamedIn(sentence, components);
+  }
+
   static String? _formulaDoseUnitClaimFailure({
     required FormulaInterpretationEvidence evidence,
     required String answerText,
@@ -1844,23 +1920,33 @@ class ReasoningKnowledgeAnswerAdapter {
       // Classic-quote fragments may carry historical doses that differ from
       // the entry field; quote coverage validates them separately.
       if (trimmed.contains('「') || trimmed.contains('」')) continue;
+      final excluded = _excludedComponentsIn(trimmed, components);
+      final excludedNames = excluded
+          .map((component) => _stripForFormulaMatch(component.name))
+          .toSet();
+      final effectiveComponents = components
+          .where(
+            (component) =>
+                !excludedNames.contains(_stripForFormulaMatch(component.name)),
+          )
+          .toList(growable: false);
       final unitClaim = _uniformUnitClaimPattern.firstMatch(trimmed);
       if (unitClaim != null) {
         final unit = unitClaim.group(1)!;
         final subject = trimmed.substring(0, unitClaim.start);
-        var named = _componentsNamedIn(subject, components);
-        if (named.isEmpty) {
-          named = _componentsNamedIn(trimmed, components);
-        }
-        if (named.isNotEmpty) {
-          for (final component in named) {
-            final dosage = component.dosage.trim();
-            if (dosage.isEmpty ||
-                dosage.contains('MISSING') ||
-                dosage.contains('UNKNOWN')) {
-              continue;
-            }
-            if (!_stripForFormulaMatch(dosage).contains(unit)) {
+        final included = _claimTargetComponents(
+          sentence: trimmed,
+          subject: subject,
+          components: components,
+          excluded: excluded,
+        );
+        final targets = included.isNotEmpty
+            ? included
+            : effectiveComponents;
+        if (targets.isNotEmpty) {
+          for (final component in targets) {
+            if (_dosageMissing(component.dosage)) continue;
+            if (!_stripForFormulaMatch(component.dosage).contains(unit)) {
               return _formulaGateFailure(
                 'quantity',
                 _unsupportedClaimCode,
@@ -1884,16 +1970,35 @@ class ReasoningKnowledgeAnswerAdapter {
         final token = claim.group(1)!;
         final clauseStart = _lastQuantityClauseBoundary(trimmed, claim.start);
         final subject = trimmed.substring(clauseStart, claim.start);
-        final named = _componentsNamedIn(subject, components);
-        if (named.length < 2) continue;
-        for (final component in named) {
-          final dosage = component.dosage.trim();
-          if (dosage.isEmpty ||
-              dosage.contains('MISSING') ||
-              dosage.contains('UNKNOWN')) {
+        final included = _claimTargetComponents(
+          sentence: trimmed,
+          subject: subject,
+          components: components,
+          excluded: excluded,
+        );
+        if (included.length < 2) {
+          // A complement claim ("其余各药各三两") still applies to the
+          // remaining components even when none of them are re-named.
+          if (excluded.isEmpty &&
+              _firstRestMarkerIndex(subject) < 0) {
             continue;
           }
-          final dosageClean = _stripForFormulaMatch(dosage);
+          for (final component in effectiveComponents) {
+            if (_dosageMissing(component.dosage)) continue;
+            final dosageClean = _stripForFormulaMatch(component.dosage);
+            if (dosageClean != token && !dosageClean.contains(token)) {
+              return _formulaGateFailure(
+                'quantity',
+                _unsupportedClaimCode,
+                'unsupported_quantity_claim',
+              );
+            }
+          }
+          continue;
+        }
+        for (final component in included) {
+          if (_dosageMissing(component.dosage)) continue;
+          final dosageClean = _stripForFormulaMatch(component.dosage);
           if (dosageClean != token && !dosageClean.contains(token)) {
             return _formulaGateFailure(
               'quantity',
