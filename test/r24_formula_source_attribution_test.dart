@@ -798,4 +798,206 @@ void main() {
     }
     expect(maxLength, lessThanOrEqualTo(1000), reason: 'max=$maxName');
   });
+
+  test('r25 桂枝汤: real evidence keeps 调和营卫 relationship wording inside '
+      'the depth contract while a bare role list still fails closed', () async {
+    final fixture = await _workflowFor('桂枝汤');
+    final modelContext = fixture.modelContext;
+    // The complete real evidence path reaches the model (986/1000 chars in
+    // r24-int3 device trace contextChars=1221 includes this 986-char body).
+    for (final expected in const [
+      '方名：桂枝汤（太阳/解表剂）',
+      '桂枝（三两；壮心阳，发汗解肌）',
+      '芍药（三两；敛阴和营）',
+      '生姜（三两；温胃散寒）',
+      '大枣（十二枚；补脾生津）',
+      '炙甘草（二两；调和诸药）',
+      '讲稿整理观点（非古籍原文）：桂枝壮心阳，白芍让静脉回流加速，生姜刺激肠胃，大枣补津液，炙甘草解百毒。五味药调和营卫，为群方之魁。',
+      '古籍原文（经典原文）（伤寒论·条文15）',
+      '相关方剂（App条目）：',
+      '- 栝蒌桂枝汤[加减]',
+      '- 麻黄汤[鉴别]',
+      '【本轮必达要点】',
+    ]) {
+      expect(modelContext, contains(expected), reason: expected);
+    }
+    expect(modelContext.length, lessThanOrEqualTo(1000));
+    expect(
+      FormulaRelatedContextService.relatedForName('桂枝汤').length,
+      2,
+      reason: 'r24 probe relatedCount=2 must be real attached evidence',
+    );
+
+    const segFirst =
+        '桂枝汤为太阳中风解表剂，主治发热、汗出、恶风、脉缓。古籍原文（伤寒论·条文15）：'
+        '太阳中风，阳浮而阴弱，阳浮者热自发，阴弱者汗自出，啬啬恶寒，淅淅恶风，'
+        '翕翕发热，鼻鸣，干呕者，桂枝汤主之。煎服法：水七升，微火煮取三升，去滓，'
+        '温服一升，啜热稀粥以助药力。禁忌：脉浮紧、发热、汗不出者及酒客、吐家不可与。';
+    // Same provenance shape as the r24-int3 probe: lectureMarker=true,
+    // aiSynthesis=false, aiAttribution=false, classicPresent=true,
+    // relatedCount=2. Its relationship wording is the entry's own lecture
+    // phrase "五味药调和营卫" instead of the literal "配伍".
+    const segSecond =
+        '桂枝三两壮心阳、发汗解肌，芍药三两敛阴和营，生姜三两温胃散寒，大枣十二枚补脾生津，'
+        '炙甘草二两调和诸药。剂量比例：桂枝、芍药、生姜各三两。'
+        '讲稿观点：五味药调和营卫，为群方之魁（非古籍原文）。'
+        '相关方剂：栝蒌桂枝汤[加减]、麻黄汤[鉴别]。';
+
+    final logs = <String>[];
+    final originalDebugPrint = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) {
+      if (message != null) logs.add(message);
+    };
+    try {
+      final accepted = fixture.decode(const [segFirst, segSecond]);
+      expect(accepted.isUsable, isTrue, reason: accepted.failureCode);
+      expect(
+        logs.any(
+          (line) =>
+              line.startsWith('[FormulaGate] gate=probe') &&
+              line.contains('aiSynthesis=false') &&
+              line.contains('aiAttribution=false') &&
+              line.contains('relation=true') &&
+              line.contains('ratio=true'),
+        ),
+        isTrue,
+        reason: logs.join('\n'),
+      );
+      expect(
+        logs.any((line) => line.contains('gate=depth')),
+        isFalse,
+        reason: logs.join('\n'),
+      );
+
+      // Removing the only evidence-grounded relationship wording still fails
+      // the depth gate: the gate was not lowered to accept a bare role list.
+      final bareRoleList = fixture.decode([
+        segFirst,
+        segSecond.replaceAll(
+          '讲稿观点：五味药调和营卫，为群方之魁（非古籍原文）。',
+          '讲稿观点：桂枝壮心阳。',
+        ),
+      ]);
+      expect(bareRoleList.isUsable, isFalse);
+      expect(
+        bareRoleList.failureCode,
+        'REASONING_RESPONSE_FORMULA_INTERPRETATION_SHALLOW',
+      );
+      expect(
+        logs.any(
+          (line) =>
+              line.contains('gate=depth') &&
+              line.contains('sub=relationship_missing'),
+        ),
+        isTrue,
+        reason: logs.join('\n'),
+      );
+    } finally {
+      debugPrint = originalDebugPrint;
+    }
+  });
+
+  test('r25 小柴胡汤: mixed original units reach the model intact and a '
+      'blanket "两" unit claim is rejected while corrected wording passes',
+      () async {
+    final fixture = await _workflowFor('小柴胡汤');
+    final modelContext = fixture.modelContext;
+    for (final expected in const [
+      '柴胡（半斤；和解少阳）',
+      '黄芩（三两；清热）',
+      '人参（三两；益气扶正）',
+      '半夏（半升；降逆和胃）',
+      '生姜（三两；和胃止呕）',
+      '大枣（十二枚；补脾和营）',
+      '炙甘草（三两；调和诸药）',
+    ]) {
+      expect(modelContext, contains(expected), reason: expected);
+    }
+    expect(modelContext.length, lessThanOrEqualTo(1000));
+    final formula = FormulaRepository.getByName('小柴胡汤')!;
+    expect(
+      formula.components.map((component) => '${component.name}:${component.dosage}'),
+      containsAll(<String>[
+        '柴胡:半斤',
+        '黄芩:三两',
+        '人参:三两',
+        '半夏:半升',
+        '生姜:三两',
+        '大枣:十二枚',
+        '炙甘草:三两',
+      ]),
+    );
+
+    // Exact r24-int3 FINALIZED answer (DB msg 595): the first segment and the
+    // per-herb list carry the right units, but the ratio summary claims every
+    // listed herb uses 两 while 半夏 is 半升 (大枣 is 十二枚).
+    const r24First =
+        '小柴胡汤定位为少阳和解剂，主治少阳病，证候包括口苦、咽干、目眩、往来寒热、胸胁苦满、'
+        '默默不欲饮食、心烦喜呕，但见一证便是，不必悉具。古籍原文（伤寒论·条文99）记载其主治'
+        '“伤寒”四五日，身热恶风，颈项强，胁下满，手足温而渴者。煎服法为水一斗二升，煮取六升，'
+        '去滓，再煎取三升，温服一升，日三服。禁忌包括阳明里实者不可单用，阴虚者慎用柴胡劫肝阴。';
+    const r24SecondWrongUnit =
+        '逐味药物角色及配伍：柴胡（半斤）和解少阳，黄芩（三两）清热，人参（三两）益气扶正，'
+        '半夏（半升）降逆和胃，生姜（三两）和胃止呕，大枣（十二枚）补脾和营，炙甘草（三两）调和诸药。'
+        '剂量比例上，柴胡、黄芩、人参、半夏、生姜、炙甘草的用量均以“两”为单位，剂量比例结构清晰。'
+        '配伍逻辑上，方义属AI归纳为“和解少阳”，讲稿观点（非古籍原文）指出“柴胡和解少阳，黄芩清热，'
+        '半夏生姜降逆止呕，人参甘草大枣补中扶正”。';
+    final logs = <String>[];
+    final originalDebugPrint = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) {
+      if (message != null) logs.add(message);
+    };
+    try {
+      final rejected = fixture.decode(const [r24First, r24SecondWrongUnit]);
+      expect(rejected.isUsable, isFalse);
+      expect(
+        rejected.failureCode,
+        'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+      );
+      expect(
+        logs.any(
+          (line) =>
+              line.contains('gate=quantity') &&
+              line.contains('sub=unsupported_unit_claim'),
+        ),
+        isTrue,
+        reason: logs.join('\n'),
+      );
+
+      // Corrected per-unit wording from the same evidence: 柴胡 half-jin, the
+      // 两 group is only the herbs that really are 三两, 半夏 半升, 大枣 十二枚.
+      const correctedSecond =
+          '逐味药物角色及配伍：柴胡（半斤）和解少阳，黄芩（三两）清热，人参（三两）益气扶正，'
+          '半夏（半升）降逆和胃，生姜（三两）和胃止呕，大枣（十二枚）补脾和营，炙甘草（三两）调和诸药。'
+          '剂量比例上，柴胡半斤为主，黄芩、人参、生姜、炙甘草各三两，半夏半升，大枣十二枚。'
+          '配伍逻辑上，方义属AI归纳为“和解少阳”，讲稿观点（非古籍原文）指出“柴胡和解少阳，黄芩清热，'
+          '半夏生姜降逆止呕，人参甘草大枣补中扶正”。';
+      final accepted = fixture.decode(const [r24First, correctedSecond]);
+      expect(accepted.isUsable, isTrue, reason: accepted.failureCode);
+      expect(accepted.answerText, contains('半夏半升'));
+      expect(accepted.answerText, contains('大枣十二枚'));
+    } finally {
+      debugPrint = originalDebugPrint;
+    }
+  });
+
+  test('r25 麻黄附子细辛汤 r24 FINALIZED answer still passes the widened '
+      'dose-claim and relationship checks', () async {
+    final fixture = await _workflowFor('麻黄附子细辛汤');
+    const r24First =
+        '麻黄附子细辛汤定位为少阴/解表剂，主治少阴病始得之反发热脉沉者。古籍原文记载为'
+        '《伤寒论·三一五》：“少阴病”，始得之，反发热，脉沉者，麻黄附子细辛汤主之。'
+        '煎服法为水一斗，先煮麻黄减二升，去上沫，内诸药，煮取三升，去滓，温服一升，日三服。'
+        '禁忌在于少阴病久、阳气已衰者不可发汗。';
+    const r24Second =
+        '逐味药角色为：麻黄（二两；发汗解表）、炮附子（一枚；温经助阳）、细辛（二两；温经散寒，化饮）。'
+        '剂量比例上，麻黄与细辛均为二两，炮附子为一枚，体现了表里双解的配伍逻辑。'
+        'AI归纳认为，麻黄解表寒，附子温里阳，细辛温经化饮，三药合力。'
+        '讲稿观点指出少阴本不当发热，今反发热即为太少两感。'
+        '相关方剂可参考麻黄附子甘草汤[加减]，其加减依据为少阴病得之二三日，麻黄附子甘草汤微发汗。';
+    final result = fixture.decode(const [r24First, r24Second]);
+    expect(result.isUsable, isTrue, reason: result.failureCode);
+    expect(result.answerText, contains('麻黄（二两'));
+    expect(result.answerText, contains('炮附子（一枚'));
+  });
 }

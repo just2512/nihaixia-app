@@ -1150,6 +1150,23 @@ class ReasoningKnowledgeAnswerAdapter {
     '监制',
     '共奏',
     '合力',
+    // Evidence-grounded collective relationship wording (for example the
+    // 桂枝汤 lecture "五味药调和营卫"). Kept out of `_aiSynthesisMarkers`:
+    // this is the entry's own lecture statement, not an AI synthesis that
+    // would require an extra AI attribution label. "调和诸药" is a single-herb
+    // role and is deliberately not a relationship marker.
+    '调和营卫',
+    '调和阴阳',
+    '调和气血',
+    '调和脏腑',
+    '调和脾胃',
+    '调和寒热',
+    '调和表里',
+    '调和肝脾',
+    '调和肠胃',
+    '营卫调和',
+    '营卫和调',
+    '和营卫',
     '共同',
     '同用',
     '合用',
@@ -1370,12 +1387,19 @@ class ReasoningKnowledgeAnswerAdapter {
       final hasAiAttribution = _aiSynthesisAttributionPattern.hasMatch(
         answerText,
       );
+      final hasRelation = _relationMarkers.any(
+        (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
+      );
+      final hasRatio = _ratioMarkers.any(
+        (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
+      );
       final segLengths = segmentTexts.map((item) => item.length).join(',');
       debugPrint(
         '[FormulaGate] gate=probe code=OK sub=segments '
         'segCount=${segmentTexts.length} segLengths=$segLengths '
         'lecturePresent=$hasLecture lectureMarker=$hasLectureMarker '
         'aiSynthesis=$hasSynthesis aiAttribution=$hasAiAttribution '
+        'relation=$hasRelation ratio=$hasRatio '
         'classicPresent=${evidence.classicQuotes.isNotEmpty} '
         'relatedCount=${related.length}',
       );
@@ -1438,6 +1462,12 @@ class ReasoningKnowledgeAnswerAdapter {
       evidenceClean: evidenceClean,
     );
     if (quantityFailure != null) return quantityFailure;
+
+    final doseClaimFailure = _formulaDoseUnitClaimFailure(
+      evidence: evidence,
+      answerText: answerText,
+    );
+    if (doseClaimFailure != null) return doseClaimFailure;
 
     final otherFormulaFailure = _formulaUnsupportedFormulaNameFailure(
       evidence: evidence,
@@ -1692,6 +1722,186 @@ class ReasoningKnowledgeAnswerAdapter {
           _unsupportedClaimCode,
           'fabricated_quantity',
         );
+      }
+    }
+    return null;
+  }
+
+  /// Aggregate unit statements that the per-token quantity check cannot see.
+  ///
+  /// Real r24-int3 device output for 小柴胡汤 ended with
+  /// "柴胡、黄芩、人参、半夏、生姜、炙甘草的用量均以“两”为单位" while the
+  /// entry's original component units are mixed (柴胡半斤、半夏半升、大枣十二枚…).
+  /// The token gate only validates numeral+unit tokens, so a unit-only
+  /// generalization passed although 半夏 is 半升. This gate binds the claimed
+  /// unit (or a shared "各/均 + 数量" claim) back to the named components'
+  /// original entry doses and fails closed on any contradiction.
+  static final RegExp _uniformUnitClaimPattern = RegExp(
+    r'''(?:均|都|全|全部|一律|统一|皆|悉|俱|诸药|各药|全方|所有药|全部药)\s*(?:以|用|按|为|作|是)\s*[「『“"'‘]?\s*(两|枚|个|升|合|斤|钱|克|铢|分|斗|片|只|具|株)\s*[」』”"'’]?\s*(?:(?:为|作|计)\s*)?(?:单位|计量|计)''',
+  );
+
+  static final RegExp _aggregateQuantityClaimPattern = RegExp(
+    r'(?:各|均|都|皆|俱|悉)\s*(?:为|用|作|是|以)?\s*'
+    r'([0-9０-９一二三四五六七八九十百千半]+(?:两|枚|个|升|合|钱|铢|斤|克|片|只|具|株|斗))',
+  );
+
+  static String _maskClassicQuoteText(
+    String answerText,
+    List<String> classicQuotes,
+  ) {
+    var text = answerText;
+    for (final quote in classicQuotes) {
+      final trimmed = quote.trim();
+      if (trimmed.isEmpty) continue;
+      final variants = <String>{
+        trimmed,
+        trimmed.replaceAll(RegExp(r'''[「」『』“”"'‘’]'''), ''),
+      };
+      for (final variant in variants) {
+        if (variant.isEmpty) continue;
+        text = text.replaceAll(variant, ' ');
+      }
+    }
+    return text;
+  }
+
+  static int _lastQuantityClauseBoundary(String text, int end) {
+    for (var i = end - 1; i >= 0; i--) {
+      final ch = text[i];
+      if (ch == '，' ||
+          ch == ',' ||
+          ch == '：' ||
+          ch == ':' ||
+          ch == '；' ||
+          ch == ';' ||
+          ch == '。' ||
+          ch == '！' ||
+          ch == '？') {
+        return i + 1;
+      }
+    }
+    return 0;
+  }
+
+  static List<FormulaInterpretationComponent> _componentsNamedIn(
+    String text,
+    List<FormulaInterpretationComponent> components,
+  ) {
+    final cleaned = _stripForFormulaMatch(text);
+    return components
+        .where((component) {
+          final name = _stripForFormulaMatch(component.name);
+          return name.isNotEmpty && cleaned.contains(name);
+        })
+        .toList(growable: false);
+  }
+
+  static Set<String> _evidenceDosageUnits(
+    List<FormulaInterpretationComponent> components,
+  ) {
+    final units = <String>{};
+    for (final component in components) {
+      final dosage = component.dosage.trim();
+      if (dosage.isEmpty ||
+          dosage.contains('MISSING') ||
+          dosage.contains('UNKNOWN')) {
+        continue;
+      }
+      for (final match in _quantityTokenPattern.allMatches(
+        _stripForFormulaMatch(dosage),
+      )) {
+        final token = match.group(0)!;
+        if (token.isNotEmpty) units.add(token[token.length - 1]);
+      }
+    }
+    return units;
+  }
+
+  static String? _formulaDoseUnitClaimFailure({
+    required FormulaInterpretationEvidence evidence,
+    required String answerText,
+  }) {
+    final components = evidence.components;
+    if (components.isEmpty) return null;
+    final masked = _maskClassicQuoteText(answerText, evidence.classicQuotes);
+    final otherFormulaNames = FormulaRepository.getAll()
+        .map((formula) => formula.name.trim())
+        .where(
+          (name) =>
+              name.length >= 3 &&
+              name != evidence.formulaName &&
+              !evidence.aliases.contains(name),
+        )
+        .toList(growable: false)
+      ..sort((a, b) => b.length.compareTo(a.length));
+    final sentences = masked.split(RegExp(r'[。！？；;\n]'));
+    for (final sentence in sentences) {
+      final trimmed = sentence.trim();
+      if (trimmed.isEmpty) continue;
+      // Related formulas carry their own component doses; do not bind their
+      // statements to the current entry's doses.
+      if (otherFormulaNames.any(trimmed.contains)) continue;
+      // Classic-quote fragments may carry historical doses that differ from
+      // the entry field; quote coverage validates them separately.
+      if (trimmed.contains('「') || trimmed.contains('」')) continue;
+      final unitClaim = _uniformUnitClaimPattern.firstMatch(trimmed);
+      if (unitClaim != null) {
+        final unit = unitClaim.group(1)!;
+        final subject = trimmed.substring(0, unitClaim.start);
+        var named = _componentsNamedIn(subject, components);
+        if (named.isEmpty) {
+          named = _componentsNamedIn(trimmed, components);
+        }
+        if (named.isNotEmpty) {
+          for (final component in named) {
+            final dosage = component.dosage.trim();
+            if (dosage.isEmpty ||
+                dosage.contains('MISSING') ||
+                dosage.contains('UNKNOWN')) {
+              continue;
+            }
+            if (!_stripForFormulaMatch(dosage).contains(unit)) {
+              return _formulaGateFailure(
+                'quantity',
+                _unsupportedClaimCode,
+                'unsupported_unit_claim',
+              );
+            }
+          }
+        } else {
+          final units = _evidenceDosageUnits(components);
+          if (units.length > 1 ||
+              (units.isNotEmpty && !units.contains(unit))) {
+            return _formulaGateFailure(
+              'quantity',
+              _unsupportedClaimCode,
+              'unsupported_unit_claim',
+            );
+          }
+        }
+      }
+      for (final claim in _aggregateQuantityClaimPattern.allMatches(trimmed)) {
+        final token = claim.group(1)!;
+        final clauseStart = _lastQuantityClauseBoundary(trimmed, claim.start);
+        final subject = trimmed.substring(clauseStart, claim.start);
+        final named = _componentsNamedIn(subject, components);
+        if (named.length < 2) continue;
+        for (final component in named) {
+          final dosage = component.dosage.trim();
+          if (dosage.isEmpty ||
+              dosage.contains('MISSING') ||
+              dosage.contains('UNKNOWN')) {
+            continue;
+          }
+          final dosageClean = _stripForFormulaMatch(dosage);
+          if (dosageClean != token && !dosageClean.contains(token)) {
+            return _formulaGateFailure(
+              'quantity',
+              _unsupportedClaimCode,
+              'unsupported_quantity_claim',
+            );
+          }
+        }
       }
     }
     return null;
