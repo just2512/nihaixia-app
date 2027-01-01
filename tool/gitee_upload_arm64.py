@@ -49,7 +49,7 @@ else:
         with open(notes_path, encoding="utf-8") as f:
             body = f.read()
     created = curl("POST", f"/repos/{OWNER}/{REPO}/releases", json_data={
-        "tag_name": TAG, "name": f"汉唐中医 {TAG}", "body": body,
+        "tag_name": TAG, "name": f"研纪 {TAG}", "body": body,
         "prerelease": False, "draft": False, "target_commitish": "master",
     })
     print("==> 创建 release 响应:", created[:200])

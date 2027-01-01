@@ -1,6 +1,6 @@
 # 隐私政策 / Privacy Policy
 
-**汉唐中医（nihaixia-app）**
+**研纪（nihaixia-app）**
 最后更新：2026-11-06 · 版本 1.11.31
 
 ---
