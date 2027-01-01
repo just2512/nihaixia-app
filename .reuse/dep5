@@ -2396,3 +2396,74 @@ Files:
  tool/verify_wrap_noloss.py
 License: NOASSERTION
 Comment: Upstream 34-commit sync additions (upstream master 7d9cb898): knowledge assets and upstream-authored code/docs/scripts/tests retained for source-license review; not granted under Fork commercial terms.
+
+Files:
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiBenchmarkPolicy.kt
+ android/app/src/main/kotlin/com/nihaisha/nihaisha_app/LocalAiNativePrefillOverflowPolicy.kt
+ android/app/src/main/res/drawable-xxxhdpi/launch_brand_mark.png
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiBenchmarkPolicyTest.kt
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiHistoryBudgetStateTest.kt
+ android/app/src/test/kotlin/com/nihaisha/nihaisha_app/LocalAiNativePrefillOverflowPolicyTest.kt
+ docs/parallel-execution-protocol.md
+ lib/widgets/scrollable_dialog_frame.dart
+ test/ai_embedding_index_perf_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored r25 merge reconciliation (benchmark/prefill policies, launch mark, protocol doc, dialog frame, perf tests); ownership evidence remains required.
+
+Files:
+ android/app/src/main/res/drawable-v21/launch_background.xml
+ android/app/src/main/res/drawable/launch_background.xml
+ lib/widgets/almanac_cards.dart
+ lib/widgets/bazi_fortune_card.dart
+ test/acupoint_link_eligibility_test.dart
+License: Apache-2.0 AND LicenseRef-Nihaixia-Fork-Commercial
+Comment: Modified upstream-derived resources/files restored by r25 upstream sync merge; upstream Apache-2.0 retained and Fork changes remain under Fork commercial terms.
+
+Files:
+ assets/shanghan/clause_119_upstream.md
+ assets/shanghan/clause_120_upstream.md
+ assets/shanghan/clause_121_upstream.md
+ assets/shanghan/clause_122_upstream.md
+ assets/shanghan/clause_123_upstream.md
+ assets/shanghan/clause_326_upstream.md
+License: NOASSERTION
+Comment: Knowledge-base/third-party excluded content; source-license review retained.
+
+Files:
+ test/brand_logo_consistency_test.dart
+ test/classic_library_fulltext_search_test.dart
+ test/formula_diagnosis_mapping_test.dart
+ test/formula_upstream_main_alias_slice_test.dart
+ test/formula_upstream_r20_slice_test.dart
+ test/jingui_verse_quote_slice_test.dart
+ test/knowledge_formula_layout_overflow_test.dart
+ test/local_ai_embedding_asset_import_service_test.dart
+ test/local_ai_history_budget_notice_test.dart
+ test/medical_case_title_slice_test.dart
+ test/r15_layout_safety_test.dart
+ test/r17_layout_matrix_test.dart
+ test/r18_route_layout_matrix_test.dart
+ test/r19_layout_matrix_test.dart
+ test/r20_dialog_keyboard_layout_test.dart
+ test/r21_experience_layout_matrix_test.dart
+ test/r22_experience_layout_matrix_test.dart
+ test/r22_jingui_errata_slice_test.dart
+ test/r23_assistant_workflow_e2e_test.dart
+ test/r23_formula_deep_workflow_test.dart
+ test/r23_tool_page_return_test.dart
+ test/r24_formula_source_attribution_test.dart
+ test/shanghan_embedded_verse_quote_slice_test.dart
+ test/symptom_check_screen_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored r25 merge reconciliation entries restored from the r25 integration inventory; ownership evidence / source-license review retained as recorded.
+
+Files:
+ test/create_folder_dialog_test.dart
+ test/ear_points_deeplink_test.dart
+ web/favicon.png
+ web/icons/Icon-192.png
+ web/icons/Icon-512.png
+ web/icons/Icon-maskable-192.png
+ web/icons/Icon-maskable-512.png
+License: Apache-2.0 AND LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored r25 merge reconciliation entries restored from the r25 integration inventory; ownership evidence / source-license review retained as recorded.
