@@ -1,6 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart'
+    show debugPrint, kDebugMode, visibleForTesting;
 
 import '../data/ai_cloud_reasoning_consent_repository.dart';
 import '../models/ai_embedding_index_generation.dart';
@@ -22,6 +23,8 @@ typedef AiEmbeddingQuerySnapshotLoader =
     Future<AiActiveEmbeddingIndexSnapshot?> Function();
 typedef AiEmbeddingQuerySourceLoader =
     Future<List<AiEmbeddingSourceDocument>> Function();
+typedef AiEmbeddingQuerySourceSnapshotLoader =
+    Future<AiEmbeddingSourceSnapshot> Function();
 typedef AiCloudEmbeddingQueryInvoker = Future<AiCloudEmbeddingResponse> Function({
   required AiCloudEmbeddingRequest request,
   required AiCloudEmbeddingDataScope dataScope,
@@ -80,6 +83,7 @@ class AiCloudEmbeddingVectorRetrievalService {
     required AiEmbeddingQueryModelResolver resolveEmbeddingModel,
     required AiEmbeddingQuerySnapshotLoader loadActiveSnapshot,
     required AiEmbeddingQuerySourceLoader loadCurrentSources,
+    AiEmbeddingQuerySourceSnapshotLoader? loadSourceSnapshot,
     required AiEmbeddingTokenCounter tokenCounter,
     AiEmbeddingTokenCounter? documentTokenCounter,
     AiCloudEmbeddingQueryInvoker? invokeCloudEmbedding,
@@ -92,6 +96,7 @@ class AiCloudEmbeddingVectorRetrievalService {
   })  : _resolveEmbeddingModel = resolveEmbeddingModel,
         _loadActiveSnapshot = loadActiveSnapshot,
         _loadCurrentSources = loadCurrentSources,
+        _loadSourceSnapshot = loadSourceSnapshot,
         _tokenCounter = tokenCounter,
         _documentTokenCounter = documentTokenCounter ?? tokenCounter,
         _invokeCloudEmbedding = invokeCloudEmbedding,
@@ -121,6 +126,7 @@ class AiCloudEmbeddingVectorRetrievalService {
           taskModelResolver.resolve(AiTaskKind.embedding),
       loadActiveSnapshot: vectorIndexStore.loadActiveSnapshot,
       loadCurrentSources: sourceCatalog.load,
+      loadSourceSnapshot: sourceCatalog.loadSnapshot,
       tokenCounter: tokenCounter,
       invokeCloudEmbedding: invocationService.embed,
       chunker: chunker,
@@ -150,6 +156,7 @@ class AiCloudEmbeddingVectorRetrievalService {
           taskModelResolver.resolve(AiTaskKind.embedding),
       loadActiveSnapshot: vectorIndexStore.loadActiveSnapshot,
       loadCurrentSources: sourceCatalog.load,
+      loadSourceSnapshot: sourceCatalog.loadSnapshot,
       tokenCounter: AiLocalEmbeddingQueryTokenCounter(tokenCounter),
       documentTokenCounter: AiLocalEmbeddingDocumentTokenCounter(tokenCounter),
       invokeLocalEmbedding: ({required request}) async {
@@ -200,6 +207,7 @@ class AiCloudEmbeddingVectorRetrievalService {
   final AiEmbeddingQueryModelResolver _resolveEmbeddingModel;
   final AiEmbeddingQuerySnapshotLoader _loadActiveSnapshot;
   final AiEmbeddingQuerySourceLoader _loadCurrentSources;
+  final AiEmbeddingQuerySourceSnapshotLoader? _loadSourceSnapshot;
   final AiEmbeddingTokenCounter _tokenCounter;
   final AiEmbeddingTokenCounter _documentTokenCounter;
   final AiCloudEmbeddingQueryInvoker? _invokeCloudEmbedding;
@@ -232,6 +240,7 @@ class AiCloudEmbeddingVectorRetrievalService {
     if (topK <= 0) {
       throw ArgumentError.value(topK, 'topK', 'Must be positive');
     }
+    final perfWatch = kDebugMode ? (Stopwatch()..start()) : null;
 
     // A persisted explicit task selection chooses exactly one runtime.
     // Missing adapters fail closed; there is no Cloud/Local fallback.
@@ -311,12 +320,14 @@ class AiCloudEmbeddingVectorRetrievalService {
       throw StateError('AI_EMBEDDING_QUERY_CHUNKING_VERSION_MISMATCH');
     }
 
-    final sources = await _loadCurrentSources();
+    final sourceSnapshot = _loadSourceSnapshot != null
+        ? await _loadSourceSnapshot()
+        : await _loadSourcesWithSnapshot();
+    final sources = sourceSnapshot.sources;
     if (sources.isEmpty) {
       throw StateError('AI_EMBEDDING_QUERY_CURRENT_SOURCES_EMPTY');
     }
-    final currentSourceSnapshotHash =
-        computeAiEmbeddingSourceSnapshotHash(sources);
+    final currentSourceSnapshotHash = sourceSnapshot.snapshotHash;
     if (currentSourceSnapshotHash != generation.sourceSnapshotHash) {
       throw StateError('AI_EMBEDDING_QUERY_SOURCE_SNAPSHOT_STALE');
     }
@@ -334,6 +345,9 @@ class AiCloudEmbeddingVectorRetrievalService {
       maxInputTokens: maxInputTokens,
       indexSchemaVersion: generation.indexSchemaVersion,
     );
+    final cachedManifest = _cachedManifest;
+    final manifestCacheHit =
+        cachedManifest != null && cachedManifest.key == manifestKey;
     final manifest = await _resolveChunkManifest(
       key: manifestKey,
       generation: generation,
@@ -380,7 +394,7 @@ class AiCloudEmbeddingVectorRetrievalService {
       query: vector,
       limit: topK,
     );
-    return _candidateMapper.mapFromManifest(
+    final batch = _candidateMapper.mapFromManifest(
       requestId: requestId,
       originalQuery: originalQuery,
       queryId: queryId,
@@ -390,6 +404,23 @@ class AiCloudEmbeddingVectorRetrievalService {
       manifest: manifest,
       currentSources: sources,
       currentSourceSnapshotHash: currentSourceSnapshotHash,
+    );
+    if (kDebugMode) {
+      perfWatch?.stop();
+      debugPrint(
+        'AI_EMBEDDING_RETRIEVAL_PERF manifest_cache_hit=$manifestCacheHit '
+        'snapshot_hash_source=${_loadSourceSnapshot != null ? 'cached' : 'computed'} '
+        'total_ms=${perfWatch?.elapsedMilliseconds ?? 0}',
+      );
+    }
+    return batch;
+  }
+
+  Future<AiEmbeddingSourceSnapshot> _loadSourcesWithSnapshot() async {
+    final sources = await _loadCurrentSources();
+    return AiEmbeddingSourceSnapshot(
+      sources: sources,
+      snapshotHash: computeAiEmbeddingSourceSnapshotHash(sources),
     );
   }
 

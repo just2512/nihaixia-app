@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
 import 'package:nihaisha_app/services/ai_embedding_classic_source_catalog.dart';
 import 'package:nihaisha_app/services/classic_search_service.dart';
 
@@ -203,4 +204,72 @@ void main() {
     expect(guji.localBacklink, startsWith('guji:'));
     expect(guji.chapterPath, contains('#chapter='));
   });
+
+  group('AiEmbeddingClassicSourceCatalog process cache', () {
+    setUp(AiEmbeddingClassicSourceCatalog.debugResetForTest);
+    tearDown(AiEmbeddingClassicSourceCatalog.debugResetForTest);
+
+    test('projects the bundled catalog once and shares one in-flight load',
+        () async {
+      const catalog = AiEmbeddingClassicSourceCatalog();
+      final first = catalog.load();
+      final second = catalog.load();
+      final results = await Future.wait([first, second]);
+
+      expect(identical(results[0], results[1]), isTrue);
+      expect(AiEmbeddingClassicSourceCatalog.projectionCount, 1);
+
+      final third = await catalog.load();
+      expect(identical(third, results[0]), isTrue);
+      expect(AiEmbeddingClassicSourceCatalog.projectionCount, 1);
+    });
+
+    test('computes the canonical snapshot hash once and reuses it', () async {
+      const catalog = AiEmbeddingClassicSourceCatalog();
+      final first = await catalog.loadSnapshot();
+      final second = await catalog.loadSnapshot();
+
+      expect(AiEmbeddingClassicSourceCatalog.projectionCount, 1);
+      expect(AiEmbeddingClassicSourceCatalog.debugSnapshotHashComputeCount, 1);
+      expect(
+        first.snapshotHash,
+        computeAiEmbeddingSourceSnapshotHash(first.sources),
+      );
+      expect(second.snapshotHash, first.snapshotHash);
+      expect(identical(second.sources, first.sources), isTrue);
+    });
+
+    test('subclasses with live sources keep hashing their fresh documents',
+        () async {
+      final catalog = _LiveSourceCatalog();
+      final first = await catalog.loadSnapshot();
+      catalog.sourceVersion = 'live-v2';
+      final second = await catalog.loadSnapshot();
+
+      expect(first.snapshotHash, isNot(second.snapshotHash));
+      expect(AiEmbeddingClassicSourceCatalog.projectionCount, 0);
+      expect(AiEmbeddingClassicSourceCatalog.debugSnapshotHashComputeCount, 2);
+    });
+  });
+}
+
+class _LiveSourceCatalog extends AiEmbeddingClassicSourceCatalog {
+  String sourceVersion = 'live-v1';
+
+  @override
+  Future<List<AiEmbeddingSourceDocument>> load() async => [
+        AiEmbeddingSourceDocument.create(
+          sourceId: 'synthetic:assets/live/source_1.md',
+          sourceVersion: sourceVersion,
+          materialKind: 'lecture',
+          title: 'Live source',
+          sourceKey: 'synthetic',
+          sourceLabel: 'Synthetic live source',
+          localBacklink: 'assets/live/source_1.md',
+          hasLocalBacklink: true,
+          contentCompleteness: 'complete',
+          content: 'Live source body.',
+          assetId: 'assets/live/source_1.md',
+        ),
+      ];
 }

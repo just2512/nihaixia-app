@@ -266,12 +266,12 @@ class AiCloudEmbeddingAppRetrieval {
         final latestResolved = await resolver.resolve(AiTaskKind.embedding);
         final latestIdentity =
             AiLocalEmbeddingIndexModelIdentity.fromResolved(latestResolved);
-        sources = await sourceReader.load();
+        final sourceSnapshot = await sourceReader.loadSnapshot();
+        sources = sourceSnapshot.sources;
         if (sources.isEmpty) {
           throw StateError('AI_EMBEDDING_INDEX_SOURCE_CATALOG_EMPTY');
         }
-        final sourceSnapshotHash =
-            computeAiEmbeddingSourceSnapshotHash(sources);
+        final sourceSnapshotHash = sourceSnapshot.snapshotHash;
         final expectedNormalization = latestIdentity.normalization == 'l2'
             ? AiEmbeddingNormalization.l2
             : AiEmbeddingNormalization.none;
