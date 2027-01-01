@@ -14,12 +14,12 @@
   "sourceManifest": {
     "classicIndex": {
       "asset": "assets/guji/classic_index.json.gz",
-      "sha256": "6d0c95aedcf85a1282c06cf53ad569e107105145a4fc5bc0dbc7912f08f7de4d",
+      "sha256": "37a9de20163469f7c63f845bb568e08c830e0e870ef2d6ff0c82beeabe9cc768",
       "entryLocator": "App-local asset or chapter locator plus stable sourceId"
     },
     "formulaData": {
       "asset": "assets/data/formulas.json",
-      "sha256": "7bd987424af40c3c85ac1e8c62cd9f71dbdf11132208c178316219f08e43512e"
+      "sha256": "42798f7529852f01e215067132f6ad895be0dae464abb2845f41d3b418f5b6bb"
     }
   },
   "queryProvenance": [

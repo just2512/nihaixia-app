@@ -6,7 +6,7 @@
 
 | 字段 | 值 |
 |---|---|
-| App name | 汉唐中医 · 倪海厦经方 |
+| App name | 研纪 · 倪海厦经方 |
 | Package name | com.nihaisha.nihaisha_app |
 | Version | 1.11.31 |
 | Version code | 8044 |
@@ -35,7 +35,7 @@ Offline TCM study reference: Shang Han Lun, Jin Gui Yao Lue, materia medica, acu
 
 ## 长描述（中文）
 
-汉唐中医是一款**完全离线、完全免费**的中医经方学习与辨证参考工具，忠实还原倪海厦先生「人纪」教学体系。
+研纪是一款**完全离线、完全免费**的中医经方学习与辨证参考工具，忠实还原倪海厦先生「人纪」教学体系。
 
 不需要注册，不需要联网，所有内容都在手机本地运行。
 

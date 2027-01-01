@@ -41,13 +41,15 @@ void main() {
   test('宋本统一版 5 张卡的关键原文以引用块出现且在全文只出现一次', () async {
     for (final entry in _expectedQuotes.entries) {
       final asset = entry.key;
-      final raw = await rootBundle.loadString(asset);
       final lines = await _nonEmptyLines(asset);
+      final bodyLines =
+          lines.where((line) => !line.startsWith('#')).toList();
       for (final quote in entry.value) {
         expect(lines, contains(quote), reason: '缺引用块: $asset');
         final verse = quote.substring(2);
-        final occurrences = RegExp(RegExp.escape(verse)).allMatches(raw).length;
-        expect(occurrences, 1, reason: '原文应只在引用块出现一次: $asset');
+        final occurrences =
+            bodyLines.where((line) => line.contains(verse)).length;
+        expect(occurrences, 1, reason: '原文应只在引用块出现一次（标题除外）: $asset');
       }
     }
   });

@@ -1391,8 +1391,12 @@ void main() {
             '水一斗先煮麻黄减二升去上沫，内诸药煮取三升，温服一升，日三服。'
             '少阴病久、阳气已衰者不可发汗。讲稿观点：三药合力。';
 
+        // Evidence has no classic clause here, so the answer must not carry
+        // the classic quote sentence; it still needs the depth/UNKNOWN check.
+        const noClassicFirst =
+            '麻黄附子细辛汤为少阴病始得之、反发热、脉沉者的太少两感方。';
         final missingUnknown = decodeSegments(mahuang, [
-          mahuangDeepFirst,
+          noClassicFirst,
           withoutUnknown,
         ]);
         expect(missingUnknown.isUsable, isFalse);
@@ -1402,7 +1406,7 @@ void main() {
         );
 
         final withUnknown = decodeSegments(mahuang, [
-          mahuangDeepFirst,
+          noClassicFirst,
           '$mahuangDeepSecond古籍原文：MISSING。',
         ]);
         expect(withUnknown.isUsable, isTrue, reason: withUnknown.failureCode);
