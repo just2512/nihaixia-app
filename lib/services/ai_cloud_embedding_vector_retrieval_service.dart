@@ -9,7 +9,6 @@ import '../models/ai_evidence.dart';
 import 'ai_cloud_embedding_adapter.dart';
 import 'ai_local_embedding_gateway_adapter.dart';
 import 'ai_embedding_candidate_evidence_mapper.dart';
-import 'ai_embedding_chunk_manifest.dart';
 import 'ai_embedding_chunker.dart';
 import 'ai_embedding_classic_source_catalog.dart';
 import 'ai_embedding_index_build_service.dart';

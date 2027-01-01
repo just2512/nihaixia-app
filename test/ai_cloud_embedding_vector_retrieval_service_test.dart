@@ -11,7 +11,6 @@ import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
 import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_vector_retrieval_service.dart';
 import 'package:nihaisha_app/services/ai_embedding_candidate_evidence_mapper.dart';
-import 'package:nihaisha_app/services/ai_embedding_chunk_manifest.dart';
 import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
 import 'package:nihaisha_app/services/ai_embedding_index_build_service.dart';
 import 'package:nihaisha_app/services/ai_task_model_resolver.dart';
