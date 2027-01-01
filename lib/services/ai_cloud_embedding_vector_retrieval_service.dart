@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../data/ai_cloud_reasoning_consent_repository.dart';
 import '../models/ai_embedding_index_generation.dart';
 import '../models/ai_model_config.dart';
@@ -204,6 +208,16 @@ class AiCloudEmbeddingVectorRetrievalService {
   final AiVectorSimilaritySearch _similaritySearch;
   final AiEmbeddingCandidateEvidenceMapper _candidateMapper;
 
+  /// Single-slot cache for the current ACTIVE generation's chunk manifest.
+  /// Only one generation identity is ever retained; a different identity
+  /// rebuilds and replaces it.
+  AiEmbeddingChunkManifest? _cachedManifest;
+  Future<AiEmbeddingChunkManifest>? _pendingManifestBuild;
+
+  /// The manifest retained by the query-side cache, for cache tests.
+  @visibleForTesting
+  AiEmbeddingChunkManifest? get debugCachedChunkManifest => _cachedManifest;
+
   Future<CandidateEvidenceBatch> retrieve({
     required String requestId,
     required String originalQuery,
@@ -306,20 +320,27 @@ class AiCloudEmbeddingVectorRetrievalService {
     if (currentSourceSnapshotHash != generation.sourceSnapshotHash) {
       throw StateError('AI_EMBEDDING_QUERY_SOURCE_SNAPSHOT_STALE');
     }
-    final chunks = <AiEmbeddingTextChunk>[];
-    for (final source in sources) {
-      final bounded = await _chunker.chunkWithinTokenBudget(
-        source: source,
-        maxInputTokens: maxInputTokens,
-        countTokens: _documentTokenCounter.countTokens,
-        tokenCountUnknownErrorCode: 'AI_EMBEDDING_QUERY_TOKEN_COUNT_INVALID',
-        inputLimitExceededErrorCode: 'AI_EMBEDDING_QUERY_INPUT_LIMIT_EXCEEDED',
-      );
-      chunks.addAll(bounded.map((item) => item.chunk));
-    }
-    if (chunks.isEmpty) {
-      throw StateError('AI_EMBEDDING_QUERY_CURRENT_CHUNKS_EMPTY');
-    }
+    final manifestKey = AiEmbeddingChunkManifestKey(
+      generationId: generation.generationId,
+      sourceSnapshotHash: generation.sourceSnapshotHash,
+      modelConfigId: modelConfigId,
+      modelFingerprint: modelFingerprint,
+      dimension: modelDimension,
+      normalization: generation.normalization,
+      tokenizerId: localIdentity?.tokenizerId ?? cloudIdentity!.tokenizerId,
+      tokenizerRevision:
+          localIdentity?.tokenizerRevision ?? cloudIdentity!.tokenizerRevision,
+      chunkingVersion: generation.chunkingVersion,
+      maxInputTokens: maxInputTokens,
+      indexSchemaVersion: generation.indexSchemaVersion,
+    );
+    final manifest = await _resolveChunkManifest(
+      key: manifestKey,
+      generation: generation,
+      sources: sources,
+      maxInputTokens: maxInputTokens,
+      currentSourceSnapshotHash: currentSourceSnapshotHash,
+    );
 
     final tokenCount = await _tokenCounter.countTokens(embeddingQuery);
     if (tokenCount <= 0) {
@@ -359,14 +380,107 @@ class AiCloudEmbeddingVectorRetrievalService {
       query: vector,
       limit: topK,
     );
-    return _candidateMapper.map(
+    return _candidateMapper.mapFromManifest(
       requestId: requestId,
       originalQuery: originalQuery,
       queryId: queryId,
       embeddingQuery: embeddingQuery,
       snapshot: snapshot,
       matches: matches,
-      currentChunks: chunks,
+      manifest: manifest,
+      currentSources: sources,
+      currentSourceSnapshotHash: currentSourceSnapshotHash,
+    );
+  }
+
+  /// Returns the manifest for [key], sharing at most one in-flight build.
+  ///
+  /// A cache hit never re-chunks sources or recounts document tokens. A build
+  /// failure clears the single-slot cache and is delivered to every concurrent
+  /// waiter of the same build task.
+  Future<AiEmbeddingChunkManifest> _resolveChunkManifest({
+    required AiEmbeddingChunkManifestKey key,
+    required AiEmbeddingIndexGeneration generation,
+    required List<AiEmbeddingSourceDocument> sources,
+    required int maxInputTokens,
+    required String currentSourceSnapshotHash,
+  }) async {
+    final cached = _cachedManifest;
+    if (cached != null && cached.key == key) {
+      return cached;
+    }
+    final pending = _pendingManifestBuild;
+    if (pending != null) {
+      final manifest = await pending;
+      if (manifest.key == key) {
+        return manifest;
+      }
+      return _resolveChunkManifest(
+        key: key,
+        generation: generation,
+        sources: sources,
+        maxInputTokens: maxInputTokens,
+        currentSourceSnapshotHash: currentSourceSnapshotHash,
+      );
+    }
+
+    final completer = Completer<AiEmbeddingChunkManifest>();
+    _pendingManifestBuild = completer.future;
+    // Every waiter receives a failure through [completer]; this detached
+    // listener keeps a failed shared build from surfacing as an unhandled
+    // asynchronous error when no other request is waiting.
+    unawaited(
+      completer.future.then<void>(
+        (_) {},
+        onError: (Object _, StackTrace _) {},
+      ),
+    );
+    try {
+      final manifest = await _buildChunkManifest(
+        key: key,
+        generation: generation,
+        sources: sources,
+        maxInputTokens: maxInputTokens,
+        currentSourceSnapshotHash: currentSourceSnapshotHash,
+      );
+      _cachedManifest = manifest;
+      _pendingManifestBuild = null;
+      completer.complete(manifest);
+      return manifest;
+    } on Object catch (error, stackTrace) {
+      _cachedManifest = null;
+      _pendingManifestBuild = null;
+      completer.completeError(error, stackTrace);
+      rethrow;
+    }
+  }
+
+  Future<AiEmbeddingChunkManifest> _buildChunkManifest({
+    required AiEmbeddingChunkManifestKey key,
+    required AiEmbeddingIndexGeneration generation,
+    required List<AiEmbeddingSourceDocument> sources,
+    required int maxInputTokens,
+    required String currentSourceSnapshotHash,
+  }) async {
+    final boundedChunks = <AiEmbeddingTokenBoundedChunk>[];
+    for (final source in sources) {
+      final bounded = await _chunker.chunkWithinTokenBudget(
+        source: source,
+        maxInputTokens: maxInputTokens,
+        countTokens: _documentTokenCounter.countTokens,
+        tokenCountUnknownErrorCode: 'AI_EMBEDDING_QUERY_TOKEN_COUNT_INVALID',
+        inputLimitExceededErrorCode: 'AI_EMBEDDING_QUERY_INPUT_LIMIT_EXCEEDED',
+      );
+      boundedChunks.addAll(bounded);
+    }
+    if (boundedChunks.isEmpty) {
+      throw StateError('AI_EMBEDDING_QUERY_CURRENT_CHUNKS_EMPTY');
+    }
+    return AiEmbeddingChunkManifest.build(
+      key: key,
+      generation: generation,
+      currentSourceSnapshotHash: currentSourceSnapshotHash,
+      boundedChunks: boundedChunks,
     );
   }
 
