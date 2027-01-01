@@ -24,8 +24,8 @@ void _expectCompactGenericFormulaContext(
   expect(modelContext, contains('方名：$formulaName'));
   // r23 device budget: the complete contextual formula model context must
   // stay under ~1000 characters (local tokenizer ~1 token/Chinese char). The
-  // prompt builder caps its own output at 775 chars; the adapter adds the
-  // coverage checklist on top.
+  // prompt builder caps its own output at 704/729 chars; the adapter replaces
+  // labels and adds the required source-attribution checklist on top.
   expect(modelContext.length, lessThanOrEqualTo(1000));
   final rulesAt = modelContext.indexOf('【解读要求】');
   expect(rulesAt, greaterThan(0));

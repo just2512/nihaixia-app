@@ -223,21 +223,21 @@ class AiContextPromptBuilder {
   /// related formulas and interpretation rules). Find N2 measurements showed
   /// the fixed system/protocol/output reserve leaves ~900-1000 tokens for
   /// evidence; the local tokenizer is ~1 token per Chinese character. The
-  /// adapter adds a ~210-character coverage checklist on top, so the prompt
-  /// builder itself is bounded here to keep the complete model context under
-  /// 1000 characters.
-  static const int formulaModelContextMaxCharacters = 750;
-  static const int formulaModelContextMaxCharactersWithClause = 775;
+  /// adapter replaces labels and adds the required source-attribution checklist
+  /// on top, so the prompt builder caps its own output (750/775 minus the 46
+  /// characters moved from the rules into that checklist) to keep the complete
+  /// model context under 1000 characters.
+  static const int formulaModelContextMaxCharacters = 704;
+  static const int formulaModelContextMaxCharactersWithClause = 729;
   static const int _formulaRelatedIndicationMaxCharacters = 30;
 
   static const String _formulaInterpretationRules =
       '【解读要求】依据上述资料分析方剂定位、证候、逐味药物角色、配伍关系及剂量比例；'
       '把经典原文、App 条目和归纳推论分开（配伍/君臣佐使/方义属AI归纳，不写成原文）。\n'
       '原载剂量必须按条目原载数值与原始计量单位分别呈现，不同单位不混写、不合并。\n'
-      '相对用量结构只依据条目原文数值说明（如等量或相对倍量）；'
+      '相对用量结构只依据条目原文数值说明；'
       '原文未给出时标 UNKNOWN，不臆测，不得将原载计量单位直接换算为现代克数（如“两→克”）。\n'
-      '缺失标 MISSING，出处无法确认标 UNKNOWN；不补造、不作个体用药建议，避免复述字段与空泛套话。\n'
-      '相关方剂只引已列条目；未列鉴别/加减标UNKNOWN/MISSING。';
+      '缺失标 MISSING，出处无法确认标 UNKNOWN；不补造、不作个体用药建议，避免复述字段与空泛套话。';
 
   static String _clipForContext(
     String value,
@@ -290,6 +290,7 @@ class AiContextPromptBuilder {
 
     final clauses = content['relatedClassicClauses'];
     var classicSource = '';
+    var classicSourceUnknown = false;
     var classicQuote = '';
     if (clauses is List) {
       for (final item in clauses.take(1)) {
@@ -307,6 +308,7 @@ class AiContextPromptBuilder {
         classicSource = [book, title]
             .where((part) => part.isNotEmpty)
             .join('·');
+        classicSourceUnknown = book.isEmpty;
         classicQuote = quote;
         break;
       }
@@ -389,7 +391,9 @@ class AiContextPromptBuilder {
           keepTail: true,
         );
         lines.add(
-          classicSource.isEmpty
+          classicSourceUnknown
+              ? '经典原文摘录（出处 UNKNOWN）：$clippedQuote'
+              : classicSource.isEmpty
               ? '经典原文摘录：$clippedQuote'
               : '经典原文摘录（$classicSource）：$clippedQuote',
         );

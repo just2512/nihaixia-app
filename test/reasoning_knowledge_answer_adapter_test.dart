@@ -983,11 +983,11 @@ void main() {
       const guizhiDeepFirst =
           '桂枝汤为太阳中风解表剂，主治发热、汗出、恶风、脉缓。古籍原文：太阳中风，阳浮而阴弱，阳浮者热自发，阴弱者汗自出，啬啬恶寒，淅淅恶风，翕翕发热，鼻鸣干呕，桂枝汤主之。';
       const guizhiDeepSecond =
-          '桂枝三两壮心阳、发汗解肌，芍药三两敛阴和营，生姜三两温胃散寒，大枣十二枚补脾生津，炙甘草二两调和诸药，桂枝芍药等量相配、一散一收。水七升微火煮取三升，温服一升。酒客、吐家及脉浮紧无汗者不可与。讲稿观点：白芍助静脉回流；加减未载（UNKNOWN）。';
+          '桂枝三两壮心阳、发汗解肌，芍药三两敛阴和营，生姜三两温胃散寒，大枣十二枚补脾生津，炙甘草二两调和诸药，桂枝芍药等量相配、一散一收（AI归纳）。水七升微火煮取三升，温服一升。酒客、吐家及脉浮紧无汗者不可与。讲稿观点：白芍助静脉回流；加减未载（UNKNOWN）。';
       const mahuangDeepFirst =
           '麻黄附子细辛汤为少阴病始得之、反发热、脉沉者的太少两感方。条文：少阴病，始得之，反发热，脉沉者，麻黄附子细辛汤主之。';
       const mahuangDeepSecond =
-          '麻黄二两发汗解表，细辛二两温经散寒化饮，炮附子一枚温经助阳；麻黄细辛等量相配，附子一枚为温里主药，三药合力表里双解。水一斗先煮麻黄减二升去上沫，内诸药煮取三升，温服一升，日三服。少阴病久、阳气已衰者不可发汗。讲稿观点：三药合力；加减未载（UNKNOWN）。';
+          '麻黄二两发汗解表，细辛二两温经散寒化饮，炮附子一枚温经助阳；麻黄细辛等量相配，附子一枚为温里主药，三药合力表里双解（AI归纳）。水一斗先煮麻黄减二升去上沫，内诸药煮取三升，温服一升，日三服。少阴病久、阳气已衰者不可发汗。讲稿观点：三药合力；加减未载（UNKNOWN）。';
 
       test(
         'labels lecture commentary separately and appends a coverage checklist',
@@ -1008,22 +1008,23 @@ void main() {
           expect(modelContext, contains('讲稿整理观点（非古籍原文）：'));
           expect(modelContext, contains('古籍原文（经典原文）'));
           expect(modelContext, contains('【本轮必达要点】'));
-          expect(modelContext, contains('讲稿/条目解说'));
+          expect(modelContext, contains('有讲稿标「讲稿整理观点（非古籍原文）」'));
+          expect(modelContext, contains('讲稿观点：MISSING'));
           expect(modelContext, contains('剂量比例意义'));
           expect(modelContext, contains('AI归纳'));
-          expect(modelContext, contains('现代解释'));
-          expect(modelContext, contains('古籍原文'));
+          expect(modelContext, contains('古籍原文：MISSING'));
           expect(modelContext, contains('加减'));
           expect(modelContext, contains('UNKNOWN/MISSING'));
           expect(fixture.deepIntent, contains('深入解读'));
           // The two-segment r19 checklist keeps the required coverage while
           // naming each segment and the 200-character sentence boundary.
-          // 1040-ish characters stays well inside the 4096-token input window.
+          // ~1000 characters stays inside the measured 4096-token window.
           expect(modelContext, contains('两段各不超过200字'));
           expect(modelContext, contains('句末收尾'));
           expect(modelContext, contains('不得写到一半被截断'));
-          expect(modelContext, contains('讲稿观点属可选补充'));
-          expect(modelContext, contains('优先省略可选讲稿观点'));
+          // Lecture attribution is mandatory now, never an optional omission.
+          expect(modelContext, isNot(contains('可选补充')));
+          expect(modelContext, isNot(contains('优先省略可选讲稿观点')));
           expect(modelContext.length, lessThanOrEqualTo(1000));
         },
       );
@@ -1329,7 +1330,8 @@ void main() {
         final complete = decodeSegments(fixture, [
           '$r18First古籍原文：太阳中风，阳浮而阴弱，阳浮者热自发，阴弱者汗自出，'
               '啬啬恶寒，淅淅恶风，翕翕发热，鼻鸣，干呕者，桂枝汤主之。'
-              '配伍逻辑上桂枝与芍药等量相配，一散一收（AI归纳）。加减未载（UNKNOWN）。',
+              '配伍逻辑上桂枝与芍药等量相配，一散一收（AI归纳）。加减未载（UNKNOWN）。'
+              '讲稿观点：五味药调和营卫（非古籍原文）。',
           '$r18Second水七升，微火煮取三升，去滓，温服一升，啜热稀粥，温覆取微汗。'
               '脉浮紧、发热汗不出者及酒客、吐家不可与。',
         ]);
@@ -1350,7 +1352,7 @@ void main() {
             '方中药物角色与剂量为：桂枝三两（壮心阳，发汗解肌）、芍药三两（敛阴和营）、'
             '生姜三两（温胃散寒）、大枣十二枚（补脾生津）、炙甘草二两（调和诸药）。'
             '剂量比例上，桂枝、芍药、生姜的用量均为三两，显示出其在解表和调和中的重要地位。'
-            '配伍逻辑上，桂枝发汗解表，芍药敛阴和营，生姜温胃散寒，三者协同作用；'
+            '配伍逻辑上，桂枝发汗解表，芍药敛阴和营，生姜温胃散寒，三者协同作用（AI归纳）；'
             '大枣补脾生津，炙甘草调和诸药，体现了“调和阴阳第一方”的方义，'
             '讲稿观点认为五味药调和营卫。';
 
@@ -1396,7 +1398,7 @@ void main() {
 
         final withUnknown = decodeSegments(mahuang, [
           mahuangDeepFirst,
-          mahuangDeepSecond,
+          '$mahuangDeepSecond古籍原文：MISSING。',
         ]);
         expect(withUnknown.isUsable, isTrue, reason: withUnknown.failureCode);
       });

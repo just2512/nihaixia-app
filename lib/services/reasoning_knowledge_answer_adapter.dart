@@ -54,6 +54,28 @@ enum ReasoningFailureCategory {
   internalProtocolBinding,
 }
 
+/// Private provenance extension for the formula interpretation evidence. The
+/// shared `FormulaInterpretationEvidence` DTO keeps its frozen shape; the
+/// adapter only needs to know whether an attached classic clause has an
+/// identifiable source book so a missing source is marked UNKNOWN rather than
+/// silently invented.
+class _FormulaInterpretationEvidenceWithSource
+    extends FormulaInterpretationEvidence {
+  _FormulaInterpretationEvidenceWithSource({
+    required super.formulaName,
+    required super.aliases,
+    required super.components,
+    required super.indication,
+    required super.contraindication,
+    required super.preparation,
+    required super.explanation,
+    required super.classicQuotes,
+    required this.classicSourceUnknown,
+  });
+
+  final bool classicSourceUnknown;
+}
+
 class ReasoningKnowledgeAnswerAdapter {
   const ReasoningKnowledgeAnswerAdapter._();
 
@@ -217,22 +239,26 @@ class ReasoningKnowledgeAnswerAdapter {
   ///
   /// r19 device evidence: the 桂枝汤 reply ended mid-sentence ("...芍药") at
   /// exactly 200 characters in segment 2. The schema enforces a hard 200-char
-  /// bound per segment, so a segment written to "about 200 characters" with
-  /// optional lecture commentary ahead of the required compatibility wording
-  /// is cut at the boundary. Keep every required item and require each segment
-  /// to end on a complete sentence; optional lecture wording may be dropped
-  /// before any required item or sentence is clipped.
+  /// bound per segment, so the checklist names each segment and requires each
+  /// to end on a complete sentence.
+  ///
+  /// r24 attribution contract: lecture commentary is no longer optional — when
+  /// the entry supplies it the answer must label it 讲稿整理观点/讲稿观点, and
+  /// when it does not the answer must disclose 讲稿观点：MISSING. Missing classic
+  /// clauses, unconfirmed classic sources and AI-synthesised compatibility all
+  /// carry explicit provenance labels; related formulas may only come from the
+  /// attached App entries. See `_formulaSourceAttributionFailure` and
+  /// `_formulaDepthFailure`.
   static const String _formulaCoverageChecklist =
       '【本轮必达要点】两段各不超过200字且句末收尾，不得写到一半被截断：\n'
-      '第1段：方名/定位/证候/古籍原文（标古籍原文）/煎服法/禁忌。\n'
-      '第2段：每味药药名+原载剂量+角色；剂量比例意义；配伍逻辑与方义（属AI归纳）；'
-      '有相关方剂可加一句鉴别/加减；未载加减/现代剂量标UNKNOWN/MISSING。\n'
-      '讲稿/条目解说标讲稿观点，现代解释标现代解释；讲稿观点属可选补充，'
-      '接近上限优先省略可选讲稿观点；不得写成古籍原文或补造。';
+      '第1段：方名/定位/证候/古籍原文（标古籍原文）/煎服法/禁忌；缺古籍原文标「古籍原文：MISSING」，出处不明标UNKNOWN。\n'
+      '第2段：每味药药名+原载剂量+角色；剂量比例意义；配伍/君臣佐使/方义标AI归纳；相关方剂只引已列条目并作鉴别/加减，未列标UNKNOWN/MISSING。\n'
+      '有讲稿标「讲稿整理观点（非古籍原文）」，无讲稿标「讲稿观点：MISSING」；古籍原文/App条目/讲稿观点/AI归纳分开，不混写不补造。';
 
   /// Shown when the resolver could not attach a classic clause; the model must
   /// not invent a source or quotation for the missing clause.
-  static const String _missingClassicNote = '本条未附古籍原文，条文出处标UNKNOWN，不得补造原文或出处。';
+  static const String _missingClassicNote =
+      '本条未附古籍原文，标「古籍原文：MISSING」；不得补造原文或出处。';
 
   static FormulaInterpretationEvidence? _buildFormulaInterpretationEvidence(
     AiResolvedKnowledgeEntry entry,
@@ -264,6 +290,8 @@ class ReasoningKnowledgeAnswerAdapter {
     if (components.isEmpty) return null;
 
     final classicQuotes = <String>[];
+    var classicSourceUnknown = false;
+    var classicSourceCaptured = false;
     final clauses = content['relatedClassicClauses'];
     if (clauses is List) {
       for (final item in clauses) {
@@ -271,6 +299,11 @@ class ReasoningKnowledgeAnswerAdapter {
         final quote = item['quote'];
         if (quote is String && quote.trim().isNotEmpty) {
           classicQuotes.add(quote.trim());
+          if (!classicSourceCaptured) {
+            final book = item['book'];
+            classicSourceUnknown = book is! String || book.trim().isEmpty;
+            classicSourceCaptured = true;
+          }
         }
       }
     }
@@ -284,7 +317,7 @@ class ReasoningKnowledgeAnswerAdapter {
         : stringField('name');
     if (formulaName.isEmpty) return null;
 
-    return FormulaInterpretationEvidence(
+    return _FormulaInterpretationEvidenceWithSource(
       formulaName: formulaName,
       aliases: stringField('alias')
           .split(',')
@@ -297,6 +330,8 @@ class ReasoningKnowledgeAnswerAdapter {
       preparation: preparationParts.join('。'),
       explanation: stringField('explanation'),
       classicQuotes: classicQuotes,
+      classicSourceUnknown:
+          classicSourceUnknown && classicQuotes.isNotEmpty,
     );
   }
 
@@ -311,6 +346,10 @@ class ReasoningKnowledgeAnswerAdapter {
       text = text.replaceFirst('App 条目解说：', _lectureCommentaryLabel);
     }
     if (evidence.classicQuotes.isNotEmpty) {
+      text = text.replaceFirst(
+        '经典原文摘录（出处 UNKNOWN）',
+        '古籍原文（经典原文；出处 UNKNOWN）',
+      );
       text = text.replaceFirst('经典原文摘录', '古籍原文（经典原文）');
     }
     if (text.contains(_formulaCoverageChecklist)) return text;
@@ -903,6 +942,67 @@ class ReasoningKnowledgeAnswerAdapter {
     '本经',
   };
 
+  /// Explicit lecture-viewpoint attribution for a whole formula
+  /// interpretation. "相关方剂" or "条目解说" alone is not sufficient: when the
+  /// entry carries lecture-derived commentary the answer must label it as
+  /// 讲稿观点 / 讲稿整理观点 (non-classic original).
+  static const List<String> _explicitLectureAttributionMarkers = [
+    '讲稿整理观点',
+    '讲稿观点',
+    '整理观点',
+    '讲稿',
+  ];
+
+  /// The model must not declare the lecture viewpoint missing/unknown when the
+  /// App supplied one. Only a direct label such as "讲稿观点：MISSING" matches;
+  /// "讲稿观点：加减未载（UNKNOWN）" is a legitimate partial-unknown statement.
+  static final RegExp _lectureMarkedMissingPattern = RegExp(
+    r'讲稿(?:整理)?观点\s*[：:]?\s*(?:MISSING|UNKNOWN)',
+  );
+
+  /// Required explicit disclosure when the entry carries no lecture
+  /// commentary at all.
+  static final RegExp _lectureMissingDisclosurePattern = RegExp(
+    r'讲稿(?:整理)?观点\s*[：:]\s*MISSING',
+  );
+
+  /// Explicit disclosure that no classic original clause is attached, or that
+  /// an attached clause has no confirmable source. Accepts the existing
+  /// UNKNOWN/MISSING/未载 wording so legacy positives remain valid.
+  static final RegExp _missingClassicDisclosurePattern = RegExp(
+    r'(?:未附|未载|未提供|未收载|缺少?|无)古籍原文|'
+    r'古籍原文[^。；;\n]{0,12}(?:MISSING|UNKNOWN|未附|未载|未提供|未收载|缺失|不详|无法确认)',
+  );
+
+  /// Explicit disclosure that an attached classic clause has no confirmable
+  /// source book (must be tied to 出处/来源/古籍原文, not any unrelated UNKNOWN).
+  static final RegExp _classicSourceUnknownDisclosurePattern = RegExp(
+    r'出处[^。；;\n]{0,8}(?:UNKNOWN|无法确认|未注明|不详)|'
+    r'来源[^。；;\n]{0,8}(?:UNKNOWN|无法确认|未注明|不详)|'
+    r'(?:UNKNOWN|无法确认|未注明)[^。；;\n]{0,8}(?:出处|来源)|'
+    r'古籍原文[^。；;\n]{0,12}(?:出处\s*)?(?:UNKNOWN|无法确认|未注明)',
+  );
+
+  /// Explicit AI-synthesis attribution for compatibility / 君臣佐使 / 方义.
+  static final RegExp _aiSynthesisAttributionPattern = RegExp(
+    r'AI\s*归纳|归纳',
+    caseSensitive: false,
+  );
+
+  /// Classic works that must not be asserted as a source when the attached
+  /// clause has no confirmable source book (unless the supplied entry text
+  /// itself mentions that work).
+  static const List<String> _classicSourceBookNames = [
+    '伤寒论',
+    '金匮要略',
+    '金匮',
+    '黄帝内经',
+    '内经',
+    '神农本草经',
+    '本经',
+    '难经',
+  ];
+
   /// Modern/physiological mechanism wording that the local lecture-derived
   /// entry explanation carries; when used it must be attributed to lecture
   /// commentary and never presented as a classical original statement.
@@ -1215,6 +1315,7 @@ class ReasoningKnowledgeAnswerAdapter {
       segmentTexts: segmentTexts,
       primaryClean: primaryClean,
       answerClean: answerClean,
+      evidenceClean: evidenceClean,
     );
     if (attributionFailure != null) return attributionFailure;
 
@@ -1254,11 +1355,55 @@ class ReasoningKnowledgeAnswerAdapter {
     );
     if (structureFailure != null) return structureFailure;
 
-    return _formulaDepthFailure(
+    final depthFailure = _formulaDepthFailure(
       evidence: evidence,
       answerText: answerText,
       unknowns: unknowns,
     );
+    if (depthFailure != null) return depthFailure;
+
+    return _formulaSourceAttributionFailure(
+      evidence: evidence,
+      answerText: answerText,
+      answerClean: answerClean,
+    );
+  }
+
+  static bool _classicSourceUnknown(FormulaInterpretationEvidence evidence) =>
+      evidence is _FormulaInterpretationEvidenceWithSource &&
+      evidence.classicSourceUnknown &&
+      evidence.classicQuotes.isNotEmpty;
+
+  /// Whole-interpretation source provenance contract:
+  ///  - lecture commentary present -> must be explicitly labelled as
+  ///    讲稿观点/讲稿整理观点 (non-classic), and must not be declared missing;
+  ///  - no lecture commentary -> must disclose "讲稿观点：MISSING";
+  ///  - any compatibility / 君臣佐使 / 方义 synthesis must be attributed as
+  ///    AI 归纳 (never a classical original).
+  static String? _formulaSourceAttributionFailure({
+    required FormulaInterpretationEvidence evidence,
+    required String answerText,
+    required String answerClean,
+  }) {
+    final hasLectureCommentary = evidence.explanation.trim().isNotEmpty;
+    if (hasLectureCommentary) {
+      final hasAttribution = _explicitLectureAttributionMarkers.any(
+        (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
+      );
+      if (!hasAttribution) return _unsupportedClaimCode;
+      if (_lectureMarkedMissingPattern.hasMatch(answerText)) {
+        return _unsupportedClaimCode;
+      }
+    } else if (!_lectureMissingDisclosurePattern.hasMatch(answerText)) {
+      return _incompleteFormulaCode;
+    }
+    final hasSynthesis = _relationMarkers.any(
+      (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
+    );
+    if (hasSynthesis && !_aiSynthesisAttributionPattern.hasMatch(answerText)) {
+      return _unsupportedClaimCode;
+    }
+    return null;
   }
 
   static String? _formulaAttributionFailure({
@@ -1267,7 +1412,19 @@ class ReasoningKnowledgeAnswerAdapter {
     required List<String> segmentTexts,
     required String primaryClean,
     required String answerClean,
+    required String evidenceClean,
   }) {
+    // A classic clause whose source book cannot be confirmed must not be
+    // attributed to a specific classic work that the supplied evidence never
+    // names. Do not fabricate 原典出处.
+    if (_classicSourceUnknown(evidence)) {
+      for (final book in _classicSourceBookNames) {
+        final cleanBook = _stripForFormulaMatch(book);
+        if (cleanBook.isEmpty || !answerClean.contains(cleanBook)) continue;
+        if (evidenceClean.contains(cleanBook)) continue;
+        return _unsupportedClaimCode;
+      }
+    }
     // Lecture-only wording reused by the answer needs an explicit source
     // attribution somewhere in the answer; modern mechanism terms need a
     // same-segment attribution and must not be attributed to a classic text.
@@ -1654,6 +1811,20 @@ class ReasoningKnowledgeAnswerAdapter {
     if (_evidenceHasMissingCoreFields(evidence)) {
       final uncertaintyText = '$answerText\n${unknowns.join('；')}'.toUpperCase();
       if (!_uncertaintyMarkers.any(uncertaintyText.contains)) {
+        return _shallowFormulaCode;
+      }
+    }
+    if (evidence.classicQuotes.isEmpty &&
+        !_missingClassicDisclosurePattern.hasMatch(answerText)) {
+      // The entry has no attached classic clause: the answer must explicitly
+      // disclose 古籍原文：MISSING/UNKNOWN instead of silently omitting it.
+      return _shallowFormulaCode;
+    }
+    if (_classicSourceUnknown(evidence)) {
+      final disclosure = '$answerText\n${unknowns.join('；')}';
+      if (!_classicSourceUnknownDisclosurePattern.hasMatch(disclosure)) {
+        // The clause exists but its source book cannot be confirmed; the
+        // answer must keep that uncertainty visible as UNKNOWN.
         return _shallowFormulaCode;
       }
     }
