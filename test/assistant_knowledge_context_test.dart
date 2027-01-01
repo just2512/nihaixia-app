@@ -927,4 +927,69 @@ void main() {
     expect(rerankerCalls, 0);
   });
 
+  test('来源解析结果与预算保留 ID 仅作为可观测性元数据返回', () async {
+    const query = '柴胡的本草资料';
+    final result = await AssistantKnowledgeContextBuilder.buildWithSourcesAsync(
+      query,
+      embeddingBatch: _vectorEmbeddingBatch(query),
+    );
+
+    expect(result.status, AssistantKnowledgeRetrievalStatus.retrieved);
+    expect(result.sourceResolution, isNotEmpty);
+    expect(
+      result.sourceResolution.map((item) => item.sourceId).toSet(),
+      result.sourceIds.toSet(),
+    );
+    expect(result.sourceResolution.every((item) => item.resolved), isTrue);
+    expect(result.sourceResolution.every((item) => item.failureCode == null),
+        isTrue);
+
+    expect(result.budgetKeptEvidenceIds, isNotEmpty);
+    expect(result.budgetKeptEvidenceIds, containsAll(result.rankedEvidenceIds));
+    final ranking = result.rankedEvidenceSet!;
+    expect(
+      result.budgetKeptEvidenceIds.toSet().intersection({
+        ...ranking.budget.omittedEvidenceIds,
+        ...ranking.budget.truncatedEvidenceIds,
+      }),
+      isEmpty,
+    );
+  });
+
+  test('来源解析失败原因码可定位到具体 sourceId', () async {
+    expect(
+      await AssistantKnowledgeContextBuilder.resolveSourceFailureCode('herb:柴胡'),
+      isNull,
+    );
+    for (final missing in const [
+      'formula:__missing_formula__',
+      'herb:不存在的药材名',
+      'acupoint:不存在的穴位',
+      'neijing:__missing_neijing__',
+      'guji:missing_book:0',
+      'acupuncture:__missing_category__:1',
+      'shanghan:assets/__missing_clause__.md',
+    ]) {
+      expect(
+        await AssistantKnowledgeContextBuilder.resolveSourceFailureCode(missing),
+        'SOURCE_NOT_FOUND',
+        reason: missing,
+      );
+    }
+    for (final malformed in const [
+      'acupuncture:bad',
+      'acupuncture:cat:notint',
+      'guji:lingshu',
+      'guji:lingshu:notint',
+      'guji:lingshu:-1',
+      'medical_case:notint',
+    ]) {
+      expect(
+        await AssistantKnowledgeContextBuilder.resolveSourceFailureCode(malformed),
+        'SOURCE_ID_MALFORMED',
+        reason: malformed,
+      );
+    }
+  });
+
 }
