@@ -5,6 +5,7 @@ import '../data/settings_repository.dart';
 import '../engine/diagnostic_engine.dart';
 import '../engine/diagnostic_rules.dart';
 import '../models/diagnosis.dart';
+import '../utils/fold_aware_routes.dart';
 import 'formula_detail_screen.dart';
 
 /// 症状自查：把辨证引擎的「十问」做成一页式勾选表，一次出结果。
@@ -204,8 +205,10 @@ class _SymptomCheckScreenState extends State<SymptomCheckScreen> {
                       if (f == null) return;
                       Navigator.push(
                         sheetCtx,
-                        MaterialPageRoute(
-                            builder: (_) => FormulaDetailScreen(formula: f)),
+                        FoldAwareMaterialPageRoute(
+                          sourceContext: sheetCtx,
+                          builder: (_) => FormulaDetailScreen(formula: f),
+                        ),
                       );
                     },
                   ),

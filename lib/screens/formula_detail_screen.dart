@@ -279,7 +279,8 @@ class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
                       color: context.colors.onSurfaceVariant)),
               onTap: () => Navigator.push(
                 context,
-                MaterialPageRoute(
+                FoldAwareMaterialPageRoute(
+                  sourceContext: context,
                   builder: (_) => MarkdownDocScreen(
                     title: nameOf(h.seq),
                     asset: assetOf(h.seq),

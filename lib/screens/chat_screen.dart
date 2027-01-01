@@ -1340,7 +1340,10 @@ class _ChatScreenState extends State<ChatScreen> {
             icon: const Icon(Icons.checklist_rtl),
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (_) => const SymptomCheckScreen()),
+              FoldAwareMaterialPageRoute(
+                sourceContext: context,
+                builder: (_) => const SymptomCheckScreen(),
+              ),
             ),
             tooltip: '症状自查（一页勾选）',
           ),

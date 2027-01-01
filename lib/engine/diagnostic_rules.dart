@@ -144,7 +144,7 @@ class CareAdvice {
 class DiagnosticRules {
   // ==================== 症状权重表 ====================
   /// 寒热真假八维线索（v1.11.8）：疑似寒热错杂时用来纠正少阴/厥阴方向。
-  /// 聊天式问诊与症状自查共用这一份；原来写死在 ChatScreen 私有字段里。
+  /// 聊天式问诊与症状自查共用这一份；原来写死在旧聊天式问诊页的私有字段里。
   static const Map<String, String> zhenJiaClueKeys = {
     '面红如妆（两颧鲜红界限分明）': 'face_flush',
     '口渴欲冷饮，饮入即消': 'drink_immediate',
