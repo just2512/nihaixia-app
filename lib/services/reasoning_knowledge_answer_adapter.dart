@@ -19,12 +19,27 @@ class ReasoningKnowledgeAnswerResult {
     required this.decodeResult,
     this.answerText = '',
     List<String> sourceIds = const [],
+    List<String> resolvedEvidenceIds = const [],
     this.rawDiagnostics = const {},
-  }) : sourceIds = List.unmodifiable(sourceIds);
+    this.observedResponse,
+    this.observedDecodeStatus,
+  }) : sourceIds = List.unmodifiable(sourceIds),
+       resolvedEvidenceIds = List.unmodifiable(resolvedEvidenceIds);
 
   final ReasoningResponseDecodeResult decodeResult;
   final String answerText;
   final List<String> sourceIds;
+
+  /// Evidence IDs resolved from the model's structured references, in the
+  /// model's cited order. Empty when the result was rejected.
+  final List<String> resolvedEvidenceIds;
+
+  /// Structured response observed before an App-side rejection (the JSON parse
+  /// succeeded). Observability only: [isUsable] and [failureCode] ignore it.
+  final ReasoningResponse? observedResponse;
+
+  /// Decoder status observed before a post-parse rejection.
+  final ReasoningResponseStatus? observedDecodeStatus;
 
   /// Non-content diagnostics for a rejected model reply (length, parse offset,
   /// closing-brace/truncation hints). Never contains model-produced text.
@@ -746,9 +761,20 @@ class ReasoningKnowledgeAnswerAdapter {
         rawDiagnostics: rawDiagnostics,
       );
     }
+    // Post-parse rejections keep the observed structured response for
+    // observability only; the rejection contract itself is unchanged.
+    ReasoningKnowledgeAnswerResult reject(String code) =>
+        ReasoningKnowledgeAnswerResult(
+          decodeResult: ReasoningResponseDecodeResult(
+            status: ReasoningResponseStatus.unknown,
+            diagnostics: [code],
+          ),
+          observedResponse: response,
+          observedDecodeStatus: decoded.status,
+        );
     if (response.requestId != request.requestId ||
         response.status != decoded.status) {
-      return _failure('REASONING_RESPONSE_DECODE_BINDING_MISMATCH');
+      return reject('REASONING_RESPONSE_DECODE_BINDING_MISMATCH');
     }
     if (response.referencedEvidenceIds.toSet().length !=
             response.referencedEvidenceIds.length ||
@@ -758,17 +784,17 @@ class ReasoningKnowledgeAnswerAdapter {
         response.omittedEvidenceIds.any(
           (id) => !request.knownEvidenceIds.contains(id),
         )) {
-      return _failure('REASONING_RESPONSE_EVIDENCE_BINDING_INVALID');
+      return reject('REASONING_RESPONSE_EVIDENCE_BINDING_INVALID');
     }
     if (response.actionProposal != null ||
         response.responseKind == ReasoningResponseKind.actionProposal) {
-      return _failure('REASONING_KNOWLEDGE_PATH_ACTION_PROPOSAL_FORBIDDEN');
+      return reject('REASONING_KNOWLEDGE_PATH_ACTION_PROPOSAL_FORBIDDEN');
     }
 
     if (requireEvidenceForAnswer &&
         response.responseKind == ReasoningResponseKind.answer &&
         response.referencedEvidenceIds.isEmpty) {
-      return _failure('REASONING_RESPONSE_ANSWER_WITHOUT_EVIDENCE');
+      return reject('REASONING_RESPONSE_ANSWER_WITHOUT_EVIDENCE');
     }
 
     final sourceIdByEvidenceId = <String, String>{
@@ -785,7 +811,7 @@ class ReasoningKnowledgeAnswerAdapter {
             sourceId.startsWith('assistant-tool-invocation:');
       });
       if (!citesToolResult) {
-        return _failure('REASONING_RESPONSE_TOOL_RESULT_NOT_CITED');
+        return reject('REASONING_RESPONSE_TOOL_RESULT_NOT_CITED');
       }
     }
     final sourceById = <String, AssistantKnowledgeSourceReference>{
@@ -796,10 +822,10 @@ class ReasoningKnowledgeAnswerAdapter {
     for (final evidenceId in response.referencedEvidenceIds) {
       final sourceId = sourceIdByEvidenceId[evidenceId];
       if (sourceId == null || sourceId.trim().isEmpty) {
-        return _failure('REASONING_RESPONSE_EVIDENCE_SOURCE_MAPPING_MISSING');
+        return reject('REASONING_RESPONSE_EVIDENCE_SOURCE_MAPPING_MISSING');
       }
       if (!sourceById.containsKey(sourceId)) {
-        return _failure('REASONING_RESPONSE_SOURCE_NOT_RESOLVED');
+        return reject('REASONING_RESPONSE_SOURCE_NOT_RESOLVED');
       }
       if (!resolvedSourceIds.contains(sourceId)) {
         resolvedSourceIds.add(sourceId);
@@ -820,7 +846,7 @@ class ReasoningKnowledgeAnswerAdapter {
     ];
     final text = sections.join('\n\n');
     if (text.trim().isEmpty) {
-      return _failure('REASONING_RESPONSE_EMPTY_RENDERED_ANSWER');
+      return reject('REASONING_RESPONSE_EMPTY_RENDERED_ANSWER');
     }
     // Internal evidence/source identifiers and local locators remain App-side
     // metadata; reject a model segment that tries to surface any of them.
@@ -846,7 +872,7 @@ class ReasoningKnowledgeAnswerAdapter {
           caseSensitive: false,
         ).hasMatch(text) ||
         RegExp(r'(^|\s)(?:assets/|/data/(?:user|data)/)\S+').hasMatch(text)) {
-      return _failure('REASONING_RESPONSE_CONTAINS_INTERNAL_PROVENANCE');
+      return reject('REASONING_RESPONSE_CONTAINS_INTERNAL_PROVENANCE');
     }
     final formulaEvidence = knowledge.formulaInterpretation;
     if (formulaEvidence != null &&
@@ -858,13 +884,14 @@ class ReasoningKnowledgeAnswerAdapter {
         userText: request.userText,
       );
       if (qualityFailure != null) {
-        return _failure(qualityFailure);
+        return reject(qualityFailure);
       }
     }
     return ReasoningKnowledgeAnswerResult(
       decodeResult: decoded,
       answerText: text,
       sourceIds: resolvedSourceIds,
+      resolvedEvidenceIds: resolvedEvidenceIds,
     );
   }
 

@@ -347,6 +347,8 @@ class _AssistantTurnResponse {
     this.toolArguments = const {},
     this.historyBudgetState,
     this.historyKeptTurns,
+    this.modelOutputEvidenceTrace,
+    this.adapterResultEvidenceTrace,
   });
 
   final String text;
@@ -361,6 +363,13 @@ class _AssistantTurnResponse {
   final Map<String, String> toolArguments;
   final LocalAiHistoryBudgetState? historyBudgetState;
   final int? historyKeptTurns;
+
+
+  /// Observability-only payloads attached to the outer MODEL_OUTPUT and
+  /// RESULT_VALIDATION trace events. Null when TRACE is disabled or the flow
+  /// did not go through structured reasoning decode.
+  final AiEvidenceTrace? modelOutputEvidenceTrace;
+  final AiEvidenceTrace? adapterResultEvidenceTrace;
 
   String? get contextBoundaryNotice => localAiHistoryBudgetNotice(
         state: historyBudgetState,
@@ -397,6 +406,8 @@ class _AssistantTurnResponse {
       toolArguments: toolArguments,
       historyBudgetState: state,
       historyKeptTurns: keptTurns,
+      modelOutputEvidenceTrace: modelOutputEvidenceTrace,
+      adapterResultEvidenceTrace: adapterResultEvidenceTrace,
     );
   }
 }
@@ -1180,8 +1191,18 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       route: 'knowledge_retrieval:entered',
     );
     final stopwatch = Stopwatch()..start();
+    CandidateEvidenceBatch? embeddingBatch;
+    String? embeddingRequestId;
+    // Observability only: reads objects already computed above. Never built
+    // while TRACE is disabled so no overhead is added to normal QA.
+    AiEvidenceTrace? retrievalFailureTrace() =>
+        traceContext.enabled && _traceRecorder.isEnabled
+            ? AiEvidenceTrace.retrieval(
+                embeddingRequestId: embeddingRequestId,
+                embeddingBatch: embeddingBatch,
+              )
+            : null;
     try {
-      CandidateEvidenceBatch? embeddingBatch;
       AiCloudRerankerAppIntegration? cloudReranker;
       final userText = embeddingQuery?.trim();
       if (userText != null &&
@@ -1190,9 +1211,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         try {
           final cloudRetrieval = await _cloudEmbeddingRetrievalForTurn();
           if (cloudRetrieval != null) {
+            final requestId =
+                'embedding-${DateTime.now().toUtc().microsecondsSinceEpoch}';
+            embeddingRequestId = requestId;
             embeddingBatch = await cloudRetrieval.retrieveIfConfigured(
-              requestId:
-                  'embedding-${DateTime.now().toUtc().microsecondsSinceEpoch}',
+              requestId: requestId,
               originalQuery: query.trim(),
               // This is deliberately the current user-authored turn only.
               // Never pass the history-enriched query, attachments, App tool
@@ -1212,6 +1235,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             status: AiTraceStatus.failed,
             durationMs: stopwatch.elapsedMilliseconds,
             errorCode: errorCode,
+            evidenceTrace: retrievalFailureTrace(),
           );
           await _traceRecorder.record(
             traceContext,
@@ -1237,6 +1261,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             status: AiTraceStatus.failed,
             durationMs: stopwatch.elapsedMilliseconds,
             errorCode: error.code,
+            evidenceTrace: retrievalFailureTrace(),
           );
           await _traceRecorder.record(
             traceContext,
@@ -1259,6 +1284,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             status: AiTraceStatus.failed,
             durationMs: stopwatch.elapsedMilliseconds,
             errorCode: 'AI_CLOUD_RERANKER_SETUP_FAILED',
+            evidenceTrace: retrievalFailureTrace(),
           );
           await _traceRecorder.record(
             traceContext,
@@ -1301,11 +1327,21 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               rankedEvidence: builtResult.rankedEvidence,
               rankedEvidenceSet: builtResult.rankedEvidenceSet,
               candidateSnapshot: builtResult.candidateSnapshot,
+              sourceResolution: builtResult.sourceResolution,
+              budgetKeptEvidenceIds: builtResult.budgetKeptEvidenceIds,
             )
           : builtResult;
       stopwatch.stop();
       final failed =
           result.status == AssistantKnowledgeRetrievalStatus.failed;
+      final retrievalEvidenceTrace =
+          traceContext.enabled && _traceRecorder.isEnabled
+              ? AiEvidenceTrace.retrieval(
+                  embeddingRequestId: embeddingRequestId,
+                  embeddingBatch: embeddingBatch,
+                  result: result,
+                )
+              : null;
       await _traceRecorder.record(
         traceContext,
         stage: AiTraceStage.retrieval,
@@ -1317,6 +1353,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             : result.status == AssistantKnowledgeRetrievalStatus.partial
                 ? 'RETRIEVAL_PARTIAL'
                 : null,
+        evidenceTrace: retrievalEvidenceTrace,
       );
       await _traceRecorder.record(
         traceContext,
@@ -1335,6 +1372,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         status: AiTraceStatus.failed,
         durationMs: stopwatch.elapsedMilliseconds,
         errorCode: 'RETRIEVAL_FAILED',
+        evidenceTrace: retrievalFailureTrace(),
       );
       await _traceRecorder.record(
         traceContext,
@@ -1737,6 +1775,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         if (attachmentInstructions.isNotEmpty) attachmentInstructions,
         roleContext,
       ].join('\n');
+      // Observability only: evidence_trace payloads are constructed only while
+      // TRACE is explicitly enabled, from objects already computed for QA.
+      final collectEvidenceTrace =
+          traceContext.enabled && _traceRecorder.isEnabled;
       final modeLabel = switch (answerMode) {
         AssistantMode.automatic => '通用助手',
         AssistantMode.consultation => '问诊助手',
@@ -1770,6 +1812,17 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           status: AiTraceStatus.succeeded,
           route: modeNeutral ? 'mode_neutral_reasoning_request' : 'learning_reasoning_request',
           mode: answerMode.name,
+          evidenceTrace: collectEvidenceTrace
+              ? AiEvidenceTrace.modelInput(
+                  reasoningRequestId: requestId,
+                  request: request,
+                  contextStatistics: AiEvidenceContextStatistics(
+                    guardedContextCharacters: guardedContext.length,
+                    supplementalContextCharacters: supplementalContext.length,
+                    sessionStateContextCharacters: sessionStateContext.length,
+                  ),
+                )
+              : null,
         );
         final startStatus = await reasoningLedger.begin(
           conversationId: conversationId,
@@ -1941,6 +1994,18 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             reasoningRequestId: requestId,
             historyBudgetState: pendingHistoryBudgetState,
             historyKeptTurns: pendingHistoryKeptTurns,
+            modelOutputEvidenceTrace: collectEvidenceTrace
+                ? AiEvidenceTrace.modelOutput(
+                    reasoningRequestId: requestId,
+                    result: decoded,
+                  )
+                : null,
+            adapterResultEvidenceTrace: collectEvidenceTrace
+                ? AiEvidenceTrace.adapterResult(
+                    reasoningRequestId: requestId,
+                    result: decoded,
+                  )
+                : null,
           );
         }
         validatedAnswer = decoded.answerText;
@@ -1975,6 +2040,18 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           reasoningRequestId: requestId,
           historyBudgetState: pendingHistoryBudgetState,
           historyKeptTurns: pendingHistoryKeptTurns,
+          modelOutputEvidenceTrace: collectEvidenceTrace
+              ? AiEvidenceTrace.modelOutput(
+                  reasoningRequestId: requestId,
+                  result: decoded,
+                )
+              : null,
+          adapterResultEvidenceTrace: collectEvidenceTrace
+              ? AiEvidenceTrace.adapterResult(
+                  reasoningRequestId: requestId,
+                  result: decoded,
+                )
+              : null,
         );
       } catch (error, stackTrace) {
         if (useCloudText && cloudResponseReceived && validatedAnswer != null) {
@@ -11091,6 +11168,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         mode: effectiveMode.name,
         sourceIds: turnResponse.sourceIds,
         errorCode: turnResponse.protocolFailureCode,
+        evidenceTrace: turnResponse.modelOutputEvidenceTrace,
       );
       await _traceRecorder.record(
         traceContext,
@@ -11101,6 +11179,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         mode: effectiveMode.name,
         sourceIds: turnResponse.sourceIds,
         errorCode: turnResponse.protocolFailureCode,
+        evidenceTrace: turnResponse.adapterResultEvidenceTrace,
       );
       resultValidationCompleted = true;
       persistenceStarted = true;

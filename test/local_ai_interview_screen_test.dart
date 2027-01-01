@@ -11,6 +11,7 @@ import 'package:nihaisha_app/data/assistant_conversation_store.dart';
 import 'package:nihaisha_app/data/database_helper.dart';
 import 'package:nihaisha_app/data/ai_model_config_repository.dart';
 import 'package:nihaisha_app/data/formula_repository.dart';
+import 'package:nihaisha_app/data/herb_repository.dart';
 import 'package:nihaisha_app/engine/diagnostic_engine.dart';
 import 'package:nihaisha_app/models/assistant_message_metadata.dart';
 import 'package:nihaisha_app/models/ai_evidence.dart';
@@ -499,6 +500,7 @@ class _TextSendService extends LocalAiService {
   int? historyKeptTurns;
   bool failReasoningFinalize = false;
   bool failReasoningReject = false;
+  bool omitReferencedEvidenceIds = false;
 
   Future<LocalAiReasoningPendingReply> _sendReasoningReply(
     String text, {
@@ -525,10 +527,12 @@ class _TextSendService extends LocalAiService {
         .cast<Map<String, dynamic>>();
     // The fake model may cite any evidence actually supplied to this request.
     // Returning the full set keeps source-resolution coverage deterministic.
-    final references = rankedEvidence
-        .map((item) => item['evidenceId'] as String)
-        .toList(growable: false);
-    final hasEvidence = references.isNotEmpty;
+    final references = omitReferencedEvidenceIds
+        ? const <String>[]
+        : rankedEvidence
+            .map((item) => item['evidenceId'] as String)
+            .toList(growable: false);
+    final hasEvidence = rankedEvidence.isNotEmpty;
     final canAnswerWithoutEvidence = const {
       'automatic',
       'consultation',
@@ -9115,6 +9119,336 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+      'Q5 Evidence Trace：同一 traceId 下可还原检索、模型输入、模型输出与 adapter 结果',
+      (tester) async {
+    await tester.runAsync(() async {
+      await FormulaRepository.load();
+      await HerbRepository.load();
+    });
+    const traceId = 'abababababababababababababababab';
+    final events = <AiTraceEvent>[];
+    final recorder = AiTraceRecorder(
+      enabled: true,
+      writer: (event) async => events.add(event),
+      idFactory: () => traceId,
+      clock: () => DateTime(2026, 12, 31, 10),
+    );
+    final store = _MemoryConversationStore();
+    final service = _TextSendService();
+    final resolvedModel = _localEmbeddingResolved();
+    final retrieval = AiCloudEmbeddingAppRetrieval.forTesting(
+      resolveIfConfigured: () async => resolvedModel,
+      retrieve: ({
+        required requestId,
+        required originalQuery,
+        required embeddingQuery,
+        required queryId,
+        required topK,
+      }) async {
+        return CandidateEvidenceBatch(
+          requestId: requestId,
+          originalQuery: originalQuery,
+          derivedQueries: [
+            DerivedEvidenceQuery(
+              queryId: queryId,
+              query: embeddingQuery,
+              reasons: const ['CURRENT_USER_TEXT'],
+            ),
+          ],
+          status: CandidateEvidenceBatchStatus.retrieved,
+          candidates: [
+            CandidateEvidence(
+              evidenceId: 'embedding:herb:chaihu:chunk-1',
+              sourceId: 'herb:柴胡',
+              origin: CandidateEvidenceOrigin.appData,
+              materialKind: 'herb',
+              title: '柴胡',
+              excerpt: '向量索引保留的柴胡本草条目摘录。',
+              queryId: queryId,
+              retrievalMethod: 'AI_EMBEDDING_VECTOR',
+              matchBasis: 'EMBEDDING_SIMILARITY',
+              completeness: CandidateEvidenceCompleteness.complete,
+              sourceKey: 'herb',
+              sourceLabel: 'App本草库',
+              localBacklink: 'assets/data/herbs.json#name=柴胡',
+              hasLocalBacklink: true,
+              chunkId: 'herb:chaihu:chunk-1',
+              sourceVersion: 'source-version-1',
+              verificationStatus: 'UNKNOWN',
+            ),
+          ],
+          diagnostics: const ['AI_EMBEDDING_CANDIDATE_ORDER_PRESERVED'],
+        );
+      },
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: LocalAiInterviewScreen(
+        conversationStore: store,
+        service: service,
+        imagePicker: _EmptyLocalAiImagePicker(),
+        traceRecorder: recorder,
+        testCloudEmbeddingRetrieval: retrieval,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '柴胡的本草资料');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    final envelope = jsonDecode(
+      service.structuredReasoningContexts.single.split('\n').skip(1).join('\n'),
+    ) as Map<String, dynamic>;
+    final requestEvidence =
+        (envelope['rankedEvidence'] as List).cast<Map<String, dynamic>>();
+    expect(requestEvidence, isNotEmpty,
+        reason: 'Q5 复验必须有真实进入模型输入的证据');
+
+    final traceEvents =
+        events.where((event) => event.traceId == traceId).toList();
+    AiTraceEvent evidenceEvent(AiTraceStage stage) => traceEvents
+        .where((event) => event.stage == stage && event.evidenceTrace != null)
+        .single;
+    final retrievalJson =
+        evidenceEvent(AiTraceStage.retrieval).toJson()['evidence_trace']
+            as Map<String, Object?>;
+    final modelInputJson =
+        evidenceEvent(AiTraceStage.modelInput).toJson()['evidence_trace']
+            as Map<String, Object?>;
+    final modelOutputJson =
+        evidenceEvent(AiTraceStage.modelOutput).toJson()['evidence_trace']
+            as Map<String, Object?>;
+    final adapterJson =
+        evidenceEvent(AiTraceStage.resultValidation).toJson()['evidence_trace']
+            as Map<String, Object?>;
+
+    final embeddingRequestId =
+        retrievalJson['embedding_request_id'] as String;
+    expect(embeddingRequestId, startsWith('embedding-'));
+    expect(embeddingRequestId, isNot(traceId));
+    expect(retrievalJson['embedding_batch_request_id'], embeddingRequestId);
+    expect(retrievalJson['embedding_status'], 'RETRIEVED');
+    final candidates =
+        (retrievalJson['candidates'] as List).cast<Map<String, Object?>>();
+    expect(candidates, isNotEmpty);
+    for (var index = 0; index < candidates.length; index++) {
+      expect(candidates[index]['order'], index);
+    }
+    final embeddingCandidate = candidates.singleWhere(
+      (candidate) => candidate['chunk_id'] == 'herb:chaihu:chunk-1',
+    );
+    expect(
+      (embeddingCandidate['evidence_id'] as String)
+          .endsWith('embedding:herb:chaihu:chunk-1'),
+      isTrue,
+    );
+    expect(embeddingCandidate['source_id'], 'herb:柴胡');
+    expect(embeddingCandidate['retrieval_method'], 'AI_EMBEDDING_VECTOR');
+    final ranking = retrievalJson['ranking'] as Map<String, Object?>;
+    expect(
+      (ranking['ordered_evidence_ids'] as List).cast<String>(),
+      isNotEmpty,
+    );
+    final budget = retrievalJson['budget'] as Map<String, Object?>;
+    expect(budget['unit'], 'CHARACTERS');
+    expect(budget['applied'], isTrue);
+    expect(retrievalJson['source_resolution'], isNotEmpty);
+
+    expect(modelInputJson['reasoning_request_id'], traceId);
+    final rankedPairs = (modelInputJson['reasoning_ranked_evidence'] as List)
+        .cast<Map<String, Object?>>();
+    expect(
+      rankedPairs.map((item) => item['evidence_id']).toList(),
+      requestEvidence.map((item) => item['evidenceId']).toList(),
+    );
+    expect(
+      rankedPairs.every((item) =>
+          item['source_id'] is String &&
+          (item['source_id']! as String).isNotEmpty),
+      isTrue,
+      reason: 'sourceId 映射只保留在 App 侧 TRACE，模型可见信封只含 evidenceId',
+    );
+    expect(
+      modelInputJson['model_input_evidence_ids'],
+      requestEvidence.map((item) => item['evidenceId']).toList(),
+    );
+    expect(
+      modelInputJson['model_input_evidence_count'],
+      requestEvidence.length,
+    );
+    final contextCharacters =
+        modelInputJson['context_characters'] as Map<String, Object?>;
+    expect(contextCharacters['guarded'], greaterThan(0));
+    expect(contextCharacters['supplemental'], greaterThan(0));
+
+    expect(modelOutputJson['reasoning_request_id'], traceId);
+    expect(modelOutputJson['decode_status'], 'COMPLETED');
+    expect(modelOutputJson['response_kind'], 'ANSWER');
+    expect(modelOutputJson['referenced_evidence_state'], 'OBSERVED');
+    expect(
+      modelOutputJson['referenced_evidence_ids'],
+      modelInputJson['model_input_evidence_ids'],
+    );
+
+    expect(adapterJson['reasoning_request_id'], traceId);
+    expect(adapterJson.containsKey('failure_code'), isFalse);
+    final resolvedSourceIds =
+        (adapterJson['resolved_source_ids'] as List).cast<String>();
+    expect(resolvedSourceIds, isNotEmpty);
+    expect(
+      evidenceEvent(AiTraceStage.retrieval).sourceIds.toSet(),
+      containsAll(resolvedSourceIds),
+    );
+    expect(
+      adapterJson['resolved_evidence_ids'],
+      modelInputJson['model_input_evidence_ids'],
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+      'Q5 Evidence Trace：ANSWER_WITHOUT_EVIDENCE 关联 OBSERVED_EMPTY 与结构化引用',
+      (tester) async {
+    await tester.runAsync(() async {
+      await FormulaRepository.load();
+      await HerbRepository.load();
+    });
+    const traceId = 'cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd';
+    final events = <AiTraceEvent>[];
+    final recorder = AiTraceRecorder(
+      enabled: true,
+      writer: (event) async => events.add(event),
+      idFactory: () => traceId,
+      clock: () => DateTime(2026, 12, 31, 11),
+    );
+    final store = _MemoryConversationStore();
+    final service = _EmptyCitationReplyService();
+    await tester.pumpWidget(MaterialApp(
+      home: LocalAiInterviewScreen(
+        conversationStore: store,
+        service: service,
+        imagePicker: _EmptyLocalAiImagePicker(),
+        traceRecorder: recorder,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '柴胡的本草资料');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(service.sentTexts, ['柴胡的本草资料']);
+    expect(find.textContaining('证据引用或证据支持不符合要求'), findsOneWidget);
+    final envelope = jsonDecode(
+      service.structuredReasoningContexts.single.split('\n').skip(1).join('\n'),
+    ) as Map<String, dynamic>;
+    final requestEvidence =
+        (envelope['rankedEvidence'] as List).cast<Map<String, dynamic>>();
+    expect(requestEvidence, isNotEmpty);
+
+    final traceEvents =
+        events.where((event) => event.traceId == traceId).toList();
+    AiTraceEvent evidenceEvent(AiTraceStage stage) => traceEvents
+        .where((event) => event.stage == stage && event.evidenceTrace != null)
+        .single;
+    final modelInputJson =
+        evidenceEvent(AiTraceStage.modelInput).toJson()['evidence_trace']
+            as Map<String, Object?>;
+    final modelOutputJson =
+        evidenceEvent(AiTraceStage.modelOutput).toJson()['evidence_trace']
+            as Map<String, Object?>;
+    final resultValidationEvent = evidenceEvent(AiTraceStage.resultValidation);
+    final adapterJson =
+        resultValidationEvent.toJson()['evidence_trace']
+            as Map<String, Object?>;
+
+    expect(
+      modelInputJson['model_input_evidence_ids'],
+      requestEvidence.map((item) => item['evidenceId']).toList(),
+      reason: '拒绝前必须证明证据确实进入了模型输入',
+    );
+    expect(modelOutputJson['reasoning_request_id'], traceId);
+    expect(modelOutputJson['response_kind'], 'ANSWER');
+    expect(modelOutputJson['decode_status'], 'COMPLETED');
+    expect(modelOutputJson['referenced_evidence_state'], 'OBSERVED_EMPTY');
+    expect(modelOutputJson['referenced_evidence_ids'], isEmpty);
+    expect(modelOutputJson['referenced_evidence_count'], 0);
+
+    expect(resultValidationEvent.status, AiTraceStatus.failed);
+    expect(
+      resultValidationEvent.errorCode,
+      'REASONING_RESPONSE_ANSWER_WITHOUT_EVIDENCE',
+    );
+    expect(adapterJson['reasoning_request_id'], traceId);
+    expect(
+      adapterJson['failure_code'],
+      'REASONING_RESPONSE_ANSWER_WITHOUT_EVIDENCE',
+    );
+    expect(adapterJson['failure_category'], 'EVIDENCE');
+    expect(adapterJson['resolved_source_ids'], isEmpty);
+    expect(adapterJson['resolved_evidence_ids'], isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Q5 Evidence Trace：TRACE 默认关闭时不写入任何事件', (tester) async {
+    final events = <AiTraceEvent>[];
+    final recorder =
+        AiTraceRecorder(writer: (event) async => events.add(event));
+    final store = _MemoryConversationStore();
+    final service = _TextSendService();
+    await tester.pumpWidget(MaterialApp(
+      home: LocalAiInterviewScreen(
+        conversationStore: store,
+        service: service,
+        imagePicker: _EmptyLocalAiImagePicker(),
+        traceRecorder: recorder,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '你好');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(service.sentTexts, ['你好']);
+    expect(events, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Q5 Evidence Trace：TRACE 写入异常不影响正常问答', (tester) async {
+    final recorder = AiTraceRecorder(
+      enabled: true,
+      writer: (_) async => throw StateError('trace storage unavailable'),
+      idFactory: () => 'efefefefefefefefefefefefefefefef',
+      clock: () => DateTime(2026, 12, 31, 12),
+    );
+    final store = _MemoryConversationStore();
+    final service = _TextSendService();
+    await tester.pumpWidget(MaterialApp(
+      home: LocalAiInterviewScreen(
+        conversationStore: store,
+        service: service,
+        imagePicker: _EmptyLocalAiImagePicker(),
+        traceRecorder: recorder,
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '你好');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+
+    expect(service.sentTexts, ['你好']);
+    expect(service.finalizedReasoningAnswers, hasLength(1));
+    expect(find.textContaining('已收到你的描述'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
 }
 
 
@@ -9146,5 +9480,13 @@ class _InvalidToolReplyService extends _TextSendService {
       backend: pending.backend,
       traceId: pending.traceId,
     );
+  }
+}
+
+/// Returns a structurally valid ANSWER that cites no evidence while the
+/// request supplied ranked evidence, reproducing the Q5 rejection path.
+class _EmptyCitationReplyService extends _TextSendService {
+  _EmptyCitationReplyService() {
+    omitReferencedEvidenceIds = true;
   }
 }
