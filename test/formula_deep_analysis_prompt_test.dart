@@ -6,8 +6,8 @@ import 'package:nihaisha_app/services/formula_classic_mentions.dart';
 import 'package:nihaisha_app/services/reasoning_knowledge_answer_adapter.dart';
 
 const _formulaDosageRules = <String>[
-  '原载剂量必须按条目原载数值与原始计量单位分别呈现',
-  '不同单位不混写、不合并',
+  '原载剂量须逐味保留数值与原单位',
+  '不同单位不合并，不得说“均以某单位”',
   '相对用量结构只依据条目原文数值说明',
   '原文未给出时标 UNKNOWN，不臆测',
   '不得将原载计量单位直接换算为现代克数',
