@@ -1909,3 +1909,10 @@ Files:
  test/r23_tool_page_return_test.dart
 License: LicenseRef-Nihaixia-Fork-Commercial
 Comment: Fork-authored r23 end-to-end user workflow sources and regression tests (assistant Q&A classification, tool result handoff, formula deep workflow).
+
+Files:
+ lib/services/ai_embedding_chunk_manifest_cache.dart
+ test/ai_embedding_chunk_manifest_cache_test.dart
+ test/r24_formula_source_attribution_test.dart
+License: LicenseRef-Nihaixia-Fork-Commercial
+Comment: Fork-authored r24 embedding chunk manifest cache and formula source attribution regression tests.
