@@ -687,7 +687,11 @@ class _MarkdownDocScreenState extends State<MarkdownDocScreen> {
   /// http(s) 仍走网络图。来自上游 v1.11.30 阅读页图片修复。
   Widget _buildSizedImage(MarkdownImageConfig config) {
     final cs = Theme.of(context).colorScheme;
-    final src = Uri.decodeComponent(config.uri.toString());
+    var src = Uri.decodeComponent(config.uri.toString());
+    // flutter_markdown 对本地图片可能给出 resource:assets/... 形式。
+    if (src.startsWith('resource:')) {
+      src = src.substring('resource:'.length);
+    }
     if (src.startsWith('assets/')) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),

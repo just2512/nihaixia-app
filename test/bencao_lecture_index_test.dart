@@ -39,11 +39,13 @@ void main() {
         HerbRepository.getAll().map((herb) => herb.name).toSet();
 
     expect(indexedNames.length, 440);
-    expect(localHerbs.length, 465);
+    // 上游 34 commits 新增「石菖蒲（九节菖蒲）」后本地药库 466 味，
+    // 讲稿反向索引 440 个键全部能在本地药库命中。
+    expect(localHerbs.length, 466);
     expect(
       indexedNames.difference(localHerbs),
-      {'石菖蒲（九节菖蒲）'},
-      reason: '无本地药材条目时不伪造或错误建立关联',
+      isEmpty,
+      reason: '本地药库应覆盖全部讲稿反向索引键，不出现未匹配项',
     );
 
     var referenceCount = 0;
