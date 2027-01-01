@@ -594,7 +594,10 @@ class ReasoningKnowledgeAnswerAdapter {
 
   /// Non-content diagnostics for a failed JSON parse. Never records the raw
   /// model reply or any segment text; only structural/parse metadata.
-  static Map<String, Object?> invalidJsonDiagnostics(String raw) {
+  static Map<String, Object?> invalidJsonDiagnostics(
+    String raw, {
+    String? requestId,
+  }) {
     final trimmed = raw.trim();
     final fenceStripped = _stripSurroundingFenceForDiagnostics(trimmed);
     int? parseOffset;
@@ -611,6 +614,7 @@ class ReasoningKnowledgeAnswerAdapter {
     final leadingWhitespace = raw.length - raw.trimLeft().length;
     final trailingWhitespace = raw.length - raw.trimRight().length;
     return {
+      if (requestId != null && requestId.isNotEmpty) 'requestId': requestId,
       'rawLength': raw.length,
       'trimmedLength': trimmed.length,
       // r18 9ec2e9c3 had rawLength 2170 vs trimmedLength 448: 1722 code units
@@ -632,6 +636,12 @@ class ReasoningKnowledgeAnswerAdapter {
           : 'OTHER',
       'parseOffset': parseOffset,
       'parseErrorKind': parseErrorKind,
+      // The final character is only a structural hint. This parser has no
+      // authoritative transport/native stop reason, so truncation stays UNKNOWN.
+      'truncationAssessment': 'UNKNOWN',
+      'truncationHint': lastChar == '}'
+          ? 'CLOSING_BRACE_PRESENT'
+          : 'NON_CLOSING_LAST_CHARACTER',
       'likelyTruncated': lastChar != '}',
     };
   }
@@ -683,7 +693,7 @@ class ReasoningKnowledgeAnswerAdapter {
     final rawDiagnostics =
         !decoded.isUsable &&
             decoded.diagnostics.contains('REASONING_RESPONSE_INVALID_JSON')
-        ? invalidJsonDiagnostics(raw)
+        ? invalidJsonDiagnostics(raw, requestId: request.requestId)
         : const <String, Object?>{};
     if (rawDiagnostics.isNotEmpty) {
       debugPrint(
