@@ -251,9 +251,9 @@ class ReasoningKnowledgeAnswerAdapter {
   /// `_formulaDepthFailure`.
   static const String _formulaCoverageChecklist =
       '【本轮必达要点】两段各不超过200字且句末收尾，不得写到一半被截断：\n'
-      '第1段：方名/定位/证候/古籍原文（标古籍原文）/煎服法/禁忌；缺古籍原文标「古籍原文：MISSING」，出处不明标UNKNOWN。\n'
-      '第2段：每味药药名+原载剂量+角色；剂量比例意义；配伍/君臣佐使/方义标AI归纳；相关方剂只引已列条目并作鉴别/加减，未列标UNKNOWN/MISSING。\n'
-      '有讲稿标「讲稿整理观点（非古籍原文）」，无讲稿标「讲稿观点：MISSING」；古籍原文/App条目/讲稿观点/AI归纳分开，不混写不补造。';
+      '第1段：方名/定位/证候/古籍原文（标古籍原文）/煎服法/禁忌；无古籍原文标「古籍原文：MISSING」，出处不明标UNKNOWN。\n'
+      '第2段：逐味药名+原载剂量+角色→剂量比例意义→配伍/君臣佐使/方义（AI归纳）→相关方剂仅引已列条目供鉴别/加减，未列标UNKNOWN/MISSING→有讲稿标「讲稿观点（非古籍原文）」，无讲稿标「讲稿观点：MISSING」。\n'
+      '古籍原文/App条目/讲稿观点/AI归纳分开，不混写不补造。';
 
   /// Shown when the resolver could not attach a classic clause; the model must
   /// not invent a source or quotation for the missing clause.
@@ -943,14 +943,19 @@ class ReasoningKnowledgeAnswerAdapter {
   };
 
   /// Explicit lecture-viewpoint attribution for a whole formula
-  /// interpretation. "相关方剂" or "条目解说" alone is not sufficient: when the
-  /// entry carries lecture-derived commentary the answer must label it as
-  /// 讲稿观点 / 讲稿整理观点 (non-classic original).
+  /// interpretation. The shortest requested label is 讲稿观点; the context
+  /// field label (讲稿整理观点（非古籍原文）) and source-carrying synonyms such
+  /// as 倪师/讲义/条目解说 are accepted too so a rounded paraphrase is not
+  /// falsely rejected. "相关方剂" alone is not sufficient.
   static const List<String> _explicitLectureAttributionMarkers = [
     '讲稿整理观点',
     '讲稿观点',
     '整理观点',
     '讲稿',
+    '讲义',
+    '倪师',
+    '倪海厦',
+    '条目解说',
   ];
 
   /// The model must not declare the lecture viewpoint missing/unknown when the
@@ -984,10 +989,55 @@ class ReasoningKnowledgeAnswerAdapter {
   );
 
   /// Explicit AI-synthesis attribution for compatibility / 君臣佐使 / 方义.
+  /// Accepts short explicit variants (AI归纳 / AI 归纳 / AI分析 / 归纳 / 推断 /
+  /// 推论) so a valid attribution is not rejected over wording alone.
   static final RegExp _aiSynthesisAttributionPattern = RegExp(
-    r'AI\s*归纳|归纳',
+    r'AI\s*(?:归纳|分析|推断|总结|综合|推导)|归纳|推断|推论',
     caseSensitive: false,
   );
+
+  /// Compatibility / 君臣佐使 / 方义 terms that must carry AI-synthesis
+  /// attribution. Narrower than `_relationMarkers` (no single characters such
+  /// as 配/伍 or incidental 共同/同用) so lecture quotes such as "三药合力"
+  /// attributed to 讲稿观点 are not over-triggered.
+  static const List<String> _aiSynthesisMarkers = [
+    '配伍',
+    '方义',
+    '君臣佐使',
+    '君臣',
+    '君药',
+    '臣药',
+    '佐药',
+    '使药',
+    '为君',
+    '为臣',
+    '为佐',
+    '为使',
+    '主药',
+    '辅药',
+    '相配',
+    '相须',
+    '相使',
+    '相畏',
+    '相恶',
+    '相反',
+    '相杀',
+    '协同',
+    '相辅相成',
+    '制约',
+    '相制',
+    '相济',
+    '监制',
+    '共奏',
+    '合力',
+    '合为',
+    '共为',
+    '兼顾',
+    '表里双解',
+    '一散一收',
+    '一收一散',
+    '互为',
+  ];
 
   /// Classic works that must not be asserted as a source when the attached
   /// clause has no confirmable source book (unless the supplied entry text
@@ -1250,6 +1300,25 @@ class ReasoningKnowledgeAnswerAdapter {
     return false;
   }
 
+  /// Debug-only, content-free diagnostics for the contextual formula gates.
+  /// Emits a stable gate/failure/sub-reason triple so a device logcat can
+  /// pinpoint which requirement failed without ever logging answer or user
+  /// text. Logging never changes the returned failure code.
+  static String _formulaGateFailure(String gate, String code, String sub) {
+    assert(() {
+      final shortCode = code == _incompleteFormulaCode
+          ? 'INCOMPLETE'
+          : code == _shallowFormulaCode
+          ? 'SHALLOW'
+          : code == _unsupportedClaimCode
+          ? 'UNSUPPORTED'
+          : code;
+      debugPrint('[FormulaGate] gate=$gate code=$shortCode sub=$sub');
+      return true;
+    }());
+    return code;
+  }
+
   static String? _validateFormulaInterpretationAnswer({
     required FormulaInterpretationEvidence evidence,
     required List<String> segments,
@@ -1261,13 +1330,35 @@ class ReasoningKnowledgeAnswerAdapter {
         .where((item) => item.isNotEmpty)
         .toList(growable: false);
     if (segmentTexts.isEmpty) {
-      return _incompleteFormulaCode;
+      return _formulaGateFailure('coverage', _incompleteFormulaCode, 'empty');
     }
     final answerText = segmentTexts.join('\n');
     final answerClean = _stripForFormulaMatch(answerText);
     final related = FormulaRelatedContextService.relatedForName(
       evidence.formulaName,
     );
+    assert(() {
+      final hasLecture = evidence.explanation.trim().isNotEmpty;
+      final hasLectureMarker = _explicitLectureAttributionMarkers.any(
+        (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
+      );
+      final hasSynthesis = _aiSynthesisMarkers.any(
+        (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
+      );
+      final hasAiAttribution = _aiSynthesisAttributionPattern.hasMatch(
+        answerText,
+      );
+      final segLengths = segmentTexts.map((item) => item.length).join(',');
+      debugPrint(
+        '[FormulaGate] gate=probe code=OK sub=segments '
+        'segCount=${segmentTexts.length} segLengths=$segLengths '
+        'lecturePresent=$hasLecture lectureMarker=$hasLectureMarker '
+        'aiSynthesis=$hasSynthesis aiAttribution=$hasAiAttribution '
+        'classicPresent=${evidence.classicQuotes.isNotEmpty} '
+        'relatedCount=${related.length}',
+      );
+      return true;
+    }());
     // The rendered related-formula context only carries the name, component
     // names and indication; keep the grounding allowlist aligned with what the
     // model actually sees (related explanations still participate in the
@@ -1390,18 +1481,36 @@ class ReasoningKnowledgeAnswerAdapter {
       final hasAttribution = _explicitLectureAttributionMarkers.any(
         (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
       );
-      if (!hasAttribution) return _unsupportedClaimCode;
+      if (!hasAttribution) {
+        return _formulaGateFailure(
+          'source_attribution',
+          _unsupportedClaimCode,
+          'lecture_attribution_missing',
+        );
+      }
       if (_lectureMarkedMissingPattern.hasMatch(answerText)) {
-        return _unsupportedClaimCode;
+        return _formulaGateFailure(
+          'source_attribution',
+          _unsupportedClaimCode,
+          'lecture_marked_missing',
+        );
       }
     } else if (!_lectureMissingDisclosurePattern.hasMatch(answerText)) {
-      return _incompleteFormulaCode;
+      return _formulaGateFailure(
+        'source_attribution',
+        _incompleteFormulaCode,
+        'lecture_missing_disclosure',
+      );
     }
-    final hasSynthesis = _relationMarkers.any(
+    final hasSynthesis = _aiSynthesisMarkers.any(
       (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
     );
     if (hasSynthesis && !_aiSynthesisAttributionPattern.hasMatch(answerText)) {
-      return _unsupportedClaimCode;
+      return _formulaGateFailure(
+        'source_attribution',
+        _unsupportedClaimCode,
+        'ai_synthesis_missing',
+      );
     }
     return null;
   }
@@ -1422,7 +1531,11 @@ class ReasoningKnowledgeAnswerAdapter {
         final cleanBook = _stripForFormulaMatch(book);
         if (cleanBook.isEmpty || !answerClean.contains(cleanBook)) continue;
         if (evidenceClean.contains(cleanBook)) continue;
-        return _unsupportedClaimCode;
+        return _formulaGateFailure(
+          'attribution',
+          _unsupportedClaimCode,
+          'classic_source_fabricated',
+        );
       }
     }
     // Lecture-only wording reused by the answer needs an explicit source
@@ -1447,7 +1560,11 @@ class ReasoningKnowledgeAnswerAdapter {
     // A single incidental shared phrase is tolerated; substantive reuse of
     // lecture-only wording requires an explicit source attribution.
     if (!hasAnyAttribution && reusedLectureTrigrams >= 2) {
-      return _unsupportedClaimCode;
+      return _formulaGateFailure(
+        'attribution',
+        _unsupportedClaimCode,
+        'lecture_reuse_unattributed',
+      );
     }
     for (final segment in segmentTexts) {
       final clean = _stripForFormulaMatch(segment);
@@ -1458,9 +1575,19 @@ class ReasoningKnowledgeAnswerAdapter {
         final cleanTerm = _stripForFormulaMatch(term);
         if (cleanTerm.isEmpty || !clean.contains(cleanTerm)) continue;
         if (primaryClean.contains(cleanTerm)) continue;
-        if (!segmentHasAttribution) return _unsupportedClaimCode;
+        if (!segmentHasAttribution) {
+          return _formulaGateFailure(
+            'attribution',
+            _unsupportedClaimCode,
+            'modern_term_unattributed',
+          );
+        }
         if (_attributesTermToClassic(segment, term)) {
-          return _unsupportedClaimCode;
+          return _formulaGateFailure(
+            'attribution',
+            _unsupportedClaimCode,
+            'modern_term_classic_attribution',
+          );
         }
       }
       // 配伍/方义/君臣佐使 is AI synthesis, never a classical statement.
@@ -1474,7 +1601,13 @@ class ReasoningKnowledgeAnswerAdapter {
         final isSuppliedQuote = evidence.classicQuotes.any(
           (quote) => quote.contains(matched),
         );
-        if (!isSuppliedQuote) return _unsupportedClaimCode;
+        if (!isSuppliedQuote) {
+          return _formulaGateFailure(
+            'attribution',
+            _unsupportedClaimCode,
+            'analytic_classic_attribution',
+          );
+        }
       }
     }
     return null;
@@ -1503,7 +1636,11 @@ class ReasoningKnowledgeAnswerAdapter {
       final match = _modernUnitPattern.firstMatch(answerText)!.group(0)!;
       if (!evidenceClean.contains(_stripForFormulaMatch(match))) {
         // Evidence never carries modern-unit conversions; fail closed.
-        return _unsupportedClaimCode;
+        return _formulaGateFailure(
+          'quantity',
+          _unsupportedClaimCode,
+          'modern_unit_unsupported',
+        );
       }
     }
     final evidenceUnits = <String>{};
@@ -1518,10 +1655,22 @@ class ReasoningKnowledgeAnswerAdapter {
       if (!evidenceUnits.contains(unit)) {
         // A dosage unit the evidence never uses (for example the stripped
         // clinical 钱 column or modern 克) is an unsupported addition.
-        if (unit == '钱' || unit == '克') return _unsupportedClaimCode;
+        if (unit == '钱' || unit == '克') {
+          return _formulaGateFailure(
+            'quantity',
+            _unsupportedClaimCode,
+            'unsupported_unit',
+          );
+        }
         continue;
       }
-      if (!evidenceClean.contains(token)) return _unsupportedClaimCode;
+      if (!evidenceClean.contains(token)) {
+        return _formulaGateFailure(
+          'quantity',
+          _unsupportedClaimCode,
+          'fabricated_quantity',
+        );
+      }
     }
     return null;
   }
@@ -1539,7 +1688,11 @@ class ReasoningKnowledgeAnswerAdapter {
       }
       if (!answerClean.contains(name)) continue;
       if (evidenceClean.contains(name)) continue;
-      return _unsupportedClaimCode;
+      return _formulaGateFailure(
+        'formula_name',
+        _unsupportedClaimCode,
+        'unsupported_formula_name',
+      );
     }
     return null;
   }
@@ -1576,7 +1729,11 @@ class ReasoningKnowledgeAnswerAdapter {
     if (related.isEmpty) {
       return _hasUncertaintyMarker(answerText)
           ? null
-          : _incompleteFormulaCode;
+          : _formulaGateFailure(
+              'related_followup',
+              _incompleteFormulaCode,
+              'related_empty_missing_disclosure',
+            );
     }
 
     final mentionedRelated = related.any(
@@ -1587,11 +1744,19 @@ class ReasoningKnowledgeAnswerAdapter {
     if (asksModification) {
       if (mentionedRelated) return null;
       if (related.any((reference) => reference.isModification)) {
-        return _incompleteFormulaCode;
+        return _formulaGateFailure(
+          'related_followup',
+          _incompleteFormulaCode,
+          'modification_not_mentioned',
+        );
       }
       return _hasUncertaintyMarker(answerText)
           ? null
-          : _incompleteFormulaCode;
+          : _formulaGateFailure(
+              'related_followup',
+              _incompleteFormulaCode,
+              'modification_missing_disclosure',
+            );
     }
     if (mentionedRelated) return null;
     // The user asked to compare against a formula that the App did not attach:
@@ -1611,7 +1776,13 @@ class ReasoningKnowledgeAnswerAdapter {
     if (namesUnsuppliedFormula && _hasUncertaintyMarker(answerText)) {
       return null;
     }
-    return _incompleteFormulaCode;
+    return _formulaGateFailure(
+      'related_followup',
+      _incompleteFormulaCode,
+      namesUnsuppliedFormula
+          ? 'differential_unsupplied_formula_missing_disclosure'
+          : 'differential_not_mentioned',
+    );
   }
 
   static String? _formulaCoverageFailure({
@@ -1626,7 +1797,11 @@ class ReasoningKnowledgeAnswerAdapter {
       ...evidence.aliases,
     ].map(_stripForFormulaMatch).where((value) => value.isNotEmpty);
     if (nameForms.isNotEmpty && !nameForms.any(answerClean.contains)) {
-      return _incompleteFormulaCode;
+      return _formulaGateFailure(
+        'coverage',
+        _incompleteFormulaCode,
+        'coverage_missing:formula_name',
+      );
     }
 
     final indicationClean = _stripForFormulaMatch(evidence.indication);
@@ -1634,7 +1809,11 @@ class ReasoningKnowledgeAnswerAdapter {
       final indicationTokens = _formulaTrigrams(indicationClean);
       if (indicationTokens.isNotEmpty &&
           !indicationTokens.any(answerClean.contains)) {
-        return _incompleteFormulaCode;
+        return _formulaGateFailure(
+          'coverage',
+          _incompleteFormulaCode,
+          'coverage_missing:indication',
+        );
       }
     }
 
@@ -1644,7 +1823,13 @@ class ReasoningKnowledgeAnswerAdapter {
         (component) =>
             !answerClean.contains(_stripForFormulaMatch(component.name)),
       );
-      if (missingNames.isNotEmpty) return _incompleteFormulaCode;
+      if (missingNames.isNotEmpty) {
+        return _formulaGateFailure(
+          'coverage',
+          _incompleteFormulaCode,
+          'coverage_missing:component_name',
+        );
+      }
       final requiredRoles = components.length <= 8 ? components.length : 4;
       var coveredRoles = 0;
       for (final component in components) {
@@ -1652,7 +1837,13 @@ class ReasoningKnowledgeAnswerAdapter {
           coveredRoles++;
         }
       }
-      if (coveredRoles < requiredRoles) return _incompleteFormulaCode;
+      if (coveredRoles < requiredRoles) {
+        return _formulaGateFailure(
+          'coverage',
+          _incompleteFormulaCode,
+          'coverage_missing:component_role',
+        );
+      }
     }
 
     final dosages = <String>{};
@@ -1680,7 +1871,13 @@ class ReasoningKnowledgeAnswerAdapter {
           ? dosages.length.clamp(1, 3)
           : ((dosages.length + 1) ~/ 2).clamp(1, 2);
       final coveredDosages = dosages.where(answerClean.contains).length;
-      if (coveredDosages < requiredDosages) return _incompleteFormulaCode;
+      if (coveredDosages < requiredDosages) {
+        return _formulaGateFailure(
+          'coverage',
+          _incompleteFormulaCode,
+          'coverage_missing:dosage',
+        );
+      }
       // A dose shared by multiple components carries the formula's relative
       // dosage structure; omitting it drops the ratio meaning.
       String? sharedDosage;
@@ -1691,7 +1888,11 @@ class ReasoningKnowledgeAnswerAdapter {
         }
       }
       if (sharedDosage != null && !answerClean.contains(sharedDosage)) {
-        return _incompleteFormulaCode;
+        return _formulaGateFailure(
+          'coverage',
+          _incompleteFormulaCode,
+          'coverage_missing:shared_dosage',
+        );
       }
     }
 
@@ -1704,10 +1905,20 @@ class ReasoningKnowledgeAnswerAdapter {
       if (required.isNotEmpty) {
         final matched = required.where(answerClean.contains).length;
         final requiredMatches = required.length >= 2 ? 2 : 1;
-        if (matched < requiredMatches) return _incompleteFormulaCode;
+        if (matched < requiredMatches) {
+          return _formulaGateFailure(
+            'coverage',
+            _incompleteFormulaCode,
+            'coverage_missing:preparation',
+          );
+        }
       }
     } else if (!_missingEvidenceMarkers.any(answerText.contains)) {
-      return _incompleteFormulaCode;
+      return _formulaGateFailure(
+        'coverage',
+        _incompleteFormulaCode,
+        'coverage_missing:preparation',
+      );
     }
 
     final contraindicationClean = _stripForFormulaMatch(
@@ -1719,10 +1930,18 @@ class ReasoningKnowledgeAnswerAdapter {
         primaryClean,
       );
       if (required.isNotEmpty && !required.any(answerClean.contains)) {
-        return _incompleteFormulaCode;
+        return _formulaGateFailure(
+          'coverage',
+          _incompleteFormulaCode,
+          'coverage_missing:contraindication',
+        );
       }
     } else if (!_missingEvidenceMarkers.any(answerText.contains)) {
-      return _incompleteFormulaCode;
+      return _formulaGateFailure(
+        'coverage',
+        _incompleteFormulaCode,
+        'coverage_missing:contraindication',
+      );
     }
 
     final quotesClean = _stripForFormulaMatch(evidence.classicQuotes.join('。'));
@@ -1740,8 +1959,19 @@ class ReasoningKnowledgeAnswerAdapter {
       );
       final matched = quoteTokens.where(answerClean.contains).length;
       final requiredMatches = quoteTokens.length >= 3 ? 3 : quoteTokens.length;
-      if (matched < requiredMatches || !hasClassicAttribution) {
-        return _incompleteFormulaCode;
+      if (matched < requiredMatches) {
+        return _formulaGateFailure(
+          'coverage',
+          _incompleteFormulaCode,
+          'coverage_missing:classic_quote',
+        );
+      }
+      if (!hasClassicAttribution) {
+        return _formulaGateFailure(
+          'coverage',
+          _incompleteFormulaCode,
+          'coverage_missing:classic_attribution',
+        );
       }
     }
     return null;
@@ -1782,7 +2012,13 @@ class ReasoningKnowledgeAnswerAdapter {
           _relationMarkers.any(
             (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
           );
-      if (!hasRelationship) return _shallowFormulaCode;
+      if (!hasRelationship) {
+        return _formulaGateFailure(
+          'depth',
+          _shallowFormulaCode,
+          'relationship_missing',
+        );
+      }
 
       final componentDosages = components
           .map((component) => component.dosage.trim())
@@ -1804,28 +2040,46 @@ class ReasoningKnowledgeAnswerAdapter {
         final hasRatioMeaning = _ratioMarkers.any(
           (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
         );
-        if (!hasRatioMeaning) return _shallowFormulaCode;
+        if (!hasRatioMeaning) {
+          return _formulaGateFailure(
+            'depth',
+            _shallowFormulaCode,
+            'ratio_missing',
+          );
+        }
       }
     }
 
     if (_evidenceHasMissingCoreFields(evidence)) {
       final uncertaintyText = '$answerText\n${unknowns.join('；')}'.toUpperCase();
       if (!_uncertaintyMarkers.any(uncertaintyText.contains)) {
-        return _shallowFormulaCode;
+        return _formulaGateFailure(
+          'depth',
+          _shallowFormulaCode,
+          'uncertainty_missing',
+        );
       }
     }
     if (evidence.classicQuotes.isEmpty &&
         !_missingClassicDisclosurePattern.hasMatch(answerText)) {
       // The entry has no attached classic clause: the answer must explicitly
       // disclose 古籍原文：MISSING/UNKNOWN instead of silently omitting it.
-      return _shallowFormulaCode;
+      return _formulaGateFailure(
+        'depth',
+        _shallowFormulaCode,
+        'classic_missing_disclosure',
+      );
     }
     if (_classicSourceUnknown(evidence)) {
       final disclosure = '$answerText\n${unknowns.join('；')}';
       if (!_classicSourceUnknownDisclosurePattern.hasMatch(disclosure)) {
         // The clause exists but its source book cannot be confirmed; the
         // answer must keep that uncertainty visible as UNKNOWN.
-        return _shallowFormulaCode;
+        return _formulaGateFailure(
+          'depth',
+          _shallowFormulaCode,
+          'classic_source_unknown_disclosure',
+        );
       }
     }
     return null;
