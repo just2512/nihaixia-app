@@ -890,6 +890,27 @@ void main() {
       );
       expect(cancelled.expectsToolSelection, isFalse);
       expect(cancelled.tool, isNull);
+      expect(cancelled.needsClarification, isTrue);
+      expect(cancelled.clarification, contains('已取消本次工具选择'));
+
+      // Cancellation must also work from the role tabs, not only automatic.
+      for (final mode in const [
+        AssistantMode.tools,
+        AssistantMode.metaphysics,
+        AssistantMode.learning,
+        AssistantMode.consultation,
+      ]) {
+        final decision = AssistantConversationOrchestrator.resolve(
+          query: '取消',
+          selectedMode: mode,
+          currentMode: mode,
+          pendingToolSelection: true,
+        );
+        expect(decision.expectsToolSelection, isFalse, reason: mode.name);
+        expect(decision.tool, isNull, reason: mode.name);
+        expect(decision.needsClarification, isTrue, reason: mode.name);
+        expect(decision.clarification, contains('已取消本次工具选择'));
+      }
 
       final symptom = AssistantConversationOrchestrator.resolve(
         query: '我最近头痛',
@@ -899,6 +920,111 @@ void main() {
       );
       expect(symptom.mode, AssistantMode.consultation);
       expect(symptom.expectsToolSelection, isFalse);
+    });
+
+    test('子午流注将今天/明天相对日期解析为设备本地日期，现在的精确时刻仍由 App 边界注入', () {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final tomorrow = today.add(const Duration(days: 1));
+      String iso(DateTime date) =>
+          '${date.year.toString().padLeft(4, '0')}-'
+          '${date.month.toString().padLeft(2, '0')}-'
+          '${date.day.toString().padLeft(2, '0')}';
+
+      final todayArgs = AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.ziwu,
+        '今天10:30开穴',
+      );
+      expect(todayArgs.values, {'date': iso(today), 'time': '10:30'});
+
+      final tomorrowArgs = AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.ziwu,
+        '明天子午流注开穴',
+      );
+      expect(tomorrowArgs.values, {'date': iso(tomorrow)});
+
+      // "现在" alone still lets the App read the exact device time.
+      final nowArgs = AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.ziwu,
+        '现在开穴',
+      );
+      expect(nowArgs.values, isEmpty);
+
+      // A malformed year filter still becomes a clarification sentinel.
+      final unparsed = AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.ziwu,
+        '2026年开穴',
+      );
+      expect(unparsed['date'], 'UNPARSED_DATE');
+    });
+
+    test('后天五运六气使用设备本地后天日期，不静默回退到今天', () {
+      final decision = AssistantConversationOrchestrator.resolve(
+        query: '帮我推算后天的五运六气',
+        selectedMode: AssistantMode.automatic,
+      );
+      final now = DateTime.now();
+      final expected = DateTime(now.year, now.month, now.day + 2);
+      expect(decision.tool?.id, 'yunqi');
+      expect(
+        decision.toolArguments?['date'],
+        '${expected.year.toString().padLeft(4, '0')}-'
+        '${expected.month.toString().padLeft(2, '0')}-'
+        '${expected.day.toString().padLeft(2, '0')}',
+      );
+    });
+
+    test('梅花易数与小六壬同样解析后天日期，梅花不静默回退到今天', () {
+      final expectedDate = () {
+        final now = DateTime.now();
+        final date = DateTime(now.year, now.month, now.day + 2);
+        return '${date.year.toString().padLeft(4, '0')}-'
+            '${date.month.toString().padLeft(2, '0')}-'
+            '${date.day.toString().padLeft(2, '0')}';
+      }();
+
+      final meihua = AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.meihua,
+        '梅花易数时间起卦，后天',
+      );
+      expect(meihua['method'], 'time');
+      expect(meihua['date'], expectedDate);
+
+      final xiaoliuren = AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.xiaoliuren,
+        '小六壬起课，后天，午时，通行掌诀',
+      );
+      expect(xiaoliuren.values, {
+        'date': expectedDate,
+        'hour': '午时',
+        'rule': 'common',
+      });
+      expect(
+        xiaoliuren.validateAgainst(AssistantToolRouter.xiaoliuren),
+        isEmpty,
+      );
+    });
+
+    test('子午流注的全部十二时辰名都进入时刻追问，不静默按当前时刻计算', () {
+      for (final branch in const [
+        '子', '丑', '寅', '卯', '辰', '巳',
+        '午', '未', '申', '酉', '戌', '亥',
+      ]) {
+        final parsed = AssistantConversationOrchestrator.argumentsFor(
+          AssistantToolRouter.ziwu,
+          '${branch}时开穴',
+        );
+        expect(parsed['time'], 'UNPARSED_TIME', reason: branch);
+        expect(parsed['date'], isNull, reason: branch);
+      }
+      // No shichen/time word: "现在" still defers to the App execution clock.
+      expect(
+        AssistantConversationOrchestrator.argumentsFor(
+          AssistantToolRouter.ziwu,
+          '子午流注开穴',
+        ).values,
+        isEmpty,
+      );
     });
 
     test('日期参数保留原始输入，由执行边界拒绝无效日历日期', () {
@@ -969,9 +1095,224 @@ void main() {
         query: '打开节气养生',
         selectedMode: AssistantMode.automatic,
       );
-      expect(solar.tool, isNull);
-      expect(solar.needsClarification, isTrue);
-      expect(solar.clarification, contains('明确要查询哪一个节气'));
+      expect(solar.tool?.id, 'solar_terms');
+      expect(solar.needsClarification, isFalse);
+    });
+
+    test('显式打开工具走确定性路由，不被解释线索拖入模型', () {
+      final cases = <({String query, String id, AssistantMode mode})>[
+        (
+          query: '打开五运六气',
+          id: 'yunqi',
+          mode: AssistantMode.metaphysics,
+        ),
+        (
+          query: '打开五运六气并解释一下',
+          id: 'yunqi',
+          mode: AssistantMode.metaphysics,
+        ),
+        (
+          query: '打开紫微斗数',
+          id: 'ziwei',
+          mode: AssistantMode.metaphysics,
+        ),
+        (
+          query: '打开八字排盘',
+          id: 'bazi',
+          mode: AssistantMode.metaphysics,
+        ),
+        (
+          query: '打开易经',
+          id: 'yijing',
+          mode: AssistantMode.metaphysics,
+        ),
+        (
+          query: '打开经方剂量换算器',
+          id: 'dosage',
+          mode: AssistantMode.tools,
+        ),
+        (
+          query: '打开时辰开穴',
+          id: 'ziwu_liuzhu',
+          mode: AssistantMode.tools,
+        ),
+      ];
+      for (final item in cases) {
+        final decision = AssistantConversationOrchestrator.resolve(
+          query: item.query,
+          selectedMode: AssistantMode.automatic,
+        );
+        expect(decision.tool?.id, item.id, reason: item.query);
+        expect(decision.mode, item.mode, reason: item.query);
+        expect(decision.needsClarification, isFalse, reason: item.query);
+      }
+
+      final multiple = AssistantConversationOrchestrator.resolve(
+        query: '打开八字和紫微斗数',
+        selectedMode: AssistantMode.automatic,
+      );
+      expect(multiple.tool, isNull);
+      expect(multiple.needsClarification, isTrue);
+      expect(multiple.expectsToolSelection, isTrue);
+      expect(multiple.clarification, contains('八字'));
+      expect(multiple.clarification, contains('紫微斗数'));
+    });
+
+    test('问诊和工具手动模式也执行明确的自然语言工具请求并保留所选模式', () {
+      for (final mode in const [
+        AssistantMode.consultation,
+        AssistantMode.tools,
+      ]) {
+        final dosage = AssistantConversationOrchestrator.resolve(
+          query: '把 1.5 两换算成克，汉制',
+          selectedMode: mode,
+        );
+        expect(dosage.tool?.id, 'dosage', reason: mode.name);
+        expect(dosage.mode, mode, reason: mode.name);
+        expect(dosage.toolArguments?.values, const {
+          'value': '1.5',
+          'unit': '两',
+          'standard': 'han',
+        });
+
+        final yunqi = AssistantConversationOrchestrator.resolve(
+          query: '帮我算一下五运六气，日期 2026-11-06',
+          selectedMode: mode,
+        );
+        expect(yunqi.tool?.id, 'yunqi', reason: mode.name);
+        expect(yunqi.mode, mode, reason: mode.name);
+        expect(yunqi.toolArguments?['date'], '2026-11-06');
+
+        final dosageWithVerb = AssistantConversationOrchestrator.resolve(
+          query: '看一下经方剂量换算',
+          selectedMode: mode,
+        );
+        expect(dosageWithVerb.tool?.id, 'dosage', reason: mode.name);
+      }
+    });
+
+    test('进入排盘工具等类别导航在所有非学习模式确定性澄清且不猜测具体工具', () {
+      for (final mode in const [
+        AssistantMode.automatic,
+        AssistantMode.consultation,
+        AssistantMode.tools,
+        AssistantMode.metaphysics,
+      ]) {
+        final decision = AssistantConversationOrchestrator.resolve(
+          query: '进入排盘工具',
+          selectedMode: mode,
+        );
+        expect(decision.tool, isNull, reason: mode.name);
+        expect(decision.needsClarification, isTrue, reason: mode.name);
+        expect(decision.expectsToolSelection, isTrue, reason: mode.name);
+        expect(decision.clarification, contains('紫微斗数'), reason: mode.name);
+        expect(decision.clarification, contains('八字'), reason: mode.name);
+        expect(
+          decision.candidateTools.map((tool) => tool.id),
+          ['ziwei', 'bazi'],
+          reason: mode.name,
+        );
+      }
+    });
+
+    test('跨模式显式打开工具不被所选模式过滤，学习角色保持解释边界', () {
+      final consultation = AssistantConversationOrchestrator.resolve(
+        query: '打开五运六气推算',
+        selectedMode: AssistantMode.consultation,
+      );
+      expect(consultation.tool?.id, 'yunqi');
+      expect(consultation.needsClarification, isFalse);
+
+      final tools = AssistantConversationOrchestrator.resolve(
+        query: '打开八字排盘',
+        selectedMode: AssistantMode.tools,
+      );
+      expect(tools.tool?.id, 'bazi');
+
+      final learning = AssistantConversationOrchestrator.resolve(
+        query: '学习五运六气推算原理',
+        selectedMode: AssistantMode.learning,
+      );
+      expect(learning.mode, AssistantMode.learning);
+      expect(learning.tool, isNull);
+    });
+
+    test('缺参追问只选最关键缺项：按参数定义与工具方式决定顺序', () {
+      AssistantToolParameter? primary(
+        AssistantToolDefinition tool,
+        Map<String, String> values,
+      ) =>
+          AssistantConversationOrchestrator.primaryMissingParameter(
+            tool,
+            values,
+          );
+
+      expect(primary(AssistantToolRouter.bazi, const {})?.key, 'birth_date');
+      expect(
+        primary(AssistantToolRouter.bazi, const {'birth_date': '1990-01-02'})
+            ?.key,
+        'birth_time',
+      );
+      expect(
+        primary(AssistantToolRouter.bazi, const {
+          'birth_date': '1990-01-02',
+          'birth_time': '08:30',
+        })?.key,
+        'gender',
+      );
+      expect(
+        primary(AssistantToolRouter.bazi, const {
+          'birth_date': '1990-01-02',
+          'birth_time': '08:30',
+          'gender': 'male',
+        })?.key,
+        'birthplace',
+      );
+      expect(
+        primary(AssistantToolRouter.dosage, const {
+          'value': '1.5',
+          'unit': '两',
+        })?.key,
+        'standard',
+      );
+      expect(
+        primary(AssistantToolRouter.dosage, const {
+          'value': '1.5',
+          'unit': '升',
+        }),
+        isNull,
+        reason: '容量单位不依赖重量制式',
+      );
+      expect(
+        primary(AssistantToolRouter.yijing, const {'method': 'number'})?.key,
+        'first',
+      );
+      expect(
+        primary(AssistantToolRouter.yijing, const {
+          'method': 'manual',
+          'upper': '1',
+          'lower': '8',
+        })?.key,
+        'moving',
+      );
+      expect(
+        primary(AssistantToolRouter.meihua, const {
+          'method': 'number',
+          'first': '3',
+        })?.key,
+        'second',
+      );
+      expect(
+        primary(AssistantToolRouter.meihua, const {'method': 'random'}),
+        isNull,
+      );
+      expect(
+        AssistantConversationOrchestrator.missingParameterPrompt(
+          AssistantToolRouter.bazi,
+          primary(AssistantToolRouter.bazi, const {})!,
+        ),
+        contains('YYYY-MM-DD'),
+      );
     });
 
     test('同一请求明确调用两个工具时必须澄清，不得静默只执行第一个', () {
@@ -1576,6 +1917,457 @@ void main() {
     );
     expect(ambiguousTime['birth_time'], 'AMBIGUOUS_TIME_SELECTION');
     expect(ambiguousTime.validateAgainst(tool), isNotEmpty);
+  });
+
+  test('通用动作词无工具目标时不路由到任何工具，类别澄清禁止模型猜测', () {
+    for (final query in const ['看看', '算一下', '帮我看看', '帮我算一下']) {
+      final decision = AssistantConversationOrchestrator.resolve(
+        query: query,
+        selectedMode: AssistantMode.automatic,
+      );
+      expect(decision.tool, isNull, reason: query);
+      expect(decision.needsClarification, isFalse, reason: query);
+      expect(decision.expectsToolSelection, isFalse, reason: query);
+    }
+    for (final query in const ['进入排盘工具', '打开起卦工具', '帮我排个盘', '帮我起卦', '帮我算一卦']) {
+      final decision = AssistantConversationOrchestrator.resolve(
+        query: query,
+        selectedMode: AssistantMode.automatic,
+      );
+      expect(decision.tool, isNull, reason: query);
+      expect(decision.needsClarification, isTrue, reason: query);
+      expect(decision.allowModelSelection, isFalse, reason: query);
+    }
+    expect(
+      AssistantConversationOrchestrator.resolve(
+        query: '怎么打开五运六气',
+        selectedMode: AssistantMode.automatic,
+      ).tool,
+      isNull,
+    );
+  });
+
+  test('裸工具名只追问缺失参数；开穴与剂量换算同时出现才澄清', () {
+    final openPoint = AssistantConversationOrchestrator.resolve(
+      query: '开穴',
+      selectedMode: AssistantMode.tools,
+    );
+    expect(openPoint.tool?.id, 'ziwu_liuzhu');
+    expect(openPoint.needsClarification, isFalse);
+
+    for (final mode in const [
+      AssistantMode.automatic,
+      AssistantMode.tools,
+      AssistantMode.consultation,
+    ]) {
+      final dosage = AssistantConversationOrchestrator.resolve(
+        query: '剂量换算',
+        selectedMode: mode,
+      );
+      expect(dosage.tool?.id, 'dosage', reason: mode.name);
+      expect(dosage.toolArguments?.values, isEmpty, reason: mode.name);
+      expect(
+        dosage.mode,
+        mode == AssistantMode.automatic ? AssistantMode.tools : mode,
+        reason: mode.name,
+      );
+    }
+
+    final both = AssistantConversationOrchestrator.resolve(
+      query: '开穴和剂量换算',
+      selectedMode: AssistantMode.automatic,
+    );
+    expect(both.tool, isNull);
+    expect(both.needsClarification, isTrue);
+    expect(both.allowModelSelection, isFalse);
+    expect(both.clarification, contains('子午流注'));
+    expect(both.clarification, contains('经方剂量换算'));
+  });
+
+  test('问诊与学习模式的待选短答也能确定具体工具', () {
+    for (final mode in const [
+      AssistantMode.consultation,
+      AssistantMode.learning,
+    ]) {
+      final decision = AssistantConversationOrchestrator.resolve(
+        query: '八字',
+        selectedMode: mode,
+        currentMode: AssistantMode.metaphysics,
+        pendingToolSelection: true,
+      );
+      expect(decision.tool?.id, 'bazi', reason: mode.name);
+      expect(decision.needsClarification, isFalse, reason: mode.name);
+    }
+  });
+
+  test('学习模式明确打开工具仍直接导航，不因学习角色改为解释', () {
+    final explicit = AssistantConversationOrchestrator.resolve(
+      query: '打开五运六气',
+      selectedMode: AssistantMode.learning,
+    );
+    expect(explicit.tool?.id, 'yunqi');
+    expect(explicit.needsClarification, isFalse);
+    final learning = AssistantConversationOrchestrator.resolve(
+      query: '学习五运六气推算原理',
+      selectedMode: AssistantMode.learning,
+    );
+    expect(learning.tool, isNull);
+    expect(learning.mode, AssistantMode.learning);
+  });
+
+  test('五运六气日期支持中文/斜杠格式并保留非法日期给执行边界，缺日期由 App 默认', () {
+    const cases = {
+      '帮我算一下五运六气，日期 2026年11月6日': '2026-11-06',
+      '帮我算一下五运六气 2026/11/6': '2026-11-06',
+      '帮我算一下五运六气，日期 2026年11月6号': '2026-11-06',
+      '帮我算一下五运六气，日期 2026年2月30日': '2026-02-30',
+    };
+    for (final entry in cases.entries) {
+      final decision = AssistantConversationOrchestrator.resolve(
+        query: entry.key,
+        selectedMode: AssistantMode.automatic,
+      );
+      expect(decision.tool?.id, 'yunqi', reason: entry.key);
+      expect(decision.toolArguments?['date'], entry.value, reason: entry.key);
+    }
+    final ambiguous = AssistantConversationOrchestrator.resolve(
+      query: '帮我算一下五运六气，日期 2026-11-06 和 2026年11月7日',
+      selectedMode: AssistantMode.automatic,
+    );
+    expect(ambiguous.toolArguments?['date'], 'AMBIGUOUS_DATE_SELECTION');
+    final noDate = AssistantConversationOrchestrator.resolve(
+      query: '帮我算一下五运六气',
+      selectedMode: AssistantMode.automatic,
+    );
+    expect(noDate.tool?.id, 'yunqi');
+    expect(
+      noDate.toolArguments?['date'],
+      isNull,
+      reason: '未提供日期时由 App 在执行边界使用设备本地日期',
+    );
+
+    final tomorrow = AssistantConversationOrchestrator.resolve(
+      query: '帮我推算明天的五运六气',
+      selectedMode: AssistantMode.automatic,
+    );
+    final now = DateTime.now();
+    final expected = DateTime(now.year, now.month, now.day + 1);
+    expect(
+      tomorrow.toolArguments?['date'],
+      '${expected.year.toString().padLeft(4, '0')}-'
+      '${expected.month.toString().padLeft(2, '0')}-'
+      '${expected.day.toString().padLeft(2, '0')}',
+    );
+  });
+
+  test('经方剂量换算识别中文数字、半量、纯数值/单位追问与汉制', () {
+    final oneLiang = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.dosage,
+      '把一两换算成克',
+    );
+    expect(oneLiang.values, const {'value': '1', 'unit': '两'});
+    expect(oneLiang.validateAgainst(AssistantToolRouter.dosage), isEmpty);
+
+    final half = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.dosage,
+      '把半斤换算成克，汉制',
+    );
+    expect(
+      half.values,
+      const {'value': '0.5', 'unit': '斤', 'standard': 'han'},
+    );
+
+    final oneAndHalf = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.dosage,
+      '把一两半换算成克',
+    );
+    expect(oneAndHalf.values, const {'value': '1.5', 'unit': '两'});
+
+    final two = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.dosage,
+      '把二两按汉制换算成克',
+    );
+    expect(two.values, const {'value': '2', 'unit': '两', 'standard': 'han'});
+    expect(two.validateAgainst(AssistantToolRouter.dosage), isEmpty);
+
+    final resolved = AssistantConversationOrchestrator.resolve(
+      query: '把一两换算成克，汉制',
+      selectedMode: AssistantMode.automatic,
+    );
+    expect(resolved.tool?.id, 'dosage');
+    expect(
+      resolved.toolArguments?.values,
+      const {'value': '1', 'unit': '两', 'standard': 'han'},
+    );
+
+    expect(
+      AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.dosage,
+        '1.5',
+      ).values,
+      const {'value': '1.5'},
+    );
+    expect(
+      AssistantConversationOrchestrator.argumentsFor(
+        AssistantToolRouter.dosage,
+        '两',
+      ).values,
+      const {'unit': '两'},
+      reason: '裸“两”按追问单位处理，不误当作数值 2',
+    );
+    final chineseFollowUp = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.dosage,
+      '半',
+    );
+    expect(chineseFollowUp.values, const {'value': '0.5'});
+  });
+
+  test('子午流注与梅花时间起卦同步支持中文日期和钟表时间', () {
+    final ziwu = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.ziwu,
+      '2026年11月14日上午10点30分子午流注开穴',
+    );
+    expect(ziwu.values, const {'date': '2026-11-14', 'time': '10:30'});
+
+    final meihua = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.meihua,
+      '时间起卦，公历日期 2026年11月13号，下午3点',
+    );
+    expect(meihua['method'], 'time');
+    expect(meihua['date'], '2026-11-13');
+    expect(meihua['hour_branch'], '申');
+  });
+
+  test('八字/紫微追问可接受裸城市短答，但自由叙述仍交由带证据槽位抽取', () {
+    for (final tool in [AssistantToolRouter.bazi, AssistantToolRouter.ziwei]) {
+      expect(
+        AssistantConversationOrchestrator.argumentsFor(tool, '上海市')['birthplace'],
+        '上海市',
+        reason: tool.id,
+      );
+      expect(
+        AssistantConversationOrchestrator.argumentsFor(tool, '出生于上海市')['birthplace'],
+        '上海市',
+        reason: tool.id,
+      );
+      final narrative = AssistantConversationOrchestrator.argumentsFor(
+        tool,
+        '我在上海市出生，1990年1月2日早上八点半，男性',
+      );
+      expect(narrative['birthplace'], isNull, reason: '${tool.id} 自由叙述不抢走 E4B');
+      expect(narrative['birth_time'], isNull, reason: '${tool.id} 自由叙述不抢走 E4B');
+      expect(
+        AssistantConversationOrchestrator.shouldUseBaziSlotModel(
+          '我在上海市出生，1990年1月2日早上八点半，男性',
+          const {'birth_time', 'birthplace'},
+        ),
+        isTrue,
+      );
+    }
+  });
+
+  test('具体排盘工具加解释的复合请求仍先执行对应确定性工具', () {
+    for (final item in const [
+      (query: '帮我排八字并解释', id: 'bazi', mode: AssistantMode.metaphysics),
+      (query: '帮我排八字，分析一下五行', id: 'bazi', mode: AssistantMode.metaphysics),
+      (query: '帮我算一下紫微斗数并解释', id: 'ziwei', mode: AssistantMode.metaphysics),
+      (query: '帮我排紫微斗数然后解读', id: 'ziwei', mode: AssistantMode.metaphysics),
+      (query: '五运六气推算，然后解释', id: 'yunqi', mode: AssistantMode.metaphysics),
+      (query: '帮我推算五运六气并解释', id: 'yunqi', mode: AssistantMode.metaphysics),
+    ]) {
+      final decision = AssistantConversationOrchestrator.resolve(
+        query: item.query,
+        selectedMode: AssistantMode.automatic,
+      );
+      expect(decision.tool?.id, item.id, reason: item.query);
+      expect(decision.mode, item.mode, reason: item.query);
+      expect(decision.needsClarification, isFalse, reason: item.query);
+    }
+
+    // A pure historical question still must not execute a charting tool.
+    final historical = AssistantConversationOrchestrator.resolve(
+      query: '紫微斗数排盘的历史背景',
+      selectedMode: AssistantMode.automatic,
+    );
+    expect(historical.mode, AssistantMode.metaphysics);
+    expect(historical.tool, isNull);
+    expect(historical.needsClarification, isFalse);
+  });
+
+  test('单数类别口语（排一个盘/起一个卦）与类别加解释仍确定性澄清且禁止模型猜选', () {
+    final chartForms = <String>[
+      '帮我排一个盘',
+      '排一个盘',
+      '帮我起盘',
+      '帮我排盘并解释',
+      '排盘并解释',
+    ];
+    for (final query in chartForms) {
+      for (final mode in const [
+        AssistantMode.automatic,
+        AssistantMode.tools,
+        AssistantMode.consultation,
+        AssistantMode.metaphysics,
+      ]) {
+        final decision = AssistantConversationOrchestrator.resolve(
+          query: query,
+          selectedMode: mode,
+        );
+        expect(decision.tool, isNull, reason: '$mode/$query');
+        expect(decision.needsClarification, isTrue, reason: '$mode/$query');
+        expect(decision.expectsToolSelection, isTrue, reason: '$mode/$query');
+        expect(decision.allowModelSelection, isFalse, reason: '$mode/$query');
+        expect(
+          decision.candidateTools.map((tool) => tool.id),
+          ['ziwei', 'bazi'],
+          reason: '$mode/$query',
+        );
+        expect(decision.clarification, contains('紫微斗数'), reason: '$mode/$query');
+      }
+    }
+
+    final divinationForms = <String>[
+      '帮我起一个卦',
+      '起一个卦',
+      '帮我起卦并解释',
+      '帮我算一卦并解释',
+    ];
+    for (final query in divinationForms) {
+      for (final mode in const [
+        AssistantMode.automatic,
+        AssistantMode.tools,
+        AssistantMode.metaphysics,
+      ]) {
+        final decision = AssistantConversationOrchestrator.resolve(
+          query: query,
+          selectedMode: mode,
+        );
+        expect(decision.tool, isNull, reason: '$mode/$query');
+        expect(decision.needsClarification, isTrue, reason: '$mode/$query');
+        expect(decision.allowModelSelection, isFalse, reason: '$mode/$query');
+        expect(
+          decision.candidateTools.map((tool) => tool.id),
+          ['yijing', 'xiaoliuren', 'meihua'],
+          reason: '$mode/$query',
+        );
+      }
+    }
+  });
+
+  test('打开口语别名开穴直接导航子午流注，今日节气命中当前节气查询', () {
+    for (final item in const [
+      (mode: AssistantMode.automatic, effective: AssistantMode.tools),
+      (mode: AssistantMode.tools, effective: AssistantMode.tools),
+      (mode: AssistantMode.metaphysics, effective: AssistantMode.metaphysics),
+    ]) {
+      final decision = AssistantConversationOrchestrator.resolve(
+        query: '打开开穴',
+        selectedMode: item.mode,
+      );
+      expect(decision.tool?.id, 'ziwu_liuzhu', reason: item.mode.name);
+      expect(decision.needsClarification, isFalse, reason: item.mode.name);
+      expect(decision.mode, item.effective, reason: item.mode.name);
+    }
+
+    final currentTerm = AssistantConversationOrchestrator.resolve(
+      query: '今日节气',
+      selectedMode: AssistantMode.automatic,
+    );
+    expect(currentTerm.tool?.id, 'solar_terms');
+    expect(currentTerm.toolArguments?.values, isEmpty);
+    expect(currentTerm.needsClarification, isFalse);
+
+    final bareCurrentTerm = AssistantConversationOrchestrator.resolve(
+      query: '当前节气',
+      selectedMode: AssistantMode.automatic,
+    );
+    expect(bareCurrentTerm.tool?.id, 'solar_terms');
+    expect(bareCurrentTerm.toolArguments?.values, isEmpty);
+    expect(bareCurrentTerm.needsClarification, isFalse);
+
+    // A study question about solar terms stays in Learning.
+    final study = AssistantConversationOrchestrator.resolve(
+      query: '学习节气养生',
+      selectedMode: AssistantMode.automatic,
+    );
+    expect(study.mode, AssistantMode.learning);
+    expect(study.tool, isNull);
+    expect(study.needsClarification, isFalse);
+  });
+
+  test('梅花多方法与易经动爻“是/为”口语解析', () {
+    final ambiguousMethod = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.meihua,
+      '梅花易数时间起卦还是随机起卦',
+    );
+    expect(ambiguousMethod['method'], 'AMBIGUOUS_METHOD_SELECTION');
+    expect(ambiguousMethod.validateAgainst(AssistantToolRouter.meihua), isNotEmpty);
+
+    final timeWithNumber = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.meihua,
+      '梅花易数时间起卦，用 3 和 7',
+    );
+    expect(timeWithNumber['method'], 'AMBIGUOUS_METHOD_SELECTION');
+
+    final onlyTime = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.meihua,
+      '梅花易数时间起卦，公历日期 2026-11-13，申时',
+    );
+    expect(onlyTime['method'], 'time');
+    expect(onlyTime['hour_branch'], '申');
+    expect(onlyTime['date'], '2026-11-13');
+
+    final movingShi = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.yijing,
+      '帮我用易经手动选卦，上卦是乾，下卦是坤，动爻是3',
+    );
+    expect(movingShi['method'], 'manual');
+    expect(movingShi['upper'], '1');
+    expect(movingShi['lower'], '8');
+    expect(movingShi['moving'], '3');
+
+    final movingWei = AssistantConversationOrchestrator.argumentsFor(
+      AssistantToolRouter.yijing,
+      '帮我用易经手动选卦，上卦为1，下卦为8，动爻为0',
+    );
+    expect(movingWei['moving'], '0');
+  });
+
+  test('r23 常见口语动作词直接命中工具，不落入说明或模型', () {
+    final cases = <({String query, String id})>[
+      (query: '查五运六气', id: 'yunqi'),
+      (query: '算五运六气', id: 'yunqi'),
+      (query: '五运六气推演', id: 'yunqi'),
+      (query: '五运六气查询一下', id: 'yunqi'),
+      (query: '查子午流注', id: 'ziwu_liuzhu'),
+      (query: '子午流注查询', id: 'ziwu_liuzhu'),
+      (query: '查黄历', id: 'almanac'),
+      (query: '看黄历', id: 'almanac'),
+      (query: '换算经方剂量', id: 'dosage'),
+      (query: '经方剂量转换', id: 'dosage'),
+    ];
+    for (final item in cases) {
+      final decision = AssistantConversationOrchestrator.resolve(
+        query: item.query,
+        selectedMode: AssistantMode.automatic,
+      );
+      expect(decision.tool?.id, item.id, reason: item.query);
+      expect(decision.needsClarification, isFalse, reason: item.query);
+    }
+
+    // Every registered tool's title or alias still opens its page directly
+    // when prefixed by the explicit navigation verb.
+    for (final tool in AssistantToolRouter.all) {
+      for (final name in <String>{tool.title, ...tool.aliases}) {
+        final query = '打开$name';
+        final decision = AssistantConversationOrchestrator.resolve(
+          query: query,
+          selectedMode: AssistantMode.automatic,
+        );
+        expect(decision.tool?.id, tool.id, reason: query);
+        expect(decision.needsClarification, isFalse, reason: query);
+      }
+    }
   });
 
 }

@@ -109,6 +109,7 @@ class _HistoryResumeService extends LocalAiService {
     String? sessionStateContext,
     int? sessionStateConversationId,
     bool requiredContext = false,
+    bool allowActionProposal = false,
   }) => _sendStructuredReply(
     text,
     requestId: requestId,
@@ -126,6 +127,7 @@ class _HistoryResumeService extends LocalAiService {
     String? sessionStateContext,
     int? sessionStateConversationId,
     bool requiredContext = false,
+    bool allowActionProposal = false,
   }) => _sendStructuredReply(
     text,
     requestId: requestId,

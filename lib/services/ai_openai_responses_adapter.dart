@@ -142,8 +142,8 @@ class AiOpenAiResponsesAdapter implements AiModelTaskAdapter, AiTokenBudgetEvide
       config.apiProtocolId!=protocolId) {
       throw const AiOpenAiResponsesException('AI_OPENAI_RESPONSES_MODEL_CONTRACT_MISMATCH');
     }
-    if(config.contextWindowTokens==null||config.maxOutputTokens==null||
-      config.maxOutputTokens!<16||config.contextWindowTokens!<=config.maxOutputTokens!) {
+    if(config.maxOutputTokens==null||config.maxOutputTokens!<16||
+      (config.contextWindowTokens!=null&&config.contextWindowTokens!<=config.maxOutputTokens!)) {
       throw const AiOpenAiResponsesException('AI_OPENAI_RESPONSES_TOKEN_LIMITS_NOT_CONFIGURED');
     }
     return (config,provider);
@@ -230,7 +230,7 @@ class AiOpenAiResponsesAdapter implements AiModelTaskAdapter, AiTokenBudgetEvide
     }
     if(input.isEmpty) throw const AiOpenAiResponsesException('AI_OPENAI_RESPONSES_USER_INPUT_REQUIRED');
     final result=<String,Object?>{'model':config.modelIdentifier,'input':input};
-    if(instructions.isNotEmpty) result['instructions']=instructions.join('\\n\\n');
+    if(instructions.isNotEmpty) result['instructions']=instructions.join('\n\n');
     return result;
   }
 

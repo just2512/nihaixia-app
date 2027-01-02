@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/screens/assistant_tool_router.dart';
 import 'package:nihaisha_app/screens/ziwuliuzhu_screen.dart';
 import 'package:nihaisha_app/screens/saved_charts_screen.dart';
+import 'package:nihaisha_app/screens/yunqi_screen.dart';
 import 'package:nihaisha_app/models/assistant_message_metadata.dart';
 import 'package:nihaisha_app/models/tool_execution_plan.dart';
 import 'package:nihaisha_app/services/headless_tool_dispatcher.dart';
@@ -69,6 +70,56 @@ void main() {
     expect(() => tool!.builder(), throwsA(isA<StateError>()));
   });
 
+  test('显式打开/进入导航由确定性路由直接识别，不依赖模型或动作词组合', () {
+    expect(
+      AssistantToolRouter.match('打开五运六气', AssistantMode.tools)?.id,
+      'yunqi',
+    );
+    expect(
+      AssistantToolRouter.match('打开紫微斗数', AssistantMode.metaphysics)?.id,
+      'ziwei',
+    );
+    expect(
+      AssistantToolRouter.match('打开八字', AssistantMode.automatic)?.id,
+      'bazi',
+    );
+    expect(
+      AssistantToolRouter.match('打开易经', AssistantMode.metaphysics)?.id,
+      'yijing',
+    );
+    expect(
+      AssistantToolRouter.match('打开经方剂量换算器', AssistantMode.tools)?.id,
+      'dosage',
+    );
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '打开五运六气',
+        AssistantMode.tools,
+      ).map((tool) => tool.id),
+      ['yunqi'],
+    );
+    expect(
+      AssistantToolRouter.isExplicitNavigationTo(
+        AssistantToolRouter.bazi,
+        '进入八字排盘页面',
+      ),
+      isTrue,
+    );
+    expect(
+      AssistantToolRouter.isExplicitNavigationTo(
+        AssistantToolRouter.yunqi,
+        '介绍一下五运六气',
+      ),
+      isFalse,
+    );
+    // 待选工具澄清时的短答案「紫微」也必须命中已注册工具。
+    expect(
+      AssistantToolRouter.matchAliases('紫微', AssistantMode.metaphysics)
+          .map((tool) => tool.id),
+      contains('ziwei'),
+    );
+  });
+
   test('工具模式按明确动作路由五运六气和剂量换算', () {
     expect(
       AssistantToolRouter.match('帮我推算五运六气', AssistantMode.tools)?.id,
@@ -96,6 +147,148 @@ void main() {
     expect(
       AssistantToolRouter.match('帮我用易经起卦', AssistantMode.metaphysics)?.id,
       'yijing',
+    );
+  });
+
+  test('自然语言口语工具请求（打开/进入/用/帮我算/看一下）可匹配已登记工具', () {
+    final cases = <({String query, AssistantMode mode, String id})>[
+      (query: '帮我算一下五运六气', mode: AssistantMode.automatic, id: 'yunqi'),
+      (query: '看一下五运六气', mode: AssistantMode.automatic, id: 'yunqi'),
+      (query: '用紫微斗数排盘', mode: AssistantMode.metaphysics, id: 'ziwei'),
+      (query: '帮我算一下紫微斗数', mode: AssistantMode.automatic, id: 'ziwei'),
+      (query: '看一下八字', mode: AssistantMode.automatic, id: 'bazi'),
+      (
+        query: '帮我用易经起一卦',
+        mode: AssistantMode.metaphysics,
+        id: 'yijing'
+      ),
+      (
+        query: '帮我算一下小六壬',
+        mode: AssistantMode.metaphysics,
+        id: 'xiaoliuren'
+      ),
+      (
+        query: '看一下梅花易数起卦',
+        mode: AssistantMode.metaphysics,
+        id: 'meihua'
+      ),
+      (
+        query: '帮我查一下时辰开穴',
+        mode: AssistantMode.tools,
+        id: 'ziwu_liuzhu'
+      ),
+      (
+        query: '看一下经方剂量换算',
+        mode: AssistantMode.tools,
+        id: 'dosage'
+      ),
+    ];
+    for (final item in cases) {
+      expect(
+        AssistantToolRouter.match(item.query, item.mode)?.id,
+        item.id,
+        reason: item.query,
+      );
+    }
+
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '进入排盘工具',
+        AssistantMode.automatic,
+      ).map((tool) => tool.id),
+      ['ziwei', 'bazi'],
+    );
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '打开起卦工具',
+        AssistantMode.automatic,
+      ).map((tool) => tool.id),
+      ['yijing', 'xiaoliuren', 'meihua'],
+    );
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '排盘工具是什么',
+        AssistantMode.automatic,
+      ),
+      isEmpty,
+      reason: '没有显式导航动词时，类别词不触发工具打开',
+    );
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '打开八字排盘',
+        AssistantMode.automatic,
+      ).map((tool) => tool.id),
+      ['bazi'],
+      reason: '具体工具名优先于类别词，不得扩展成整个排盘组',
+    );
+  });
+
+  test('通用动作词缺少工具目标不误触发，梅花复合词不误判为梅花易数', () {
+    for (final query in const ['看看', '算一下', '帮我看看', '帮我算一下', '算一下这个']) {
+      for (final mode in const [
+        AssistantMode.automatic,
+        AssistantMode.tools,
+        AssistantMode.metaphysics,
+        AssistantMode.consultation,
+      ]) {
+        expect(
+          AssistantToolRouter.match(query, mode),
+          isNull,
+          reason: '$mode/$query',
+        );
+      }
+    }
+    expect(
+      AssistantToolRouter.match('看看梅花针', AssistantMode.automatic),
+      isNull,
+      reason: '梅花针不是梅花易数起卦请求',
+    );
+    expect(
+      AssistantToolRouter.match('帮我看看梅花易数', AssistantMode.metaphysics)?.id,
+      'meihua',
+    );
+  });
+
+  test('询问如何打开工具不当作导航或工具执行，短别名在自动模式通配匹配', () {
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '怎么打开五运六气',
+        AssistantMode.automatic,
+      ),
+      isEmpty,
+    );
+    expect(
+      AssistantToolRouter.isExplicitNavigationTo(
+        AssistantToolRouter.yunqi,
+        '如何进入八字排盘页面',
+      ),
+      isFalse,
+    );
+    expect(
+      AssistantToolRouter.match('怎么打开五运六气', AssistantMode.automatic),
+      isNull,
+    );
+    expect(
+      AssistantToolRouter.match('五运六气怎么打开', AssistantMode.automatic),
+      isNull,
+    );
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '五运六气在哪里打开',
+        AssistantMode.automatic,
+      ),
+      isEmpty,
+    );
+    expect(
+      AssistantToolRouter.matchAliases('八字', AssistantMode.automatic)
+          .map((tool) => tool.id),
+      ['bazi'],
+      reason: '问诊等模式待选短答可用 automatic 作为不限模式查询',
+    );
+    expect(
+      AssistantToolRouter.matchAliases('八字', AssistantMode.learning),
+      isEmpty,
+      reason: '非待选状态下学习模式仍不按别名启动排盘',
     );
   });
 
@@ -724,6 +917,158 @@ void main() {
       reason: '记录和排盘类型在对话中由用户逐轮明确选择',
     );
     expect(tool.builder(), isA<SavedChartsScreen>());
+  });
+
+  test('显式打开口语别名（开穴）与常见排盘动作词可确定性路由', () {
+    expect(
+      AssistantToolRouter.isExplicitNavigationTo(
+        AssistantToolRouter.ziwu,
+        '打开开穴',
+      ),
+      isTrue,
+    );
+    expect(
+      AssistantToolRouter.isExplicitNavigationTo(
+        AssistantToolRouter.ziwu,
+        '打开开穴工具',
+      ),
+      isTrue,
+    );
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '打开开穴',
+        AssistantMode.tools,
+      ).map((tool) => tool.id),
+      ['ziwu_liuzhu'],
+    );
+    expect(
+      AssistantToolRouter.match('排八字', AssistantMode.automatic)?.id,
+      'bazi',
+    );
+    expect(
+      AssistantToolRouter.match('排四柱', AssistantMode.metaphysics)?.id,
+      'bazi',
+    );
+    expect(
+      AssistantToolRouter.match('排紫微斗数', AssistantMode.automatic)?.id,
+      'ziwei',
+    );
+    expect(
+      AssistantToolRouter.match('排紫薇斗数', AssistantMode.metaphysics)?.id,
+      'ziwei',
+    );
+    expect(
+      AssistantToolRouter.match('排一个盘', AssistantMode.automatic),
+      isNull,
+        reason: '类别词在没有具体别名时不由路由器直接选工具',
+    );
+    expect(
+      AssistantToolRouter.match('起一个卦', AssistantMode.automatic),
+      isNull,
+      reason: '类别词在没有具体别名时不由路由器直接选工具',
+    );
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '打开换算器',
+        AssistantMode.tools,
+      ).map((tool) => tool.id),
+      ['dosage'],
+    );
+    expect(
+      AssistantToolRouter.matchExplicitNavigation(
+        '打开命盘库',
+        AssistantMode.automatic,
+      ).map((tool) => tool.id),
+      ['saved_charts'],
+    );
+  });
+
+  test('今日节气口语别名命中当前节气，但学习角色仍保持解释边界', () {
+    expect(
+      AssistantToolRouter.match('今日节气', AssistantMode.automatic)?.id,
+      'solar_terms',
+    );
+    expect(
+      AssistantToolRouter.match('查询今日节气', AssistantMode.automatic)?.id,
+      'solar_terms',
+    );
+    expect(
+      AssistantToolRouter.match('查询今日节气养生', AssistantMode.learning)?.id,
+      'solar_terms',
+    );
+  });
+
+  test('当前节气与今日黄历/今日宜忌/眼跳占等裸口语别名可直接命中工具', () {
+    expect(
+      AssistantToolRouter.match('当前节气', AssistantMode.automatic)?.id,
+      'solar_terms',
+    );
+    expect(
+      AssistantToolRouter.match('现在的节气', AssistantMode.automatic)?.id,
+      'solar_terms',
+    );
+    expect(
+      AssistantToolRouter.match('今日黄历', AssistantMode.automatic)?.id,
+      'almanac',
+    );
+    expect(
+      AssistantToolRouter.match('今日宜忌', AssistantMode.automatic)?.id,
+      'almanac',
+    );
+    expect(
+      AssistantToolRouter.match('每日宜忌', AssistantMode.automatic)?.id,
+      'almanac',
+    );
+    expect(
+      AssistantToolRouter.match('眼跳占', AssistantMode.automatic)?.id,
+      'yuxiaji_omen',
+    );
+  });
+
+  test('五运六气页面入口只接受日历有效日期，不把非法日期滚动为另一天', () {
+    final invalid = AssistantToolRouter.yunqi.builderWithArguments!(
+      const AssistantToolArguments(
+        toolId: 'yunqi',
+        values: {'date': '2026-02-30'},
+      ),
+    );
+    expect((invalid as YunQiScreen).initialDate, isNull);
+
+    final valid = AssistantToolRouter.yunqi.builderWithArguments!(
+      const AssistantToolArguments(
+        toolId: 'yunqi',
+        values: {'date': '2026-11-06'},
+      ),
+    );
+    expect((valid as YunQiScreen).initialDate, DateTime(2026, 11, 6));
+  });
+
+  test('歧义哨兵在参数校验中给出明确追问，而非泛化选项错误', () {
+    final methodErrors = const AssistantToolArguments(
+      toolId: 'meihua',
+      values: {'method': 'AMBIGUOUS_METHOD_SELECTION'},
+    ).validateAgainst(AssistantToolRouter.meihua);
+    expect(methodErrors.join('；'), contains('存在多种候选'));
+
+    final hourErrors = const AssistantToolArguments(
+      toolId: 'xiaoliuren',
+      values: {
+        'date': '2026-11-14',
+        'hour': 'AMBIGUOUS_HOUR_SELECTION',
+        'rule': 'common',
+      },
+    ).validateAgainst(AssistantToolRouter.xiaoliuren);
+    expect(hourErrors.join('；'), contains('提到了多个时辰'));
+
+    final standardErrors = const AssistantToolArguments(
+      toolId: 'dosage',
+      values: {
+        'value': '1.5',
+        'unit': '两',
+        'standard': 'AMBIGUOUS_STANDARD_SELECTION',
+      },
+    ).validateAgainst(AssistantToolRouter.dosage);
+    expect(standardErrors.join('；'), contains('多个度量标准'));
   });
 
 }

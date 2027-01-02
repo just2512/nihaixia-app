@@ -412,61 +412,63 @@ class _MingGuaCalculatorScreenState extends State<MingGuaCalculatorScreen> {
       anchorPoint: foldAwareRouteAnchorPoint(context),
       showDragHandle: true,
       builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                '${hex.name} ${YiJingEngine.symbol(hex.seq)}',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${hex.name} ${YiJingEngine.symbol(hex.seq)}',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    FoldAwareMaterialPageRoute(sourceContext: context, 
-                      builder: (_) => YiJingHexagramDetailScreen(hex: hex),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.details),
-                label: const Text('卦详情（卦辞/爻辞/人间道）'),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: asset == null
-                    ? null
-                    : () {
-                        Navigator.pop(context);
-                        Navigator.push(
-                          context,
-                          FoldAwareMaterialPageRoute(sourceContext: context, 
-                            builder: (_) => MarkdownDocScreen(
-                              title: '四柱命卦·${hex.name}',
-                              asset: asset,
-                              footer: '倪师《天纪·四柱命卦》讲义 · 传统文化参考',
-                              contextualAskModuleId: 'minggua-reading',
-                              contextualAskAnchorId:
-                                  ClassicSearchService.contextualAnchorIdForReaderAsset(
-                                moduleId: 'minggua-reading',
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      FoldAwareMaterialPageRoute(sourceContext: context,
+                        builder: (_) => YiJingHexagramDetailScreen(hex: hex),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.details),
+                  label: const Text('卦详情（卦辞/爻辞/人间道）'),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: asset == null
+                      ? null
+                      : () {
+                          Navigator.pop(context);
+                          Navigator.push(
+                            context,
+                            FoldAwareMaterialPageRoute(sourceContext: context,
+                              builder: (_) => MarkdownDocScreen(
+                                title: '四柱命卦·${hex.name}',
                                 asset: asset,
+                                footer: '倪师《天纪·四柱命卦》讲义 · 传统文化参考',
+                                contextualAskModuleId: 'minggua-reading',
+                                contextualAskAnchorId:
+                                    ClassicSearchService.contextualAnchorIdForReaderAsset(
+                                  moduleId: 'minggua-reading',
+                                  asset: asset,
+                                ),
+                                contextualAskSourceId: asset,
+                                contextualAskParagraphs: true,
                               ),
-                              contextualAskSourceId: asset,
-                              contextualAskParagraphs: true,
                             ),
-                          ),
-                        );
-                      },
-                icon: const Icon(Icons.menu_book_outlined),
-                label: const Text('倪师四柱命卦讲义'),
-              ),
-            ],
+                          );
+                        },
+                  icon: const Icon(Icons.menu_book_outlined),
+                  label: const Text('倪师四柱命卦讲义'),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -487,17 +489,28 @@ class _MingGuaCalculatorScreenState extends State<MingGuaCalculatorScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.insights_outlined, size: 16, color: cs.primary),
+              Padding(
+                padding: const EdgeInsets.only(top: 1),
+                child:
+                    Icon(Icons.insights_outlined, size: 16, color: cs.primary),
+              ),
               const SizedBox(width: 6),
-              const Text('八字详批',
-                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-              const Spacer(),
-              Text('格局 · ${a.pattern}',
-                  style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: cs.primary)),
+              const Expanded(
+                child: Text('八字详批',
+                    style:
+                        TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text('格局 · ${a.pattern}',
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: cs.primary)),
+              ),
             ],
           ),
           const SizedBox(height: 6),

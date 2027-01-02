@@ -390,15 +390,16 @@ Widget _buildChangelogEntry(BuildContext context, ChangelogEntry e) {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             Text('v${e.version}',
                 style: const TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(width: 8),
             Text(e.date,
                 style: TextStyle(color: context.colors.onSurfaceVariant, fontSize: 12)),
-            if (isLatest) ...[
-              const SizedBox(width: 8),
+            if (isLatest)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(
@@ -408,7 +409,6 @@ Widget _buildChangelogEntry(BuildContext context, ChangelogEntry e) {
                 child: Text('最近记录',
                     style: TextStyle(color: context.colors.success, fontSize: 10)),
               ),
-            ],
           ],
         ),
         if (e.title.isNotEmpty) ...[

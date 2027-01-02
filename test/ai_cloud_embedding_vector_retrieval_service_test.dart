@@ -10,6 +10,7 @@ import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
 import 'package:nihaisha_app/services/ai_local_embedding_gateway_adapter.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_vector_retrieval_service.dart';
+import 'package:nihaisha_app/services/ai_embedding_classic_source_catalog.dart';
 import 'package:nihaisha_app/services/ai_embedding_candidate_evidence_mapper.dart';
 import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
 import 'package:nihaisha_app/services/ai_embedding_index_build_service.dart';
@@ -240,6 +241,7 @@ class _ChunkManifestFixture {
   int maxInputTokens = 16;
   String sourceVersion = 'source-version-1';
   String sourceContent;
+  String? sourceSnapshotHashOverride;
 
   final _ChunkManifestTokenCounter documentCounter =
       _ChunkManifestTokenCounter();
@@ -275,9 +277,10 @@ class _ChunkManifestFixture {
         tokenizerId: tokenizerId,
         tokenizerRevision: tokenizerRevision,
         chunkingVersion: chunker.chunkingVersion,
-        sourceSnapshotHash: computeAiEmbeddingSourceSnapshotHash([
-          currentSource,
-        ]),
+        sourceSnapshotHash: sourceSnapshotHashOverride ??
+            computeAiEmbeddingSourceSnapshotHash([
+              currentSource,
+            ]),
         indexSchemaVersion: indexSchemaVersion,
         status: AiEmbeddingIndexGenerationStatus.active,
         createdAt: DateTime.utc(2026, 12, 4),
@@ -733,6 +736,58 @@ void main() {
       );
       expect(second.status, CandidateEvidenceBatchStatus.retrieved);
       expect(second.candidates.single.excerpt, first.candidates.single.excerpt);
+    });
+
+    test('reuses the verified snapshot hash from the source snapshot loader',
+        () async {
+      const trustedHash =
+          'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+      final fixture = _ChunkManifestFixture()
+        ..sourceSnapshotHashOverride = trustedHash;
+      var snapshotLoads = 0;
+      var sourceLoads = 0;
+      final service = AiCloudEmbeddingVectorRetrievalService(
+        resolveEmbeddingModel: () async => fixture.resolved,
+        loadActiveSnapshot: () async => fixture.snapshot,
+        loadCurrentSources: () async {
+          sourceLoads++;
+          return [fixture.source];
+        },
+        loadSourceSnapshot: () async {
+          snapshotLoads++;
+          return AiEmbeddingSourceSnapshot(
+            sources: [fixture.source],
+            snapshotHash: trustedHash,
+          );
+        },
+        tokenCounter: fixture.queryCounter,
+        documentTokenCounter: fixture.documentCounter,
+        invokeCloudEmbedding: ({
+          required AiCloudEmbeddingRequest request,
+          required AiCloudEmbeddingDataScope dataScope,
+        }) async =>
+            AiCloudEmbeddingResponse(
+          embeddings: [_cacheVector(fixture.dimension)],
+          dimension: fixture.dimension,
+          normalization: fixture.normalization,
+          reportedModel: 'embedding-model-v1',
+          usage: null,
+        ),
+      );
+      fixture.queryCounter.tokenizerId = fixture.tokenizerId;
+      fixture.queryCounter.tokenizerRevision = fixture.tokenizerRevision;
+
+      final batch = await service.retrieve(
+        requestId: 'request-snapshot',
+        originalQuery: 'original question',
+        embeddingQuery: 'embedding query',
+        queryId: 'query-1',
+        topK: 3,
+      );
+
+      expect(batch.status, CandidateEvidenceBatchStatus.retrieved);
+      expect(snapshotLoads, 1);
+      expect(sourceLoads, 0);
     });
 
     test('cache key covers every manifest identity field', () {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../utils/fold_aware_routes.dart';
 
 import 'package:nihaisha_app/services/city_location_service.dart';
+import 'scrollable_dialog_frame.dart';
 
 /// 八字排盘的出生地点行：展示当前生效地点，点击弹出中文城市搜索对话框。
 ///
@@ -98,66 +99,61 @@ class _CitySearchDialogState extends State<_CitySearchDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('选择出生城市'),
-      content: SizedBox(
-        width: double.maxFinite,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('国内')),
-                ButtonSegment(value: false, label: Text('国外')),
-              ],
-              selected: {_domestic},
-              onSelectionChanged: (s) {
-                setState(() => _domestic = s.first);
-                _search(_query); // 切换后按当前关键字重新搜索
-              },
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              autofocus: true,
-              decoration: const InputDecoration(
-                hintText: '中文 / 英文搜索城市 / 省份',
-                prefixIcon: Icon(Icons.search),
-                isDense: true,
-              ),
-              onChanged: _search,
-            ),
-            const SizedBox(height: 8),
-            Flexible(
-              child: _loading
-                  ? const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  : ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: _results.length,
-                      itemBuilder: (context, i) {
-                        final c = _results[i];
-                        return ListTile(
-                          dense: true,
-                          title: Text(c.displayName,
-                              style: const TextStyle(fontSize: 14)),
-                          subtitle: Text(
-                            '${c.lng.toStringAsFixed(1)}°E, ${c.lat.toStringAsFixed(1)}°N',
-                            style: const TextStyle(fontSize: 11),
-                          ),
-                          onTap: () => Navigator.pop(context, c),
-                        );
-                      },
-                    ),
-            ),
-          ],
-        ),
-      ),
+    return ScrollableDialogFrame(
+      title: '选择出生城市',
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('取消'),
+        ),
+      ],
+      children: [
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: true, label: Text('国内')),
+            ButtonSegment(value: false, label: Text('国外')),
+          ],
+          selected: {_domestic},
+          onSelectionChanged: (s) {
+            setState(() => _domestic = s.first);
+            _search(_query); // 切换后按当前关键字重新搜索
+          },
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: '中文 / 英文搜索城市 / 省份',
+            prefixIcon: Icon(Icons.search),
+            isDense: true,
+          ),
+          onChanged: _search,
+        ),
+        const SizedBox(height: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 240),
+          child: _loading
+              ? const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              : ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: _results.length,
+                  itemBuilder: (context, i) {
+                    final c = _results[i];
+                    return ListTile(
+                      dense: true,
+                      title: Text(c.displayName,
+                          style: const TextStyle(fontSize: 14)),
+                      subtitle: Text(
+                        '${c.lng.toStringAsFixed(1)}°E, ${c.lat.toStringAsFixed(1)}°N',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      onTap: () => Navigator.pop(context, c),
+                    );
+                  },
+                ),
         ),
       ],
     );

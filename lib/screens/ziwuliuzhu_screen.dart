@@ -59,10 +59,6 @@ class _ZiWuLiuZhuScreenState extends State<ZiWuLiuZhuScreen>
     _execution = ZiWuLiuZhuToolService.executeWithSnapshot({'at': at});
   }
 
-  String _buildAssistantSummary() =>
-      _execution.calculationResult?.summary ?? '本次子午流注计算未成功。';
-
-
   Future<void> _askAiAboutMethod(String fieldPath) async {
     final snapshot = _execution.structuredSnapshot;
     if (!_execution.succeeded || snapshot == null) {
@@ -219,7 +215,7 @@ class _ZiWuLiuZhuScreenState extends State<ZiWuLiuZhuScreen>
             IconButton(
               tooltip: '返回 AI 助手',
               icon: const Icon(Icons.reply),
-              onPressed: () => Navigator.pop(context, _buildAssistantSummary()),
+              onPressed: () => Navigator.pop(context, _execution.result),
             ),
           if (_execution.succeeded)
             IconButton(
@@ -444,8 +440,10 @@ class _NaZiTab extends StatelessWidget {
                   children: [
                     Icon(Icons.location_on, color: colorScheme.onTertiaryContainer),
                     const SizedBox(width: 8),
-                    Text('本穴推荐（纳子法）',
-                        style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer)),
+                    Expanded(
+                      child: Text('本穴推荐（纳子法）',
+                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: colorScheme.onTertiaryContainer)),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -879,7 +877,7 @@ class _InfoCard extends StatelessWidget {
               children: [
                 Icon(icon, size: 20, color: color.primary),
                 const SizedBox(width: 8),
-                Text(title, style: TextStyle(fontSize: 14, color: color.onSurfaceVariant)),
+                Expanded(child: Text(title, style: TextStyle(fontSize: 14, color: color.onSurfaceVariant))),
               ],
             ),
             const SizedBox(height: 8),
@@ -918,7 +916,7 @@ class _ResultCard extends StatelessWidget {
               children: [
                 Icon(icon, size: 20, color: color.primary),
                 const SizedBox(width: 8),
-                Text(title, style: TextStyle(fontSize: 14, color: color.onSurfaceVariant)),
+                Expanded(child: Text(title, style: TextStyle(fontSize: 14, color: color.onSurfaceVariant))),
               ],
             ),
             const SizedBox(height: 8),

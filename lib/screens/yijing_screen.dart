@@ -172,7 +172,7 @@ class _YiJingScreenState extends State<YiJingScreen> {
     CastResult cast,
     Map<String, String> executionArguments,
   ) async {
-    final result = await Navigator.push<String>(
+    final result = await Navigator.push<Object?>(
       context,
       FoldAwareMaterialPageRoute(
         sourceContext: context,

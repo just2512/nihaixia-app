@@ -56,6 +56,7 @@ internal object LocalEmbeddingModelImporter {
                 LocalEmbeddingRuntimePolicy.verifyModelFile(target, identity)
                 val metadata = LocalEmbeddingRuntimePolicy.inspectModelMetadata(target)
                 validateMetadata(metadata, maxInputTokens)
+                LocalEmbeddingRuntimePolicy.readEmbeddingTokenizerModelBytes(target)
                 buildAsset(
                     target = target,
                     verified = VerifiedLocalEmbeddingFile(
@@ -77,13 +78,17 @@ internal object LocalEmbeddingModelImporter {
         )
     }
 
+    const val PROVISIONING_SOURCE_APP_MANAGED_DOWNLOAD = "app_managed_download"
+    const val PROVISIONING_SOURCE_LOCAL_FILE_IMPORT = "local_file_import"
+
     fun install(
         source: InputStream,
         filesDirectory: File,
         maxInputTokens: Int,
-        newAssetId: String
+        newAssetId: String,
+        provisioningSource: String = PROVISIONING_SOURCE_APP_MANAGED_DOWNLOAD
     ): LocalEmbeddingImportedAsset {
-        validateRequest(newAssetId, maxInputTokens)
+        validateRequest(newAssetId, maxInputTokens, provisioningSource)
         val target = LocalEmbeddingRuntimePolicy.resolveModelFile(
             filesDirectory,
             "ai_models/${LocalEmbeddingRuntimePolicy.MODEL_FILE_NAME}"
@@ -106,6 +111,9 @@ internal object LocalEmbeddingModelImporter {
             )
             val modelMetadata = LocalEmbeddingRuntimePolicy.inspectModelMetadata(temp)
             validateMetadata(modelMetadata, maxInputTokens)
+            // Verify the embedded SentencePiece section digest before commit so
+            // a bad tokenizer can never replace the current private asset.
+            LocalEmbeddingRuntimePolicy.readEmbeddingTokenizerModelBytes(temp)
 
             // Commit the verified file only after every persisted metadata
             // field and its manifest have been built successfully.
@@ -114,7 +122,8 @@ internal object LocalEmbeddingModelImporter {
                 verified = verified,
                 metadata = modelMetadata,
                 maxInputTokens = maxInputTokens,
-                newAssetId = newAssetId
+                newAssetId = newAssetId,
+                provisioningSource = provisioningSource
             )
             LocalEmbeddingModelImportFilePolicy.replaceAtomically(temp, target)
             return asset
@@ -124,12 +133,22 @@ internal object LocalEmbeddingModelImporter {
         }
     }
 
-    private fun validateRequest(newAssetId: String, maxInputTokens: Int) {
+    private fun validateRequest(
+        newAssetId: String,
+        maxInputTokens: Int,
+        provisioningSource: String = PROVISIONING_SOURCE_APP_MANAGED_DOWNLOAD
+    ) {
         require(newAssetId.isNotBlank() && newAssetId == newAssetId.trim()) {
             "AI_LOCAL_EMBEDDING_ASSET_ID_INVALID"
         }
         require(maxInputTokens == 512) {
             "AI_LOCAL_EMBEDDING_INPUT_LIMIT_INVALID"
+        }
+        require(
+            provisioningSource == PROVISIONING_SOURCE_APP_MANAGED_DOWNLOAD ||
+                provisioningSource == PROVISIONING_SOURCE_LOCAL_FILE_IMPORT
+        ) {
+            "AI_LOCAL_EMBEDDING_PROVISIONING_SOURCE_INVALID"
         }
     }
 
@@ -153,13 +172,14 @@ internal object LocalEmbeddingModelImporter {
         verified: VerifiedLocalEmbeddingFile,
         metadata: LocalEmbeddingModelMetadata,
         maxInputTokens: Int,
-        newAssetId: String
+        newAssetId: String,
+        provisioningSource: String = PROVISIONING_SOURCE_APP_MANAGED_DOWNLOAD
     ): LocalEmbeddingImportedAsset {
         val manifest = buildString {
             append("{")
             append("\"manifest_version\":1,")
             append("\"asset_source\":\"user_import\",")
-            append("\"provisioning_source\":\"app_managed_download\",")
+            append("\"provisioning_source\":\"").append(provisioningSource).append("\",")
             append("\"task_kind\":\"embedding\",")
             append("\"runtime_adapter_id\":\"litertlm_embedding_v1\",")
             append("\"model_format\":\"litertlm\",")

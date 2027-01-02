@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../data/xiaoliuren_data.dart';
+import '../models/assistant_tool_result.dart';
 import '../screens/assistant_tool_router.dart';
 import '../services/ai_context_prompt_builder.dart';
 import '../services/ai_context_resolver.dart';
@@ -32,6 +33,7 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
   XiaoliurenRule _rule = XiaoliurenRule.common;
   XiaoliurenChart? _chart;
   Map<String, Object?>? _contextSnapshot;
+  AssistantToolResult? _assistantResult;
   String? _error;
   final ScrollController _pageScrollController = ScrollController();
 
@@ -76,6 +78,7 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
         setState(() {
           _chart = null;
           _contextSnapshot = null;
+          _assistantResult = null;
           _error = execution.result.values['未执行原因'] ??
               '小六壬起课失败，结果状态 UNKNOWN。';
         });
@@ -84,12 +87,14 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
       setState(() {
         _chart = chart;
         _contextSnapshot = snapshot;
+        _assistantResult = execution.result;
         _error = null;
       });
     } catch (error) {
       setState(() {
         _chart = null;
         _contextSnapshot = null;
+        _assistantResult = null;
         _error = '小六壬起课异常：$error';
       });
     }
@@ -158,18 +163,7 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
             IconButton(
               tooltip: '返回 AI 助手',
               icon: const Icon(Icons.reply),
-              onPressed: () => Navigator.pop(
-                context,
-                [
-                  '小六壬起课结果（${_rule.source}）',
-                  '日期：${_date.year}-${_date.month}-${_date.day}；农历：${c.lunarMonth}月${c.lunarDay}日',
-                  '时辰：${_kShiChenNames[c.hourNumber - 1]}时',
-                  '月宫：${c.month.palace.name}',
-                  '日宫：${c.day.palace.name}',
-                  '正时主断：${c.hour.palace.name}（${c.hour.palace.deity}主事）',
-                  '说明：民俗文化参考，非吉凶指令。',
-                ].join('\n'),
-              ),
+              onPressed: () => Navigator.pop(context, _assistantResult),
             ),
         ],
       ),
@@ -324,6 +318,7 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
+                  flex: 3,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -334,9 +329,10 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
                             color: highlight ? cs.primary : cs.onSurfaceVariant),
                       ),
                       const SizedBox(height: 2),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.end,
                         children: [
                           Text(
                             hit.palace.name,
@@ -346,7 +342,6 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
                               color: highlight ? cs.primary : null,
                             ),
                           ),
-                          const SizedBox(width: 8),
                           Text(
                             '${hit.palace.deity}主事',
                             style: TextStyle(
@@ -357,10 +352,18 @@ class _XiaoliurenScreenState extends State<XiaoliurenScreen> {
                     ],
                   ),
                 ),
-                if (lunar != null)
-                  Text(lunar,
+                if (lunar != null) ...[
+                  const SizedBox(width: 8),
+                  Flexible(
+                    flex: 2,
+                    child: Text(
+                      lunar,
+                      textAlign: TextAlign.end,
                       style:
-                          TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
+                          TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+                    ),
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 10),

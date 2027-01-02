@@ -183,7 +183,9 @@ void main() {
     expect(doc.contextualAskModuleId, 'jingui');
     expect(doc.contextualAskAnchorId, 'jingui:passage:assets/jingui/clause_450.md');
     expect(doc.contextualAskSourceId, 'assets/jingui/clause_450.md');
-    expect(find.byType(SelectionArea), findsNWidgets(2));
+    // 同步上游最终态 + fork 校订引用块在 clause_450 共存：共 5 个引用块
+    // （原文 / 条文对照 / 大病差复 / 两段讲稿引用）。
+    expect(find.byType(SelectionArea), findsNWidgets(5));
 
     await tester.longPress(
       find.textContaining('胃家有寒证', findRichText: true),
@@ -199,7 +201,7 @@ void main() {
     expect(assistant.contextRef['moduleId'], 'jingui');
     expect(
       assistant.contextRef['anchorId'],
-      'jingui:passage:assets/jingui/clause_450.md:passage:0',
+      'jingui:passage:assets/jingui/clause_450.md:passage:3',
     );
     final firstSelected = assistant.contextRef['selectedText']!;
     const firstPassage =
@@ -224,7 +226,7 @@ void main() {
     expect(assistant.contextRef['moduleId'], 'jingui');
     expect(
       assistant.contextRef['anchorId'],
-      'jingui:passage:assets/jingui/clause_450.md:passage:1',
+      'jingui:passage:assets/jingui/clause_450.md:passage:4',
     );
     final secondSelected = assistant.contextRef['selectedText']!;
     const secondPassage = '嘴巴里的口水怎么这么多，吐掉了又来，都是胃上，就是心周围有寒证。';

@@ -103,4 +103,51 @@ void main() {
     expect(await File('${directory.path}/ai_trace.jsonl.tmp').exists(), isFalse);
     expect(await unrelated.readAsString(), 'keep');
   });
+
+  test('legacy lines without evidence_trace remain readable beside new lines',
+      () async {
+    final writer = LocalAiTraceFileWriter(
+      directoryProvider: () async => directory,
+      clock: () => DateTime.utc(2026, 11, 11, 12),
+    );
+    final file = File('${directory.path}/ai_trace.jsonl');
+    await file.writeAsString(
+      '${jsonEncode({
+        'schema_version': 1,
+        'trace_id': 'legacy-trace',
+        'stage': 'RETRIEVAL',
+        'status': 'SUCCEEDED',
+        'occurred_at': '2026-11-11T11:00:00.000Z',
+        'source_ids': ['formula:guizhi_tang'],
+      })}\n'
+      '{"broken":\n',
+    );
+
+    await writer(
+      AiTraceEvent(
+        traceId: 'new-trace',
+        stage: AiTraceStage.retrieval,
+        status: AiTraceStatus.succeeded,
+        occurredAt: DateTime.utc(2026, 11, 11, 11, 30),
+        evidenceTrace: AiEvidenceTrace.retrieval(
+          embeddingRequestId: 'embedding-1735',
+        ),
+      ),
+    );
+
+    final rows = (await file.readAsLines())
+        .map((line) => jsonDecode(line) as Map<String, dynamic>)
+        .toList();
+    expect(rows, hasLength(2));
+    expect(rows.first['trace_id'], 'legacy-trace');
+    expect(rows.first.containsKey('evidence_trace'), isFalse);
+    expect(rows.last['trace_id'], 'new-trace');
+    expect(
+      (rows.last['evidence_trace'] as Map<String, dynamic>)['embedding_request_id'],
+      'embedding-1735',
+    );
+
+    await writer.clear();
+    expect(await file.exists(), isFalse);
+  });
 }

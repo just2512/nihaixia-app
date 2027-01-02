@@ -144,4 +144,15 @@ abstract final class YanjiPalette {
     );
   }
 
+  static const pillContainerTintOpacity = 0.16;
+
+  /// Tinted container for small semantic pills (e.g. symptom self-check result).
+  static Color pillContainer(Color color, {required bool dark}) {
+    final background = dark ? darkSurface : white;
+    return Color.alphaBlend(
+      color.withValues(alpha: pillContainerTintOpacity),
+      background,
+    );
+  }
+
 }

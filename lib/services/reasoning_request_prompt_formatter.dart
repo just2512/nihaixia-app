@@ -41,18 +41,32 @@ class ReasoningRequestPromptFormatter {
   /// conversation transcript is context, never a substitute for heard speech.
   static String attachmentInstructionsFor(ReasoningAttachmentType? type) =>
       switch (type) {
-        ReasoningAttachmentType.image => '本轮提供的是照片。attachmentResult.observations 只写图像中直接可观察到的舌体形态、舌色、舌苔分布和图像质量；不得由照片作现代医学诊断、中医证型辨证或推荐方剂、药物、剂量。',
+        ReasoningAttachmentType.image => '本轮提供的是照片。attachmentResult.observations 只写图像中直接可观察到的舌体形态、舌色、舌苔分布和图像质量（最多 4 条、每条不超过 120 字）；不得由照片作现代医学诊断、中医证型辨证或推荐方剂、药物、剂量。',
         ReasoningAttachmentType.audio =>
           '语音识别（ASR）：请将本轮附带音频中的实际语音转写为简体中文文本。'
               '逐句按音频中的真实顺序转写，保留说话人的原始措辞；数字使用阿拉伯数字；无法辨认的片段标记为“听不清”。'
               '本轮音频是转写的唯一内容来源。不得根据此前用户消息、assistant 回复、知识库资料或上下文推测、补齐或复述音频内容。'
               '如果没有可辨认的人声，在 transcriptDraft 中如实写“未识别到清晰语音”，不得编造转写。'
-              '将完整转写只写入 attachmentResult.transcriptDraft；该草稿未经用户核对，不是用户确认事实。'
+              '将完整转写只写入 attachmentResult.transcriptDraft（最多 400 字；超出会违反当前响应契约）；该草稿未经用户核对，不是用户确认事实。'
               'segments 只放转写之外的解释；不作现代医学诊断、六经辨证结论或方药剂量建议。',
         null => '',
       };
 
-  static String formatSupplementalContext(ReasoningRequest request) {
+  /// Formats the per-request protocol metadata.
+  ///
+  /// Native local inference passes [schemaConstrained] = true because
+  /// LiteRT-LM receives `ResponseFormat.json(schemaFor(requestId))`: the JSON
+  /// schema/grammar already enforces field names, required fields, enum
+  /// values, array/item bounds and `additionalProperties=false`. That mode
+  /// keeps only the semantic rules the schema cannot enforce (evidence
+  /// binding, mode-specific empty-evidence behavior, status binding,
+  /// authorization and failure semantics) so the same facts are not sent
+  /// twice in one model input. Cloud requests have no grammar constraint and
+  /// keep the complete field-level contract (the default).
+  static String formatSupplementalContext(
+    ReasoningRequest request, {
+    bool schemaConstrained = false,
+  }) {
     // SessionStateSnapshot content already travels through the dedicated
     // Native session_state_context field, where MainActivity validates the
     // active SQLite conversation owner. Keep only its bounded metadata here
@@ -99,10 +113,33 @@ class ReasoningRequestPromptFormatter {
         : 'When responseKind is ANSWER and rankedEvidence is non-empty, reference at least one actual rankedEvidence[].evidenceId; an empty referencedEvidenceIds array is allowed only when no ranked evidence exists.';
     final attachmentRules =
         request.attachmentType == ReasoningAttachmentType.image
-        ? 'Required: image observations must contain directly visible details; do not infer a diagnosis.'
+        ? 'Required: image observations must contain directly visible details (max 4 items, each max 120 characters); do not infer a diagnosis.'
         : request.attachmentType == ReasoningAttachmentType.audio
-        ? 'Required: audio transcriptDraft must be non-empty and remains an unconfirmed draft, never user fact.'
+        ? 'Required: audio transcriptDraft must be non-empty (max 400 characters) and remains an unconfirmed draft, never user fact.'
         : null;
+    final compactRequiresEvidenceRule = requiresEvidenceWhenRankedEmpty
+        ? 'When responseKind is ANSWER: if rankedEvidence is non-empty, cite at least one actual rankedEvidence[].evidenceId; if rankedEvidence is empty, ANSWER is forbidden in this mode — return INSUFFICIENT_EVIDENCE with non-empty segments instead.'
+        : 'When responseKind is ANSWER and rankedEvidence is non-empty, cite at least one actual rankedEvidence[].evidenceId; an empty referencedEvidenceIds array is allowed only when no ranked evidence exists.';
+    final schemaConstrainedContract = <String, Object?>{
+      'rules': <String>[
+        'status must be INSUFFICIENT_EVIDENCE exactly when responseKind is INSUFFICIENT_EVIDENCE; otherwise COMPLETED.',
+        'segments: use both items (each up to 200 characters) for a complete, substantive answer; no filler; finish each segment on a complete sentence — if planned content would exceed 200 characters, compress it or move it to the other segment instead of being cut at the limit.',
+        'For a whole-entry interpretation, fill both segments with the evidence-backed items userText asks for (positioning/indication, per-item dosage and role, dosage ratios, compatibility, preparation, contraindications, source clause); write UNKNOWN/MISSING for unprovided items instead of ending early.',
+        compactRequiresEvidenceRule,
+        'Every referencedEvidenceId must be an actual rankedEvidence[].evidenceId; knownEvidenceIds may validate omissions but must never be cited unless also ranked.',
+        'Use referencedEvidenceIds string-for-string from this request\'s rankedEvidence[].evidenceId only; never reuse sourceId or module:id values (for example "formula:..."), prior-turn evidence IDs, or IDs shown in session_state_context or conversation history. omittedEvidenceIds must likewise come only from this request\'s knownEvidenceIds, never from sourceId or prior-turn/session_state IDs.',
+        'unknowns/conflicts: only genuine gaps or conflicts, [] if none; omittedEvidenceIds only from knownEvidenceIds, [] if none.',
+        'ACTION_PROPOSAL: only when actionCapabilityAllowlist is non-empty; one allowlisted capabilityId; untrusted proposal, not authorization or execution; the App still requires explicit confirmation.',
+        'Include the actionProposal field ONLY when responseKind is ACTION_PROPOSAL; for ANSWER, CLARIFICATION, REFUSAL and INSUFFICIENT_EVIDENCE omit actionProposal entirely. If actionCapabilityAllowlist is empty, never return ACTION_PROPOSAL and always omit actionProposal.',
+        'Do not claim SUCCEEDED unless the matching executionResults item is SUCCEEDED; preserve FAILED, UNKNOWN and NOT_STARTED.',
+        if (request.executionResults.isNotEmpty)
+            'executionResults are authoritative App tool results: an ANSWER must reference at least one ranked tool-result evidenceId; never state that the tool result was not received, and mark absent fields MISSING.',
+        'Use INSUFFICIENT_EVIDENCE with non-empty segments when the supplied evidence cannot support an ANSWER.',
+        'userText is separate Native text input; never rewrite it. Session memory, if present, travels once via Native session_state_context; do not duplicate it.',
+        'Ranked evidence is candidate material, not proof of sufficiency; answer only from the supplied knowledge content and state unknowns explicitly.',
+        'sourceId is an App pointer, not authority; never output sourceId, evidenceId, paths or protocol metadata in the answer text.',
+      ],
+    };
     final envelope = <String, Object?>{
       'schemaVersion': 1,
       'requestId': request.requestId,
@@ -115,64 +152,80 @@ class ReasoningRequestPromptFormatter {
           'userTextOrigin': request.attachmentPromptGenerated
               ? 'APP_ATTACHMENT_PROMPT'
               : 'USER_ORIGINAL',
-          'responseShape':
-              request.attachmentType == ReasoningAttachmentType.image
-              ? {
-                  'type': 'image',
-                  'observations': ['直接可观察到的描述'],
-                }
-              : {'type': 'audio', 'transcriptDraft': '完整转写草稿'},
+          if (!schemaConstrained)
+            'responseShape':
+                request.attachmentType == ReasoningAttachmentType.image
+                ? {
+                    'type': 'image',
+                    'observations': ['直接可观察到的描述'],
+                  }
+                : {'type': 'audio', 'transcriptDraft': '完整转写草稿'},
         },
-      'responseContract': {
-        'schemaVersion': request.responseSchemaVersion,
-        'requiredFields': [
-          'schemaVersion',
-          'requestId',
-          'responseKind',
-          'status',
-          'segments',
-          'referencedEvidenceIds',
-          'unknowns',
-          'conflicts',
-          'omittedEvidenceIds',
-          if (request.attachmentType != null) 'attachmentResult',
-        ],
-        'responseKinds': const [
-          'ANSWER',
-          'CLARIFICATION',
-          'ACTION_PROPOSAL',
-          'REFUSAL',
-          'INSUFFICIENT_EVIDENCE',
-        ],
-        'modelStatuses': const ['COMPLETED', 'INSUFFICIENT_EVIDENCE'],
-        'fieldTypes': {
-          'schemaVersion': 'integer; 1',
-          'requestId': 'string; copy requestId',
-          'responseKind': 'one of responseKinds',
-          'status': 'COMPLETED, or INSUFFICIENT_EVIDENCE iff responseKind=INSUFFICIENT_EVIDENCE',
-          'segments': 'non-empty JSON array of non-empty strings',
-          'referencedEvidenceIds': requiresEvidenceFieldRule,
-          'unknowns': 'string[]; [] if none',
-          'conflicts': 'string[]; [] if none',
-          'omittedEvidenceIds': 'string[] from knownEvidenceIds; [] if none',
-          'actionProposal': 'ACTION_PROPOSAL only: proposalId, capabilityId, arguments',
-          'attachmentResult': 'if attachment: image/audio shape per attachmentResultRules',
-        },
-        if (attachmentRules != null) 'attachmentResultRules': attachmentRules,
-        'rules': [
-          'Return one JSON object only; no Markdown fences or extra text.',
-          'requestId must exactly equal this requestId.',
-          'Every referencedEvidenceId must be present in rankedEvidence.',
-          requiresEvidenceRule,
-          'knownEvidenceIds may validate omissions but must never be cited unless also ranked.',
-          'ACTION_PROPOSAL is an untrusted proposal; it is not authorization or execution.',
-          'If actionCapabilityAllowlist is empty, never return ACTION_PROPOSAL.',
-          'A proposal may name only one capability in actionCapabilityAllowlist; the App still requires explicit confirmation.',
-          'Do not claim SUCCEEDED for any action unless the App supplied a SUCCEEDED execution result.',
-          'Use INSUFFICIENT_EVIDENCE when the supplied evidence cannot support the answer.',
-        ],
-      },
-      'sessionStateMetadata': sessionStateMetadata,
+      'responseContract': schemaConstrained
+          ? schemaConstrainedContract
+          : {
+              'schemaVersion': request.responseSchemaVersion,
+              'requiredFields': [
+                'schemaVersion',
+                'requestId',
+                'responseKind',
+                'status',
+                'segments',
+                'referencedEvidenceIds',
+                'unknowns',
+                'conflicts',
+                'omittedEvidenceIds',
+                if (request.attachmentType != null) 'attachmentResult',
+              ],
+              'responseKinds': const [
+                'ANSWER',
+                'CLARIFICATION',
+                'ACTION_PROPOSAL',
+                'REFUSAL',
+                'INSUFFICIENT_EVIDENCE',
+              ],
+              'modelStatuses': const ['COMPLETED', 'INSUFFICIENT_EVIDENCE'],
+              'fieldTypes': {
+                'schemaVersion': 'integer; 1',
+                'requestId': 'string; copy requestId',
+                'responseKind': 'one of responseKinds',
+                'status':
+                    'COMPLETED, or INSUFFICIENT_EVIDENCE iff responseKind=INSUFFICIENT_EVIDENCE',
+                'segments':
+                    'non-empty JSON array of non-empty strings; max 2 items, each max 200 characters; use the full allowance for a complete, substantive answer (pathogenesis, treatment, formula composition/compatibility, key differentiations) rather than filler; finish each segment on a complete sentence and never let a sentence be cut at the 200-character limit',
+                'referencedEvidenceIds':
+                    '$requiresEvidenceFieldRule; max 4 items, each max 96 characters',
+                'unknowns':
+                    'string[]; [] if none; max 2 items, each max 40 characters',
+                'conflicts':
+                    'string[]; [] if none; max 2 items, each max 40 characters',
+                'omittedEvidenceIds':
+                    'string[] from knownEvidenceIds; [] if none; max 4 items, each max 96 characters',
+                'actionProposal':
+                    'ACTION_PROPOSAL only: proposalId (max 48 chars), capabilityId (max 32 chars), arguments (allowed keys only: value, unit, standard, term; each value non-empty max 32 chars)',
+                'attachmentResult':
+                    'if attachment: image/audio shape per attachmentResultRules',
+              },
+              if (attachmentRules != null)
+                'attachmentResultRules': attachmentRules,
+              'rules': [
+                'Return one JSON object only; no Markdown fences or extra text.',
+                'requestId must exactly equal this requestId.',
+                'Every referencedEvidenceId must be present in rankedEvidence.',
+                'Use referencedEvidenceIds string-for-string from this request\'s rankedEvidence[].evidenceId only; never reuse sourceId or module:id values (for example "formula:..."), prior-turn evidence IDs, or IDs shown in sessionStateMetadata/session_state_context or conversation history. omittedEvidenceIds must likewise come only from this request\'s knownEvidenceIds, never from sourceId or prior-turn/session_state IDs.',
+                requiresEvidenceRule,
+                'knownEvidenceIds may validate omissions but must never be cited unless also ranked.',
+                'ACTION_PROPOSAL is an untrusted proposal; it is not authorization or execution.',
+                'If actionCapabilityAllowlist is empty, never return ACTION_PROPOSAL.',
+                'Include the actionProposal field ONLY when responseKind is ACTION_PROPOSAL; for ANSWER, CLARIFICATION, REFUSAL and INSUFFICIENT_EVIDENCE omit actionProposal entirely.',
+                'A proposal may name only one capability in actionCapabilityAllowlist; the App still requires explicit confirmation.',
+                'Do not claim SUCCEEDED for any action unless the App supplied a SUCCEEDED execution result.',
+                if (request.executionResults.isNotEmpty)
+            'executionResults are authoritative App tool results: an ANSWER must reference at least one ranked tool-result evidenceId; never state that the tool result was not received, and mark absent fields MISSING.',
+                'Use INSUFFICIENT_EVIDENCE when the supplied evidence cannot support the answer.',
+              ],
+            },
+      if (!schemaConstrained) 'sessionStateMetadata': sessionStateMetadata,
       // The model receives evidence IDs only. App source IDs remain in the
       // adapter's private mapping and are never exposed as natural-language or
       // prompt-visible provenance.
@@ -200,16 +253,17 @@ class ReasoningRequestPromptFormatter {
             },
           )
           .toList(),
-      'boundaries': const [
-        'userText is separate Native text input; never rewrite it.',
-        'sessionState travel once via Native session_state_context; do not duplicate.',
-        'rankedEvidence IDs have full blocks in this context.',
-        'knownEvidenceIds may include dropped candidates; not allowed citations.',
-        'sourceId is an App pointer, not authority.',
-        'executionResults are App-projected; preserve UNKNOWN; never claim unverified success.',
-        'actionCapabilityAllowlist is App-owned capability set, not consent.',
-        'This contract does not grant permission or authorize tool execution.',
-      ],
+      if (!schemaConstrained)
+        'boundaries': const [
+          'userText is separate Native text input; never rewrite it.',
+          'sessionState travel once via Native session_state_context; do not duplicate.',
+          'rankedEvidence IDs have full blocks in this context.',
+          'knownEvidenceIds may include dropped candidates; not allowed citations.',
+          'sourceId is an App pointer, not authority.',
+          'executionResults are App-projected; preserve UNKNOWN; never claim unverified success.',
+          'actionCapabilityAllowlist is App-owned capability set, not consent.',
+          'This contract does not grant permission or authorize tool execution.',
+        ],
     };
     final formatted = [header, jsonEncode(envelope)].join('\n');
     if (formatted.length > maxSupplementalContextCharacters) {

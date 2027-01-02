@@ -3376,7 +3376,7 @@ class AiContextResolver {
 
   static const formulaModuleId = 'formula';
   static const formulaAssetVersion =
-      'assets/data/formulas.json@58b299e95c47fd54fc1bca18c6762c544b8d87bc';
+      'assets/data/formulas.json@47819d94b8c6c878bbdd66b1b267ff16bda69eac';
 
   static AiContextRef buildFormulaContextRef(Formula formula) {
     return AiContextRef(
@@ -3421,6 +3421,9 @@ class AiContextResolver {
       );
     }
 
+    final relatedFormulas = FormulaRelatedContextService.relatedFor(formula)
+        .map((reference) => reference.toContentJson())
+        .toList(growable: false);
     final content = <String, Object?>{
       'id': formula.id,
       'name': formula.name,
@@ -3440,6 +3443,7 @@ class AiContextResolver {
       'preparation': formula.preparation,
       'explanation': formula.explanation,
       'keywords': formula.keywords,
+      if (relatedFormulas.isNotEmpty) 'relatedFormulas': relatedFormulas,
       if (relatedClassicClauses.isNotEmpty)
         'relatedClassicClauses': relatedClassicClauses,
     };

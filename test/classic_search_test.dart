@@ -92,4 +92,26 @@ void main() {
     expect(r.hits.length, lessThanOrEqualTo(ClassicSearchService.maxHits));
     expect(r.total, greaterThanOrEqualTo(r.hits.length));
   });
+
+  // ── 阅读库列表搜索回归（2026-11-05 建）──
+  // 列表原先只匹配 ClassicLecture.name，而伤寒 395 条里仅 5 条 name 含
+  // 「条文N」，于是搜不到；改为同时命中讲稿索引的标题+正文。
+  // 切换 shanghan_unified 后编号统一为宋本条号，讲稿号体系整体废弃，
+  // 不再为旧编号保留孤例对照注（YAGNI）。
+  group('matchAssets（列表筛选用，不截断）', () {
+    test('繁体输入可命中（繁简归一）', () async {
+      final r = await ClassicSearchService.matchAssets('傷寒');
+      expect(r, contains('assets/shanghan/clause_176.md'));
+    });
+
+    test('不套 40 条截断，否则列表会丢结果', () async {
+      final r = await ClassicSearchService.matchAssets('太阳');
+      expect(r.length, greaterThan(ClassicSearchService.maxHits));
+    });
+
+    test('空查询返回空集合', () async {
+      final r = await ClassicSearchService.matchAssets('   ');
+      expect(r, isEmpty);
+    });
+  });
 }

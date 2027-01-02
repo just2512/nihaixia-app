@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_tokens.dart';
 import '../utils/fold_aware_routes.dart';
-import 'package:flutter/services.dart';
+
 import '../models/formula.dart';
 import '../services/ai_context_prompt_builder.dart';
 import '../services/formula_classic_mentions.dart';
@@ -13,14 +13,17 @@ import '../screens/assistant_tool_router.dart';
 import '../widgets/contextual_ai_sheet.dart';
 import '../theme/app_colors.dart';
 import '../models/bookmark.dart';
+import '../widgets/traditional_toggle_button.dart';
+import '../data/traditional_display.dart';
 import '../data/database_helper.dart';
-import '../data/formula_repository.dart';
+import '../data/formula_mention_index.dart';
 import '../data/herb_repository.dart';
 import '../data/classic_lecture_data.dart';
 import 'herb_detail_screen.dart';
 import 'markdown_doc_screen.dart';
 
 /// 方剂详情页的「见于经典」索引与 AI 上下文共用同一匹配规则。
+
 
 class FormulaDetailScreen extends StatefulWidget {
   final Formula formula;
@@ -33,16 +36,36 @@ class FormulaDetailScreen extends StatefulWidget {
 
 class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
   final ScrollController _pageScrollController = ScrollController();
+
+  /// 繁体显示：内容字段进页时一次性转换并缓存（关开关则空表，渲染原样）。
+  Map<String, String> _tc = {};
+
   bool _isBookmarked = false;
   bool _loadingMentions = true;
   List<ClassicLecture> _shanghanHits = [];
   List<ClassicLecture> _jinguiHits = [];
-  static final Map<String, String> _assetTextCache = {};
-  static RegExp? _nameReCache;
+  List<MentionHit> _zhenjiuMentions = [];
+  List<MentionHit> _bencaoMentions = [];
+
+  Future<void> _loadTraditional() async {
+    if (!traditionalDisplayOn) {
+      if (_tc.isNotEmpty && mounted) setState(() => _tc = {});
+      return;
+    }
+    final f = widget.formula;
+    final m = await trTexts(<String?>[
+      f.indication, f.contraindication, f.dosage, f.explanation,
+      ...f.components.map((c) => c.role),
+    ]);
+    if (mounted && m.isNotEmpty) setState(() => _tc = m);
+  }
+
+  String _t(String? s) => s == null ? '' : (_tc[s] ?? s);
 
   @override
   void initState() {
     super.initState();
+    _loadTraditional();
     _checkBookmark();
     _loadMentions();
   }
@@ -169,54 +192,24 @@ class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
         '${f.explanation}';
   }
 
-  /// 「见于经典」：只保留**专门介绍**该方的条文（伤寒论 / 金匮 各自分组）。
-  ///
-  /// 两本书均已按条文拆成单条资源，故每条命中即代表「该条文专门介绍此方」。
-  /// 判定见 [clauseIntroducesFormula]。
+  /// 「见于经典」+ 讲稿提及：查预生成索引（tool/build_formula_index.py 生成，
+  /// 判定与原运行时扫描逐位一致，见脚本 selfcheck）。
+  /// 索引缺失/未命中 → 对应分组不渲染，不崩。
   Future<void> _loadMentions() async {
-    final name = widget.formula.name;
-    final sh = <ClassicLecture>[];
-    final jg = <ClassicLecture>[];
-    if (name.isNotEmpty) {
-      final nameRe = _formulaNameRegExp();
-      // 并行读取（伤寒 380 + 金匮 453 个条文资源；串行会明显拖慢首次打开）
-      final shTexts = await Future.wait(
-          kShangHanLectures.map((l) => _loadAssetText(l.asset)));
-      for (var i = 0; i < kShangHanLectures.length; i++) {
-        if (clauseIntroducesFormula(shTexts[i], nameRe, name)) {
-          sh.add(kShangHanLectures[i]);
-        }
-      }
-      final jgTexts = await Future.wait(
-          kJinguiLectures.map((l) => _loadAssetText(l.asset)));
-      for (var i = 0; i < kJinguiLectures.length; i++) {
-        if (clauseIntroducesFormula(jgTexts[i], nameRe, name)) {
-          jg.add(kJinguiLectures[i]);
-        }
-      }
-    }
+    final idx = await FormulaMentionIndex.load();
+    final hits = idx.hitsFor(widget.formula.name);
     if (!mounted) return;
     setState(() {
-      _shanghanHits = sh;
-      _jinguiHits = jg;
+      _shanghanHits = hits == null
+          ? const []
+          : hits.shanghan.map((i) => kShangHanLectures[i]).toList();
+      _jinguiHits = hits == null
+          ? const []
+          : hits.jingui.map((i) => kJinguiLectures[i]).toList();
+      _zhenjiuMentions = hits?.zhenjiu ?? const [];
+      _bencaoMentions = hits?.bencao ?? const [];
       _loadingMentions = false;
     });
-  }
-
-  Future<String> _loadAssetText(String asset) async =>
-      _assetTextCache[asset] ??= await rootBundle.loadString(asset);
-
-  /// 全部方名（长优先）拼成的正则，用于**最长优先**匹配，
-  /// 避免「四逆汤」误命中「茯苓四逆汤」「通脉四逆汤」等更长方名。
-  static RegExp _formulaNameRegExp() {
-    return _nameReCache ??= () {
-      final names = FormulaRepository.getAll()
-          .map((f) => f.name)
-          .where((n) => n.isNotEmpty)
-          .toList()
-        ..sort((a, b) => b.length.compareTo(a.length));
-      return RegExp(names.map(RegExp.escape).join('|'));
-    }();
   }
 
   Widget _buildClauseCard(ClassicLecture lec, String moduleId) {
@@ -224,6 +217,7 @@ class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
       moduleId: moduleId,
       asset: lec.asset,
     );
+
     return Card(
       margin: const EdgeInsets.symmetric(vertical: 4),
       child: ListTile(
@@ -263,6 +257,42 @@ class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
     ];
   }
 
+  /// 讲稿提及分组（针灸/本草）：ListTile → MarkdownDocScreen，副标题带提及次数。
+  List<Widget> _buildLectureGroup(
+      String bookName, List<MentionHit> hits, String Function(int) nameOf,
+      String Function(int) assetOf) {
+    final color = Theme.of(context).colorScheme.primary;
+    return [
+      Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 2),
+        child: Text(bookName,
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: color)),
+      ),
+      ...hits.map((h) => Card(
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            child: ListTile(
+              dense: true,
+              title: Text(nameOf(h.seq), style: const TextStyle(fontSize: 13)),
+              trailing: Text('提及 ${h.count} 次',
+                  style: TextStyle(
+                      fontSize: 12,
+                      color: context.colors.onSurfaceVariant)),
+              onTap: () => Navigator.push(
+                context,
+                FoldAwareMaterialPageRoute(
+                  sourceContext: context,
+                  builder: (_) => MarkdownDocScreen(
+                    title: nameOf(h.seq),
+                    asset: assetOf(h.seq),
+                    linkFormulas: true,
+                  ),
+                ),
+              ),
+            ),
+          )),
+    ];
+  }
+
   @override
   void dispose() {
     _pageScrollController.dispose();
@@ -278,6 +308,12 @@ class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
       appBar: AppBar(
         title: Text(f.name),
         actions: [
+          TraditionalToggleButton(
+            onChanged: () {
+              _loadTraditional();
+              setState(() {});
+            },
+          ),
           IconButton(
             icon: Icon(
               _isBookmarked ? Icons.bookmark : Icons.bookmark_border,
@@ -392,7 +428,7 @@ class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
                                   ),
                                 ),
                                 if (c.dosage.isNotEmpty)
-                                  TextSpan(text: '  ${c.dosage}'),
+                                  TextSpan(text: '  ${_t(c.dosage)}'),
                               ],
                             ),
                           ),
@@ -400,7 +436,7 @@ class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
                         if (c.role.isNotEmpty)
                           Expanded(
                             child: Text(
-                              c.role,
+                              _t(c.role),
                               style: TextStyle(
                                 fontSize: AppType.caption,
                                 color: context.colors.onSurfaceVariant,
@@ -419,8 +455,9 @@ class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
             _SectionTitle(title: '适应证'),
             const SizedBox(height: 8),
             Text(
-              f.indication,
+              _t(f.indication),
               style: const TextStyle(fontSize: AppType.body, height: 1.6),
+
             ),
             const SizedBox(height: 20),
 
@@ -436,7 +473,7 @@ class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
                 child: Text(
-                  f.contraindication,
+                  _t(f.contraindication),
                   style: TextStyle(
                     fontSize: AppType.body,
                     color: cs.onErrorContainer,
@@ -452,8 +489,9 @@ class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
               _SectionTitle(title: '煎服法'),
               const SizedBox(height: 8),
               Text(
-                f.dosage,
+                _t(f.dosage),
                 style: const TextStyle(fontSize: AppType.body, height: 1.6),
+
               ),
               const SizedBox(height: 20),
             ],
@@ -470,7 +508,7 @@ class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
                   borderRadius: BorderRadius.circular(AppRadius.sm),
                 ),
                 child: Text(
-                  f.explanation,
+                  _t(f.explanation),
                   style: TextStyle(
                     fontSize: AppType.body,
                     height: 1.6,
@@ -489,7 +527,10 @@ class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: CircularProgressIndicator(),
               )
-            else if (_shanghanHits.isEmpty && _jinguiHits.isEmpty)
+            else if (_shanghanHits.isEmpty &&
+                _jinguiHits.isEmpty &&
+                _zhenjiuMentions.isEmpty &&
+                _bencaoMentions.isEmpty)
               Text('暂未在该模块经典中找到出处',
                   style: TextStyle(fontSize: AppType.body, color: context.colors.onSurfaceVariant))
             else ...[
@@ -497,6 +538,13 @@ class _FormulaDetailScreenState extends State<FormulaDetailScreen> {
                 ..._buildBookGroup('伤寒论', _shanghanHits, 'shanghan'),
               if (_jinguiHits.isNotEmpty)
                 ..._buildBookGroup('金匮要略', _jinguiHits, 'jingui'),
+              if (_zhenjiuMentions.isNotEmpty)
+                ..._buildLectureGroup('针灸讲稿', _zhenjiuMentions,
+                    FormulaMentionIndex.zhenjiuNameOf, FormulaMentionIndex.zhenjiuAssetOf),
+              if (_bencaoMentions.isNotEmpty)
+                ..._buildLectureGroup('本草讲稿', _bencaoMentions,
+                    FormulaMentionIndex.bencaoNameOf, FormulaMentionIndex.bencaoAssetOf),
+
             ],
           ],
         ),

@@ -82,15 +82,41 @@ class PageToolResultPresentation {
 class HeadlessToolResultHandler {
   const HeadlessToolResultHandler._();
 
+  /// A SUCCEEDED result whose every value is empty or the MISSING placeholder
+  /// carries no actual output; it must not be treated as a success that can be
+  /// explained to the model or shown as a completed calculation.
+  static List<String> _actualOutputErrors(AssistantToolResult result) {
+    if (result.status != AssistantToolExecutionStatus.succeeded) {
+      return const [];
+    }
+    final hasActualOutput = result.values.values.any((value) {
+      final trimmed = value.trim();
+      return trimmed.isNotEmpty && trimmed.toUpperCase() != 'MISSING';
+    });
+    return hasActualOutput
+        ? const []
+        : const ['成功的工具结果缺少实际输出内容'];
+  }
+
+  /// Non-successful outcomes never expose citable source IDs to callers.
+  static List<String> _citableSourceIds(AssistantToolResult result) =>
+      result.status == AssistantToolExecutionStatus.succeeded
+          ? result.sourceIds
+          : const [];
+
   static PageToolResultPresentation handlePage({
     required String toolId,
     required String toolTitle,
     required Object? rawResult,
     required Map<String, String> expectedArguments,
     required bool aiReady,
+    bool pageOwnsInput = false,
   }) {
     final resultContractErrors = rawResult is AssistantToolResult
-        ? rawResult.validateFor(toolId)
+        ? <String>[
+            ...rawResult.validateFor(toolId),
+            ..._actualOutputErrors(rawResult),
+          ]
         : const <String>[];
 
     final normalizedResult = (switch (rawResult) {
@@ -110,15 +136,21 @@ class HeadlessToolResultHandler {
           values: const {'返回内容': 'MISSING'},
           disclaimer: '工具页面退出时未返回结构化结果；无法区分用户取消与旧页面未实现回传。',
         ),
-    }).withArguments(expectedArguments);
+    }).withArguments(
+      pageOwnsInput ? const <String, String>{} : expectedArguments,
+    );
 
-    final argumentErrors =
-        normalizedResult.validateArgumentsMatch(expectedArguments);
+    // When the user explicitly asked to open the page, the page owns its
+    // inputs: navigation hints are not asserted as the execution arguments.
+    final argumentErrors = pageOwnsInput
+        ? const <String>[]
+        : normalizedResult.validateArgumentsMatch(expectedArguments);
     final canRetry =
         normalizedResult.status == AssistantToolExecutionStatus.failed;
-    final canInterpret =
+    final canInterpret = resultContractErrors.isEmpty &&
+        argumentErrors.isEmpty &&
         normalizedResult.status == AssistantToolExecutionStatus.succeeded &&
-            normalizedResult.sourceIds.isNotEmpty;
+        normalizedResult.sourceIds.isNotEmpty;
     final autoInterpret = canInterpret && aiReady;
 
     return PageToolResultPresentation(
@@ -129,7 +161,7 @@ class HeadlessToolResultHandler {
       canRetry: canRetry,
       canInterpret: canInterpret,
       autoInterpret: autoInterpret,
-      interpretationPrompt: '请直接解释上方 App 已验证的工具结果，不要复述工具名称、执行状态枚举、来源标识或系统说明。'
+      interpretationPrompt: '请直接解释上方 App 已验证的工具结果，不要复述工具名称、执行状态枚举、内部参数键名、来源标识、执行过程或系统说明。'
           '说明实际输入、关键输出、字段含义、字段间关系与结果口径；'
           '明确区分 App 本地计算/数据原文与 AI 归纳；缺失字段标记 MISSING，不猜算、不改写 App 返回值。'
           '如果本轮提供本地知识资料，则只结合实际命中条目解释。',
@@ -146,6 +178,7 @@ class HeadlessToolResultHandler {
   }) {
     final contractErrors = <String>[
       ...result.validateFor(toolId),
+      ..._actualOutputErrors(result),
       ...result.validateArgumentsMatch(expectedArguments),
     ];
     if (contractErrors.isNotEmpty) {
@@ -158,7 +191,7 @@ class HeadlessToolResultHandler {
         autoInterpret: false,
         toolStatusForPersistence: result.statusLabel,
         argumentsForPersistence: Map.unmodifiable(expectedArguments),
-        sourceIds: result.sourceIds,
+        sourceIds: _citableSourceIds(result),
       );
     }
 
@@ -250,7 +283,7 @@ class HeadlessToolResultHandler {
             '若为 SINGLE_MATCH，也必须说明这是本地民俗文本条目，不是科学结论或未来预言。不要给医疗、法律或投资建议。',
       _ =>
         '请根据本轮用户原始请求“${userText}”和 App 已通过结果契约校验的工具执行结果，直接解释实际输入、关键输出、字段含义、字段间关系和结果口径。'
-            '不要复述工具名称、执行状态枚举、来源标识或系统说明。'
+            '不要复述工具名称、执行状态枚举、内部参数键名、来源标识、执行过程或系统说明。'
             '明确区分 App 确定性计算/数据与 AI 的归纳；缺失字段标记 MISSING，不猜算、不修改 App 返回值。'
             '只有在本地知识库返回了可引用条目时才结合该资料解释，并保留来源。',
     };
@@ -268,7 +301,7 @@ class HeadlessToolResultHandler {
       argumentsForPersistence: Map.unmodifiable(
         needsBirthplaceFollowUp ? expectedArguments : result.arguments,
       ),
-      sourceIds: result.sourceIds,
+      sourceIds: _citableSourceIds(result),
     );
   }
 }

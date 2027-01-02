@@ -124,7 +124,17 @@ class AssistantToolArguments {
           }
           break;
         case AssistantToolParameterType.choice:
-          if (!parameter.choices.contains(raw)) {
+          const sentinelMessages = {
+            'AMBIGUOUS_METHOD_SELECTION': '存在多种候选，请明确选择一种方式',
+            'AMBIGUOUS_HOUR_SELECTION': '提到了多个时辰，请明确选择一个时辰',
+            'AMBIGUOUS_RULE_SELECTION': '提到了两种口径，请明确选择通行掌诀或多能鄙事',
+            'AMBIGUOUS_UNIT_SELECTION': '提到了多个单位，请明确原始单位',
+            'AMBIGUOUS_STANDARD_SELECTION': '提到了多个度量标准，请明确选择汉制、台制或唐制',
+          };
+          final sentinelMessage = sentinelMessages[raw];
+          if (sentinelMessage != null) {
+            errors.add('参数「${parameter.label}」$sentinelMessage');
+          } else if (!parameter.choices.contains(raw)) {
             errors.add('参数「${parameter.label}」不在允许选项内');
           }
           break;
@@ -222,7 +232,25 @@ class AssistantToolRouter {
     description: '使用 App 本地五运六气引擎直接推算；也可打开页面复核。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['五运六气', '运气推算', '岁运司天在泉'],
-    actionWords: ['推算', '计算', '算一下', '起算', '帮我算'],
+    actionWords: [
+      '推算',
+      '推演',
+      '计算',
+      '算',
+      '算一下',
+      '算算',
+      '起算',
+      '查',
+      '查询',
+      '查一下',
+      '帮我算',
+      '帮我推算',
+      '推算一下',
+      '看一下',
+      '看看',
+      '打开',
+      '进入',
+    ],
     parameters: [
       AssistantToolParameter(
         key: 'date',
@@ -241,8 +269,24 @@ class AssistantToolRouter {
     title: '紫微斗数排盘',
     description: '在当前对话收集明确的出生资料并调用 App 本地确定性紫微引擎；出生时间按出生地当地钟表时间输入，结果由 AI 进一步总结解释。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
-    aliases: ['紫微斗数', '紫薇斗数', '紫微排盘', '紫微命盘'],
-    actionWords: ['排盘', '起盘', '命盘', '帮我排'],
+    aliases: ['紫微斗数', '紫薇斗数', '紫微排盘', '紫微命盘', '紫微'],
+    actionWords: [
+      '排盘',
+      '起盘',
+      '命盘',
+      '排紫微',
+      '排紫薇',
+      '起紫微',
+      '算紫微',
+      '帮我排',
+      '排一下',
+      '算一下',
+      '帮我算',
+      '看一下',
+      '看看',
+      '打开',
+      '进入',
+    ],
     builder: _buildZiwei,
     parameters: [
       AssistantToolParameter(
@@ -282,7 +326,22 @@ class AssistantToolRouter {
     description: '在当前对话收集出生资料并调用 App 本地确定性八字引擎；出生时间按出生地当地钟表时间输入，结果由 AI 进一步总结解释。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['八字', '四柱', '生辰八字'],
-    actionWords: ['排盘', '起盘', '命盘', '帮我排'],
+    actionWords: [
+      '排盘',
+      '起盘',
+      '命盘',
+      '排八字',
+      '排四柱',
+      '算八字',
+      '帮我排',
+      '排一下',
+      '算一下',
+      '帮我算',
+      '看一下',
+      '看看',
+      '打开',
+      '进入',
+    ],
     builder: _buildBazi,
     parameters: [
       AssistantToolParameter(
@@ -322,7 +381,22 @@ class AssistantToolRouter {
     description: '在当前对话中调用 App 原有易经引擎，支持数字、当前时间、手动选卦和铜钱摇卦；计算结果由 AI 归纳解释。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['易经', '六十四卦', '周易'],
-    actionWords: ['起卦', '摇卦', '选卦', '占卦', '卜卦', '排卦'],
+    actionWords: [
+      '起卦',
+      '起一卦',
+      '摇卦',
+      '摇一卦',
+      '选卦',
+      '占卦',
+      '卜卦',
+      '排卦',
+      '算一卦',
+      '帮我起',
+      '看一下',
+      '看看',
+      '打开',
+      '进入',
+    ],
     builder: _buildYijing,
     parameters: [
       AssistantToolParameter(
@@ -377,7 +451,20 @@ class AssistantToolRouter {
     description: '在当前对话收集公历日期和时辰，调用 App 原有小六壬纯函数；两种既有起课口径由用户明确选择。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['小六壬', '小六壬起课', '六壬时课'],
-    actionWords: ['起课', '起卦', '推算', '算一下'],
+    actionWords: [
+      '起课',
+      '起一课',
+      '起卦',
+      '算一卦',
+      '推算',
+      '算一下',
+      '算算',
+      '帮我算',
+      '看一下',
+      '看看',
+      '打开',
+      '进入',
+    ],
     builder: _buildXiaoliuren,
     parameters: [
       AssistantToolParameter(
@@ -411,7 +498,19 @@ class AssistantToolRouter {
     description: '时间、数字和随机三种起卦均在当前对话中调用 App 原有本地算法。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['梅花易数', '梅花'],
-    actionWords: ['起卦', '推算', '算一下'],
+    actionWords: [
+      '起卦',
+      '起一卦',
+      '算一卦',
+      '推算',
+      '算一下',
+      '帮我起',
+      '帮我算',
+      '看一下',
+      '看看',
+      '打开',
+      '进入',
+    ],
     builder: _buildMeihua,
     parameters: [
       AssistantToolParameter(
@@ -451,8 +550,19 @@ class AssistantToolRouter {
     title: '经方度量衡单位换算',
     description: '在当前对话中调用 App 原有单位换算函数，支持重量、容量和长度单位。只做单位换算，不提供处方或个体用药剂量建议。',
     modes: {AssistantMode.tools},
-    aliases: ['剂量换算', '经方换算', '两升铢', '古代度量衡', '单位换算', '经方度量衡'],
-    actionWords: ['换算', '计算', '转换', '打开'],
+    aliases: ['剂量换算', '经方换算', '经方剂量', '两升铢', '古代度量衡', '单位换算', '经方度量衡', '换算器'],
+    actionWords: [
+      '换算',
+      '换算一下',
+      '计算',
+      '转换',
+      '算一下',
+      '帮我算',
+      '看一下',
+      '看看',
+      '打开',
+      '进入',
+    ],
     builder: _buildDosage,
     parameters: [
       AssistantToolParameter(
@@ -483,8 +593,24 @@ class AssistantToolRouter {
     title: '时辰开穴计算',
     description: '在当前助手对话中调用 App 原有子午流注引擎，归纳纳子法、纳甲法、灵龟八法和飞腾八法的真实结果。',
     modes: {AssistantMode.tools},
-    aliases: ['时辰开穴', '子午流注', '灵龟八法', '纳子法', '纳甲法'],
-    actionWords: ['计算', '开穴', '推算', '查穴', '查询'],
+    aliases: ['时辰开穴', '子午流注', '开穴', '灵龟八法', '纳子法', '纳甲法'],
+    actionWords: [
+      '计算',
+      '开穴',
+      '推算',
+      '查穴',
+      '查',
+      '算',
+      '查询',
+      '查一下',
+      '帮我查',
+      '帮我算',
+      '算一下',
+      '看一下',
+      '看看',
+      '打开',
+      '进入',
+    ],
     builder: _buildZiwu,
     parameters: [
       AssistantToolParameter(
@@ -545,7 +671,7 @@ class AssistantToolRouter {
     description: '使用 App 本地黄历引擎计算指定日期；也可打开页面复核。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['黄历', '每日宜忌', '今日宜忌'],
-    actionWords: ['查询', '查看', '打开', '今天'],
+    actionWords: ['查询', '查一下', '查', '查看', '看', '看一下', '看看', '算一下', '帮我算', '推算', '帮我推算', '打开', '今天', '今日', '明天', '明日', '宜忌'],
     parameters: [
       AssistantToolParameter(
         key: 'date',
@@ -593,8 +719,11 @@ class AssistantToolRouter {
       '节气养生',
       '二十四节气',
       '节气知识',
+      '节气',
       '当前节气',
       '今天的节气',
+      '今天节气',
+      '今日节气',
       '现在的节气',
       '立春',
       '雨水',
@@ -621,7 +750,7 @@ class AssistantToolRouter {
       '小寒',
       '大寒',
     ],
-    actionWords: ['查询', '查看', '学习', '查阅', '打开', '介绍', '解释', '讲解', '比较', '对比'],
+    actionWords: ['查询', '查看', '学习', '查阅', '介绍', '解释', '讲解', '比较', '对比', '今天', '今日', '当前', '现在'],
     builder: _buildSolarTerms,
     parameters: [
       AssistantToolParameter(
@@ -642,7 +771,7 @@ class AssistantToolRouter {
     description: '默认在当前对话中按 App 本机时辰查询《玉匣记》身兆文本；需要方向、形态等额外观察时仍可打开原页面。仅作民俗文化参考。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['玉匣灵兆', '玉匣记', '面热占', '眼跳占', '耳鸣占', '心惊占', '鸦鸣鹊噪方向', '鸦鸣鹊噪', '鸦鸣', '鹊噪', '占灯花法', '灯花占'],
-    actionWords: ['查询', '查看', '起占', '打开', '推算'],
+    actionWords: ['查询', '查看', '起占', '打开', '推算', '占'],
     builder: _buildYuxiaji,
   );
 
@@ -673,7 +802,7 @@ class AssistantToolRouter {
     description: '在当前对话收集明确的公历出生日期、当地钟表时间、性别和可唯一识别的出生地点，复用 App 原有八字与关煞规则；仅供民俗文化参考，非医学结论。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['小儿关煞', '关煞', '小孩关煞'],
-    actionWords: ['查询', '查看', '测算', '排算', '打开', '帮我算'],
+    actionWords: ['查询', '查看', '看一下', '看看', '测算', '排算', '算一下', '帮我算', '帮我查', '打开'],
     builder: _buildGuansha,
     parameters: [
       AssistantToolParameter(
@@ -724,7 +853,7 @@ class AssistantToolRouter {
     description: '在当前对话中收集明确的公历出生日期和当地钟表时间，复用 App 原有八字与称骨计算；仅供传统民俗文化参考。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['称骨', '袁天罡', '称骨算命'],
-    actionWords: ['计算', '测算', '查询', '打开', '帮我', '算一下'],
+    actionWords: ['计算', '测算', '查询', '查一下', '看一下', '看看', '打开', '帮我', '帮我算', '算一下', '帮我查'],
     builder: _buildChenggu,
     parameters: [
       AssistantToolParameter(
@@ -750,7 +879,7 @@ class AssistantToolRouter {
     description: '在当前对话中收集明确的公历出生日期、当地钟表时间和查询体系，复用 App 原有八字设置及本地受生债数据表；仅作道教文献与民俗文化参考，不构成现实债务、宗教或财务建议。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['受生债', '禄库受生经', '五斗金章'],
-    actionWords: ['查询', '计算', '测算', '帮我查', '算一下'],
+    actionWords: ['查询', '计算', '测算', '帮我查', '算一下', '帮我算', '帮我推算', '看一下', '看看', '打开'],
     builder: _buildShoushengDebt,
     parameters: [
       AssistantToolParameter(
@@ -785,7 +914,7 @@ class AssistantToolRouter {
     description: '在当前对话中收集明确的公历出生日期和当地钟表时间，复用 App 原有农历月份换算与本地四季歌数据；仅作民俗文化参考。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
     aliases: ['黄帝四季歌', '轩辕黄帝四季歌', '四季歌'],
-    actionWords: ['查询', '查看', '测算', '打开'],
+    actionWords: ['查询', '查一下', '查看', '看一下', '看看', '测算', '算一下', '帮我算', '帮我查', '打开'],
     builder: _buildHuangdiSiji,
     parameters: [
       AssistantToolParameter(
@@ -810,7 +939,7 @@ class AssistantToolRouter {
     title: '我的命盘库',
     description: '用户明确请求后，在当前对话读取其指定的保存记录，并由 App 原有八字或紫微引擎重新计算；不自动读取或注入全部个人记录。',
     modes: {AssistantMode.tools, AssistantMode.metaphysics},
-    aliases: ['我的命盘库', '我的命盘', '保存的命盘', '已保存命盘'],
+    aliases: ['我的命盘库', '我的命盘', '保存的命盘', '已保存命盘', '命盘库'],
     actionWords: ['查看', '打开', '管理', '回看', '分析', '解读', '看看'],
     builder: _buildSavedCharts,
     parameters: [
@@ -887,6 +1016,145 @@ class AssistantToolRouter {
     );
   }
 
+  /// Navigation verbs that explicitly ask the App to open a tool page rather
+  /// than compute in the current conversation.
+  static const List<String> navigationVerbs = [
+    '打开',
+    '进入',
+    '跳转到',
+    '跳到',
+    '去到',
+    '切换到',
+  ];
+
+  /// Spoken category names that identify a group of registered tools rather
+  /// than one specific tool. They still require an explicit navigation verb;
+  /// the caller must clarify the concrete tool instead of guessing or asking
+  /// the model to explain first.
+  static const Map<String, List<String>> navigationGroupAliases = {
+    '排盘工具': ['ziwei', 'bazi'],
+    '排盘页面': ['ziwei', 'bazi'],
+    '排盘': ['ziwei', 'bazi'],
+    '起卦工具': ['yijing', 'xiaoliuren', 'meihua'],
+    '起卦页面': ['yijing', 'xiaoliuren', 'meihua'],
+    '起卦': ['yijing', 'xiaoliuren', 'meihua'],
+    '开穴工具': ['ziwu_liuzhu'],
+  };
+
+  static final RegExp _navigationQuestionPattern = RegExp(
+    r'(?:(?:怎么|如何|怎样|为什么|为啥|哪里|在哪)'
+    r'[^，。；,.;!?！？\n]{0,10}(?:打开|进入|跳转到|跳到|去到|切换到)|'
+    r'(?:打开|进入|跳转到|跳到|去到|切换到)'
+    r'[^，。；,.;!?！？\n]{0,12}(?:怎么|如何|怎样|在哪|哪里))',
+  );
+
+  static bool _isNavigationQuestion(String normalized) =>
+      _navigationQuestionPattern.hasMatch(normalized);
+
+  static bool _toolModeAllows(
+    AssistantToolDefinition tool,
+    AssistantMode mode,
+  ) =>
+      mode == AssistantMode.automatic || tool.modes.contains(mode);
+
+  /// "梅花" alone also names unrelated compounds such as 梅花针/梅花灸.
+  /// Treat the bare short alias as the Meihua tool only when no such compound
+  /// is present or when the full tool alias is written.
+  static bool _aliasMatches(
+    AssistantToolDefinition tool,
+    String alias,
+    String query,
+  ) {
+    if (!query.contains(alias)) return false;
+    if (tool.id == 'meihua' && alias == '梅花') {
+      if (query.contains('梅花易数')) return true;
+      return !RegExp(r'梅花(?:针|灸|桩|拳|鹿|香|树)').hasMatch(query);
+    }
+    return true;
+  }
+
+  static bool _matchesAnyAlias(
+    AssistantToolDefinition tool,
+    String query,
+  ) =>
+      tool.aliases.any((alias) => _aliasMatches(tool, alias, query));
+
+  static bool _isExplicitNavigationPhrase(
+    String escapedName,
+    String normalized,
+  ) {
+    final pattern =
+        '(?:${navigationVerbs.join('|')})[^，。；,.;!?！？\\n]{0,12}(?:$escapedName)';
+    return RegExp(pattern).hasMatch(normalized);
+  }
+
+  /// True when [query] contains an explicit navigation verb immediately before
+  /// this tool's title or one of its aliases. Used by deterministic routing and
+  /// by the screen's Page Tool handoff so "打开五运六气" never waits for the
+  /// model to produce an explanation first. Questions such as "怎么打开…" ask
+  /// for instructions rather than navigation and are not treated as explicit.
+  static bool isExplicitNavigationTo(
+    AssistantToolDefinition tool,
+    String query,
+  ) {
+    final normalized = query.trim();
+    if (normalized.isEmpty || _isNavigationQuestion(normalized)) {
+      return false;
+    }
+    final names = <String>{
+      tool.title,
+      ...tool.aliases,
+    }
+        .where((name) => name.trim().isNotEmpty)
+        .where((name) => _aliasMatches(tool, name, normalized))
+        .map(RegExp.escape)
+        .join('|');
+    if (names.isEmpty) return false;
+    return _isExplicitNavigationPhrase(names, normalized);
+  }
+
+  /// Return tools explicitly named after a navigation verb. Callers must
+  /// clarify when more than one tool matches.
+  static List<AssistantToolDefinition> matchExplicitNavigation(
+    String query,
+    AssistantMode mode,
+  ) {
+    final normalized = query.trim();
+    if (normalized.isEmpty || _isNavigationQuestion(normalized)) {
+      return const [];
+    }
+    final matchedIds = <String>{};
+    for (final tool in _all) {
+      if (!_toolModeAllows(tool, mode)) continue;
+      if (isExplicitNavigationTo(tool, normalized)) matchedIds.add(tool.id);
+    }
+    // Concrete tool names take precedence over generic category words so
+    // "打开八字排盘" never expands into the whole charting group.
+    if (matchedIds.isNotEmpty) {
+      return _all
+          .where((tool) => matchedIds.contains(tool.id))
+          .toList(growable: false);
+    }
+    for (final group in navigationGroupAliases.entries) {
+      if (!_isExplicitNavigationPhrase(
+        RegExp.escape(group.key),
+        normalized,
+      )) {
+        continue;
+      }
+      for (final id in group.value) {
+        final tool = byId(id);
+        if (tool == null) continue;
+        if (!_toolModeAllows(tool, mode)) continue;
+        matchedIds.add(id);
+      }
+    }
+    if (matchedIds.isEmpty) return const [];
+    return _all
+        .where((tool) => matchedIds.contains(tool.id))
+        .toList(growable: false);
+  }
+
   /// Match a short answer to a prior tool-type clarification. Unlike [match],
   /// this does not require an action verb; callers must require exactly one match.
   static List<AssistantToolDefinition> matchAliases(
@@ -895,9 +1163,11 @@ class AssistantToolRouter {
   ) {
     final normalized = query.trim();
     if (normalized.isEmpty) return const [];
-    return _all.where((tool) =>
-      tool.modes.contains(mode) && tool.aliases.any(normalized.contains)
-    ).toList(growable: false);
+    return _all
+        .where((tool) =>
+            _toolModeAllows(tool, mode) &&
+            _matchesAnyAlias(tool, normalized))
+        .toList(growable: false);
   }
 
   /// Return every explicit action match. Callers must clarify when more than
@@ -908,11 +1178,12 @@ class AssistantToolRouter {
   ) {
     final normalized = query.trim();
     if (normalized.isEmpty) return const [];
+    // "怎么打开五运六气" asks for instructions; it is neither navigation
+    // (handled by matchExplicitNavigation) nor a tool execution request.
+    if (_isNavigationQuestion(normalized)) return const [];
     return _all.where((tool) {
-      if (mode != AssistantMode.automatic && !tool.modes.contains(mode)) {
-        return false;
-      }
-      return tool.aliases.any(normalized.contains) &&
+      if (!_toolModeAllows(tool, mode)) return false;
+      return _matchesAnyAlias(tool, normalized) &&
           tool.actionWords.any(normalized.contains);
     }).toList(growable: false);
   }
@@ -929,8 +1200,20 @@ class AssistantToolRouter {
       );
   static Widget _buildYunqi() => const YunQiScreen(returnResultOnComplete: true);
   static Widget _buildYunqiWithArguments(AssistantToolArguments arguments) {
-    final rawDate = arguments['date'];
-    final date = rawDate == null ? null : DateTime.tryParse(rawDate);
+    final rawDate = arguments['date']?.trim();
+    DateTime? date;
+    if (rawDate != null && rawDate.isNotEmpty) {
+      final parsed = DateTime.tryParse(rawDate);
+      // Only accept a calendar-valid YYYY-MM-DD value. DateTime.tryParse
+      // rolls invalid days over (2026-02-30 -> 2026-03-02), which would
+      // silently show a different date than the user asked for on page open.
+      final normalized = parsed == null
+          ? ''
+          : '${parsed.year.toString().padLeft(4, '0')}-'
+              '${parsed.month.toString().padLeft(2, '0')}-'
+              '${parsed.day.toString().padLeft(2, '0')}';
+      if (parsed != null && normalized == rawDate) date = parsed;
+    }
     return YunQiScreen(
       returnResultOnComplete: true,
       initialDate: date,

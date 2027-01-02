@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import '../models/assistant_tool_result.dart';
 import '../models/ai_context_ref.dart';
 import '../utils/fold_aware_routes.dart';
 
@@ -253,28 +252,11 @@ class _YunQiScreenState extends State<YunQiScreen> {
     super.dispose();
   }
 
-  void _returnResultToAssistant(YunQiYearData data) {
+  void _returnResultToAssistant() {
     final date =
         '${_selectedDate.year}-${_selectedDate.month.toString().padLeft(2, '0')}-'
         '${_selectedDate.day.toString().padLeft(2, '0')}';
-    Navigator.of(context).pop(
-      AssistantToolResult(
-        toolId: 'yunqi',
-        title: '五运六气推算',
-        values: {
-          '推算日期': date,
-          '运气年': '${data.ganZhi}年（${data.shengXiao}）',
-          '岁运': '${data.yun}运${data.taiGuo ? '太过' : '不及'}',
-          '司天': data.siTian,
-          '在泉': data.zaiQuan,
-          '岁运病候': data.yunBingText,
-          '司天病候': data.siTianBingText,
-          '《内经》大论原文': data.jz60['SAME'] ?? '',
-        },
-        sourceIds: const ['local-engine:yunqi'],
-        disclaimer: '按 App 本地五运六气引擎生成；仅供理论学习，不构成医疗建议。',
-      ),
-    );
+    Navigator.of(context).pop(YunQiToolService.execute({'date': date}));
   }
 
   /// 存图 / 分享长图：年运总览 + 三图 + 关键病候卡。
@@ -525,7 +507,7 @@ class _YunQiScreenState extends State<YunQiScreen> {
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                onPressed: () => _returnResultToAssistant(data),
+                onPressed: () => _returnResultToAssistant(),
                 icon: const Icon(Icons.chat_outlined),
                 label: const Text('将本次推算结果带回助手对话'),
               ),
@@ -575,11 +557,12 @@ class _DateHeader extends StatelessWidget {
               children: <Widget>[
                 Icon(Icons.event, size: 20, color: cs.primary),
                 const SizedBox(width: 8),
-                Text(
-                  '所选日期',
-                  style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
+                Expanded(
+                  child: Text(
+                    '所选日期',
+                    style: TextStyle(fontSize: 14, color: cs.onSurfaceVariant),
+                  ),
                 ),
-                const Spacer(),
                 TextButton.icon(
                   onPressed: onResetToday,
                   icon: const Icon(Icons.today, size: 18),
@@ -640,9 +623,11 @@ class _YearSummaryCard extends StatelessWidget {
               children: <Widget>[
                 Icon(Icons.auto_awesome, size: 20, color: color.onPrimaryContainer),
                 const SizedBox(width: 8),
-                Text(
-                  '运气年 ${data.year}',
-                  style: TextStyle(fontSize: 14, color: color.onPrimaryContainer),
+                Expanded(
+                  child: Text(
+                    '运气年 ${data.year}',
+                    style: TextStyle(fontSize: 14, color: color.onPrimaryContainer),
+                  ),
                 ),
               ],
             ),
@@ -818,9 +803,11 @@ class _TagsCard extends StatelessWidget {
               children: <Widget>[
                 Icon(Icons.sell_outlined, size: 20, color: color.primary),
                 const SizedBox(width: 8),
-                Text(
-                  '运气格局',
-                  style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                Expanded(
+                  child: Text(
+                    '运气格局',
+                    style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                  ),
                 ),
               ],
             ),
@@ -974,9 +961,11 @@ class _StepsCard<T> extends StatelessWidget {
               children: <Widget>[
                 Icon(icon, size: 20, color: color.primary),
                 const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                  ),
                 ),
               ],
             ),
@@ -1090,9 +1079,11 @@ class _CurrentStepCard extends StatelessWidget {
               children: <Widget>[
                 Icon(Icons.place, size: 20, color: color.onSecondaryContainer),
                 const SizedBox(width: 8),
-                Text(
-                  '今日所处之气',
-                  style: TextStyle(fontSize: 14, color: color.onSecondaryContainer),
+                Expanded(
+                  child: Text(
+                    '今日所处之气',
+                    style: TextStyle(fontSize: 14, color: color.onSecondaryContainer),
+                  ),
                 ),
               ],
             ),
@@ -1150,9 +1141,11 @@ class _JiaLinCard extends StatelessWidget {
               children: <Widget>[
                 Icon(Icons.compare_arrows, size: 20, color: color.primary),
                 const SizedBox(width: 8),
-                Text(
-                  '客主加临（顺逆）',
-                  style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                Expanded(
+                  child: Text(
+                    '客主加临（顺逆）',
+                    style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                  ),
                 ),
               ],
             ),
@@ -1284,9 +1277,11 @@ class _InfoCard extends StatelessWidget {
               children: <Widget>[
                 Icon(icon, size: 20, color: color.primary),
                 const SizedBox(width: 8),
-                Text(
-                  title,
-                  style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(fontSize: 14, color: color.onSurfaceVariant),
+                  ),
                 ),
               ],
             ),

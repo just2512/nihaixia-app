@@ -32,6 +32,8 @@ dependencies:
   sensors_plus: ^7.1.1
   image_picker: ^1.2.4
   record: ^7.1.2
+  flutter_open_chinese_convert: ^1.0.0
+
 
 dev_dependencies:
   flutter_test:
@@ -55,6 +57,7 @@ flutter:
     - assets/data/acupoints.json
     - assets/data/ear_points.json
     - assets/data/changelog.json
+    - assets/data/formula_index.json
     - assets/data/ziwei_rules.json
     - assets/data/china_cities.json
     - assets/data/world_cities.json

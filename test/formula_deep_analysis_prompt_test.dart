@@ -6,8 +6,8 @@ import 'package:nihaisha_app/services/formula_classic_mentions.dart';
 import 'package:nihaisha_app/services/reasoning_knowledge_answer_adapter.dart';
 
 const _formulaDosageRules = <String>[
-  '原载剂量必须按条目原载数值与原始计量单位分别呈现',
-  '不同单位不混写、不合并',
+  '原载剂量须逐味保留数值与原单位',
+  '不同单位不合并，不得说“均以某单位”',
   '相对用量结构只依据条目原文数值说明',
   '原文未给出时标 UNKNOWN，不臆测',
   '不得将原载计量单位直接换算为现代克数',
@@ -22,7 +22,11 @@ void _expectCompactGenericFormulaContext(
 }) {
   expect(modelContext, startsWith('【方剂资料｜App 本地条目】'));
   expect(modelContext, contains('方名：$formulaName'));
-  expect(modelContext.length, lessThanOrEqualTo(900));
+  // r23 device budget: the complete contextual formula model context must
+  // stay under ~1000 characters (local tokenizer ~1 token/Chinese char). The
+  // prompt builder caps its own output at 704/729 chars; the adapter replaces
+  // labels and adds the required source-attribution checklist on top.
+  expect(modelContext.length, lessThanOrEqualTo(1000));
   final rulesAt = modelContext.indexOf('【解读要求】');
   expect(rulesAt, greaterThan(0));
   expect(
@@ -111,9 +115,9 @@ void main() {
       expect(modelContext, contains(realData));
     }
     for (final componentLine in const [
-      '桂枝（原载用量：三两；条目角色：壮心阳，发汗解肌）',
-      '大枣（原载用量：十二枚；条目角色：补脾生津）',
-      '炙甘草（原载用量：二两；条目角色：调和诸药）',
+      '桂枝（三两；壮心阳，发汗解肌）',
+      '大枣（十二枚；补脾生津）',
+      '炙甘草（二两；调和诸药）',
     ]) {
       expect(modelContext, contains(componentLine));
     }
@@ -126,7 +130,7 @@ void main() {
     expect(modelContext, contains('依据上述资料分析方剂定位'));
     expect(modelContext, contains('配伍关系及剂量比例'));
     expect(modelContext, contains('MISSING'));
-    expect(modelContext.length, lessThanOrEqualTo(900));
+    expect(modelContext.length, lessThanOrEqualTo(1000));
     expect(modelContext, isNot(contains('"id"')));
     expect(modelContext, isNot(contains(ref.sourceId)));
     expect(modelContext, isNot(contains(ref.anchorVersion)));
@@ -146,9 +150,9 @@ void main() {
     expect(modelContext, contains('四逆汤'));
     expect(modelContext, isNot(contains('桂枝汤')));
     for (final componentLine in const [
-      '生附子（原载用量：一枚；条目角色：回阳救逆）',
-      '干姜（原载用量：一两半；条目角色：温中散寒）',
-      '炙甘草（原载用量：二两；条目角色：缓和药性，护中）',
+      '生附子（一枚；回阳救逆）',
+      '干姜（一两半；温中散寒）',
+      '炙甘草（二两；缓和药性，护中）',
     ]) {
       expect(modelContext, contains(componentLine));
     }
@@ -182,7 +186,15 @@ void main() {
         modelContext,
         formulaName: entry.key,
       );
-      expect(modelContext, isNot(contains('桂枝汤')));
+      final primaryContext = modelContext.contains('相关方剂（App条目')
+          ? modelContext.substring(
+              0, modelContext.indexOf('相关方剂（App条目'))
+          : modelContext;
+      expect(
+        primaryContext,
+        isNot(contains('桂枝汤')),
+        reason: 'The formula own data must not hardcode another formula.',
+      );
       for (final dosage in entry.value) {
         expect(modelContext, contains(dosage),
             reason: '${entry.key} must retain original dosage $dosage');
@@ -216,8 +228,8 @@ void main() {
         ref: AiContextResolver.buildFormulaContextRef(banxia),
       ).value!,
     );
-    expect(banxiaContext, contains('半夏（原载用量：等分）'));
-    expect(banxiaContext, contains('麻黄（原载用量：等分）'));
+    expect(banxiaContext, contains('半夏（等分）'));
+    expect(banxiaContext, contains('麻黄（等分）'));
   });
 
   test('formula missing component dosage is marked MISSING without fabricated amounts', () {
@@ -233,8 +245,8 @@ void main() {
       modelContext,
       formulaName: '牡蛎泽泻散',
     );
-    expect(modelContext, contains('泽泻（原载用量：MISSING；条目角色：利水渗湿）'));
-    expect(modelContext, contains('栝蒌根（原载用量：MISSING；条目角色：生津止渴）'));
+    expect(modelContext, contains('泽泻（MISSING；利水渗湿）'));
+    expect(modelContext, contains('栝蒌根（MISSING；生津止渴）'));
   });
 
   test('formula context retains only the first classic clause when more are supplied', () async {
@@ -320,7 +332,7 @@ void main() {
     expect(modelContext, contains('经典原文摘录'));
     expect(modelContext, contains(clauses.first['quote']!));
     expect(modelContext, startsWith('【方剂资料｜App 本地条目】'));
-    expect(modelContext.length, lessThanOrEqualTo(900));
+    expect(modelContext.length, lessThanOrEqualTo(1000));
 
     final otherClauses = await FormulaClassicContextService.loadForFormula(
       '四逆汤',

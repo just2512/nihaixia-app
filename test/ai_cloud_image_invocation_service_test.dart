@@ -290,5 +290,58 @@ void main() {
         )),
       );
     });
+
+    test('post-dispatch transport ambiguity keeps an UNKNOWN-capable type',
+        () async {
+      for (final code in const [
+        'AI_HTTP_TIMEOUT',
+        'AI_HTTP_NETWORK_FAILED',
+        'AI_HTTP_REQUEST_FAILED',
+      ]) {
+        final service = AiCloudImageInvocationService(
+          resolveTask: (_) async => _resolved(),
+          loadConsent: (_) async => _consent(image: true),
+          invokeGateway: ({
+            required taskKind,
+            required request,
+            expectedProviderId,
+            expectedModelConfigId,
+          }) async =>
+              throw AiOpenAiResponsesImageException(code),
+        );
+
+        await expectLater(
+          service.dispatchImage(_image()),
+          throwsA(isA<AiCloudImageDispatchAmbiguousException>()
+              .having((error) => error.code, 'code', code)),
+        );
+      }
+    });
+
+    test('explicit provider HTTP rejection stays a deterministic failure',
+        () async {
+      final service = AiCloudImageInvocationService(
+        resolveTask: (_) async => _resolved(),
+        loadConsent: (_) async => _consent(image: true),
+        invokeGateway: ({
+          required taskKind,
+          required request,
+          expectedProviderId,
+          expectedModelConfigId,
+        }) async =>
+            throw const AiOpenAiResponsesImageException(
+              'AI_OPENAI_RESPONSES_SERVER_ERROR',
+            ),
+      );
+
+      await expectLater(
+        service.dispatchImage(_image()),
+        throwsA(isA<AiCloudImageInvocationException>().having(
+          (error) => error.code,
+          'code',
+          'AI_OPENAI_RESPONSES_SERVER_ERROR',
+        )),
+      );
+    });
   });
 }

@@ -574,17 +574,9 @@ class _ChatScreenState extends State<ChatScreen> {
 
   // ==================== v1.11.8 ③ 寒热真假八维法（选填） ====================
 
-  static const Map<String, String> _zhenJiaClueKeys = {
-    '面红如妆（两颧鲜红界限分明）': 'face_flush',
-    '口渴欲冷饮，饮入即消': 'drink_immediate',
-    '渴不欲饮或喜热饮': 'thirst_no_drink',
-    '小便清长、尿色淡白': 'urine_clear',
-    '小便短赤、尿色深黄': 'urine_short',
-    '胸腹久按不蒸手（初按似热久按不热）': 'abdomen_cool',
-    '胸腹久按蒸蒸有热气（四肢虽寒）': 'abdomen_hot',
-    '大便稀溏无灼热': 'stool_loose',
-    '大便硬结/肛门灼热': 'stool_burning',
-  };
+  // 线索表已归位到 DiagnosticRules，两处问诊共用一份
+  static const Map<String, String> _zhenJiaClueKeys =
+      DiagnosticRules.zhenJiaClueKeys;
   final List<String> _zhenJiaSelected = [];
 
   void _showZhenJiaOptions() {

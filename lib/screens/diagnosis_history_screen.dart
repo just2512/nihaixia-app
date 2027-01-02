@@ -25,6 +25,7 @@ class _DiagnosisHistoryScreenState extends State<DiagnosisHistoryScreen> {
 
   Future<void> _loadHistory() async {
     final records = await DatabaseHelper.instance.getDiagnosisHistory(limit: 100);
+    if (!mounted) return;
     setState(() {
       _records = records;
       _loading = false;
@@ -150,34 +151,60 @@ class _DiagnosisHistoryScreenState extends State<DiagnosisHistoryScreen> {
             }).toList(),
           ),
           const SizedBox(width: AppSpacing.sm),
-          // 柱状图
+          // 柱状图：记录多、屏幕窄或字号放大时改为横向滚动，避免柱子被挤压溢出。
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: display.map((r) {
-                final meridian = r['meridian'] as String? ?? '';
-                final idx = meridianOrder.indexOf(meridian);
-                final height = idx >= 0 ? (idx + 1) * axisRowHeight : axisRowHeight;
-                final date = DateTime.tryParse(r['created_at'] as String? ?? '');
-                final dayStr = date != null ? '${date.month}/${date.day}' : '';
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const minColumnWidth = 56.0;
+                final contentWidth = display.length * minColumnWidth;
+                final chartWidth = contentWidth > constraints.maxWidth
+                    ? contentWidth
+                    : constraints.maxWidth;
+                return SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: chartWidth,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: display.map((r) {
+                        final meridian = r['meridian'] as String? ?? '';
+                        final idx = meridianOrder.indexOf(meridian);
+                        final height = idx >= 0
+                            ? (idx + 1) * axisRowHeight
+                            : axisRowHeight;
+                        final date =
+                            DateTime.tryParse(r['created_at'] as String? ?? '');
+                        final dayStr =
+                            date != null ? '${date.month}/${date.day}' : '';
 
-                return Column(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Container(
-                      width: 20,
-                      height: height,
-                      decoration: BoxDecoration(
-                        color: _meridianColor(meridian),
-                        borderRadius: BorderRadius.circular(AppRadius.xs),
-                      ),
+                        return SizedBox(
+                          width: minColumnWidth,
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              Container(
+                                width: 20,
+                                height: height,
+                                decoration: BoxDecoration(
+                                  color: _meridianColor(meridian),
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.xs),
+                                ),
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(dayStr,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                      fontSize: AppType.micro)),
+                            ],
+                          ),
+                        );
+                      }).toList(),
                     ),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(dayStr, style: const TextStyle(fontSize: AppType.micro)),
-                  ],
+                  ),
                 );
-              }).toList(),
+              },
             ),
           ),
         ],

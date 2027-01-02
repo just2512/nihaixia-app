@@ -19,11 +19,13 @@ import '../data/settings_repository.dart';
 import '../theme/app_colors.dart';
 import '../utils/ziwei_plate_layout.dart';
 import '../models/ai_context_ref.dart';
+import '../models/assistant_tool_result.dart';
 import '../services/ai_context_resolver.dart';
 import '../services/context_resolution_gateway.dart';
 import 'assistant_tool_router.dart';
 import '../services/ai_context_prompt_builder.dart';
 import '../widgets/contextual_ai_sheet.dart';
+import '../widgets/scrollable_dialog_frame.dart';
 
 /// 紫微斗数排盘界面。
 ///
@@ -365,21 +367,47 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
           // 安全区/外层留白后可能无法触发；640dp 仍能为两张卡片各留约 300dp。
           final isExpanded = constraints.maxWidth >= 640;
           if (_showPlateFullscreen && _chart != null && !_calculating) {
-            final fitWidth = _plateMaxWidthForHeight(constraints.maxHeight);
+            final textScale = MediaQuery.textScalerOf(context).scale(1);
+            final fitWidth = _plateMaxWidthForHeight(
+              constraints.maxHeight,
+              textScale,
+            );
+            // 横屏矮窗口或 150%–200% 字号下，按高度硬缩会把宫格压到
+            // 每格 40–50dp，宫名/星曜逐字换行后纵向溢出（实测最多 120px）。
+            // 这种情况下保持可读盘面宽度并允许整屏纵向滚动，不缩小字体。
+            final minReadableWidth = _minReadablePlateWidth(textScale);
+            final plateWidth = fitWidth < minReadableWidth
+                ? minReadableWidth
+                : fitWidth;
+            final plateHeight = _plateHeightForWidth(plateWidth, textScale);
+            final needsScroll = plateHeight > constraints.maxHeight + 0.5;
+            final plate = _buildPlate(
+              cs,
+              _chart!,
+              _flowMark,
+              flowMonthMingIndex: _flowMonthMark?.mingIndex,
+              flowDayMingIndex: _flowDayMark?.mingIndex,
+              widthOverride: plateWidth,
+            );
+            final needsHorizontalScroll =
+                plateWidth > constraints.maxWidth + 0.5;
+            final scrollablePlate = needsHorizontalScroll
+                ? SingleChildScrollView(
+                    key: const ValueKey('ziwei-fullscreen-plate-hscroll'),
+                    scrollDirection: Axis.horizontal,
+                    child: plate,
+                  )
+                : plate;
             return SizedBox.expand(
               key: const ValueKey('ziwei-fullscreen-plate-viewport'),
               child: ColoredBox(
                 color: cs.surface,
-                child: Center(
-                  child: _buildPlate(
-                    cs,
-                    _chart!,
-                    _flowMark,
-                    flowMonthMingIndex: _flowMonthMark?.mingIndex,
-                    flowDayMingIndex: _flowDayMark?.mingIndex,
-                    maxWidthOverride: fitWidth,
-                  ),
-                ),
+                child: needsScroll
+                    ? SingleChildScrollView(
+                        key: const ValueKey('ziwei-fullscreen-plate-scroll'),
+                        child: Center(child: scrollablePlate),
+                      )
+                    : Center(child: scrollablePlate),
               ),
             );
           }
@@ -470,7 +498,7 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
             const SizedBox(height: 8),
             _buildFlowMonthDayBar(cs, _chart!),
             const SizedBox(height: 8),
-            _buildPlate(cs, _chart!, _flowMark,
+            _buildInlinePlate(cs, _chart!, _flowMark,
                 flowMonthMingIndex: _flowMonthMark?.mingIndex,
                 flowDayMingIndex: _flowDayMark?.mingIndex),
             const SizedBox(height: 12),
@@ -486,16 +514,48 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
   }
 
 
+  /// 当前字号下宫格使用的宽高比（与 [_buildPlate] 的判定保持一致）。
+  double _cellAspectRatioForWidth(double plateWidth, double textScale) {
+    if (textScale >= 1.75) {
+      return plateWidth < 420 ? 0.36 : 0.46;
+    }
+    if (textScale >= 1.5) {
+      return plateWidth < 420 ? 0.36 : 0.52;
+    }
+    return 0.72;
+  }
+
+  /// 4×4 盘面在给定宽度下的实际高度预算：
+  /// Card 外边距 8 + 内边距 16 + 三行主轴间距 12 = 36；四行宫格高度按宽高比换算。
+  double _plateHeightForWidth(double plateWidth, double textScale) {
+    const frameExtent = 36.0;
+    final aspect = _cellAspectRatioForWidth(plateWidth, textScale);
+    return (plateWidth - frameExtent) / aspect + frameExtent;
+  }
+
+  /// 保证宫格内文字不溢出所需的最小盘面宽度。数值来自 200% 字号实测：
+  /// 宽高比 0.72/0.52/0.46/0.36 下需约 340/420/420/420dp 才能容纳宫名与星曜。
+  double _minReadablePlateWidth(double textScale) {
+    if (textScale >= 1.5) return 420;
+    if (textScale > 1.0) return 440;
+    return 360;
+  }
+
   /// 将 4×4 盘面按当前可用高度缩放到单屏可见范围。
   /// 高度预算包含 Card 默认外边距、内边距和 GridView 主轴间距。
-  double _plateMaxWidthForHeight(double availableHeight) {
+  double _plateMaxWidthForHeight(double availableHeight, double textScale) {
     const frameExtent = 36.0;
-    const cellAspectRatio = 0.72;
     final safeHeight = availableHeight.isFinite ? availableHeight : 0.0;
-    final fitWidth =
-        (safeHeight - frameExtent).clamp(0.0, double.infinity) *
-            cellAspectRatio +
+    double fitFor(double aspect) =>
+        ((safeHeight - frameExtent).clamp(0.0, double.infinity) * aspect) +
         frameExtent;
+    final double fitWidth;
+    if (textScale >= 1.5) {
+      final wide = fitFor(textScale >= 1.75 ? 0.46 : 0.52);
+      fitWidth = wide >= 420 ? wide : fitFor(0.36);
+    } else {
+      fitWidth = fitFor(0.72);
+    }
     return fitWidth.clamp(1.0, 640.0).toDouble();
   }
 
@@ -685,25 +745,58 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
 
   void _returnAssistantResult() {
     final chart = _chart;
-    if (chart == null) return;
+    final solar = _calculatedSolar;
+    final useTrueSolarTime = _calculatedUseTrueSolarTime;
+    final distinguishZiShi = _calculatedDistinguishZiShi;
+    final locationDescription = _calculatedLocationDescription;
+    final longitude = _calculatedLongitude;
+    final latitude = _calculatedLatitude;
+    if (chart == null ||
+        solar == null ||
+        useTrueSolarTime == null ||
+        distinguishZiShi == null ||
+        locationDescription == null ||
+        longitude == null ||
+        latitude == null ||
+        _calculating ||
+        _error != null) {
+      return;
+    }
 
-    final solar = DateTime(_year, _month, _day, _birthHour, _birthMinute);
-    final locationDescription = _selectedCity?.displayName ??
-        (_longitudeCtrl.text.trim().isEmpty
-            ? '未指定；引擎使用默认地点'
-            : '经度：${_longitudeCtrl.text.trim()}');
+    final date = '${solar.year.toString().padLeft(4, '0')}-'
+        '${solar.month.toString().padLeft(2, '0')}-'
+        '${solar.day.toString().padLeft(2, '0')}';
+    final time = '${solar.hour.toString().padLeft(2, '0')}:'
+        '${solar.minute.toString().padLeft(2, '0')}';
 
     Navigator.pop(
       context,
-      formatZiweiChartForAssistant(
-        solar: solar,
-        useTrueSolarTime: _useTrueSolarTime,
-        distinguishZiShi: _distinguishZiShi,
-        locationDescription: locationDescription,
-        chart: chart,
-        flowYear: _flowMark,
-        flowMonth: _flowMonthMark,
-        flowDay: _flowDayMark,
+      AssistantToolResult(
+        toolId: 'ziwei',
+        title: '紫微斗数排盘',
+        values: {
+          '出生地坐标':
+              '东经 ${longitude.toStringAsFixed(4)}，北纬 ${latitude.toStringAsFixed(4)}',
+          '完整排盘结果': formatZiweiChartForAssistant(
+            solar: solar,
+            useTrueSolarTime: useTrueSolarTime,
+            distinguishZiShi: distinguishZiShi,
+            locationDescription: locationDescription,
+            chart: chart,
+            flowYear: _flowMark,
+            flowMonth: _flowMonthMark,
+            flowDay: _flowDayMark,
+          ),
+        },
+        sourceIds: const ['local-engine:ziwei', 'local-data:city-locations'],
+        arguments: Map<String, String>.unmodifiable(<String, String>{
+          'birth_date': date,
+          'birth_time': time,
+          'gender': chart.genderLabel == '男' ? 'male' : 'female',
+          'birthplace': locationDescription,
+        }),
+        disclaimer:
+            '本结果由 App 本地确定性紫微排盘引擎计算，AI 只负责解释。采用出生地当地钟表时间、App 当前真太阳时与早晚子时设置；不另做历史时区或夏令时换算。紫微斗数属于传统术数文化参考，不是科学预测，不用于医疗、法律或投资决策。',
       ),
     );
   }
@@ -1047,41 +1140,26 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
             const SizedBox(height: 4),
-            if (MediaQuery.textScalerOf(context).scale(1) >= 1.5)
-              Wrap(
-                spacing: 4,
-                runSpacing: 2,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  const Text(
-                    '八字',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+            // 大字号的八字行需要换行；原先仅在 ≥150% 时改用 Wrap，
+            // 在 320dp / 130% 下仍会横向溢出。
+            Wrap(
+              spacing: 4,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text(
+                  '八字',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+                ),
+                Text(
+                  chart.baziFull,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
                   ),
-                  Text(
-                    chart.baziFull,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              )
-            else
-              Row(
-                children: [
-                  const Text(
-                    '八字 ',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    chart.baziFull,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
+            ),
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
@@ -1342,13 +1420,57 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
     );
   }
 
+  Widget _buildInlinePlate(
+    ColorScheme cs,
+    ZiweiChart chart,
+    FlowYearMark? flow, {
+    int? flowMonthMingIndex,
+    int? flowDayMingIndex,
+  }) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final textScale = MediaQuery.textScalerOf(context).scale(1);
+        final availableWidth = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : MediaQuery.sizeOf(context).width;
+        final minReadableWidth = _minReadablePlateWidth(textScale);
+        // 可用宽度不足 360dp（320dp 外屏约 288dp）时，宫格会被压到逐字换行
+        // 并纵向溢出；保持可读盘面宽度，允许盘面在卡片区域内横向滚动，
+        // 与整屏查看口径一致。402dp 及以上维持现行宽度（既有布局矩阵要求）。
+        if (availableWidth > 0 &&
+            availableWidth < 360 &&
+            availableWidth < minReadableWidth) {
+          return SingleChildScrollView(
+            key: const ValueKey('ziwei-inline-plate-hscroll'),
+            scrollDirection: Axis.horizontal,
+            child: _buildPlate(
+              cs,
+              chart,
+              flow,
+              flowMonthMingIndex: flowMonthMingIndex,
+              flowDayMingIndex: flowDayMingIndex,
+              widthOverride: minReadableWidth,
+            ),
+          );
+        }
+        return _buildPlate(
+          cs,
+          chart,
+          flow,
+          flowMonthMingIndex: flowMonthMingIndex,
+          flowDayMingIndex: flowDayMingIndex,
+        );
+      },
+    );
+  }
+
   Widget _buildPlate(
     ColorScheme cs,
     ZiweiChart chart,
     FlowYearMark? flow, {
     int? flowMonthMingIndex,
     int? flowDayMingIndex,
-    double? maxWidthOverride,
+    double? widthOverride,
   }) {
     // 4×4 盘面：外围 12 宫按地支固定盘位，中心 2×2 为命盘核心。
     // slot(0..15) → 地支索引(0子..11亥) 或 -1(核心)
@@ -1366,10 +1488,8 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
         final availableWidth = constraints.maxWidth.isFinite
             ? constraints.maxWidth
             : MediaQuery.sizeOf(context).width;
-        final plateWidth = ziweiPlateWidthFor(
-          availableWidth,
-          maxWidth: maxWidthOverride ?? 640,
-        );
+        final plateWidth = widthOverride ??
+            ziweiPlateWidthFor(availableWidth, maxWidth: 640);
         return Center(
           child: SizedBox(
             key: const ValueKey('ziwei-chart-plate-width'),
@@ -1386,10 +1506,10 @@ class _ZiweiChartScreenState extends State<ZiweiChartScreen> {
                   crossAxisSpacing: 4,
                   // 大字号下宫位文字自然换行会增加纵向行数；
                   // 窄外屏需要更多高度，宽内屏则保持较紧凑比例。
-                  childAspectRatio:
-                      MediaQuery.textScalerOf(context).scale(1) >= 1.5
-                      ? (plateWidth < 420 ? 0.36 : 0.52)
-                      : 0.72,
+                  childAspectRatio: _cellAspectRatioForWidth(
+                    plateWidth,
+                    MediaQuery.textScalerOf(context).scale(1),
+                  ),
                   children: [
                     for (int slot = 0; slot < 16; slot++)
                       slotToBranch[slot] == -1
@@ -2161,64 +2281,58 @@ class _CitySearchDialogState extends State<_CitySearchDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final screenH = MediaQuery.of(context).size.height;
-    return AlertDialog(
-      title: const Text('选择出生城市'),
-      content: SizedBox(
-        width: double.maxFinite,
-        height: screenH * 0.7,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: true, label: Text('国内')),
-                ButtonSegment(value: false, label: Text('国外')),
-              ],
-              selected: {_isDomestic},
-              onSelectionChanged: (s) {
-                setState(() => _isDomestic = s.first);
-                _runSearch(_queryCtrl.text); // 切换后按当前关键字重搜
-              },
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _queryCtrl,
-              autofocus: true,
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                labelText: '搜索城市 / 省份 / 英文名',
-                hintText: '如 北京、上海、广州、浙江、Tokyo',
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-              onChanged: _runSearch,
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: ListView.builder(
-                itemCount: _results.length,
-                itemBuilder: (_, i) {
-                  final c = _results[i];
-                  return ListTile(
-                    dense: true,
-                    title: Text(c.displayName),
-                    subtitle: Text(
-                      '${c.lng.toStringAsFixed(2)}°E, '
-                      '${c.lat.toStringAsFixed(2)}°N',
-                    ),
-                    onTap: () => Navigator.pop(context, c),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
+    return ScrollableDialogFrame(
+      title: '选择出生城市',
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('取消'),
+        ),
+      ],
+      children: [
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: true, label: Text('国内')),
+            ButtonSegment(value: false, label: Text('国外')),
+          ],
+          selected: {_isDomestic},
+          onSelectionChanged: (s) {
+            setState(() => _isDomestic = s.first);
+            _runSearch(_queryCtrl.text); // 切换后按当前关键字重搜
+          },
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _queryCtrl,
+          autofocus: true,
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search),
+            labelText: '搜索城市 / 省份 / 英文名',
+            hintText: '如 北京、上海、广州、浙江、Tokyo',
+            isDense: true,
+            border: OutlineInputBorder(),
+          ),
+          onChanged: _runSearch,
+        ),
+        const SizedBox(height: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 320),
+          child: ListView.builder(
+            shrinkWrap: true,
+            itemCount: _results.length,
+            itemBuilder: (_, i) {
+              final c = _results[i];
+              return ListTile(
+                dense: true,
+                title: Text(c.displayName),
+                subtitle: Text(
+                  '${c.lng.toStringAsFixed(2)}°E, '
+                  '${c.lat.toStringAsFixed(2)}°N',
+                ),
+                onTap: () => Navigator.pop(context, c),
+              );
+            },
+          ),
         ),
       ],
     );
@@ -2251,17 +2365,8 @@ class _ZiweiSaveNameDialogState extends State<_ZiweiSaveNameDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('添加到命盘库'),
-      content: TextField(
-        controller: _controller,
-        decoration: const InputDecoration(
-          labelText: '命盘名称',
-          border: OutlineInputBorder(),
-        ),
-        autofocus: true,
-        textInputAction: TextInputAction.done,
-      ),
+    return ScrollableDialogFrame(
+      title: '添加到命盘库',
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
@@ -2273,6 +2378,17 @@ class _ZiweiSaveNameDialogState extends State<_ZiweiSaveNameDialog> {
             Navigator.pop(context, v.isEmpty ? widget.defaultName : v);
           },
           child: const Text('保存'),
+        ),
+      ],
+      children: [
+        TextField(
+          controller: _controller,
+          decoration: const InputDecoration(
+            labelText: '命盘名称',
+            border: OutlineInputBorder(),
+          ),
+          autofocus: true,
+          textInputAction: TextInputAction.done,
         ),
       ],
     );

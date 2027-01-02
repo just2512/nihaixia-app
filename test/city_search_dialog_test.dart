@@ -68,7 +68,7 @@ void main() {
 
     // 弹窗打开，默认列出国内城市（首屏可见北京相关条目）。
     expect(find.text('选择出生城市'), findsOneWidget);
-    final dialog = find.byType(AlertDialog);
+    final dialog = find.byType(Dialog);
     // 仅匹配结果条目（ListTile 标题），排除搜索框 hintText 中的「北京」。
     Finder tileContaining(String s) => find.descendant(
           of: find.byType(ListTile),

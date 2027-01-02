@@ -186,7 +186,7 @@ class AiCloudReasoningRequestBuilder {
         if (modelContext.isNotEmpty)
           AiCloudTextMessage(
             role: AiCloudTextRole.system,
-            content: '【本轮允许使用的本地资料正文】\\n$modelContext',
+            content: '【本轮允许使用的本地资料正文】\n$modelContext',
           ),
         if (evidenceIndex.isNotEmpty)
           AiCloudTextMessage(

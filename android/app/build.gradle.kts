@@ -44,6 +44,23 @@ if (localDebugUsesReleaseSigning && runningInCi) {
     )
 }
 
+// Debug/local-only LiteRT-LM benchmark measurement switch
+// (ExperimentalFlags.enableBenchmark, required for Conversation.getBenchmarkInfo()).
+// Default false. It is forbidden in CI and in Release tasks / Release signing;
+// only an explicit `-PlocalAiBenchmark=true` Debug build turns BenchmarkInfo on.
+val localAiBenchmarkRequested =
+    providers.gradleProperty("localAiBenchmark").orNull.equals("true", ignoreCase = true)
+if (localAiBenchmarkRequested && runningInCi) {
+    throw GradleException(
+        "localAiBenchmark is local-only and is forbidden in CI."
+    )
+}
+if (localAiBenchmarkRequested && (releaseTaskRequested || localDebugUsesReleaseSigning)) {
+    throw GradleException(
+        "localAiBenchmark is Debug-only and must not be used with Release tasks or Release signing."
+    )
+}
+
 if (releaseTaskRequested || localDebugUsesReleaseSigning) {
     val signingBuildLabel = if (releaseTaskRequested) "Release" else "local Debug with Release signing"
     if (!releaseKeyPropertiesFile.isFile) {
@@ -171,6 +188,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        // Required for the Debug-only localAiBenchmark resValue below.
+        resValues = true
+    }
+
     defaultConfig {
         applicationId = "com.nihaisha.nihaisha_app"
         minSdk = maxOf(flutter.minSdkVersion, 24)
@@ -179,6 +201,14 @@ android {
         versionName = flutter.versionName
         // Supports the opt-in Local Find N2 instrumentation probe; no model is bundled in the APK.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Runtime-visible Debug measurement flag; MainActivity re-checks that the
+        // build is debuggable before enabling the LiteRT-LM benchmark switch.
+        resValue(
+            "bool",
+            "local_ai_benchmark_enabled",
+            localAiBenchmarkRequested.toString()
+        )
 
         // The CI artifact is a single arm64 APK, not an ABI-split APK.
         // Flutter's default ABI injection is disabled by the CI Gradle property.
@@ -221,21 +251,27 @@ android {
         }
     }
 
-    // ABI splits remain available for local builds. CI uses one ordinary arm64 Debug APK.
+    // ABI 分包：生成 armeabi-v7a / arm64-v8a / x86_64 独立 APK + 通用包，
+    // 单架构 APK 体积约减半（原 52MB 通用包），便于 GitHub 直发与 Play 上架。
+    //
+    // 本地测试包只出 arm64（2026-11-07 用户定）：LOCAL_ARM64_ONLY=1。
+    // CI 单包由 Gradle 属性 ciArm64Only=true 控制，两开关任一开启都不做 ABI splits。
+    val localArm64Only = System.getenv("LOCAL_ARM64_ONLY") == "1"
     splits {
         abi {
-            isEnable = !ciArm64Only
-            if (!ciArm64Only) {
+            isEnable = !ciArm64Only && !localArm64Only
+            if (!ciArm64Only && !localArm64Only) {
                 reset()
                 include("armeabi-v7a", "arm64-v8a", "x86_64")
                 isUniversalApk = true
             }
+
         }
     }
 }
 
 dependencies {
-    implementation("com.google.ai.edge.litertlm:litertlm-android:0.18.0")
+    implementation("com.google.ai.edge.litertlm:litertlm-android:0.20.1")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")

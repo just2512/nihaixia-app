@@ -266,12 +266,12 @@ class AiCloudEmbeddingAppRetrieval {
         final latestResolved = await resolver.resolve(AiTaskKind.embedding);
         final latestIdentity =
             AiLocalEmbeddingIndexModelIdentity.fromResolved(latestResolved);
-        sources = await sourceReader.load();
+        final sourceSnapshot = await sourceReader.loadSnapshot();
+        sources = sourceSnapshot.sources;
         if (sources.isEmpty) {
           throw StateError('AI_EMBEDDING_INDEX_SOURCE_CATALOG_EMPTY');
         }
-        final sourceSnapshotHash =
-            computeAiEmbeddingSourceSnapshotHash(sources);
+        final sourceSnapshotHash = sourceSnapshot.snapshotHash;
         final expectedNormalization = latestIdentity.normalization == 'l2'
             ? AiEmbeddingNormalization.l2
             : AiEmbeddingNormalization.none;
@@ -292,8 +292,9 @@ class AiCloudEmbeddingAppRetrieval {
               sourceSnapshotHash: sourceSnapshotHash,
               chunkingVersion: chunker.chunkingVersion,
             );
-        final active = await vectorIndexStore.loadActiveSnapshot();
-        final generation = active?.generation;
+        // Readiness only compares generation identity: never load every
+        // vector payload of the active index on each assistant turn.
+        final generation = await vectorIndexStore.getActiveGeneration();
         final existingMatches = generation != null &&
             generation.status == AiEmbeddingIndexGenerationStatus.active &&
             generation.modelConfigId == latestIdentity.modelConfigId &&
@@ -303,7 +304,9 @@ class AiCloudEmbeddingAppRetrieval {
             generation.tokenizerId == latestIdentity.tokenizerId &&
             generation.tokenizerRevision == latestIdentity.tokenizerRevision &&
             generation.chunkingVersion == chunker.chunkingVersion &&
-            generation.sourceSnapshotHash == sourceSnapshotHash;
+            generation.sourceSnapshotHash == sourceSnapshotHash &&
+            generation.indexSchemaVersion ==
+                AiEmbeddingIndexBuildService.indexSchemaVersion;
         if (existingMatches) return true;
       } on Object {
         reportIndexProgress(AiEmbeddingIndexBuildProgress(

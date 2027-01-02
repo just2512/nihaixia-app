@@ -3,6 +3,7 @@ import 'package:nihaisha_app/data/formula_repository.dart';
 import 'package:nihaisha_app/data/herb_repository.dart';
 import 'package:nihaisha_app/data/acupuncture_repository.dart';
 import 'package:nihaisha_app/data/acupoint_repository.dart';
+import 'package:nihaisha_app/data/neijing_entries.dart';
 import 'package:nihaisha_app/models/ai_evidence.dart';
 import 'package:nihaisha_app/models/evidence_ranking_decision.dart';
 import 'package:nihaisha_app/services/assistant_knowledge_context.dart';
@@ -56,6 +57,32 @@ CandidateEvidenceBatch _vectorEmbeddingBatch(
   );
 }
 
+CandidateEvidence _neijingAssetCandidate({
+  required String evidenceId,
+  required String sourceId,
+  required String title,
+  required String chunkId,
+}) =>
+    CandidateEvidence(
+      evidenceId: evidenceId,
+      sourceId: sourceId,
+      origin: CandidateEvidenceOrigin.appData,
+      materialKind: 'lecture',
+      title: title,
+      excerpt: '向量索引保留的内经讲稿条目摘录。',
+      queryId: 'embedding-query',
+      retrievalMethod: 'AI_EMBEDDING_VECTOR',
+      matchBasis: 'EMBEDDING_SIMILARITY',
+      completeness: CandidateEvidenceCompleteness.complete,
+      sourceKey: 'neijing',
+      sourceLabel: '内经讲稿',
+      localBacklink: sourceId.substring('neijing:'.length),
+      hasLocalBacklink: true,
+      chunkId: chunkId,
+      sourceVersion: 'source-version-1',
+      verificationStatus: 'UNKNOWN',
+    );
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -77,6 +104,16 @@ void main() {
     expect(context, contains('App方剂库 assets/data/formulas.json'));
     expect(context, contains('方名：桂枝汤'));
     expect(context, isNot(contains('克')));
+  });
+
+  test('模型上下文每个资料块只保留一条边界提示', () {
+    final modelContext = AssistantKnowledgeContextBuilder.toModelContextText(
+      AssistantKnowledgeContextBuilder.build('桂枝汤的组成和适用条文是什么？'),
+    );
+    expect(modelContext, contains('以下为 App 本地知识库候选资料'));
+    expect(modelContext, contains('未覆盖说明未知'));
+    expect(modelContext, isNot(contains('以下是 App 本地知识库检索得到的资料摘录')));
+    expect(modelContext, isNot(contains('不得补造资料未记载的事实')));
   });
 
   test('精确方剂查询不扩展到仅共享药味的其他方剂', () {
@@ -915,6 +952,195 @@ void main() {
     }
 
     expect(rerankerCalls, 0);
+  });
+
+  test('来源解析结果与预算保留 ID 仅作为可观测性元数据返回', () async {
+    const query = '柴胡的本草资料';
+    final result = await AssistantKnowledgeContextBuilder.buildWithSourcesAsync(
+      query,
+      embeddingBatch: _vectorEmbeddingBatch(query),
+    );
+
+    expect(result.status, AssistantKnowledgeRetrievalStatus.retrieved);
+    expect(result.sourceResolution, isNotEmpty);
+    expect(
+      result.sourceResolution.map((item) => item.sourceId).toSet(),
+      result.sourceIds.toSet(),
+    );
+    expect(result.sourceResolution.every((item) => item.resolved), isTrue);
+    expect(result.sourceResolution.every((item) => item.failureCode == null),
+        isTrue);
+
+    expect(result.budgetKeptEvidenceIds, isNotEmpty);
+    expect(result.budgetKeptEvidenceIds, containsAll(result.rankedEvidenceIds));
+    final ranking = result.rankedEvidenceSet!;
+    expect(
+      result.budgetKeptEvidenceIds.toSet().intersection({
+        ...ranking.budget.omittedEvidenceIds,
+        ...ranking.budget.truncatedEvidenceIds,
+      }),
+      isEmpty,
+    );
+  });
+
+  test('来源解析失败原因码可定位到具体 sourceId', () async {
+    expect(
+      await AssistantKnowledgeContextBuilder.resolveSourceFailureCode('herb:柴胡'),
+      isNull,
+    );
+    for (final missing in const [
+      'formula:__missing_formula__',
+      'herb:不存在的药材名',
+      'acupoint:不存在的穴位',
+      'neijing:__missing_neijing__',
+      'guji:missing_book:0',
+      'acupuncture:__missing_category__:1',
+      'shanghan:assets/__missing_clause__.md',
+    ]) {
+      expect(
+        await AssistantKnowledgeContextBuilder.resolveSourceFailureCode(missing),
+        'SOURCE_NOT_FOUND',
+        reason: missing,
+      );
+    }
+    for (final malformed in const [
+      'acupuncture:bad',
+      'acupuncture:cat:notint',
+      'guji:lingshu',
+      'guji:lingshu:notint',
+      'guji:lingshu:-1',
+      'medical_case:notint',
+    ]) {
+      expect(
+        await AssistantKnowledgeContextBuilder.resolveSourceFailureCode(malformed),
+        'SOURCE_ID_MALFORMED',
+        reason: malformed,
+      );
+    }
+  });
+
+  test('neijing 结构化条目与经典全文资产按各自身份解析，未知与畸形保持 fail-closed', () async {
+    final structuredId = kNeijingEntries.first.id;
+    expect(
+      await AssistantKnowledgeContextBuilder.resolveSourceFailureCode(
+        'neijing:$structuredId',
+      ),
+      isNull,
+      reason: '结构化 neijing 条目 ID 保持原有解析',
+    );
+    expect(
+      await AssistantKnowledgeContextBuilder.resolveSourceFailureCode(
+        'neijing:__missing_neijing__',
+      ),
+      'SOURCE_NOT_FOUND',
+    );
+
+    for (final asset in const [
+      'assets/neijing/75_着至教论篇.md',
+      'assets/neijing/22_藏气法时论.md',
+    ]) {
+      final hit = await ClassicSearchService.findBySourceId('neijing:$asset');
+      expect(hit, isNotNull, reason: asset);
+      expect(hit!.source, 'neijing');
+      expect(hit.asset, asset);
+      expect(hit.sourceId, 'neijing:$asset');
+      expect(
+        await AssistantKnowledgeContextBuilder.resolveSourceFailureCode(
+          'neijing:$asset',
+        ),
+        isNull,
+        reason: '索引记录精确匹配的 neijing 经典全文资产应可解析：$asset',
+      );
+    }
+
+    for (final unknown in const [
+      'neijing:assets/neijing/__missing__.md',
+      'neijing:',
+    ]) {
+      expect(
+        await AssistantKnowledgeContextBuilder.resolveSourceFailureCode(unknown),
+        'SOURCE_NOT_FOUND',
+        reason: unknown,
+      );
+    }
+
+    for (final malformed in const [
+      'neijing:assets/neijing/75_着至教论篇.txt',
+      'neijing:assets/neijing/../shanghan/clause_001.md',
+      'neijing:assets/neijing/sub/75_着至教论篇.md',
+      'neijing:assets/neijing/..md',
+      'neijing:assets/neijing/75_着至教论篇.md:MISSING:标题',
+      'neijing:assets/shanghan/clause_001.md',
+      'neijing:assets/neijing\\75_着至教论篇.md',
+      'neijing:assets/neijing/',
+    ]) {
+      expect(
+        await AssistantKnowledgeContextBuilder.resolveSourceFailureCode(malformed),
+        'SOURCE_ID_MALFORMED',
+        reason: malformed,
+      );
+    }
+  });
+
+  test('embedding 内经讲稿经典全文资产来源经索引反查解析，未知资产保持拒绝', () async {
+    const query = '柴胡的本草资料';
+    const resolvedSourceId = 'neijing:assets/neijing/75_着至教论篇.md';
+    const missingSourceId = 'neijing:assets/neijing/__missing__.md';
+    final result = await AssistantKnowledgeContextBuilder.buildWithSourcesAsync(
+      query,
+      embeddingBatch: _vectorEmbeddingBatch(
+        query,
+        candidates: [
+          _neijingAssetCandidate(
+            evidenceId: 'embedding:neijing:75:chunk-1',
+            sourceId: resolvedSourceId,
+            title: '第七十五篇 着至教论篇',
+            chunkId: 'aichunk:v1:75',
+          ),
+          _neijingAssetCandidate(
+            evidenceId: 'embedding:neijing:missing:chunk-1',
+            sourceId: missingSourceId,
+            title: '未知内经资产',
+            chunkId: 'aichunk:v1:missing',
+          ),
+        ],
+      ),
+    );
+
+    final resolved = result.sources
+        .where((item) => item.sourceId == resolvedSourceId)
+        .toList(growable: false);
+    expect(resolved, hasLength(1));
+    expect(resolved.single.sourceKind, 'lecture');
+    expect(resolved.single.sourceLabel, '内经讲稿');
+    expect(resolved.single.title, '第七十五篇 着至教论篇');
+    expect(resolved.single.localBacklink, 'assets/neijing/75_着至教论篇.md');
+    expect(
+      result.sourceResolution.any((item) =>
+          item.sourceId == resolvedSourceId &&
+          item.resolved &&
+          item.failureCode == null),
+      isTrue,
+    );
+    expect(
+      result.sourceResolution.any((item) =>
+          item.sourceId == missingSourceId &&
+          !item.resolved &&
+          item.failureCode == 'SOURCE_NOT_FOUND'),
+      isTrue,
+    );
+    expect(
+      result.sources.any((item) => item.sourceId == missingSourceId),
+      isFalse,
+    );
+    expect(
+      result.rankedEvidence.any((item) => item.sourceId == resolvedSourceId),
+      isTrue,
+    );
+    expect(
+      result.rankedEvidence.any((item) => item.sourceId == missingSourceId),
+      isFalse,
+    );
   });
 
 }

@@ -1,17 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nihaisha_app/models/assistant_tool_result.dart';
 import 'package:nihaisha_app/screens/ziwuliuzhu_screen.dart';
 
 void main() {
-  testWidgets('时辰开穴工具把四种计算结果返回统一 AI 对话', (tester) async {
-    String? returned;
+  testWidgets('时辰开穴工具把四种计算结果以结构化结果返回统一 AI 对话', (tester) async {
+    Object? returned;
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
           builder: (context) => Scaffold(
             body: TextButton(
               onPressed: () async {
-                returned = await Navigator.of(context).push<String>(
+                returned = await Navigator.of(context).push<Object?>(
                   MaterialPageRoute(
                     builder: (_) => ZiWuLiuZhuScreen(
                       returnResultOnComplete: true,
@@ -34,12 +35,29 @@ void main() {
     await tester.tap(find.byTooltip('返回 AI 助手'));
     await tester.pumpAndSettle();
 
-    expect(returned, isNotNull);
-    expect(returned, contains('中医时辰开穴计算结果'));
-    expect(returned, contains('纳子法：'));
-    expect(returned, contains('纳甲法：'));
-    expect(returned, contains('灵龟八法：'));
-    expect(returned, contains('飞腾八法：'));
-    expect(returned, contains('2026-11-04 10:30'));
+    expect(returned, isA<AssistantToolResult>());
+    final result = returned! as AssistantToolResult;
+    expect(result.toolId, 'ziwu_liuzhu');
+    expect(result.status, AssistantToolExecutionStatus.succeeded);
+    expect(result.sourceIds, contains('local-engine:ziwuliuzhu'));
+    expect(result.arguments, const {'at': '2026-11-04T10:30'});
+    expect(result.values['计算时间'], contains('2026-11-04 10:30'));
+    expect(result.values['纳子法本穴'], isNotEmpty);
+    expect(result.values['纳甲法'], isNotEmpty);
+    expect(result.values['灵龟八法'], isNotEmpty);
+    expect(result.values['飞腾八法'], isNotEmpty);
+    final visible = result.toUserVisibleText();
+    expect(visible, contains('2026-11-04 10:30'));
+    for (final internal in const [
+      '执行状态',
+      'SUCCEEDED',
+      '执行参数',
+      '来源标识',
+      'local-engine:ziwuliuzhu',
+      'ruleVersion',
+      'snapshotId',
+    ]) {
+      expect(visible, isNot(contains(internal)), reason: internal);
+    }
   });
 }

@@ -236,32 +236,55 @@ class _NeijingEntriesScreenState extends State<NeijingEntriesScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          _buildSearchField(cs),
-          _buildDimensionRow(cs),
-          _buildTagsSection(cs, visibleTags, effectiveTags),
-          _buildCountBar(cs, results.length, base.length),
-          Expanded(
-            child: results.isEmpty
-                ? _buildEmptyState(cs)
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-                    itemCount: results.length + 1,
-                    itemBuilder: (context, index) {
-                      if (index == results.length) return _buildFooter(cs);
-                      return _NeijingEntryCard(
-                        key: ValueKey(results[index].id),
-                        entry: results[index],
-                        initiallyExpanded:
-                            widget.initialEntryId == results[index].id,
-                        selectedTags: effectiveTags,
-                        onTagTap: _onTagToggled,
-                      );
-                    },
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          // 矮窗口/横屏或系统键盘弹出时，搜索+维度+标签筛选区在自身区域内
+          // 滚动，保证下方结果列表始终有可用高度。
+          // 上限 38%：搜索+维度+标签筛选辅助区不大于结果列表。
+          final maxHeaderHeight = constraints.maxHeight > 0
+              ? constraints.maxHeight * 0.38
+              : 0.0;
+          return Column(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeaderHeight),
+                child: SingleChildScrollView(
+                  key: const ValueKey('neijing-entries-header-scroll'),
+                  primary: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _buildSearchField(cs),
+                      _buildDimensionRow(cs),
+                      _buildTagsSection(cs, visibleTags, effectiveTags),
+                      _buildCountBar(cs, results.length, base.length),
+                    ],
                   ),
-          ),
-        ],
+                ),
+              ),
+              Expanded(
+                child: results.isEmpty
+                    ? _buildEmptyState(cs)
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                        itemCount: results.length + 1,
+                        itemBuilder: (context, index) {
+                          if (index == results.length) return _buildFooter(cs);
+                          return _NeijingEntryCard(
+                            key: ValueKey(results[index].id),
+                            entry: results[index],
+                            initiallyExpanded:
+                                widget.initialEntryId == results[index].id,
+                            selectedTags: effectiveTags,
+                            onTagTap: _onTagToggled,
+                          );
+                        },
+                      ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -356,17 +379,14 @@ class _NeijingEntriesScreenState extends State<NeijingEntriesScreen> {
                 ),
               ),
               if (selected.isNotEmpty)
-                SizedBox(
-                  height: 26,
-                  child: TextButton.icon(
-                    onPressed: _clearTags,
-                    icon: Icon(Icons.close, size: 14, color: cs.primary),
-                    label: Text('清空', style: TextStyle(fontSize: 11, color: cs.primary)),
-                    style: TextButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: Size.zero,
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    ),
+                TextButton.icon(
+                  onPressed: _clearTags,
+                  icon: Icon(Icons.close, size: 14, color: cs.primary),
+                  label: Text('清空', style: TextStyle(fontSize: 11, color: cs.primary)),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   ),
                 ),
             ],

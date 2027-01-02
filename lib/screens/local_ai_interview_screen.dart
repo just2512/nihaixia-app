@@ -345,6 +345,10 @@ class _AssistantTurnResponse {
     this.toolId,
     this.toolStatus,
     this.toolArguments = const {},
+    this.historyBudgetState,
+    this.historyKeptTurns,
+    this.modelOutputEvidenceTrace,
+    this.adapterResultEvidenceTrace,
   });
 
   final String text;
@@ -357,6 +361,55 @@ class _AssistantTurnResponse {
   final String? toolId;
   final String? toolStatus;
   final Map<String, String> toolArguments;
+  final LocalAiHistoryBudgetState? historyBudgetState;
+  final int? historyKeptTurns;
+
+
+  /// Observability-only payloads attached to the outer MODEL_OUTPUT and
+  /// RESULT_VALIDATION trace events. Null when TRACE is disabled or the flow
+  /// did not go through structured reasoning decode.
+  final AiEvidenceTrace? modelOutputEvidenceTrace;
+  final AiEvidenceTrace? adapterResultEvidenceTrace;
+
+  String? get contextBoundaryNotice => localAiHistoryBudgetNotice(
+        state: historyBudgetState,
+        keptTurns: historyKeptTurns,
+      );
+
+  /// Only a bounded context notice is persisted; FULL_HISTORY_KEPT stays out of
+  /// every normal turn's metadata.
+  String? get persistedHistoryBudgetState =>
+      historyBudgetState?.requiresBoundaryNotice == true
+          ? historyBudgetState!.wireName
+          : null;
+
+  int? get persistedHistoryKeptTurns =>
+      historyBudgetState?.requiresBoundaryNotice == true
+          ? historyKeptTurns
+          : null;
+
+  _AssistantTurnResponse withHistoryBudget(
+    LocalAiHistoryBudgetState? state,
+    int? keptTurns,
+  ) {
+    if (state == null) return this;
+    return _AssistantTurnResponse(
+      text: text,
+      sourceIds: sourceIds,
+      knowledgeStatus: knowledgeStatus,
+      nativeInferenceStatus: nativeInferenceStatus,
+      protocolValidated: protocolValidated,
+      protocolFailureCode: protocolFailureCode,
+      reasoningRequestId: reasoningRequestId,
+      toolId: toolId,
+      toolStatus: toolStatus,
+      toolArguments: toolArguments,
+      historyBudgetState: state,
+      historyKeptTurns: keptTurns,
+      modelOutputEvidenceTrace: modelOutputEvidenceTrace,
+      adapterResultEvidenceTrace: adapterResultEvidenceTrace,
+    );
+  }
 }
 
 /// Bounded user-authored context retained for symptom extraction and history replay.
@@ -1138,8 +1191,18 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       route: 'knowledge_retrieval:entered',
     );
     final stopwatch = Stopwatch()..start();
+    CandidateEvidenceBatch? embeddingBatch;
+    String? embeddingRequestId;
+    // Observability only: reads objects already computed above. Never built
+    // while TRACE is disabled so no overhead is added to normal QA.
+    AiEvidenceTrace? retrievalFailureTrace() =>
+        traceContext.enabled && _traceRecorder.isEnabled
+            ? AiEvidenceTrace.retrieval(
+                embeddingRequestId: embeddingRequestId,
+                embeddingBatch: embeddingBatch,
+              )
+            : null;
     try {
-      CandidateEvidenceBatch? embeddingBatch;
       AiCloudRerankerAppIntegration? cloudReranker;
       final userText = embeddingQuery?.trim();
       if (userText != null &&
@@ -1148,9 +1211,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         try {
           final cloudRetrieval = await _cloudEmbeddingRetrievalForTurn();
           if (cloudRetrieval != null) {
+            final requestId =
+                'embedding-${DateTime.now().toUtc().microsecondsSinceEpoch}';
+            embeddingRequestId = requestId;
             embeddingBatch = await cloudRetrieval.retrieveIfConfigured(
-              requestId:
-                  'embedding-${DateTime.now().toUtc().microsecondsSinceEpoch}',
+              requestId: requestId,
               originalQuery: query.trim(),
               // This is deliberately the current user-authored turn only.
               // Never pass the history-enriched query, attachments, App tool
@@ -1170,6 +1235,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             status: AiTraceStatus.failed,
             durationMs: stopwatch.elapsedMilliseconds,
             errorCode: errorCode,
+            evidenceTrace: retrievalFailureTrace(),
           );
           await _traceRecorder.record(
             traceContext,
@@ -1195,6 +1261,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             status: AiTraceStatus.failed,
             durationMs: stopwatch.elapsedMilliseconds,
             errorCode: error.code,
+            evidenceTrace: retrievalFailureTrace(),
           );
           await _traceRecorder.record(
             traceContext,
@@ -1217,6 +1284,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             status: AiTraceStatus.failed,
             durationMs: stopwatch.elapsedMilliseconds,
             errorCode: 'AI_CLOUD_RERANKER_SETUP_FAILED',
+            evidenceTrace: retrievalFailureTrace(),
           );
           await _traceRecorder.record(
             traceContext,
@@ -1259,11 +1327,21 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               rankedEvidence: builtResult.rankedEvidence,
               rankedEvidenceSet: builtResult.rankedEvidenceSet,
               candidateSnapshot: builtResult.candidateSnapshot,
+              sourceResolution: builtResult.sourceResolution,
+              budgetKeptEvidenceIds: builtResult.budgetKeptEvidenceIds,
             )
           : builtResult;
       stopwatch.stop();
       final failed =
           result.status == AssistantKnowledgeRetrievalStatus.failed;
+      final retrievalEvidenceTrace =
+          traceContext.enabled && _traceRecorder.isEnabled
+              ? AiEvidenceTrace.retrieval(
+                  embeddingRequestId: embeddingRequestId,
+                  embeddingBatch: embeddingBatch,
+                  result: result,
+                )
+              : null;
       await _traceRecorder.record(
         traceContext,
         stage: AiTraceStage.retrieval,
@@ -1275,6 +1353,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             : result.status == AssistantKnowledgeRetrievalStatus.partial
                 ? 'RETRIEVAL_PARTIAL'
                 : null,
+        evidenceTrace: retrievalEvidenceTrace,
       );
       await _traceRecorder.record(
         traceContext,
@@ -1293,6 +1372,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         status: AiTraceStatus.failed,
         durationMs: stopwatch.elapsedMilliseconds,
         errorCode: 'RETRIEVAL_FAILED',
+        evidenceTrace: retrievalFailureTrace(),
       );
       await _traceRecorder.record(
         traceContext,
@@ -1680,10 +1760,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         attachmentPromptGenerated: attachmentPromptGenerated,
       );
       final supplementalContext =
-          ReasoningRequestPromptFormatter.formatSupplementalContext(request);
+          ReasoningRequestPromptFormatter.formatSupplementalContext(
+        request,
+        schemaConstrained: true,
+      );
       const evidencePresentationBoundary =
-          '资料边界：以下内容仅代表 App 本轮检索到的候选资料，不代表证据充分或结论正确。'
-          '只能依据实际提供的资料内容回答；资料未覆盖的信息应明确说明未知。';
+          '资料边界：以下仅为 App 本轮候选检索资料，不代表证据充分或结论正确。';
       final attachmentInstructions =
           ReasoningRequestPromptFormatter.attachmentInstructionsFor(
         attachmentType,
@@ -1693,6 +1775,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         if (attachmentInstructions.isNotEmpty) attachmentInstructions,
         roleContext,
       ].join('\n');
+      // Observability only: evidence_trace payloads are constructed only while
+      // TRACE is explicitly enabled, from objects already computed for QA.
+      final collectEvidenceTrace =
+          traceContext.enabled && _traceRecorder.isEnabled;
       final modeLabel = switch (answerMode) {
         AssistantMode.automatic => '通用助手',
         AssistantMode.consultation => '问诊助手',
@@ -1707,6 +1793,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       var cloudRequestMayBePending = false;
       var cloudResponseReceived = false;
       var cloudProtocolRejected = false;
+      LocalAiHistoryBudgetState? pendingHistoryBudgetState;
+      int? pendingHistoryKeptTurns;
       String? cloudFailureCode;
       String? validatedAnswer;
       List<String> validatedSourceIds = const [];
@@ -1724,6 +1812,17 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           status: AiTraceStatus.succeeded,
           route: modeNeutral ? 'mode_neutral_reasoning_request' : 'learning_reasoning_request',
           mode: answerMode.name,
+          evidenceTrace: collectEvidenceTrace
+              ? AiEvidenceTrace.modelInput(
+                  reasoningRequestId: requestId,
+                  request: request,
+                  contextStatistics: AiEvidenceContextStatistics(
+                    guardedContextCharacters: guardedContext.length,
+                    supplementalContextCharacters: supplementalContext.length,
+                    sessionStateContextCharacters: sessionStateContext.length,
+                  ),
+                )
+              : null,
         );
         final startStatus = await reasoningLedger.begin(
           conversationId: conversationId,
@@ -1748,6 +1847,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                     reasoningContext: supplementalContext,
                     sessionStateContext: sessionStateContext,
                     sessionStateConversationId: conversationId,
+                    allowActionProposal: request.allowedCapabilityIds.isNotEmpty,
                   )
                 : _service.sendReasoningAttachmentMessageWithTrace(
                     requestUserText,
@@ -1760,6 +1860,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                     traceId: traceId,
                     sessionStateContext: sessionStateContext,
                     sessionStateConversationId: conversationId,
+                    allowActionProposal: request.allowedCapabilityIds.isNotEmpty,
                   );
           }
           return traceId == null
@@ -1771,6 +1872,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   reasoningContext: supplementalContext,
                   sessionStateContext: sessionStateContext,
                   sessionStateConversationId: conversationId,
+                  allowActionProposal: request.allowedCapabilityIds.isNotEmpty,
                   requiredContext: requiredContext,
                 )
               : _service.sendReasoningMessageWithTrace(
@@ -1782,6 +1884,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   traceId: traceId,
                   sessionStateContext: sessionStateContext,
                   sessionStateConversationId: conversationId,
+                  allowActionProposal: request.allowedCapabilityIds.isNotEmpty,
                   requiredContext: requiredContext,
                 );
         }
@@ -1815,6 +1918,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           nativeRequestMayBePending = true;
           final nativeCallWatch = Stopwatch()..start();
           final pending = await invokeReasoning();
+          pendingHistoryBudgetState = pending.historyBudgetState;
+          pendingHistoryKeptTurns = pending.historyKeptTurns;
           nativeCallWatch.stop();
           // Channel round-trip only: Native queue wait + prompt build +
           // generation + response envelope. Decode/finalize stay outside this
@@ -1869,10 +1974,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               '本轮$modeLabel回复不是合法完整的 JSON，已拒绝并丢弃；'
                   '未写入成功历史。可以重新发送。',
             ReasoningFailureCategory.schema =>
-              '本轮$modeLabel回复不符合结构化协议字段要求，已拒绝并丢弃；'
+              '本轮$modeLabel回复不符合结构化协议字段或内容要求，已拒绝并丢弃；'
                   '未写入成功历史。可以补充信息后重新发送。',
             ReasoningFailureCategory.evidence =>
-              '本轮$modeLabel回复的证据引用缺失或超出本轮允许集合，已拒绝并丢弃；'
+              '本轮$modeLabel回复的证据引用或证据支持不符合要求'
+                  '（引用缺失、超出本轮允许集合，或包含证据未支持的声明/归属），已拒绝并丢弃；'
                   '未写入成功历史。可以补充信息或重新检索后发送。',
             ReasoningFailureCategory.internalProtocolBinding =>
               '本轮$modeLabel回复触发内部协议绑定校验失败，已拒绝并丢弃；'
@@ -1886,6 +1992,20 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             protocolValidated: false,
             protocolFailureCode: failureCode,
             reasoningRequestId: requestId,
+            historyBudgetState: pendingHistoryBudgetState,
+            historyKeptTurns: pendingHistoryKeptTurns,
+            modelOutputEvidenceTrace: collectEvidenceTrace
+                ? AiEvidenceTrace.modelOutput(
+                    reasoningRequestId: requestId,
+                    result: decoded,
+                  )
+                : null,
+            adapterResultEvidenceTrace: collectEvidenceTrace
+                ? AiEvidenceTrace.adapterResult(
+                    reasoningRequestId: requestId,
+                    result: decoded,
+                  )
+                : null,
           );
         }
         validatedAnswer = decoded.answerText;
@@ -1918,6 +2038,20 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           nativeInferenceStatus:
               useCloudText ? AiTraceStatus.notStarted : AiTraceStatus.succeeded,
           reasoningRequestId: requestId,
+          historyBudgetState: pendingHistoryBudgetState,
+          historyKeptTurns: pendingHistoryKeptTurns,
+          modelOutputEvidenceTrace: collectEvidenceTrace
+              ? AiEvidenceTrace.modelOutput(
+                  reasoningRequestId: requestId,
+                  result: decoded,
+                )
+              : null,
+          adapterResultEvidenceTrace: collectEvidenceTrace
+              ? AiEvidenceTrace.adapterResult(
+                  reasoningRequestId: requestId,
+                  result: decoded,
+                )
+              : null,
         );
       } catch (error, stackTrace) {
         if (useCloudText && cloudResponseReceived && validatedAnswer != null) {
@@ -1992,7 +2126,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               conversationId: conversationId,
               requestId: requestId,
               status: AssistantReasoningTurnStatus.rejected,
-              failureCode: (error as PlatformException).code,
+              failureCode: localAiInputBudgetFailureCode(
+                error as PlatformException,
+              ),
             );
           } catch (_) {}
         } else if (nativeRequestMayBePending) {
@@ -2025,6 +2161,33 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
     }
 
+    Future<_AssistantTurnResponse> sendToolResultAnswer(
+      AssistantKnowledgeContextResult knowledge, {
+      required AssistantMode answerMode,
+      required bool modeNeutral,
+    }) {
+      final resultKnowledge = ToolResultReasoningProjection.withEvidencePointers(
+        knowledge: knowledge,
+        executionResults: executionResults,
+      );
+      final knowledgeText = resultKnowledge.modelContextText;
+      final roleContext = '当前角色：${answerMode.label}。\n'
+          '本轮用户要的是对 App 已执行并返回的工具结果的解释，不是执行流程汇报。'
+          '只基于本轮 executionResults 中实际返回的结构化结果和 rankedEvidence 中 App 提供的来源解释；'
+          '不要复述工具名称、内部能力标识、执行状态枚举、内部参数键名、执行过程、来源标识或系统/元数据说明。'
+          '请直接说明实际输入值、关键输出、字段含义、字段间关系与结果口径；明确区分 App 确定性计算与 AI 归纳；缺失字段标记 MISSING。'
+          '不得提出动作提案、不得重算、不得自动重试、不得篡改或补造字段。'
+          '引用资料时只能引用本轮 rankedEvidence 给出的证据编号；不要在回答正文输出任何内部编号或系统说明。\n'
+          '${knowledgeText.isEmpty ? '' : '以下为候选本地资料；只依据资料明确记载内容解释，未覆盖信息说明未知，不得补造。\n$knowledgeText'}';
+      return sendStructuredAnswer(
+        resultKnowledge,
+        answerMode: answerMode,
+        roleContext: roleContext,
+        modeNeutral: modeNeutral,
+        executionResults: executionResults,
+      );
+    }
+
     Future<_AssistantTurnResponse> sendStructuredLearning(
       AssistantKnowledgeContextResult knowledge, {
       String? requestIdOverride,
@@ -2044,7 +2207,10 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       );
     }
 
-    Future<_AssistantTurnResponse> sendStructuredTools(
+    LocalAiHistoryBudgetState? toolsHistoryBudgetState;
+    int? toolsHistoryKeptTurns;
+
+    Future<_AssistantTurnResponse> sendStructuredToolsInner(
       AssistantKnowledgeContextResult knowledge,
     ) async {
       if (_cloudTextSelected) {
@@ -2112,6 +2278,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final supplementalContext =
             ReasoningRequestPromptFormatter.formatSupplementalContext(
           currentRequest,
+          schemaConstrained: true,
         );
         activeRequestId = currentRequest.requestId;
         final startStatus = await reasoningLedger.begin(
@@ -2141,6 +2308,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   reasoningContext: supplementalContext,
                   sessionStateContext: sessionStateContext,
                   sessionStateConversationId: conversationId,
+                  allowActionProposal: currentRequest.allowedCapabilityIds.isNotEmpty,
                 )
               : _service.sendReasoningAttachmentMessageWithTrace(
                   currentRequest.userText,
@@ -2153,6 +2321,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   traceId: traceId,
                   sessionStateContext: sessionStateContext,
                   sessionStateConversationId: conversationId,
+                  allowActionProposal: currentRequest.allowedCapabilityIds.isNotEmpty,
                 );
         }
         return traceId == null
@@ -2164,6 +2333,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 reasoningContext: supplementalContext,
                 sessionStateContext: sessionStateContext,
                 sessionStateConversationId: conversationId,
+                allowActionProposal: currentRequest.allowedCapabilityIds.isNotEmpty,
               )
             : _service.sendReasoningMessageWithTrace(
                 currentRequest.userText,
@@ -2174,6 +2344,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 traceId: traceId,
                 sessionStateContext: sessionStateContext,
                 sessionStateConversationId: conversationId,
+                allowActionProposal: currentRequest.allowedCapabilityIds.isNotEmpty,
               );
       }
 
@@ -2286,6 +2457,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         );
         final pending = await invokeNative(request, roleContext);
         nativeReplyReceived = true;
+        toolsHistoryBudgetState = pending.historyBudgetState;
+        toolsHistoryKeptTurns = pending.historyKeptTurns;
         final prepared = ReasoningActionProposalAdapter.decodeAndPrepare(
           raw: pending.reply,
           request: request,
@@ -2482,20 +2655,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final invocationId = execution.invocationId;
         final evidenceId = 'tool-result-$invocationId';
         final sourceId = 'assistant-tool-invocation:$invocationId';
-        final toolResultContext = [
-          '【App 工具实际执行结果】',
-          '工具：${tool.title}',
-          '执行状态：SUCCEEDED',
-          '实际执行参数：${execution.actualArguments.entries.map((entry) => '${entry.key}=${entry.value}').join('；')}',
-          ...execution.resultValues.entries.map(
-            (entry) => '${entry.key}：${entry.value}',
-          ),
-        ].join('\n');
+        // Tool parameters and values are already carried by the typed
+        // executionResults envelope. Keep this knowledge context limited to
+        // retrieved evidence; duplicating the tool result here sends every
+        // result field twice to Native and consumes the 4096-token input budget.
         final resultKnowledge = AssistantKnowledgeContextResult(
-          text: [
-            knowledge.text,
-            toolResultContext,
-          ].where((item) => item.trim().isNotEmpty).join('\n\n'),
+          text: knowledge.text,
           sources: [
             ...knowledge.sources,
             AssistantKnowledgeSourceReference(
@@ -2559,6 +2724,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final followupPending =
             await invokeNative(followupRequest, resultContext);
         nativeReplyReceived = true;
+        toolsHistoryBudgetState = followupPending.historyBudgetState;
+        toolsHistoryKeptTurns = followupPending.historyKeptTurns;
         final followup = ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
           raw: followupPending.reply,
           request: followupRequest,
@@ -2618,7 +2785,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           // definitive rejection instead of polling a pending turn that never
           // existed and degrading to an execution-state UNKNOWN.
           nativeRequestMayBePending = false;
-          final failureCode = (error as PlatformException).code;
+          final failureCode =
+              localAiInputBudgetFailureCode(error as PlatformException);
           try {
             await reasoningLedger.recordTerminal(
               conversationId: conversationId,
@@ -2677,6 +2845,16 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
     }
 
+    Future<_AssistantTurnResponse> sendStructuredTools(
+      AssistantKnowledgeContextResult knowledge,
+    ) async {
+      final response = await sendStructuredToolsInner(knowledge);
+      return response.withHistoryBudget(
+        toolsHistoryBudgetState,
+        toolsHistoryKeptTurns,
+      );
+    }
+
     _AssistantTurnResponse? configuredEmbeddingRetrievalFailureResponse(
       AssistantKnowledgeContextResult knowledge,
     ) {
@@ -2718,7 +2896,18 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         );
         final cloudEmbeddingFailure =
             configuredEmbeddingRetrievalFailureResponse(knowledge);
-        if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
+        // A verified tool result is authoritative for this turn; a supplementary
+        // knowledge retrieval failure must not drop the tool result explanation.
+        if (cloudEmbeddingFailure != null && executionResults.isEmpty) {
+          return cloudEmbeddingFailure;
+        }
+        if (executionResults.isNotEmpty) {
+          return sendToolResultAnswer(
+            knowledge,
+            answerMode: AssistantMode.automatic,
+            modeNeutral: true,
+          );
+        }
         final knowledgeIntent = AssistantConversationOrchestrator.resolve(
           query: query,
           selectedMode: AssistantMode.automatic,
@@ -2779,7 +2968,18 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               );
         final cloudEmbeddingFailure =
             configuredEmbeddingRetrievalFailureResponse(knowledge);
-        if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
+        // A verified tool result is authoritative for this turn; a supplementary
+        // knowledge retrieval failure must not drop the tool result explanation.
+        if (cloudEmbeddingFailure != null && executionResults.isEmpty) {
+          return cloudEmbeddingFailure;
+        }
+        if (executionResults.isNotEmpty) {
+          return sendToolResultAnswer(
+            knowledge,
+            answerMode: AssistantMode.consultation,
+            modeNeutral: true,
+          );
+        }
         final modelKnowledgeContext = knowledge.modelContextText;
         final knowledgeContext = modelKnowledgeContext.isEmpty
             ? '本轮没有提供可用的本地知识资料；不得编造原文、出处或诊断依据。'
@@ -2823,7 +3023,18 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         );
         final cloudEmbeddingFailure =
             configuredEmbeddingRetrievalFailureResponse(knowledge);
-        if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
+        // A verified tool result is authoritative for this turn; a supplementary
+        // knowledge retrieval failure must not drop the tool result explanation.
+        if (cloudEmbeddingFailure != null && executionResults.isEmpty) {
+          return cloudEmbeddingFailure;
+        }
+        if (executionResults.isNotEmpty) {
+          return sendToolResultAnswer(
+            knowledge,
+            answerMode: AssistantMode.learning,
+            modeNeutral: false,
+          );
+        }
         return sendStructuredLearning(knowledge);
 
       case AssistantMode.tools:
@@ -2845,43 +3056,52 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             : const AssistantKnowledgeContextResult(text: '');
         final cloudEmbeddingFailure =
             configuredEmbeddingRetrievalFailureResponse(knowledge);
-        if (cloudEmbeddingFailure != null) return cloudEmbeddingFailure;
+        // A verified tool result is authoritative for this turn; a supplementary
+        // knowledge retrieval failure must not drop the tool result explanation.
+        if (cloudEmbeddingFailure != null && executionResults.isEmpty) {
+          return cloudEmbeddingFailure;
+        }
         if (executionResults.isNotEmpty) {
-          final resultKnowledge =
-              ToolResultReasoningProjection.withEvidencePointers(
-            knowledge: knowledge,
-            executionResults: executionResults,
-          );
-          final knowledgeText = resultKnowledge.modelContextText;
-          final roleContext = '当前角色：工具助手。\n'
-              '本轮只解释 App 已执行并返回的工具结果（executionResults）；这是只读解释，不得提出动作提案、不得重算、不得自动重试或补造字段。'
-              '请直接说明实际输入、关键输出、字段含义、字段间关系与结果口径；明确区分 App 确定性计算与 AI 归纳；缺失字段标记 MISSING。'
-              '引用资料时只能引用本轮 rankedEvidence 给出的 evidenceId；不要在回答正文输出 evidenceId、sourceId、内部编号或系统/元数据说明。\n'
-              '${knowledgeText.isEmpty ? '' : knowledgeText}';
-          return sendStructuredAnswer(
-            resultKnowledge,
+          return sendToolResultAnswer(
+            knowledge,
             answerMode: AssistantMode.tools,
-            roleContext: roleContext,
             modeNeutral: false,
-            executionResults: executionResults,
           );
         }
         return sendStructuredTools(knowledge);
       case AssistantMode.metaphysics:
+        if (executionResults.isNotEmpty) {
+          final resultKnowledge = ToolResultReasoningProjection.withEvidencePointers(
+            knowledge: const AssistantKnowledgeContextResult(text: ''),
+            executionResults: executionResults,
+          );
+          final context = '当前角色：玄学大师。\n'
+              '本轮用户要的是对 App 已执行并返回的工具结果的解释，不是执行流程汇报。'
+              '只基于本轮 executionResults 中实际返回的结构化结果和 rankedEvidence 中 App 提供的来源解释；'
+              '不要复述工具名称、内部能力标识、执行状态枚举、内部参数键名、执行过程、来源标识或系统/元数据说明。'
+              '请直接说明实际输入值、关键输出、字段含义、字段间关系与结果口径；明确区分 App 确定性计算、App 规则模板与 AI 解释；缺失字段标记 MISSING。'
+              '不得重新排盘、重算、篡改字段或补造结果，不得提出动作提案或要求自动重试。'
+              '引用资料时只能引用本轮 rankedEvidence 给出的证据编号；不要在回答正文输出任何内部编号或系统说明。';
+          return sendStructuredAnswer(
+            resultKnowledge,
+            answerMode: AssistantMode.metaphysics,
+            roleContext: context,
+            modeNeutral: true,
+            executionResults: executionResults,
+          );
+        }
         final availableTools = AssistantToolRouter.quickActions(AssistantMode.metaphysics)
             .map((tool) => tool.title)
             .join('、');
         final context = '当前角色：玄学大师。\n${AssistantMode.metaphysics.promptHint}\n'
             '当前 App 已注册工具：$availableTools。'
             '八字、紫微等排盘结果必须由 App 工具生成；结果返回后，应基于完整回传字段作总结、关联解释和分层归纳。'
-            '明确区分 App 确定性计算、App 规则模板与 AI 解释，不得自行重排、篡改计算字段或补造 MISSING。'
-            '${executionResults.isEmpty ? '' : '本轮 executionResults 是 App 已验证的工具执行结果；请直接据此解释，不要复述工具名称、执行状态枚举、来源标识或系统说明。'}';
+            '明确区分 App 确定性计算、App 规则模板与 AI 解释，不得自行重排、篡改计算字段或补造 MISSING。';
         return sendStructuredAnswer(
           const AssistantKnowledgeContextResult(text: ''),
           answerMode: AssistantMode.metaphysics,
           roleContext: context,
           modeNeutral: true,
-          executionResults: executionResults,
         );
     }
   }
@@ -2939,6 +3159,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     String? knowledgeStatus,
     String? traceId,
     String? reasoningRequestId,
+    String? historyBudgetState,
+    int? historyKeptTurns,
     List<AssistantToolPlanStepMetadata> toolPlanSteps = const [],
     bool assistantReplayable = true,
   }) async {
@@ -2981,6 +3203,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           knowledgeStatus: knowledgeStatus,
           traceId: traceId,
           reasoningRequestId: reasoningRequestId,
+          historyBudgetState: historyBudgetState,
+          historyKeptTurns: historyKeptTurns,
           invocationOrigin: _pendingToolOrigin?.name,
           contextRef: _activeContextRef,
           toolPlanSteps: toolPlanSteps,
@@ -3298,6 +3522,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       _pendingChengguArguments = null;
       _pendingHuangdiSijiArguments = null;
       _pendingXiaoliurenArguments = null;
+      _pendingYiJingArguments = null;
+      _pendingDosageArguments = null;
+      _pendingZiWuArguments = null;
+      _pendingDreamArguments = null;
+      _pendingShoushengDebtArguments = null;
+      _pendingSavedChartsArguments = null;
       _error = null;
     });
     final before = controller.messages.length;
@@ -4803,6 +5033,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     final response = presentation.responseText;
     final canInterpret = presentation.canInterpret;
     final autoInterpret = presentation.autoInterpret;
+    // Fail-closed: only a validated SUCCEEDED result may carry source IDs into
+    // the timeline/persistence. UNKNOWN/FAILED/CANCELLED results never become
+    // citable evidence.
+    final displaySourceIds =
+        result.status == AssistantToolExecutionStatus.succeeded
+            ? presentation.sourceIds
+            : const <String>[];
     final needsTcmKnowledge = _needsTcmKnowledgeForTool(mode, tool.id);
     final retrievalQuery = needsTcmKnowledge
         ? _tcmToolKnowledgeQueryForResult(userText, tool)
@@ -4816,7 +5053,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           text: response,
           isUser: false,
           includeInModelContext: false,
-          sourceIds: presentation.sourceIds,
+          sourceIds: displaySourceIds,
           actionLabel: canInterpret && !autoInterpret ? 'AI总结解读' : null,
           onAction: canInterpret && !autoInterpret
               ? () => unawaited(_requestAssistantResultInterpretation(
@@ -4825,7 +5062,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                     retrievalQuery: retrievalQuery,
                     toolId: presentation.needsDreamFollowUp ? null : tool.id,
                     toolStatus: presentation.needsDreamFollowUp ? null : presentation.toolStatusForPersistence,
-                    sourceIds: presentation.sourceIds,
+                    sourceIds: displaySourceIds,
                     toolResult: result,
                   ))
               : null,
@@ -4839,7 +5076,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       mode: mode,
       toolId: tool.id,
       toolStatus: presentation.toolStatusForPersistence,
-      sourceIds: presentation.sourceIds,
+      sourceIds: displaySourceIds,
       toolArguments: presentation.argumentsForPersistence,
       traceId: traceContext.traceId,
       assistantReplayable: false,
@@ -4849,7 +5086,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       stage: AiTraceStage.persistence,
       status: persisted ? AiTraceStatus.succeeded : AiTraceStatus.failed,
       toolId: tool.id,
-      sourceIds: presentation.sourceIds,
+      sourceIds: displaySourceIds,
       errorCode: persisted ? null : 'PERSISTENCE_FAILED',
     );
     await _traceRecorder.record(
@@ -4857,7 +5094,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       stage: AiTraceStage.finalRender,
       status: AiTraceStatus.succeeded,
       toolId: tool.id,
-      sourceIds: presentation.sourceIds,
+      sourceIds: displaySourceIds,
     );
     if (!_hasPendingHeadlessToolArguments()) _pendingToolOrigin = null;
     _scrollToBottom();
@@ -4868,7 +5105,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         retrievalQuery: retrievalQuery,
         toolId: presentation.needsDreamFollowUp ? null : tool.id,
         toolStatus: presentation.needsDreamFollowUp ? null : presentation.toolStatusForPersistence,
-        sourceIds: presentation.sourceIds,
+        sourceIds: displaySourceIds,
         toolResult: result,
         showPromptInTimeline: false,
         allowWhileSending: true,
@@ -5081,6 +5318,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       }
     }
 
+    // Fail-closed: a non-SUCCEEDED plan step never contributes sourceIds to
+    // the timeline, persistence metadata or trace.
+    final planDisplaySourceIds = <String>{
+      for (final step in presentation.steps)
+        if (step.contractErrors.isEmpty &&
+            step.result?.status == AssistantToolExecutionStatus.succeeded)
+          ...?step.presentation?.sourceIds,
+    }.toList(growable: false);
     final stepMetadata = [
       for (final step in presentation.steps)
         AssistantToolPlanStepMetadata(
@@ -5093,7 +5338,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   step.result?.statusLabel ??
                   'NOT_EXECUTED',
           arguments: step.presentation?.argumentsForPersistence ?? step.arguments,
-          sourceIds: step.contractErrors.isEmpty
+          sourceIds: step.contractErrors.isEmpty &&
+                  step.result?.status == AssistantToolExecutionStatus.succeeded
               ? step.presentation?.sourceIds ?? const []
               : const [],
         ),
@@ -5107,6 +5353,16 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 : 'PLAN_PARTIAL';
     final response = presentation.responseText;
     final autoInterpret = presentation.autoInterpret;
+    final planInterpretationPrompt = presentation.canInterpret
+        ? [
+            '请按原计划顺序分别解释本轮 App 已执行并返回的各个结构化工具结果（executionResults）。',
+            '用户要的是结果解释，不是执行流程汇报；不要复述工具名称、内部能力标识、执行状态枚举、内部参数键名、执行过程、来源标识或系统说明。',
+            '请直接说明每项结果的实际输入值、关键输出、字段含义、字段间关系和结果口径；不得合并不同结果的字段，缺失字段标记 MISSING；不得重算、篡改或补造结果。',
+            ...presentation.steps
+                .map((step) => step.presentation?.interpretationPrompt.trim() ?? '')
+                .where((prompt) => prompt.isNotEmpty),
+          ].join('\n\n')
+        : presentation.interpretationPrompt;
     final planExecutionResults = <ReasoningExecutionResult>[];
     for (var index = 0; index < presentation.steps.length; index++) {
       final stepResult = presentation.steps[index].result;
@@ -5127,16 +5383,16 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           text: response,
           isUser: false,
           includeInModelContext: false,
-          sourceIds: presentation.sourceIds,
+          sourceIds: planDisplaySourceIds,
           actionLabel: presentation.canInterpret && !autoInterpret
               ? 'AI总结解读'
               : null,
           onAction: presentation.canInterpret && !autoInterpret
               ? () => unawaited(_requestAssistantResultInterpretation(
-                    prompt: presentation.interpretationPrompt,
+                    prompt: planInterpretationPrompt,
                     mode: mode,
                     toolStatus: planStatus,
-                    sourceIds: presentation.sourceIds,
+                    sourceIds: planDisplaySourceIds,
                     executionResults: planExecutionResults,
                   ))
               : null,
@@ -5153,7 +5409,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       assistantText: response,
       mode: mode,
       toolStatus: planStatus,
-      sourceIds: presentation.sourceIds,
+      sourceIds: planDisplaySourceIds,
       traceId: traceContext.traceId,
       toolPlanSteps: stepMetadata,
       assistantReplayable: false,
@@ -5163,7 +5419,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       stage: AiTraceStage.persistence,
       status: persisted ? AiTraceStatus.succeeded : AiTraceStatus.failed,
       route: route,
-      sourceIds: presentation.sourceIds,
+      sourceIds: planDisplaySourceIds,
       errorCode: persisted ? null : 'PERSISTENCE_FAILED',
     );
     await _traceRecorder.record(
@@ -5171,7 +5427,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       stage: AiTraceStage.finalRender,
       status: mounted ? AiTraceStatus.succeeded : AiTraceStatus.notApplicable,
       route: route,
-      sourceIds: presentation.sourceIds,
+      sourceIds: planDisplaySourceIds,
       errorCode:
           presentation.contractErrors.isEmpty ? null : 'RESULT_CONTRACT_INVALID',
     );
@@ -5180,15 +5436,53 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
 
     if (autoInterpret && mounted) {
       await _requestAssistantResultInterpretation(
-        prompt: presentation.interpretationPrompt,
+        prompt: planInterpretationPrompt,
         mode: mode,
         toolStatus: planStatus,
-        sourceIds: presentation.sourceIds,
+        sourceIds: planDisplaySourceIds,
         executionResults: planExecutionResults,
         showPromptInTimeline: false,
         allowWhileSending: true,
       );
     }
+  }
+
+  /// Build a concise parameter follow-up that asks only the single most
+  /// important missing field for [tool], with any already-recognized values and
+  /// invalid fields kept short. Used by in-chat headless tools so a missing
+  /// parameter never becomes a form-like list of every required field.
+  String _primaryMissingClarification({
+    required AssistantToolDefinition tool,
+    required AssistantToolArguments request,
+    required String lead,
+    List<String> suppliedParameters = const [],
+    List<String> invalidParameterErrors = const [],
+    List<String> extraNotes = const [],
+    String? forcedMissingLabel,
+    String? forcedMissingPrompt,
+  }) {
+    final primary = AssistantConversationOrchestrator.primaryMissingParameter(
+      tool,
+      request.values,
+    );
+    final missingLabel = forcedMissingLabel ?? primary?.label;
+    final missingPrompt = forcedMissingPrompt ??
+        (primary == null
+            ? null
+            : AssistantConversationOrchestrator.missingParameterPrompt(
+                tool,
+                primary,
+              ));
+    return [
+      lead,
+      if (suppliedParameters.isNotEmpty)
+        '已识别的信息：${suppliedParameters.join('；')}。',
+      if (invalidParameterErrors.isNotEmpty)
+        '以下信息需要更正：${invalidParameterErrors.join('；')}。',
+      if (missingLabel != null)
+        '目前还缺少：$missingLabel。${missingPrompt ?? ''}',
+      ...extraNotes,
+    ].join('\n');
   }
 
   Future<void> _requestTool(
@@ -5232,7 +5526,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
     }
     _pendingToolOrigin = origin;
     _pendingToolSelection = false;
+    if (tool.id != 'bazi') _pendingBaziArguments = null;
+    if (tool.id != 'ziwei') _pendingZiweiArguments = null;
     if (tool.id != 'guansha') _pendingGuanshaArguments = null;
+    if (tool.id != 'meihua') _pendingMeihuaArguments = null;
+    if (tool.id != 'chenggu') _pendingChengguArguments = null;
+    if (tool.id != 'huangdi_siji') _pendingHuangdiSijiArguments = null;
+    if (tool.id != 'xiaoliuren') _pendingXiaoliurenArguments = null;
     if (tool.id != 'yijing') _pendingYiJingArguments = null;
     if (tool.id != 'dosage') _pendingDosageArguments = null;
     if (tool.id != 'ziwu_liuzhu') _pendingZiWuArguments = null;
@@ -5245,6 +5545,44 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             : tool.modes.contains(AssistantMode.tools)
                 ? AssistantMode.tools
                 : AssistantMode.consultation);
+    if (AssistantToolRouter.isExplicitNavigationTo(tool, userText)) {
+      // Explicit "打开…/进入…" navigation always opens the existing Page Tool
+      // directly. Required-parameter headless flows must not intercept a
+      // navigation request with a parameter clarification, and the model must
+      // not be asked to explain before the requested page opens.
+      await _traceRecorder.record(
+        activeTraceContext,
+        stage: AiTraceStage.dispatch,
+        status: AiTraceStatus.succeeded,
+        route: 'explicit_page_tool',
+        mode: activeMode.name,
+        toolId: tool.id,
+      );
+      await _traceRecorder.record(
+        activeTraceContext,
+        stage: AiTraceStage.toolExecution,
+        status: AiTraceStatus.notStarted,
+        toolId: tool.id,
+        route: 'page_tool',
+      );
+      setState(() {
+        _lastEffectiveMode = activeMode;
+        _messages.add(_InterviewMessage(text: userText, isUser: true));
+        _error = null;
+      });
+      _inputController.clear();
+      _scrollToBottom();
+      await _openTool(
+        tool,
+        mode: activeMode,
+        arguments: arguments,
+        traceContext: activeTraceContext,
+        pageOwnsInput: true,
+        pendingUserText: userText,
+        pendingOrigin: origin,
+      );
+      return;
+    }
     if (tool.id == 'saved_charts' && HeadlessToolDispatcher.hasExecutor(tool.id)) {
       final currentArguments = arguments ??
           AssistantConversationOrchestrator.argumentsFor(tool, userText);
@@ -5537,15 +5875,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingChengguArguments = null;
         _pendingHuangdiSijiArguments = null;
         _pendingXiaoliurenArguments = null;
-        final missingParameters = tool.parameters
-            .where((parameter) =>
-                parameter.isRequired &&
-                (request[parameter.key]?.trim().isEmpty ?? true))
-            .map((parameter) => parameter.label)
-            .toList(growable: false);
         final suppliedParameters = tool.parameters
             .where((parameter) =>
-                request[parameter.key]?.trim().isNotEmpty == true)
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
             .map((parameter) =>
                 '${parameter.label}：${request[parameter.key]}')
             .toList(growable: false);
@@ -5554,21 +5888,18 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 !error.startsWith('缺少必填参数：') &&
                 !error.startsWith('未声明的参数：'))
             .toList(growable: false);
-        final clarification = [
-          '我会直接在当前对话中调用 App 原有的小儿关煞规则，不需要跳转工具页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：${suppliedParameters.join('；')}。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：${missingParameters.join('、')}。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：${invalidParameterErrors.join('；')}。',
-          if (userText.contains('农历') || userText.contains('阴历'))
-            '当前 App 规则页要求公历出生日期；农历日期不会被当作公历，也不会由 AI 猜算转换。',
-          '请提供公历日期（YYYY-MM-DD）、出生地当地钟表时间（24 小时制 HH:mm）、性别和出生地点。',
-          '出生地点必须能被 App 本地城市目录唯一识别；地点不明确时会继续追问，不使用默认经纬度。',
-          '出生日期、时间、性别或地点未齐全前不会执行测算；可以分多轮补充，发送“取消关煞”可结束。',
-          '关煞内容是传统民俗文化文本，不代表疾病、健康风险或未来事件，不是医学诊断或治疗建议。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会直接在当前对话中调用 App 原有的小儿关煞规则，不需要跳转工具页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (userText.contains('农历') || userText.contains('阴历'))
+              '当前 App 规则页要求公历出生日期；农历日期不会被当作公历，也不会由 AI 猜算转换。',
+            '关煞内容是传统民俗文化文本，不代表疾病、健康风险或未来事件，不是医学诊断或治疗建议。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -5643,15 +5974,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       final argumentErrors = request.validateAgainst(tool);
       if (argumentErrors.isNotEmpty) {
         _pendingShoushengDebtArguments = request;
-        final missingParameters = tool.parameters
-            .where((parameter) =>
-                parameter.isRequired &&
-                (request[parameter.key]?.trim().isEmpty ?? true))
-            .map((parameter) => parameter.label)
-            .toList(growable: false);
         final suppliedParameters = tool.parameters
             .where((parameter) =>
-                request[parameter.key]?.trim().isNotEmpty == true)
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
             .map((parameter) =>
                 parameter.label + '：' + request[parameter.key]!)
             .toList(growable: false);
@@ -5660,20 +5987,19 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 !error.startsWith('缺少必填参数：') &&
                 !error.startsWith('未声明的参数：'))
             .toList(growable: false);
-        final clarification = [
-          '我会直接在当前对话中调用 App 原有受生债查询函数和本地数据表，不需要跳转工具页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：' + suppliedParameters.join('；') + '。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：' + missingParameters.join('、') + '。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：' + invalidParameterErrors.join('；') + '。',
-          if (userText.contains('农历') || userText.contains('阴历'))
-            '当前查询只接受公历出生日期；农历不会被当作公历，也不会由 AI 猜算或自动转换。',
-          '请提供公历出生日期（YYYY-MM-DD）、当地钟表时间（HH:mm，例如 20:30 或晚上8点半），并明确选择「禄库受生经」或「五斗金章受生经」。',
-          '两套本地表格口径不同；未明确选择前不会执行，也不会沿用页面默认体系。可以分多轮补充，发送“取消受生债查询”可结束本次操作。',
-          '这是传统道教文献与民俗表格查询，不代表现实中存在需要偿还的债务或金额，也不构成宗教、捐献或财务建议。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会直接在当前对话中调用 App 原有受生债查询函数和本地数据表，不需要跳转工具页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (userText.contains('农历') || userText.contains('阴历'))
+              '当前查询只接受公历出生日期；农历不会被当作公历，也不会由 AI 猜算或自动转换。',
+            '两套本地表格口径不同；未明确选择前不会执行，也不会沿用页面默认体系。',
+            '这是传统道教文献与民俗表格查询，不代表现实中存在需要偿还的债务或金额，也不构成宗教、捐献或财务建议。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -5960,19 +6286,22 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       final argumentErrors = request.validateAgainst(tool);
       final businessErrors =
           ToolArgumentSupport.validateDosageArguments(request.values);
+      final primaryMissing =
+          AssistantConversationOrchestrator.primaryMissingParameter(
+        tool,
+        request.values,
+      );
       final missingParameters = <String>[
-        if (request['value']?.trim().isNotEmpty != true) '换算数值',
-        if (request['unit']?.trim().isNotEmpty != true) '原始单位',
-        if (DosageConversionService.isWeightUnit(request['unit'] ?? '') &&
-            request['standard']?.trim().isNotEmpty != true)
-          '度量标准',
+        if (primaryMissing != null) primaryMissing.label,
       ];
       final allErrors = [...argumentErrors, ...businessErrors];
       final invalidParameterErrors = allErrors
           .where((error) =>
               !error.startsWith('缺少必填参数：') &&
               !error.startsWith('缺少换算数值') &&
-              !error.startsWith('缺少原始单位'))
+              !error.startsWith('缺少原始单位') &&
+              !(primaryMissing?.key == 'standard' &&
+                  error.contains('必须明确选择汉制')))
           .toSet()
           .toList(growable: false);
       if (allErrors.isNotEmpty || missingParameters.isNotEmpty) {
@@ -5995,19 +6324,17 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               request['standard'] != 'AMBIGUOUS_STANDARD_SELECTION')
             '度量标准：${DosageConversionService.standardLabel(request['standard']!)}',
         ];
-        final clarification = [
-          '我会在当前对话中调用 App 原有经方度量衡单位换算函数，不需要打开换算器页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：${suppliedParameters.join('；')}。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：${missingParameters.join('、')}。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要明确或更正：${invalidParameterErrors.join('；')}。',
-          if (missingParameters.contains('度量标准'))
-            '重量单位必须明确选择汉制、台制或唐制；容量和长度单位不依赖这三种重量标准。',
-          '支持重量单位：两、铢、斤、石、钱；容量单位：升、合、圭、撮；长度单位：尺、寸。',
-          '本工具只把单位换算为克、毫升或厘米，不计算处方、药物剂量或个人用药建议。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会在当前对话中调用 App 原有经方度量衡单位换算函数，不需要打开换算器页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: const [
+            '支持重量单位：两、铢、斤、石、钱；容量单位：升、合、圭、撮；长度单位：尺、寸。',
+            '本工具只把单位换算为克、毫升或厘米，不计算处方、药物剂量或个人用药建议。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -6096,15 +6423,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingGuanshaArguments = null;
         _pendingMeihuaArguments = null;
         _pendingChengguArguments = null;
-        final missingParameters = tool.parameters
-            .where((parameter) =>
-                parameter.isRequired &&
-                (request[parameter.key]?.trim().isEmpty ?? true))
-            .map((parameter) => parameter.label)
-            .toList(growable: false);
         final suppliedParameters = tool.parameters
             .where((parameter) =>
-                (request[parameter.key]?.trim().isNotEmpty ?? false))
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
             .map((parameter) =>
                 parameter.label + '：' + request[parameter.key]!)
             .toList(growable: false);
@@ -6115,21 +6438,19 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             .toList(growable: false);
         final unsupportedLunarDate =
             request['birth_date'] == 'LUNAR_DATE_NOT_SUPPORTED';
-        final clarification = [
-          '我会在当前对话中调用 App 原有黄帝四季歌本地算法和数据表，不需要打开工具页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：' + suppliedParameters.join('；') + '。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：' + missingParameters.join('、') + '。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：' + invalidParameterErrors.join('；') + '。',
-          if (unsupportedLunarDate)
-            '现有页面按公历日期换算农历月份；请提供公历日期，不会把农历日期当作公历或自行猜测换算。',
-          '请补充出生日期（公历 YYYY-MM-DD）和出生地当地钟表时间（24 小时制 HH:mm），可以分多轮发送。',
-          '未提供的日期或时间不会使用页面示例值或默认值；结果会回显实际采用的农历月份、季节口径和时辰。',
-          '例如：出生日期：1990-01-02；出生时间：晚上8:30。',
-          '四季歌属于传统民俗文化资料，仅作文化参考，不是科学预测或生活决策依据。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会在当前对话中调用 App 原有黄帝四季歌本地算法和数据表，不需要打开工具页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (unsupportedLunarDate)
+              '现有页面按公历日期换算农历月份；请提供公历日期，不会把农历日期当作公历或自行猜测换算。',
+            '未提供的日期或时间不会使用页面示例值或默认值；结果会回显实际采用的农历月份、季节口径和时辰。',
+            '四季歌属于传统民俗文化资料，仅作文化参考，不是科学预测或生活决策依据。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -6206,15 +6527,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingZiweiArguments = null;
         _pendingGuanshaArguments = null;
         _pendingMeihuaArguments = null;
-        final missingParameters = tool.parameters
-            .where((parameter) =>
-                parameter.isRequired &&
-                (request[parameter.key]?.trim().isEmpty ?? true))
-            .map((parameter) => parameter.label)
-            .toList(growable: false);
         final suppliedParameters = tool.parameters
             .where((parameter) =>
-                (request[parameter.key]?.trim().isNotEmpty ?? false))
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
             .map((parameter) =>
                 parameter.label + '：' + request[parameter.key]!)
             .toList(growable: false);
@@ -6225,21 +6542,19 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             .toList(growable: false);
         final unsupportedLunarDate =
             request['birth_date'] == 'LUNAR_DATE_NOT_SUPPORTED';
-        final clarification = [
-          '我会在当前对话中调用 App 原有称骨算法，不需要跳转到称骨页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：' + suppliedParameters.join('；') + '。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：' + missingParameters.join('、') + '。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：' + invalidParameterErrors.join('；') + '。',
-          if (unsupportedLunarDate)
-            '原页面使用公历出生日期；请提供公历日期，App 不会把农历日期直接当作公历，也不会自行猜测换算。',
-          '请补充出生日期（公历 YYYY-MM-DD）和出生地当地钟表时间（24 小时制 HH:mm），可以分多轮发送。',
-          '称骨计算沿用 App 当前已保存的真太阳时和早晚子时设置；不会使用页面示例生日或默认中午时间。',
-          '例如：出生日期：1990-01-02；出生时间：08:30。',
-          '称骨歌诀属于传统民俗文化资料，不是科学预测或生活决策依据。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会在当前对话中调用 App 原有称骨算法，不需要跳转到称骨页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (unsupportedLunarDate)
+              '原页面使用公历出生日期；请提供公历日期，App 不会把农历日期直接当作公历，也不会自行猜测换算。',
+            '称骨计算沿用 App 当前已保存的真太阳时和早晚子时设置；不会使用页面示例生日或默认中午时间。',
+            '称骨歌诀属于传统民俗文化资料，不是科学预测或生活决策依据。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -6315,15 +6630,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingChengguArguments = null;
         _pendingHuangdiSijiArguments = null;
         _pendingXiaoliurenArguments = null;
-        final missingParameters = tool.parameters
-            .where((parameter) =>
-                parameter.isRequired &&
-                (request[parameter.key]?.trim().isEmpty ?? true))
-            .map((parameter) => parameter.label)
-            .toList(growable: false);
         final suppliedParameters = tool.parameters
             .where((parameter) =>
-                (request[parameter.key]?.trim().isNotEmpty ?? false))
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
             .map((parameter) =>
                 '${parameter.label}：${request[parameter.key]}')
             .toList(growable: false);
@@ -6334,21 +6645,19 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             .toList(growable: false);
         final unsupportedLunarDate =
             request['birth_date'] == 'LUNAR_DATE_NOT_SUPPORTED';
-        final clarification = [
-          '我会在当前对话中调用 App 原有紫微斗数本地排盘引擎，不需要打开排盘页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：${suppliedParameters.join('；')}。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：${missingParameters.join('、')}。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：${invalidParameterErrors.join('；')}。',
-          if (unsupportedLunarDate)
-            '紫微排盘入口要求公历出生日期；请提供公历日期，不会把农历日期当作公历，也不会自行推算或猜测。',
-          '请补充出生日期（公历 YYYY-MM-DD）、出生地当地钟表时间（24 小时制 HH:mm）、性别和出生地；可以分多轮发送。',
-          '出生地必须能在 App 城市目录中唯一识别；不会使用页面示例生日、默认性别或默认经纬度。真太阳时和早晚子时按 App 当前设置执行。',
-          '例如：出生日期：1990-01-02；出生时间：08:30；性别：男；出生地：上海市。',
-          '紫微斗数属于传统术数文化参考，不是科学预测，不用于医疗、法律或投资决策。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会在当前对话中调用 App 原有紫微斗数本地排盘引擎，不需要打开排盘页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (unsupportedLunarDate)
+              '紫微排盘入口要求公历出生日期；请提供公历日期，不会把农历日期当作公历，也不会自行推算或猜测。',
+            '出生地必须能在 App 城市目录中唯一识别；不会使用页面示例生日、默认性别或默认经纬度。真太阳时和早晚子时按 App 当前设置执行。',
+            '紫微斗数属于传统术数文化参考，不是科学预测，不用于医疗、法律或投资决策。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -6506,15 +6815,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingZiweiArguments = null;
         _pendingHuangdiSijiArguments = null;
         _pendingXiaoliurenArguments = null;
-        final missingParameters = tool.parameters
-            .where((parameter) =>
-                parameter.isRequired &&
-                (request[parameter.key]?.trim().isEmpty ?? true))
-            .map((parameter) => parameter.label)
-            .toList(growable: false);
         final suppliedParameters = tool.parameters
             .where((parameter) =>
-                (request[parameter.key]?.trim().isNotEmpty ?? false))
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
             .map((parameter) =>
                 '${parameter.label}：${request[parameter.key]}')
             .toList(growable: false);
@@ -6523,18 +6828,16 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 !error.startsWith('缺少必填参数：') &&
                 !error.startsWith('未声明的参数：'))
             .toList(growable: false);
-        final clarification = [
-          '我会在当前对话中调用 App 本地八字排盘，不需要跳转到排盘页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：${suppliedParameters.join('；')}。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：${missingParameters.join('、')}。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：${invalidParameterErrors.join('；')}。',
-          '请只补充或更正上述项目，可以分多轮发送。',
-          '示例：出生日期：1990-01-02；出生时间：08:30；性别：男；出生地：上海市。',
-          '注意：出生日期使用公历；出生时间使用出生地当地钟表时间（24 小时制 HH:mm）。本地引擎按出生地经度执行真太阳时校正，不处理历史时区或夏令时换算；不会使用示例日期、默认性别或默认经纬度。',
-        ].join();
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会在当前对话中调用 App 本地八字排盘，不需要跳转到排盘页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: const [
+            '注意：出生日期使用公历；出生时间使用出生地当地钟表时间（24 小时制 HH:mm）。本地引擎按出生地经度执行真太阳时校正，不处理历史时区或夏令时换算；不会使用示例日期、默认性别或默认经纬度。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -6618,17 +6921,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       );
 
       final argumentErrors = request.validateAgainst(tool);
-      final missingParameters = <String>[];
-      if (method == null || method.isEmpty) {
-        missingParameters.add('起卦方式');
-      } else if (method == 'number') {
-        if (request['first']?.trim().isNotEmpty != true) {
-          missingParameters.add('第一数（上卦）');
-        }
-        if (request['second']?.trim().isNotEmpty != true) {
-          missingParameters.add('第二数（下卦）');
-        }
-      }
+      final primaryMissing =
+          AssistantConversationOrchestrator.primaryMissingParameter(
+        tool,
+        request.values,
+      );
+      final missingParameters = <String>[
+        if (primaryMissing != null) primaryMissing.label,
+      ];
       final needsClarification = argumentErrors.isNotEmpty ||
           missingParameters.isNotEmpty;
       if (needsClarification) {
@@ -6647,7 +6947,9 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           if (methodLabel != null) '起卦方式：$methodLabel',
           for (final parameter in tool.parameters)
             if (parameter.key != 'method' &&
-                (request[parameter.key]?.trim().isNotEmpty ?? false))
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
               '${parameter.label}：${request[parameter.key]}',
         ];
         final invalidParameterErrors = argumentErrors
@@ -6655,26 +6957,21 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 !error.startsWith('缺少必填参数：') &&
                 !error.startsWith('未声明的参数：'))
             .toList(growable: false);
-        final clarification = [
-          '三种梅花起卦方式都可以直接在当前对话中完成，使用 App 原有本地算法，不需要跳转页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：${suppliedParameters.join('；')}。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：${missingParameters.join('、')}。',
-          if (method == null || method.isEmpty)
-            '请先选择：数字起卦、时间起卦或随机起卦。',
-          if (method == 'number')
-            '数字起卦需要两个正整数，分别作为第一数（上卦）和第二数（下卦）；可以分多轮补充。',
-          if (method == 'time')
-            '时间起卦沿用 App 页面口径；未指定日期或时辰时，使用设备本地当天和当前时辰，并在结果中回显。',
-          if (method == 'random')
-            '随机起卦由 App 本地随机数生成上卦、下卦和动爻，模型不会生成卦象。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：${invalidParameterErrors.join('；')}。',
-          if (userText.contains('农历') || userText.contains('阴历'))
-            '当前起卦日期参数使用公历；不会把农历日期误当成公历或自动换算。',
-          '例如：数字起卦可说“用 3 和 7”；时间起卦可说“2026-11-13，申时”；随机起卦可直接说“随机起卦”。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '三种梅花起卦方式都可以直接在当前对话中完成，使用 App 原有本地算法，不需要跳转页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (method == 'time')
+              '时间起卦沿用 App 页面口径；未指定日期或时辰时，使用设备本地当天和当前时辰，并在结果中回显。',
+            if (method == 'random')
+              '随机起卦由 App 本地随机数生成上卦、下卦和动爻，模型不会生成卦象。',
+            if (userText.contains('农历') || userText.contains('阴历'))
+              '当前起卦日期参数使用公历；不会把农历日期误当成公历或自动换算。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -6750,15 +7047,11 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         _pendingHuangdiSijiArguments = null;
         _pendingBaziArguments = null;
         _pendingZiweiArguments = null;
-        final missingParameters = tool.parameters
-            .where((parameter) =>
-                parameter.isRequired &&
-                (request[parameter.key]?.trim().isEmpty ?? true))
-            .map((parameter) => parameter.label)
-            .toList(growable: false);
         final suppliedParameters = tool.parameters
             .where((parameter) =>
-                request[parameter.key]?.trim().isNotEmpty ?? false)
+                !AssistantConversationOrchestrator.isMissingOrSentinelValue(
+                  request[parameter.key],
+                ))
             .map((parameter) =>
                 '${parameter.label}：${request[parameter.key]}')
             .toList(growable: false);
@@ -6771,27 +7064,22 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         final ambiguousDate = request['date'] == 'AMBIGUOUS_DATE_SELECTION';
         final ambiguousHour = request['hour'] == 'AMBIGUOUS_HOUR_SELECTION';
         final ambiguousRule = request['rule'] == 'AMBIGUOUS_RULE_SELECTION';
-        final clarification = [
-          '我会在当前对话中调用 App 原有的小六壬排课纯函数，不需要打开工具页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：${suppliedParameters.join('；')}。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：${missingParameters.join('、')}。',
-          if (lunarDate)
-            '小六壬此入口要求公历日期；不会把农历日期当作公历，也不会自行猜测换算。',
-          if (ambiguousDate)
-            '你提到了多个日期，请明确本次起课使用哪一天。',
-          if (ambiguousHour)
-            '你提到了多个时辰，请明确选择其中一个。',
-          if (ambiguousRule)
-            '你提到了两种起课口径，请明确选择其中一种。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：${invalidParameterErrors.join('；')}。',
-          '请提供公历日期、一个时辰（子时至亥时）和明确的起课口径：通行掌诀，或《多能鄙事》卷八。',
-          '两种口径的月初一落宫规则不同；App 会按你明确选择的口径计算，不会替你默认选择。',
-          '例如：公历日期：2026-11-14；时辰：午时；起课口径：通行掌诀。',
-          '结果属于传统民俗文化参考，不是事实预测或吉凶指令，不用于医疗、法律、投资或其他重要决策。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会在当前对话中调用 App 原有的小六壬排课纯函数，不需要打开工具页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (lunarDate)
+              '小六壬此入口要求公历日期；不会把农历日期当作公历，也不会自行猜测换算。',
+            if (ambiguousDate) '你提到了多个日期，请明确本次起课使用哪一天。',
+            if (ambiguousHour) '你提到了多个时辰，请明确选择其中一个。',
+            if (ambiguousRule) '你提到了两种起课口径，请明确选择其中一种。',
+            '两种口径的月初一落宫规则不同；App 会按你明确选择的口径计算，不会替你默认选择。',
+            '结果属于传统民俗文化参考，不是事实预测或吉凶指令，不用于医疗、法律、投资或其他重要决策。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -6863,27 +7151,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         );
       }
       final argumentErrors = request.validateAgainst(tool);
-      final missingParameters = <String>[];
-      if (method == null || method.isEmpty || method == 'AMBIGUOUS_METHOD_SELECTION') {
-        missingParameters.add('起卦方式');
-      } else if (method == 'number') {
-        if (request['first']?.trim().isNotEmpty != true) {
-          missingParameters.add('第一数');
-        }
-        if (request['second']?.trim().isNotEmpty != true) {
-          missingParameters.add('第二数');
-        }
-      } else if (method == 'manual') {
-        if (request['upper']?.trim().isNotEmpty != true) {
-          missingParameters.add('上卦');
-        }
-        if (request['lower']?.trim().isNotEmpty != true) {
-          missingParameters.add('下卦');
-        }
-        if (request['moving']?.trim().isNotEmpty != true) {
-          missingParameters.add('动爻（或明确说明静卦）');
-        }
-      }
+      final primaryMissing =
+          AssistantConversationOrchestrator.primaryMissingParameter(
+        tool,
+        request.values,
+      );
+      final missingParameters = <String>[
+        if (primaryMissing != null) primaryMissing.label,
+      ];
       final needsClarification =
           argumentErrors.isNotEmpty || missingParameters.isNotEmpty;
       if (needsClarification) {
@@ -6919,26 +7194,20 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                 !error.startsWith('缺少必填参数：') &&
                 !error.startsWith('未声明的参数：'))
             .toList(growable: false);
-        final clarification = [
-          '我会在当前对话中调用 App 原有易经引擎，不需要打开工具页面。',
-          if (suppliedParameters.isNotEmpty)
-            '已识别的信息：${suppliedParameters.join('；')}。',
-          if (missingParameters.isNotEmpty)
-            '目前还缺少：${missingParameters.join('、')}。',
-          if (method == null || method == 'AMBIGUOUS_METHOD_SELECTION')
-            '请明确选择一种方式：数字起卦、按当前时间起卦、手动选卦或铜钱摇卦；一次只执行一种方式。',
-          if (method == 'number')
-            '数字起卦需要两个非负整数，可以分两轮补充，例如“第一数：3”“第二数：7”。',
-          if (method == 'time')
-            '按当前时间起卦会由 App 读取本机当前本地日期和时间，并把实际时刻写入结果与历史。',
-          if (method == 'manual')
-            '手动选卦需要上卦、下卦（先天数 1–8 或乾、兑、离、震、巽、坎、艮、坤）以及动爻 0–6；静卦请明确说“静卦”。',
-          if (method == 'coins')
-            '铜钱摇卦的六次投掷由 App 随机生成并保存真实六爻值；AI 不生成随机结果，历史回放使用同一组投掷值。',
-          if (invalidParameterErrors.isNotEmpty)
-            '以下信息需要更正：${invalidParameterErrors.join('；')}。',
-          '易经结果属于传统文化学习参考，不是科学预测或确定性结论，不用于医疗、法律或投资决策。',
-        ].join('\n');
+        final clarification = _primaryMissingClarification(
+          tool: tool,
+          request: request,
+          lead: '我会在当前对话中调用 App 原有易经引擎，不需要打开工具页面。',
+          suppliedParameters: suppliedParameters,
+          invalidParameterErrors: invalidParameterErrors,
+          extraNotes: [
+            if (method == 'time')
+              '按当前时间起卦会由 App 读取本机当前本地日期和时间，并把实际时刻写入结果与历史。',
+            if (method == 'coins')
+              '铜钱摇卦的六次投掷由 App 随机生成并保存真实六爻值；AI 不生成随机结果，历史回放使用同一组投掷值。',
+            '易经结果属于传统文化学习参考，不是科学预测或确定性结论，不用于医疗、法律或投资决策。',
+          ],
+        );
         await _traceRecorder.record(
           activeTraceContext,
           stage: AiTraceStage.argumentValidation,
@@ -7242,6 +7511,34 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         );
         if (projected != null) effectiveExecutionResults.add(projected);
       }
+      if (effectiveExecutionResults.isEmpty && toolResult != null) {
+        // The UI offered interpretation only for a validated result, but the
+        // structured projection failed. Never ask the model to explain a
+        // result it did not receive; that path lets it claim the tool result
+        // was missing or fabricate fields.
+        if (mounted) {
+          setState(() {
+            _error = '工具结果缺少可验证的结构化输出或来源，无法生成解释；不会推测未返回字段。';
+          });
+        }
+        await _traceRecorder.record(
+          traceContext,
+          stage: AiTraceStage.resultValidation,
+          status: AiTraceStatus.failed,
+          mode: mode.name,
+          toolId: toolId,
+          errorCode: 'TOOL_RESULT_PROJECTION_FAILED',
+        );
+        await _traceRecorder.record(
+          traceContext,
+          stage: AiTraceStage.finalRender,
+          status: mounted ? AiTraceStatus.succeeded : AiTraceStatus.notApplicable,
+          mode: mode.name,
+          toolId: toolId,
+          errorCode: 'TOOL_RESULT_PROJECTION_FAILED',
+        );
+        return;
+      }
       final response = await _sendTextWithKnowledgeContext(
         normalizedPrompt,
         conversationId: conversationId,
@@ -7288,6 +7585,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           sourceIds: response.sourceIds,
           onSourceTap: _openKnowledgeSource,
           knowledgeStatus: response.knowledgeStatus,
+          contextBoundaryNotice: response.contextBoundaryNotice,
         ));
       });
       if (response.protocolValidated) {
@@ -7301,6 +7599,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           knowledgeStatus: response.knowledgeStatus,
           traceId: traceContext.traceId,
           reasoningRequestId: response.reasoningRequestId,
+          historyBudgetState: response.persistedHistoryBudgetState,
+          historyKeptTurns: response.persistedHistoryKeptTurns,
         );
   
         await _traceRecorder.record(
@@ -7337,11 +7637,16 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           (error.code == 'REASONING_FINALIZE_ACK_UNKNOWN' ||
               error.code == 'REASONING_REJECT_ACK_UNKNOWN');
       if (mounted) {
+        final readableFailure = error is PlatformException
+            ? (localAiInputBudgetUserMessage(error) ??
+                error.message ??
+                error.code)
+            : error.toString();
         setState(() {
           _error = nativeCommitUnknown
               ? 'Native 提交确认状态未知：本轮未自动重放，也未写入成功历史。'
                   '请先确认会话状态后再继续。'
-              : 'AI 结果解释未完成：$error';
+              : 'AI 结果解释未完成：$readableFailure';
         });
       }
       await _traceRecorder.record(
@@ -7446,19 +7751,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('执行状态：${result.statusLabel}'),
-                const SizedBox(height: 10),
-                const Text('实际执行参数'),
-                const SizedBox(height: 4),
-                Text(
-                  result.arguments.isEmpty
-                      ? 'MISSING'
-                      : result.arguments.entries
-                          .map((entry) => '${entry.key}：${entry.value}')
-                          .join('\n'),
-                ),
-                const SizedBox(height: 10),
-                const Text('App 回读结果'),
+                const Text('App 已记录的工具结果'),
                 const SizedBox(height: 4),
                 if (result.values.isEmpty)
                   const Text('没有可核验的结果字段；不展示未验证结果。')
@@ -7805,6 +8098,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       rawResult: result,
       expectedArguments: toolArguments.values,
       aiReady: _status?.ready == true && !_statusUnknown,
+      pageOwnsInput: pageOwnsInput,
     );
     final normalizedResult = presentation.result;
     if (presentation.resultContractErrors.isNotEmpty) {
@@ -7848,19 +8142,25 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       AssistantToolExecutionStatus.cancelled => AiTraceStatus.notStarted,
       AssistantToolExecutionStatus.unknown => AiTraceStatus.unknown,
     };
+    // Fail-closed for page-owned results as well: only a validated SUCCEEDED
+    // result may carry sourceIds into the timeline, persistence or trace.
+    final displaySourceIds =
+        normalizedResult.status == AssistantToolExecutionStatus.succeeded
+            ? normalizedResult.sourceIds
+            : const <String>[];
     await _traceRecorder.record(
       activeTraceContext,
       stage: AiTraceStage.toolExecution,
       status: executionStatus,
       toolId: tool.id,
-      sourceIds: normalizedResult.sourceIds,
+      sourceIds: displaySourceIds,
     );
     await _traceRecorder.record(
       activeTraceContext,
       stage: AiTraceStage.businessExecution,
       status: executionStatus,
       toolId: tool.id,
-      sourceIds: normalizedResult.sourceIds,
+      sourceIds: displaySourceIds,
     );
 
     if (presentation.argumentErrors.isNotEmpty) {
@@ -7894,7 +8194,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       stage: AiTraceStage.resultValidation,
       status: AiTraceStatus.succeeded,
       toolId: tool.id,
-      sourceIds: normalizedResult.sourceIds,
+      sourceIds: displaySourceIds,
     );
     final resultText = normalizedResult.toUserVisibleText();
     final response = presentation.responseText;
@@ -7907,7 +8207,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       _messages.add(_InterviewMessage(
         text: response,
         isUser: false,
-        sourceIds: normalizedResult.sourceIds,
+        sourceIds: displaySourceIds,
         // The actual result is projected into the reasoning request as
         // executionResults; the UI text must not be replayed as a hidden
         // duplicate model-context message.
@@ -7933,7 +8233,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                           : null,
                       toolId: tool.id,
                       toolStatus: normalizedResult.statusLabel,
-                      sourceIds: normalizedResult.sourceIds,
+                      sourceIds: displaySourceIds,
                       toolResult: normalizedResult,
                     ))
                 : null,
@@ -7973,7 +8273,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             replayable: false,
             toolId: tool.id,
             toolStatus: normalizedResult.statusLabel,
-            sourceIds: normalizedResult.sourceIds,
+            sourceIds: displaySourceIds,
             toolArguments: normalizedResult.arguments,
             traceId: activeTraceContext.traceId,
             invocationOrigin: origin?.name,
@@ -7999,7 +8299,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       status: persistenceStatus,
       conversationId: conversationId,
       toolId: tool.id,
-      sourceIds: normalizedResult.sourceIds,
+      sourceIds: displaySourceIds,
       errorCode: persistenceErrorCode,
     );
     await _traceRecorder.record(
@@ -8008,7 +8308,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       status: persistenceStatus,
       conversationId: conversationId,
       toolId: tool.id,
-      sourceIds: normalizedResult.sourceIds,
+      sourceIds: displaySourceIds,
       errorCode: persistenceErrorCode,
     );
     String? finalRenderErrorCode;
@@ -8037,7 +8337,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       status: mounted ? AiTraceStatus.succeeded : AiTraceStatus.notApplicable,
       conversationId: conversationId,
       toolId: tool.id,
-      sourceIds: normalizedResult.sourceIds,
+      sourceIds: displaySourceIds,
       errorCode: finalRenderErrorCode,
     );
     if (autoInterpret &&
@@ -8052,7 +8352,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             : null,
         toolId: tool.id,
         toolStatus: normalizedResult.statusLabel,
-        sourceIds: normalizedResult.sourceIds,
+        sourceIds: displaySourceIds,
         toolResult: normalizedResult,
         showPromptInTimeline: false,
         allowWhileSending: true,
@@ -8097,6 +8397,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         sourceIds: message.sourceIds,
         onSourceTap: message.onSourceTap,
         knowledgeStatus: message.knowledgeStatus,
+        contextBoundaryNotice: message.contextBoundaryNotice,
         diagnosisResult: message.diagnosisResult,
         onBookmark: message.onBookmark,
         onShare: message.onShare,
@@ -8563,6 +8864,14 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         sourceIds: isUser ? const [] : messageMetadata.sourceIds,
         onSourceTap: _openKnowledgeSource,
         knowledgeStatus: isUser ? null : messageMetadata.knowledgeStatus,
+        contextBoundaryNotice: isUser
+            ? null
+            : localAiHistoryBudgetNotice(
+                state: LocalAiHistoryBudgetState.fromWire(
+                  messageMetadata.historyBudgetState,
+                ),
+                keptTurns: messageMetadata.historyKeptTurns,
+              ),
         actionLabel: retryFailedTool
             ? '重试${pendingTool.title}'
             : openPendingTool
@@ -8841,7 +9150,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       });
     } catch (error) {
       if (!mounted || generation != _historyRestoreGeneration) return;
-      setState(() => _error = '历史记录已显示，但模型上下文恢复失败：$error。请重新选择历史记录重试。');
+      final failureMessage = error is PlatformException
+          ? (localAiInputBudgetUserMessage(error) ??
+              error.message ??
+              error.code)
+          : error.toString();
+      setState(() => _error = '历史记录已显示，但模型上下文恢复失败：$failureMessage。请重新选择历史记录重试。');
     }
     } finally {
       final shouldRestoreLatestSelection =
@@ -10552,6 +10866,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         pendingToolSelection: _pendingToolSelection,
       );
       final mayUseBoundedIntentModel =
+          decision.allowModelSelection &&
           decision.candidateTools.length >= 2 &&
           (decision.mode == AssistantMode.tools ||
               decision.mode == AssistantMode.metaphysics) &&
@@ -10853,6 +11168,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         mode: effectiveMode.name,
         sourceIds: turnResponse.sourceIds,
         errorCode: turnResponse.protocolFailureCode,
+        evidenceTrace: turnResponse.modelOutputEvidenceTrace,
       );
       await _traceRecorder.record(
         traceContext,
@@ -10863,6 +11179,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         mode: effectiveMode.name,
         sourceIds: turnResponse.sourceIds,
         errorCode: turnResponse.protocolFailureCode,
+        evidenceTrace: turnResponse.adapterResultEvidenceTrace,
       );
       resultValidationCompleted = true;
       persistenceStarted = true;
@@ -10876,6 +11193,8 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           sourceIds: turnResponse.sourceIds,
           knowledgeStatus: turnResponse.knowledgeStatus,
           reasoningRequestId: turnResponse.reasoningRequestId,
+          historyBudgetState: turnResponse.persistedHistoryBudgetState,
+          historyKeptTurns: turnResponse.persistedHistoryKeptTurns,
           toolId: turnResponse.toolId,
           toolStatus: turnResponse.toolStatus,
           toolArguments: turnResponse.toolArguments,
@@ -10931,6 +11250,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
               sourceIds: turnResponse.sourceIds,
               onSourceTap: _openKnowledgeSource,
               knowledgeStatus: turnResponse.knowledgeStatus,
+              contextBoundaryNotice: turnResponse.contextBoundaryNotice,
             ));
           _confirmedDraft = null;
         } else {
@@ -10940,6 +11260,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
             sourceIds: turnResponse.sourceIds,
             onSourceTap: _openKnowledgeSource,
             knowledgeStatus: turnResponse.knowledgeStatus,
+            contextBoundaryNotice: turnResponse.contextBoundaryNotice,
           ));
         }
         _sending = false;
@@ -11053,9 +11374,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         // Authorization denial must not be reported as a model failure; keep
         // the raw Native code visible for diagnosis.
         final accessMessage = aiAccessFailureMessage(error);
+        // Budget rejections are deterministic pre-dispatch failures. Show the
+        // readable reason without Native tokenizer counts or raw exception text
+        // (the raw message remains in TRACE as native_error_message).
+        final budgetMessage = localAiInputBudgetUserMessage(error);
         final message = accessMessage != null
             ? '$accessMessage（${error.code}）'
-            : error.message ?? '本地推理失败';
+            : budgetMessage ?? error.message ?? '本地推理失败';
         _error = cloudRemoteTurn
             ? (cloudInferenceReturned
                 ? '\u4e91\u7aef\u56de\u7b54\u5df2\u8fd4\u56de\uff0c\u4f46\u672c\u8f6e\u4f1a\u8bdd\u8bb0\u5f55\u672a\u80fd\u5b8c\u6574\u786e\u8ba4\uff1b\u8bf7\u5148\u68c0\u67e5\u5386\u53f2\uff0c\u4e0d\u8981\u7acb\u5373\u91cd\u53d1\u3002'
@@ -11572,8 +11897,12 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
       _pendingChengguArguments = null;
       _pendingHuangdiSijiArguments = null;
       _pendingXiaoliurenArguments = null;
+      _pendingYiJingArguments = null;
+      _pendingDosageArguments = null;
+      _pendingZiWuArguments = null;
       _pendingDreamArguments = null;
       _pendingShoushengDebtArguments = null;
+      _pendingSavedChartsArguments = null;
       _pendingHistoryRestore = null;
       _pendingHistoryUserMessages = const [];
       _pendingHistoryUserMessagesTruncated = false;
@@ -12314,6 +12643,9 @@ class _InterviewMessage {
   final List<String> sourceIds;
   final ValueChanged<String>? onSourceTap;
   final String? knowledgeStatus;
+  /// Fixed user-facing notice shown when Native history budget could not carry
+  /// the full prior history for this turn; never contains user content.
+  final String? contextBoundaryNotice;
   final DiagnosisResult? diagnosisResult;
   final VoidCallback? onBookmark;
   final VoidCallback? onShare;
@@ -12330,6 +12662,7 @@ class _InterviewMessage {
     this.sourceIds = const [],
     this.onSourceTap,
     this.knowledgeStatus,
+    this.contextBoundaryNotice,
     this.diagnosisResult,
     this.onBookmark,
     this.onShare,
@@ -12436,7 +12769,40 @@ class _InterviewMessageBubble extends StatelessWidget {
                       height: 1.55,
                     ),
                   )
-                else
+                else ...[
+                  if (message.contextBoundaryNotice != null) ...[
+                    Container(
+                      key: const ValueKey('assistant-context-boundary-notice'),
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(AppSpacing.sm),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest,
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.info_outline,
+                            size: 16,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          Expanded(
+                            child: Text(
+                              message.contextBoundaryNotice!,
+                              style: TextStyle(
+                                fontSize: AppType.caption,
+                                height: 1.4,
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                  ],
                   MarkdownBody(
                     data: message.text,
                     selectable: true,
@@ -12463,6 +12829,7 @@ class _InterviewMessageBubble extends StatelessWidget {
                       ),
                     ),
                   ),
+                ],
                 if (retrievedSourceIds.isNotEmpty &&
                     message.onSourceTap != null) ...[
                   const SizedBox(height: AppSpacing.xs),

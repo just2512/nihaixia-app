@@ -87,6 +87,8 @@ class AssistantMessageMetadata {
     this.invocationOrigin,
     this.contextRef = const {},
     this.toolPlanSteps = const [],
+    this.historyBudgetState,
+    this.historyKeptTurns,
   });
 
   final String? mode;
@@ -112,6 +114,13 @@ class AssistantMessageMetadata {
   final Map<String, String> contextRef;
   final List<AssistantToolPlanStepMetadata> toolPlanSteps;
 
+  /// Native history-budget outcome for this turn (`FULL_HISTORY_KEPT`,
+  /// `PARTIAL_HISTORY_KEPT`, `ALL_HISTORY_EVICTED`), when known. It drives the
+  /// user-facing context boundary notice on restored turns and never alters
+  /// replay or trimming.
+  final String? historyBudgetState;
+  final int? historyKeptTurns;
+
   Map<String, dynamic> toJson() => {
         'schemaVersion': 1,
         if (mode != null) 'mode': mode,
@@ -131,6 +140,9 @@ class AssistantMessageMetadata {
         if (contextRef.isNotEmpty) 'contextRef': contextRef,
         if (toolPlanSteps.isNotEmpty)
           'toolPlanSteps': toolPlanSteps.map((step) => step.toJson()).toList(),
+        if (historyBudgetState != null)
+          'historyBudgetState': historyBudgetState,
+        if (historyKeptTurns != null) 'historyKeptTurns': historyKeptTurns,
       };
 
   String encode() => jsonEncode(toJson());
@@ -217,6 +229,11 @@ class AssistantMessageMetadata {
           traceId: readString('trace_id'),
           reasoningRequestId: readString('reasoningRequestId'),
           invocationOrigin: readString('invocationOrigin'),
+          historyBudgetState: readString('historyBudgetState'),
+          historyKeptTurns: decoded['historyKeptTurns'] is int &&
+                  (decoded['historyKeptTurns'] as int) >= 0
+              ? decoded['historyKeptTurns'] as int
+              : null,
           toolPlanSteps: decoded['toolPlanSteps'] is List
               ? (decoded['toolPlanSteps'] as List)
                   .map(AssistantToolPlanStepMetadata.tryDecode)

@@ -125,8 +125,24 @@ class _FestivalLookupScreenState extends State<FestivalLookupScreen> {
     final list = filterFestivalEntries(_all, _query);
     return Scaffold(
       appBar: AppBar(title: const Text('农历节日 · 神诞')),
-      body: Column(
-        children: [
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          // 浅屏/横屏/键盘弹出时，搜索与计数辅助区在自身区域内滚动，
+          // 上限 40%，保证下方节日列表始终有可用高度。
+          final maxHeaderHeight = constraints.maxHeight > 0
+              ? constraints.maxHeight * 0.40
+              : 0.0;
+          return Column(
+            children: [
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: maxHeaderHeight),
+                child: SingleChildScrollView(
+                  key: const ValueKey('festival-header-scroll'),
+                  primary: false,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.lg,
@@ -167,6 +183,10 @@ class _FestivalLookupScreenState extends State<FestivalLookupScreen> {
               ),
             ),
           ),
+                    ],
+                  ),
+                ),
+              ),
           Expanded(
             child: list.isEmpty
                 ? StateView.empty(title: '未找到「$_query」相关的神诞 / 节俗')
@@ -183,7 +203,9 @@ class _FestivalLookupScreenState extends State<FestivalLookupScreen> {
                     itemBuilder: (_, i) => _tile(context, list[i]),
                   ),
           ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }

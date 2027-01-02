@@ -10,6 +10,8 @@ import 'assistant_tool_router.dart';
 import '../widgets/contextual_ai_sheet.dart';
 import '../theme/app_colors.dart';
 import '../models/bookmark.dart';
+import '../widgets/traditional_toggle_button.dart';
+import '../data/traditional_display.dart';
 import '../data/formula_repository.dart';
 import '../data/herb_repository.dart';
 import '../data/database_helper.dart';
@@ -31,6 +33,10 @@ class HerbDetailScreen extends StatefulWidget {
 class _HerbDetailScreenState extends State<HerbDetailScreen> {
   final ScrollController _pageScrollController = ScrollController();
   bool _isBookmarked = false;
+
+  /// 繁体显示：内容字段进页时一次性转换并缓存（关开关则空表，渲染原样）。
+  /// ponytail: 翻开关后需重进本页生效，与阅读页一致，不做逐帧转换。
+  Map<String, String> _tc = {};
   List<MedicalCase> _relatedCases = const [];
   bool _casesReady = false;
   List<CriticalIllness> _relatedCritical = const [];
@@ -39,10 +45,29 @@ class _HerbDetailScreenState extends State<HerbDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _loadTraditional();
     _checkBookmark();
     _loadBacklinks();
     _bencaoLectureIndexFuture = BenCaoLectureIndex.load();
   }
+
+  Future<void> _loadTraditional() async {
+    if (!traditionalDisplayOn) {
+      // 关闭：清空缓存表，渲染回落简体。
+      if (_tc.isNotEmpty && mounted) setState(() => _tc = {});
+      return;
+    }
+    final h = widget.herb;
+    final m = await trTexts(<String?>[
+      h.nature, h.action, h.original, h.niNote, h.rongchuan,
+      h.dosage, h.contraindication, h.clinicalNotes, h.historicalNotes,
+      ...h.herbComparisons,
+    ]);
+    if (mounted && m.isNotEmpty) setState(() => _tc = m);
+  }
+
+  /// 内容文本取繁体（无缓存则原样）。
+  String _t(String? s) => s == null ? '' : (_tc[s] ?? s);
 
   void _checkBookmark() async {
     final db = DatabaseHelper.instance;
@@ -201,6 +226,12 @@ class _HerbDetailScreenState extends State<HerbDetailScreen> {
       appBar: AppBar(
         title: Text(herb.name),
         actions: [
+          TraditionalToggleButton(
+            onChanged: () {
+              _loadTraditional();
+              setState(() {});
+            },
+          ),
           IconButton(
             icon: Icon(
               _isBookmarked ? Icons.bookmark : Icons.bookmark_border,
@@ -291,24 +322,24 @@ class _HerbDetailScreenState extends State<HerbDetailScreen> {
           ),
 
           // 性味
-          if (herb.nature != null) _buildSection('性味', herb.nature!, cs),
+          if (herb.nature != null) _buildSection('性味', _t(herb.nature), cs),
 
           // 主治
-          if (herb.action != null) _buildSection('主治', herb.action!, cs),
+          if (herb.action != null) _buildSection('主治', _t(herb.action), cs),
 
           // 本经原文
           if (herb.original != null)
-            _buildSection('本经原文', herb.original!, cs),
+            _buildSection('本经原文', _t(herb.original), cs),
 
           // 倪注
-          if (herb.niNote != null) _buildSection('倪注', herb.niNote!, cs),
+          if (herb.niNote != null) _buildSection('倪注', _t(herb.niNote), cs),
 
           // 容川注
           if (herb.rongchuan != null)
-            _buildSection('容川注', herb.rongchuan!, cs),
+            _buildSection('容川注', _t(herb.rongchuan), cs),
 
           // 用量
-          if (herb.dosage != null) _buildSection('用量', herb.dosage!, cs),
+          if (herb.dosage != null) _buildSection('用量', _t(herb.dosage), cs),
 
           // 禁忌
           if (herb.contraindication != null)
@@ -337,7 +368,7 @@ class _HerbDetailScreenState extends State<HerbDetailScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      herb.contraindication!,
+                      _t(herb.contraindication),
                       style: TextStyle(
                           fontSize: AppType.body,
                           height: 1.6,
@@ -375,7 +406,7 @@ class _HerbDetailScreenState extends State<HerbDetailScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      herb.clinicalNotes!,
+                      _t(herb.clinicalNotes),
                       style: TextStyle(
                           fontSize: AppType.body,
                           height: 1.6,
@@ -413,7 +444,7 @@ class _HerbDetailScreenState extends State<HerbDetailScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      herb.historicalNotes!,
+                      _t(herb.historicalNotes),
                       style: TextStyle(
                           fontSize: AppType.body,
                           height: 1.6,
@@ -453,7 +484,7 @@ class _HerbDetailScreenState extends State<HerbDetailScreen> {
                     ...herb.herbComparisons.map((c) => Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Text(
-                        '· $c',
+                        '· ${_t(c)}',
                         style: TextStyle(
                             fontSize: AppType.body,
                             height: 1.5,
@@ -465,6 +496,7 @@ class _HerbDetailScreenState extends State<HerbDetailScreen> {
               ),
             ),
 
+          // 讲义讲解：本草讲稿中提及本药的篇目（索引无命中则不显示）
           _buildLectureEntry(cs),
 
           // 相关内容入口（三级结构第一级：药物页仅放入口按钮，列表/详情各自独立加载）

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import '../models/formula.dart';
 import '../models/diagnosis.dart';
+import 'chinese_convert.dart';
 
 class FormulaRepository {
   static List<Formula>? _formulas;
@@ -25,6 +26,65 @@ class FormulaRepository {
     return _formulas ?? [];
   }
 
+  /// 可作为正文自动成链候选的方剂别名（异名、旧名、简称）。
+  ///
+  /// 来源：上游 main `cdce0249` / `8fe708cb`。alias 字段混装不止一类内容：
+  /// 1. 真正的方名异写（白虎人参汤、抵挡汤、大黄蛰虫丸）；
+  /// 2. 称号/合方描述（虫剂、群方之魁、回阳救逆第一方、苇茎汤加大承气汤）；
+  /// 3. 治法/手法名（蜜煎导——「导法」外治之名，方是蜜煎方）；
+  /// 4. 多写法串在一个字段里（桂附八味丸/金匮肾气丸）。
+  /// 2、3、4 一旦进入候选词表，正文会被误链成方剂，故按下列规则过滤：
+  /// ≥3 字、以剂型字（汤丸散膏丹煎）结尾、无括注/斜杠、不以其它正名开头、
+  /// 不与任何正名重复（重复者已由正名候选覆盖）。例外由 [_linkWhitelist] 手工维护。
+  static List<String> get aliasNames {
+    final all = _formulas;
+    if (all == null) return const [];
+    final names = {for (final f in all) f.name};
+    final suffix = RegExp(r'[汤丸散膏丹煎]$');
+    final out = <String>{};
+    for (final f in all) {
+      if (f.alias.isEmpty) continue;
+      for (final raw in f.alias.split(',')) {
+        final a = raw.trim();
+        if (a.isEmpty) continue;
+        final forced = _linkWhitelist.contains(a);
+        // 长度、剂型字、括注三条规则可被白名单绕过；重复与前缀规则另判。
+        if (!forced && a.length < 3) continue;
+        if (!forced && !suffix.hasMatch(a)) continue;
+        if (!forced && (a.contains('（') || a.contains('(') || a.contains('/'))) {
+          continue;
+        }
+        if (names.contains(a)) continue;
+        if (!forced && names.any(a.startsWith)) continue;
+        out.add(a);
+      }
+    }
+    return out.toList();
+  }
+
+  /// 必须成链的例外别名，可绕过「长度 ≥3」「剂型字结尾」「不以正名开头」三条规则。
+  ///
+  /// ① 加减方名（以正名开头，但仍是同一方）：
+  ///    「木防己汤去石膏加茯苓芒硝汤」内含正名「木防己汤」，不放行会被错误链到
+  ///    「木防己汤」；「桂枝汤去芍药方中加附子汤」同类（条文写法）。
+  /// ② 以「汤」以外的字收尾的方名写法：
+  ///    「白通汤加猪胆汁」不接「汤」字，不放行则正文这几处点不开
+  ///    （「白通汤加猪胆汁汤」已由正名覆盖，长串优先，不会互相截断）。
+  /// ③ 2 字简称：「白散」= 三物小白散（伤寒 141）。长度门槛本为拦称号
+  ///    （如乌梅丸的「虫剂」），把这条真方名一起挡了。已知代价：金匮
+  ///    「张氏白散」戏称会误链到三物小白散（上游接受）。
+  ///    「鸡矢白散」「三物小白散」等更长写法由最长优先保证不被截断。
+  ///
+  /// ⛔ 不要把「蜜煎导」加进来：它是「导法」外治之名，不是方名
+  ///    （方是蜜煎方），让它在正文点开方剂卡等于把治法当方剂展示。
+  static const Set<String> _linkWhitelist = {
+    '木防己汤去石膏加茯苓芒硝汤',
+    '白通汤加猪胆汁汤',
+    '白通汤加猪胆汁',
+    '桂枝汤去芍药方中加附子汤',
+    '白散',
+  };
+
   static Formula? getById(String id) {
     try {
       return _formulas!.firstWhere((f) => f.id == id);
@@ -39,7 +99,15 @@ class FormulaRepository {
     for (final f in _formulas!) {
       if (f.name == name) return f;
     }
-    // 2. 模糊包含兜底
+    // 2. 别名精确匹配：异体字/旧名（如「大黄蛰虫丸」「抵挡汤」）登记在 alias
+    //    字段，resolveFormula 早已支持，此处补齐 getByName 调用方，避免点开落空。
+    for (final f in _formulas!) {
+      if (f.alias.isEmpty) continue;
+      for (final a in f.alias.split(',').map((e) => e.trim())) {
+        if (a.isNotEmpty && a == name) return f;
+      }
+    }
+    // 3. 模糊包含兜底
     for (final f in _formulas!) {
       if (name.contains(f.name) || f.name.contains(name)) {
         return f;
@@ -50,7 +118,8 @@ class FormulaRepository {
 
   static List<Formula> search(String query) {
     if (_formulas == null) return [];
-    final q = query.toLowerCase();
+    // 繁简归一：繁体输入（如「麻黃湯」）亦命中简体方名。
+    final q = toSimplified(query).toLowerCase();
     return _formulas!.where((f) {
       return f.name.toLowerCase().contains(q) ||
           f.alias.toLowerCase().contains(q) ||

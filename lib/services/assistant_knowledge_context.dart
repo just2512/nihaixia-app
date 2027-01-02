@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../data/acupuncture_repository.dart';
 import '../data/acupoint_repository.dart';
 import '../data/formula_repository.dart';
@@ -40,6 +42,52 @@ class AssistantKnowledgeSourceReference {
   final String sourceKind;
 
 
+}
+
+/// Evidence-backed fields of one contextual formula entry, used by the
+/// reasoning adapter to validate that a deep-interpretation answer is grounded
+/// in the supplied entry instead of generic boilerplate.
+class FormulaInterpretationEvidence {
+  FormulaInterpretationEvidence({
+    required this.formulaName,
+    required List<String> aliases,
+    required List<FormulaInterpretationComponent> components,
+    required this.indication,
+    required this.contraindication,
+    required this.preparation,
+    required this.explanation,
+    required List<String> classicQuotes,
+  }) : aliases = List.unmodifiable(aliases),
+       components = List.unmodifiable(components),
+       classicQuotes = List.unmodifiable(classicQuotes);
+
+  final String formulaName;
+  final List<String> aliases;
+  final List<FormulaInterpretationComponent> components;
+  final String indication;
+  final String contraindication;
+
+  /// Original decoction/administration text (`dosage` plus `preparation`).
+  final String preparation;
+
+  /// App entry explanation field, derived from lecture notes rather than a
+  /// classical original text.
+  final String explanation;
+
+  /// Classical original clauses attached by the App resolver, if any.
+  final List<String> classicQuotes;
+}
+
+class FormulaInterpretationComponent {
+  const FormulaInterpretationComponent({
+    required this.name,
+    required this.dosage,
+    required this.role,
+  });
+
+  final String name;
+  final String dosage;
+  final String role;
 }
 
 enum AssistantKnowledgeRetrievalStatus { noResults, retrieved, partial, failed }
@@ -150,6 +198,20 @@ class AssistantKnowledgeQueryProvenance {
 }
 
 
+/// Observability-only outcome of resolving one emitted sourceId. It never
+/// changes which sources are returned or the retrieval status.
+class AssistantKnowledgeSourceResolution {
+  const AssistantKnowledgeSourceResolution({
+    required this.sourceId,
+    required this.resolved,
+    this.failureCode,
+  });
+
+  final String sourceId;
+  final bool resolved;
+  final String? failureCode;
+}
+
 /// Retrieval context and resolvable source IDs returned for this turn.
 /// Returned source IDs are provenance metadata, not model-confirmed citations.
 class AssistantKnowledgeContextResult {
@@ -162,10 +224,18 @@ class AssistantKnowledgeContextResult {
     this.rankedEvidence = const [],
     this.rankedEvidenceSet,
     this.candidateSnapshot = const [],
+    this.formulaInterpretation,
+    this.sourceResolution = const [],
+    this.budgetKeptEvidenceIds = const [],
   });
 
   /// Complete retrieval materialization, retained for App-side audit/tests only.
   final String text;
+
+  /// Present only for a contextual single-formula interpretation turn. The
+  /// model never sees this projection; the adapter uses it to reject vague or
+  /// evidence-free answers.
+  final FormulaInterpretationEvidence? formulaInterpretation;
 
   /// Sanitized evidence content for the language model. Never contains source
   /// IDs, backlinks, local paths, internal sequence numbers or retrieval status.
@@ -184,6 +254,14 @@ class AssistantKnowledgeContextResult {
 
   /// Metadata-only candidate sequence before KEEP/DROP; never model context.
   final List<AssistantKnowledgeCandidateSnapshot> candidateSnapshot;
+
+  /// Per-sourceId resolution outcome for trace observability only. The
+  /// returned [sources] and [status] remain the sole behavioural authority.
+  final List<AssistantKnowledgeSourceResolution> sourceResolution;
+
+  /// Evidence IDs fully included in the bounded model context before source
+  /// resolution filters [rankedEvidence]. Observability only.
+  final List<String> budgetKeptEvidenceIds;
 
   List<String> get rankedEvidenceIds =>
       List.unmodifiable(rankedEvidence.map((item) => item.evidenceId));
@@ -307,12 +385,13 @@ class AssistantKnowledgeContextBuilder {
 
       if (value.startsWith('以下内容来自 App 内置知识库')) {
         output.add(
-          '以下是 App 本地知识库检索得到的资料摘录。只根据下方明确记载的内容回答；未覆盖的信息应说明未知。',
+          '以下为 App 本地知识库候选资料；只依据明确记载回答，未覆盖说明未知，不得补造。',
         );
         continue;
       }
       if (value.startsWith('不得补造未返回字段；保留资料类型')) {
-        output.add('不得补造资料未记载的事实；未覆盖的信息应明确说明未知。');
+        // The block header above already carries the same no-fabrication and
+        // unknown-when-uncovered boundary; do not repeat it in one block.
         continue;
       }
 
@@ -451,6 +530,9 @@ class AssistantKnowledgeContextBuilder {
         rankedEvidence: built.rankedEvidence,
         rankedEvidenceSet: built.rankedEvidenceSet,
         candidateSnapshot: built.candidateSnapshot,
+        budgetKeptEvidenceIds: built.rankedEvidence
+            .map((item) => item.evidenceId)
+            .toList(growable: false),
       );
     }
     final sourceIds = <String>{};
@@ -464,154 +546,14 @@ class AssistantKnowledgeContextBuilder {
       }
     }
     final sources = <AssistantKnowledgeSourceReference>[];
+    final sourceResolution = <AssistantKnowledgeSourceResolution>[];
     for (final sourceId in sourceIds) {
-      try {
-        if (sourceId.startsWith('formula:')) {
-          final id = sourceId.substring('formula:'.length);
-          final matches = FormulaRepository.getAll().where((item) => item.id == id);
-          if (matches.isNotEmpty) {
-            final formula = matches.first;
-            sources.add(AssistantKnowledgeSourceReference(
-              sourceId: sourceId,
-              sourceLabel: 'App 方剂库',
-              title: formula.name,
-              localBacklink: 'assets/data/formulas.json#id=$id',
-              sourceKind: 'formula',
-            ));
-          }
-          continue;
-        }
-        if (sourceId.startsWith('herb:')) {
-          final name = sourceId.substring('herb:'.length);
-          final matches = HerbRepository.getAll().where((item) => item.name == name);
-          if (matches.isNotEmpty) {
-            sources.add(AssistantKnowledgeSourceReference(
-              sourceId: sourceId,
-              sourceLabel: 'App 本草库',
-              title: matches.first.name,
-              localBacklink: 'assets/data/herbs.json#name=$name',
-              sourceKind: 'herb',
-            ));
-          }
-          continue;
-        }
-        if (sourceId.startsWith('acupuncture:')) {
-          final parts = sourceId.split(':');
-          if (parts.length != 3) continue;
-          final categoryId = parts[1];
-          final id = int.tryParse(parts[2]);
-          if (id == null) continue;
-          final categories = AcupunctureRepository.getAll()
-              .where((category) => category.id == categoryId);
-          if (categories.isNotEmpty) {
-            final entries = categories.first.entries.where((item) => item.id == id);
-            if (entries.isNotEmpty) {
-              final entry = entries.first;
-              sources.add(AssistantKnowledgeSourceReference(
-                sourceId: sourceId,
-                sourceLabel: 'App 针灸处方库 · ${entry.sourceLabel}',
-                title: entry.symptom,
-                localBacklink:
-                    'assets/data/acupuncture.json#category=$categoryId&id=$id',
-                sourceKind: 'acupuncture',
-              ));
-            }
-          }
-          continue;
-        }
-        if (sourceId.startsWith('acupoint:')) {
-          final name = sourceId.substring('acupoint:'.length);
-          final matches = AcupointRepository.getAll().where((item) => item.name == name);
-          if (matches.isNotEmpty) {
-            sources.add(AssistantKnowledgeSourceReference(
-              sourceId: sourceId,
-              sourceLabel: 'App 穴位库',
-              title: matches.first.name,
-              localBacklink: 'assets/data/acupoints.json#name=$name',
-              sourceKind: 'acupoint',
-            ));
-          }
-          continue;
-        }
-        if (sourceId.startsWith('neijing:')) {
-          final id = sourceId.substring('neijing:'.length);
-          final matches = kNeijingEntries.where((item) => item.id == id);
-          if (matches.isNotEmpty) {
-            final entry = matches.first;
-            sources.add(AssistantKnowledgeSourceReference(
-              sourceId: sourceId,
-              sourceLabel: 'App 内经结构化条目',
-              title: entry.title,
-              localBacklink: 'lib/data/neijing_entries.dart#id=$id',
-              sourceKind: 'neijing',
-            ));
-          }
-          continue;
-        }
-        if (sourceId.startsWith('guji:')) {
-          final parts = sourceId.split(':');
-          if (parts.length != 3) continue;
-          final bookId = parts[1];
-          final chapterIndex = int.tryParse(parts[2]);
-          if (chapterIndex == null || chapterIndex < 0) continue;
-          GujiBook? matchedBook;
-          for (final book in kGujiBooks) {
-            if (book.id == bookId) {
-              matchedBook = book;
-              break;
-            }
-          }
-          if (matchedBook == null) continue;
-          final chapter = await GujiRepository.chapterAtIndex(
-            matchedBook,
-            chapterIndex,
-          );
-          if (chapter == null) continue;
-          sources.add(AssistantKnowledgeSourceReference(
-            sourceId: sourceId,
-            sourceLabel: matchedBook.title,
-            title: chapter.title,
-            localBacklink: 'guji:$bookId#chapter:$chapterIndex',
-            sourceKind: 'classic_text',
-          ));
-          continue;
-        }
-        if (sourceId.startsWith('medical_case:')) {
-          final sequence = int.tryParse(
-            sourceId.substring('medical_case:'.length),
-          );
-          if (sequence == null) continue;
-          final cases = await getAllMedicalCases();
-          MedicalCase? matchedCase;
-          for (final medicalCase in cases) {
-            if (medicalCase.seq == sequence) {
-              matchedCase = medicalCase;
-              break;
-            }
-          }
-          if (matchedCase == null) continue;
-          sources.add(AssistantKnowledgeSourceReference(
-            sourceId: sourceId,
-            sourceLabel: 'App 医案库',
-            title: matchedCase.displayName,
-            localBacklink: 'medical_case:$sequence',
-            sourceKind: 'medical_case',
-          ));
-          continue;
-        }
-        final hit = await ClassicSearchService.findBySourceId(sourceId);
-        if (hit == null) continue;
-        sources.add(AssistantKnowledgeSourceReference(
-          sourceId: hit.sourceId,
-          sourceLabel: hit.sourceLabel,
-          title: hit.title,
-          localBacklink: hit.localBacklink,
-          sourceKind: hit.asset != null ? 'lecture' : 'classic_text',
-        ));
-      } catch (_) {
-        // A failed reverse lookup is not a citation. Keep the retrieval text,
-        // but do not persist an unresolvable source identifier.
-      }
+      final failureCode = await _resolveSource(sourceId, sources);
+      sourceResolution.add(AssistantKnowledgeSourceResolution(
+        sourceId: sourceId,
+        resolved: failureCode == null,
+        failureCode: failureCode,
+      ));
     }
     final status = sources.isEmpty || sources.length < sourceIds.length
         ? AssistantKnowledgeRetrievalStatus.partial
@@ -628,8 +570,210 @@ class AssistantKnowledgeContextBuilder {
       rankedEvidence: List.unmodifiable(resolvedRankedEvidence),
       rankedEvidenceSet: built.rankedEvidenceSet,
       candidateSnapshot: built.candidateSnapshot,
+      sourceResolution: List.unmodifiable(sourceResolution),
+      budgetKeptEvidenceIds: built.rankedEvidence
+          .map((item) => item.evidenceId)
+          .toList(growable: false),
     );
   }
+
+  /// Resolves one emitted source ID into [sources]. Returns null on success or
+  /// an observability failure code. Acceptance rules are identical to the
+  /// previous inline loop: a failed reverse lookup is not a citation, so it is
+  /// never added, but the retrieval text is preserved.
+  static Future<String?> _resolveSource(
+    String sourceId,
+    List<AssistantKnowledgeSourceReference> sources,
+  ) async {
+    try {
+      if (sourceId.startsWith('formula:')) {
+        final id = sourceId.substring('formula:'.length);
+        final matches = FormulaRepository.getAll().where((item) => item.id == id);
+        if (matches.isEmpty) return 'SOURCE_NOT_FOUND';
+        final formula = matches.first;
+        sources.add(AssistantKnowledgeSourceReference(
+          sourceId: sourceId,
+          sourceLabel: 'App 方剂库',
+          title: formula.name,
+          localBacklink: 'assets/data/formulas.json#id=$id',
+          sourceKind: 'formula',
+        ));
+        return null;
+      }
+      if (sourceId.startsWith('herb:')) {
+        final name = sourceId.substring('herb:'.length);
+        final matches = HerbRepository.getAll().where((item) => item.name == name);
+        if (matches.isEmpty) return 'SOURCE_NOT_FOUND';
+        sources.add(AssistantKnowledgeSourceReference(
+          sourceId: sourceId,
+          sourceLabel: 'App 本草库',
+          title: matches.first.name,
+          localBacklink: 'assets/data/herbs.json#name=$name',
+          sourceKind: 'herb',
+        ));
+        return null;
+      }
+      if (sourceId.startsWith('acupuncture:')) {
+        final parts = sourceId.split(':');
+        if (parts.length != 3) return 'SOURCE_ID_MALFORMED';
+        final categoryId = parts[1];
+        final id = int.tryParse(parts[2]);
+        if (id == null) return 'SOURCE_ID_MALFORMED';
+        final categories = AcupunctureRepository.getAll()
+            .where((category) => category.id == categoryId);
+        if (categories.isEmpty) return 'SOURCE_NOT_FOUND';
+        final entries = categories.first.entries.where((item) => item.id == id);
+        if (entries.isEmpty) return 'SOURCE_NOT_FOUND';
+        final entry = entries.first;
+        sources.add(AssistantKnowledgeSourceReference(
+          sourceId: sourceId,
+          sourceLabel: 'App 针灸处方库 · ${entry.sourceLabel}',
+          title: entry.symptom,
+          localBacklink:
+              'assets/data/acupuncture.json#category=$categoryId&id=$id',
+          sourceKind: 'acupuncture',
+        ));
+        return null;
+      }
+      if (sourceId.startsWith('acupoint:')) {
+        final name = sourceId.substring('acupoint:'.length);
+        final matches = AcupointRepository.getAll().where((item) => item.name == name);
+        if (matches.isEmpty) return 'SOURCE_NOT_FOUND';
+        sources.add(AssistantKnowledgeSourceReference(
+          sourceId: sourceId,
+          sourceLabel: 'App 穴位库',
+          title: matches.first.name,
+          localBacklink: 'assets/data/acupoints.json#name=$name',
+          sourceKind: 'acupoint',
+        ));
+        return null;
+      }
+      if (sourceId.startsWith('neijing:')) {
+        final id = sourceId.substring('neijing:'.length);
+        final matches = kNeijingEntries.where((item) => item.id == id);
+        if (matches.isNotEmpty) {
+          final entry = matches.first;
+          sources.add(AssistantKnowledgeSourceReference(
+            sourceId: sourceId,
+            sourceLabel: 'App 内经结构化条目',
+            title: entry.title,
+            localBacklink: 'lib/data/neijing_entries.dart#id=$id',
+            sourceKind: 'neijing',
+          ));
+          return null;
+        }
+        // The Embedding source catalog emits a second, distinct neijing
+        // identity: `neijing:assets/neijing/<file>.md` for classic full-text
+        // index assets. Structured entry IDs never start with `assets/`, so
+        // only a canonical asset-shaped suffix may use the classic reverse
+        // lookup, and the indexed record must match source, asset and
+        // canonical sourceId exactly. Anything else stays fail-closed.
+        if (!id.startsWith('assets/')) return 'SOURCE_NOT_FOUND';
+        if (!_isCanonicalNeijingClassicAsset(id)) {
+          return 'SOURCE_ID_MALFORMED';
+        }
+        final hit = await ClassicSearchService.findBySourceId(sourceId);
+        if (hit == null ||
+            hit.source != 'neijing' ||
+            hit.asset != id ||
+            hit.sourceId != sourceId) {
+          return 'SOURCE_NOT_FOUND';
+        }
+        sources.add(AssistantKnowledgeSourceReference(
+          sourceId: hit.sourceId,
+          sourceLabel: hit.sourceLabel,
+          title: hit.title,
+          localBacklink: hit.localBacklink,
+          sourceKind: hit.asset != null ? 'lecture' : 'classic_text',
+        ));
+        return null;
+      }
+      if (sourceId.startsWith('guji:')) {
+        final parts = sourceId.split(':');
+        if (parts.length != 3) return 'SOURCE_ID_MALFORMED';
+        final bookId = parts[1];
+        final chapterIndex = int.tryParse(parts[2]);
+        if (chapterIndex == null || chapterIndex < 0) return 'SOURCE_ID_MALFORMED';
+        GujiBook? matchedBook;
+        for (final book in kGujiBooks) {
+          if (book.id == bookId) {
+            matchedBook = book;
+            break;
+          }
+        }
+        if (matchedBook == null) return 'SOURCE_NOT_FOUND';
+        final chapter = await GujiRepository.chapterAtIndex(
+          matchedBook,
+          chapterIndex,
+        );
+        if (chapter == null) return 'SOURCE_NOT_FOUND';
+        sources.add(AssistantKnowledgeSourceReference(
+          sourceId: sourceId,
+          sourceLabel: matchedBook.title,
+          title: chapter.title,
+          localBacklink: 'guji:$bookId#chapter:$chapterIndex',
+          sourceKind: 'classic_text',
+        ));
+        return null;
+      }
+      if (sourceId.startsWith('medical_case:')) {
+        final sequence = int.tryParse(
+          sourceId.substring('medical_case:'.length),
+        );
+        if (sequence == null) return 'SOURCE_ID_MALFORMED';
+        final cases = await getAllMedicalCases();
+        MedicalCase? matchedCase;
+        for (final medicalCase in cases) {
+          if (medicalCase.seq == sequence) {
+            matchedCase = medicalCase;
+            break;
+          }
+        }
+        if (matchedCase == null) return 'SOURCE_NOT_FOUND';
+        sources.add(AssistantKnowledgeSourceReference(
+          sourceId: sourceId,
+          sourceLabel: 'App 医案库',
+          title: matchedCase.displayName,
+          localBacklink: 'medical_case:$sequence',
+          sourceKind: 'medical_case',
+        ));
+        return null;
+      }
+      final hit = await ClassicSearchService.findBySourceId(sourceId);
+      if (hit == null) return 'SOURCE_NOT_FOUND';
+      sources.add(AssistantKnowledgeSourceReference(
+        sourceId: hit.sourceId,
+        sourceLabel: hit.sourceLabel,
+        title: hit.title,
+        localBacklink: hit.localBacklink,
+        sourceKind: hit.asset != null ? 'lecture' : 'classic_text',
+      ));
+      return null;
+    } catch (_) {
+      // A failed reverse lookup is not a citation. Keep the retrieval text,
+      // but do not persist an unresolvable source identifier.
+      return 'SOURCE_LOOKUP_FAILED';
+    }
+  }
+
+  /// Canonical classic-index asset identity for neijing lecture articles:
+  /// a flat Markdown file directly under `assets/neijing/`. Nested paths,
+  /// traversal, backslashes, extra colon segments and other asset prefixes
+  /// are not classic neijing identities and must not reach the fallback.
+  static bool _isCanonicalNeijingClassicAsset(String id) =>
+      id.startsWith('assets/neijing/') &&
+      id.endsWith('.md') &&
+      id.length > 'assets/neijing/.md'.length &&
+      !id.contains('..') &&
+      !id.contains(r'\') &&
+      !id.contains(':') &&
+      !id.substring('assets/neijing/'.length).contains('/');
+
+  /// Test seam: resolves one emitted sourceId exactly like
+  /// [buildWithSourcesAsync] and returns null on success or the failure code.
+  @visibleForTesting
+  static Future<String?> resolveSourceFailureCode(String sourceId) =>
+      _resolveSource(sourceId, <AssistantKnowledgeSourceReference>[]);
 
 
   /// Returns the exact classic-index query sequence used by [buildAsync],

@@ -40,6 +40,76 @@ internal data class LocalAiConversationHistorySnapshot(
 )
 
 /**
+ * How one budgeted Native request treated the committed conversation history.
+ *
+ * Budget eviction never deletes UI/SQLite history; it only records how many
+ * whole committed turns actually entered the model this turn.
+ * [REQUEST_OVER_BUDGET] means the request itself (system instruction, protocol
+ * metadata, required evidence, current question and output reserve) cannot fit
+ * the enforced 4096-token window even after history and optional sections are
+ * dropped; prepare() fails closed before Native send.
+ */
+internal enum class LocalAiHistoryBudgetState {
+    FULL_HISTORY_KEPT,
+    PARTIAL_HISTORY_KEPT,
+    ALL_HISTORY_EVICTED,
+    REQUEST_OVER_BUDGET
+}
+
+/** Post-retain budget fields recorded for one Native request. */
+internal data class LocalAiHistoryBudgetLog(
+    val keptTurns: Int,
+    val totalTurns: Int,
+    val budgetEvictedTurns: Int,
+    val historyBudgetState: LocalAiHistoryBudgetState
+)
+
+internal object LocalAiHistoryBudgetPolicy {
+    fun classify(
+        historyTurnCount: Int,
+        keptHistoryTurnCount: Int,
+        requestOverBudget: Boolean = false
+    ): LocalAiHistoryBudgetState {
+        require(historyTurnCount >= 0) { "historyTurnCount cannot be negative" }
+        require(keptHistoryTurnCount in 0..historyTurnCount) {
+            "keptHistoryTurnCount cannot exceed historyTurnCount"
+        }
+        if (requestOverBudget) {
+            return LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
+        }
+        if (keptHistoryTurnCount == historyTurnCount) {
+            return LocalAiHistoryBudgetState.FULL_HISTORY_KEPT
+        }
+        if (keptHistoryTurnCount == 0) {
+            return LocalAiHistoryBudgetState.ALL_HISTORY_EVICTED
+        }
+        return LocalAiHistoryBudgetState.PARTIAL_HISTORY_KEPT
+    }
+
+    /**
+     * Captures the eviction outcome that actually executed for one request.
+     * Callers must pass the `budgetEvictedTurnCount` read AFTER
+     * [LocalAiConversationHistory.retainNewestTurns]; the snapshot captured
+     * before retain still shows the previous count on the eviction turn.
+     */
+    fun logSnapshot(
+        historyTurnCount: Int,
+        keptHistoryTurnCount: Int,
+        budgetEvictedTurnCountAfterRetain: Int
+    ): LocalAiHistoryBudgetLog {
+        require(budgetEvictedTurnCountAfterRetain >= 0) {
+            "budgetEvictedTurnCount cannot be negative"
+        }
+        return LocalAiHistoryBudgetLog(
+            keptTurns = keptHistoryTurnCount,
+            totalTurns = historyTurnCount,
+            budgetEvictedTurns = budgetEvictedTurnCountAfterRetain,
+            historyBudgetState = classify(historyTurnCount, keptHistoryTurnCount)
+        )
+    }
+}
+
+/**
  * Deterministic guard for obvious empty or degenerate model output.
  *
  * This intentionally detects only high-confidence repetition loops. It is not a
@@ -121,7 +191,12 @@ internal data class LocalAiPendingReasoningTurn(
     val requestId: String,
     val conversationId: Long,
     val userText: String,
-    val previousHistory: LocalAiConversationHistorySnapshot
+    val previousHistory: LocalAiConversationHistorySnapshot,
+    val isAttachment: Boolean = false,
+    /** Monotonic send-turn start; null for legacy/test instances without timing. */
+    val sendStartedAtNanos: Long? = null,
+    /** Monotonic point the Native reply was ready for Dart validation. */
+    val sendCompletedAtNanos: Long? = null
 )
 
 /** Contract checks for the two-phase Native/Dart reasoning handshake. */
@@ -221,14 +296,25 @@ internal object LocalAiReasoningTurnPolicy {
         requestId: String,
         conversationId: Long,
         userText: String,
-        previousHistory: LocalAiConversationHistorySnapshot
+        previousHistory: LocalAiConversationHistorySnapshot,
+        isAttachment: Boolean = false,
+        sendStartedAtNanos: Long? = null,
+        sendCompletedAtNanos: Long? = null
     ): LocalAiPendingReasoningTurn {
         validateRequest(requestId, conversationId, userText)
+        if (sendStartedAtNanos != null && sendCompletedAtNanos != null) {
+            require(sendCompletedAtNanos >= sendStartedAtNanos) {
+                "REASONING_SEND_TIMING_INVALID"
+            }
+        }
         return LocalAiPendingReasoningTurn(
             requestId = requestId,
             conversationId = conversationId,
             userText = userText,
-            previousHistory = previousHistory
+            previousHistory = previousHistory,
+            isAttachment = isAttachment,
+            sendStartedAtNanos = sendStartedAtNanos,
+            sendCompletedAtNanos = sendCompletedAtNanos
         )
     }
 
@@ -243,6 +329,57 @@ internal object LocalAiReasoningTurnPolicy {
             "REASONING_PENDING_SESSION_ID_MISMATCH"
         }
         return pending
+    }
+}
+
+/**
+ * End-to-end timing for the two-phase Native/Dart reasoning handshake.
+ *
+ * `reasoning_turn_wall` only covers the Native send half. Dart validates the
+ * structured reply (and, on success, waits for [finalizeReasoningTurn] to
+ * rebuild the clean Native conversation) before the answer reaches the UI.
+ * These measurements make the user-visible split explicit without touching
+ * the turn lifecycle or history semantics.
+ */
+internal data class LocalAiReasoningTurnTiming(
+    val sendWallMs: Long?,
+    val completionWaitMs: Long?,
+    val endToEndMs: Long?
+)
+
+internal object LocalAiReasoningTurnTimingPolicy {
+    fun elapsedMs(startNanos: Long, endNanos: Long): Long {
+        require(endNanos >= startNanos) { "REASONING_TIMING_INVALID" }
+        return (endNanos - startNanos) / 1_000_000L
+    }
+
+    fun measure(
+        pending: LocalAiPendingReasoningTurn,
+        finalizeStartedNanos: Long,
+        finalizeCompletedNanos: Long
+    ): LocalAiReasoningTurnTiming {
+        require(finalizeCompletedNanos >= finalizeStartedNanos) {
+            "REASONING_TIMING_INVALID"
+        }
+        val sendStarted = pending.sendStartedAtNanos
+        val sendCompleted = pending.sendCompletedAtNanos
+        return LocalAiReasoningTurnTiming(
+            sendWallMs = if (sendStarted != null && sendCompleted != null) {
+                elapsedMs(sendStarted, sendCompleted)
+            } else {
+                null
+            },
+            completionWaitMs = if (sendCompleted != null && finalizeStartedNanos >= sendCompleted) {
+                elapsedMs(sendCompleted, finalizeStartedNanos)
+            } else {
+                null
+            },
+            endToEndMs = if (sendStarted != null && finalizeCompletedNanos >= sendStarted) {
+                elapsedMs(sendStarted, finalizeCompletedNanos)
+            } else {
+                null
+            }
+        )
     }
 }
 
@@ -366,7 +503,8 @@ internal class LocalAiConversationHistory(
  */
 internal class LocalAiInputBudgetException(
     val code: String,
-    message: String
+    message: String,
+    val historyBudgetState: LocalAiHistoryBudgetState? = null
 ) : IllegalStateException(message)
 
 /**
@@ -397,7 +535,10 @@ internal data class LocalAiPreparedMessage(
     val inputTokenCount: Int = 0,
     val totalReservedTokenCount: Int = 0,
     val contextTruncated: Boolean = false,
-    val budget: LocalAiInputBudgetBreakdown? = null
+    val sessionStateTruncated: Boolean = false,
+    val budget: LocalAiInputBudgetBreakdown? = null,
+    val historyBudgetState: LocalAiHistoryBudgetState =
+        LocalAiHistoryBudgetState.FULL_HISTORY_KEPT
 ) {
     /** Historical test/telemetry alias; now an exact tokenizer count. */
     val estimatedInputTokens: Int
@@ -423,25 +564,69 @@ internal object LocalAiMessageInputPolicy {
     const val enforcedContextTokens = 4096
 
     /**
-     * Headroom kept for the structured reply envelope the model must produce.
-     * Do not lower this to make an oversized input fit; the observed Native
-     * ceiling applies to input tokens while output still needs room to finish.
+     * LiteRT-LM `tasks.cc` rejects a prefill input vector at
+     * `input_token_ids.size() >= max_num_tokens` (4096):
+     * "Input token ids are too long. Exceeding the maximum number of tokens
+     * allowed: 4242 >= 4096". The accepted content ceiling is therefore 4095,
+     * not 4096; [prepare] and [requireReadyForNativeSend] both enforce it.
      */
-    const val outputReserveTokens = 512
+    const val maxNativeAcceptedInputTokenIds = enforcedContextTokens - 1
 
     /**
-     * Pinned token reserve for the LiteRT-LM chat template and constrained JSON
-     * response format around the counted sections. Observed on Find N2 as 304
-     * tokens (4193 reported by LiteRT-LM vs 3889 exact-tokenizer content); 320
-     * keeps a small safety margin. This is a token-calibrated constant, not a
-     * character ratio. Re-measure if the chat template or schema changes.
+     * Extra headroom for the image content of a structured attachment request.
+     * The pinned Gemma 4 E4B vision encoder emits 70/140/280 soft tokens per
+     * image (model sections `vision_70` / `vision_140` / `vision_280`), plus the
+     * `<|image|>` framing; 512 covers the largest image with margin and stays
+     * reserved both in the 4096 check and in maxOutputToken headroom.
      */
-    const val templateOverheadReserveTokens = 320
+    const val attachmentReservedTokens = 512
+
+    /**
+     * Headroom kept for the complete structured reply envelope the model must
+     * produce. Do not lower this to make an oversized input fit; the observed
+     * Native ceiling applies to input tokens while output still needs room to
+     * finish. The full all-field response maximum (segments 2x200 + all notes +
+     * referenced/omitted evidence arrays + actionProposal) measures 980 tokens
+     * with the pinned Gemma tokenizer, so 1024 guarantees the whole v1 envelope
+     * can finish without hitting the decode cap; only structured reasoning
+     * inputs whose content exceeds 4096 - 1024 are rejected (text limit 3072,
+     * attachment limit 2560 with additionalReservedTokens=512).
+     */
+    const val outputReserveTokens = 1024
+
+    /**
+     * Fixed template reserve for the single-turn Gemma 4 chat template framing:
+     * `<bos>` + `<|turn>system\n...<turn|>\n` + `<|turn>user\n...<turn|>\n` +
+     * `<|turn>model\n`. With the pinned runtime, Find N2 reports Native prefill
+     * = exact-tokenizer content + 13 tokens (r4 content 3258 -> prefill 3271;
+     * r13/r14 also imply content + 13), and the pinned fixture tokenizer counts
+     * the literal framing at 27 tokens, so 64 keeps a >2x margin over the
+     * fixture count and ~5x over Native. Multi-turn history framing is NOT
+     * covered by this constant: [prepare] adds the real-tokenizer count of one
+     * `<|turn>user\n...<turn|>\n<|turn>model\n...<turn|>\n` wrapper pair per
+     * retained history turn (see [gemmaHistoryTurnTemplateSample]).
+     * Re-measure if the chat template, runtime version or schema changes.
+     */
+    const val templateOverheadReserveTokens = 64
+
+    /**
+     * Concatenation of one user turn wrapper and one model turn wrapper from
+     * the Gemma 4 chat template embedded in `gemma-4-E4B-it.litertlm`. Content
+     * is excluded so the tokenizer count is the pure framing cost that
+     * [prepare] adds per retained history turn. The pinned fixture tokenizer
+     * counts 20 tokens per pair; Native's single-token `<|turn>` / `<turn|>`
+     * specials count 10, so this is a conservative exact-tokenizer bound.
+     */
+    private const val gemmaHistoryTurnTemplateSample =
+        "<|turn>user\n<turn|>\n<|turn>model\n<turn|>\n"
 
     const val legacyRetrievedContextCharacters = 7000
 
     const val contextOmissionMarker =
         "【提示：本地检索资料因本地模型输入预算被裁剪，后续条目未提供。】"
+
+    const val sessionStateOmissionMarker =
+        "【提示：本地会话结构化记忆因本地模型输入预算被裁剪，后续条目未提供。】"
 
     const val requiredEvidenceExceededCode =
         "AI_INPUT_BUDGET_REQUIRED_EVIDENCE_EXCEEDED"
@@ -456,9 +641,135 @@ internal object LocalAiMessageInputPolicy {
         val userTextTokens: Int,
         val modelInputTokens: Int,
         val persistentTokens: Int,
+        val templateReserveTokens: Int,
         val inputTokenCount: Int,
         val totalReservedTokenCount: Int
     )
+
+    /**
+     * Exact framing tokens added by the Gemma 4 chat template for [historyTurnCount]
+     * retained user/model turn pairs. Uses the pinned real tokenizer; zero for a
+     * first turn (its framing is covered by [templateOverheadReserveTokens]).
+     */
+    fun historyTemplateOverheadTokens(
+        historyTurnCount: Int,
+        tokenCounter: LocalAiTokenCounter
+    ): Int {
+        require(historyTurnCount >= 0) { "historyTurnCount cannot be negative" }
+        if (historyTurnCount == 0) return 0
+        return historyTurnCount * tokenCounter.countTokens(gemmaHistoryTurnTemplateSample)
+    }
+
+    /**
+     * Renders the exact Gemma 4 chat template for one reasoning request using
+     * the same role framing as the model's embedded template:
+     * `<bos><|turn>system\n{system}<turn|>\n` + per history turn
+     * `<|turn>user\n{user}<turn|>\n<|turn>model\n{model}<turn|>\n` + current
+     * `<|turn>user\n{modelInput}<turn|>\n<|turn>model\n`. Used to assert that
+     * [prepare]'s counted input never understates the rendered Native prompt.
+     */
+    fun renderedPromptTokensFor(
+        systemInstruction: String,
+        historyTurns: List<LocalAiCompletedTurn>,
+        modelInput: String,
+        tokenCounter: LocalAiTokenCounter
+    ): Int {
+        val rendered = buildString {
+            append("<bos>")
+            append("<|turn>system\n")
+            append(systemInstruction.trim())
+            append("<turn|>\n")
+            for (turn in historyTurns) {
+                append("<|turn>user\n")
+                append(turn.userText.trim())
+                append("<turn|>\n")
+                append("<|turn>model\n")
+                append(turn.modelText.trim())
+                append("<turn|>\n")
+            }
+            append("<|turn>user\n")
+            append(modelInput.trim())
+            append("<turn|>\n")
+            append("<|turn>model\n")
+        }
+        return tokenCounter.countTokens(rendered)
+    }
+
+    /**
+     * Final gate at the Native send boundary. Re-checks the prepared budget so
+     * no caller can hand an over-ceiling input to `conversation.sendMessage`
+     * after prepare(): Native rejects `num_tokens >= 4096`, the attachment
+     * reserve must stay inside the same ceiling, and the reserved total must
+     * still cover input + output + attachment headroom.
+     */
+    fun requireReadyForNativeSend(prepared: LocalAiPreparedMessage) {
+        val budget = prepared.budget ?: throw LocalAiInputBudgetException(
+            "AI_INPUT_BUDGET_EXCEEDED",
+            "本地模型输入预算明细缺失；未调用本地模型。",
+            LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
+        )
+        val input = prepared.inputTokenCount
+        val total = prepared.totalReservedTokenCount
+        val additional = budget.additionalReservedTokens
+        val reserved = input + budget.outputReserveTokens + additional
+        if (input > maxNativeAcceptedInputTokenIds ||
+            input + additional > maxNativeAcceptedInputTokenIds ||
+            total > enforcedContextTokens ||
+            total < reserved
+        ) {
+            throw LocalAiInputBudgetException(
+                "AI_INPUT_BUDGET_EXCEEDED",
+                "本轮输入在 Native 发送前复核超出本地模型 4096 token 预算" +
+                    "（input=$input，" +
+                    "attachmentReserve=$additional，" +
+                    "totalReserved=$total）；未调用本地模型。",
+                LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
+            )
+        }
+    }
+
+    /**
+     * Decode cap for one structured ReasoningResponse v1 reply.
+     *
+     * The previous cap was `enforcedContextTokens - inputTokenCount`, which
+     * leaves up to ~1900 tokens of decode room for small inputs. That is far
+     * more than the response schema can legally use: every field is bounded
+     * (segments 2x200 chars, 4x96 evidence ids, 2x40 notes, ...), measuring
+     * 980 tokens for the complete all-field text envelope and 1459 / 1373 for
+     * image / audio (fixture tokenizer; see
+     * StructuredReasoningResponseSchemaPolicy). Those maxima sit inside
+     * [outputReserveTokens] (1024) and [outputReserveTokens] +
+     * [attachmentReservedTokens] (1536).
+     *
+     * r18 Find N2 measured the cost of the looser cap: request 9ec2e9c3 emitted
+     * incomplete JSON (~448 chars), then kept decoding blank tokens to
+     * `maxOutputToken=1441` at 10.2 tps. Decode alone took ~141 s and the turn
+     * still failed `REASONING_RESPONSE_INVALID_JSON`; 417 tokens above the
+     * 1024-token envelope budget wasted ~41 s. Capping at the schema-proven
+     * envelope never shortens a valid reply and fails runaway turns earlier.
+     *
+     * Requires the prepared input to leave the envelope inside the 4096-token
+     * KV window; [prepare] plus [requireReadyForNativeSend] already enforce
+     * that (text input <= 3072, attachment input <= 2560).
+     */
+    fun maxStructuredReplyOutputTokens(
+        inputTokenCount: Int,
+        additionalReservedTokens: Int = 0
+    ): Int {
+        require(inputTokenCount >= 0) { "inputTokenCount cannot be negative" }
+        require(additionalReservedTokens >= 0) {
+            "additionalReservedTokens cannot be negative"
+        }
+        val windowCap = enforcedContextTokens - inputTokenCount
+        val envelopeCap = outputReserveTokens + additionalReservedTokens
+        if (windowCap < envelopeCap) {
+            throw IllegalStateException(
+                "STRUCTURED_RESPONSE_DECODE_WINDOW_BELOW_ENVELOPE:" +
+                    "window=$windowCap envelope=$envelopeCap"
+            )
+        }
+        return envelopeCap
+    }
 
     fun systemInstructionReserveTokens(
         systemInstruction: String,
@@ -494,8 +805,9 @@ internal object LocalAiMessageInputPolicy {
         require(omittedHistoryCharacterCount >= 0L) {
             "omittedHistoryCharacterCount cannot be negative"
         }
+        require(additionalReservedTokens >= 0) { "additionalReservedTokens cannot be negative" }
         LocalAiReasoningTurnPolicy.validateSupplementalContext(reasoningContext)
-        val boundedSessionState = sessionStateContext.take(
+        var boundedSessionState = sessionStateContext.take(
             LocalAiSessionStateInputPolicy.maxContextCharacters
         )
         val limit = minOf(
@@ -540,7 +852,8 @@ internal object LocalAiMessageInputPolicy {
 
         fun calculate(
             keptHistory: List<LocalAiCompletedTurn>,
-            retrievedContext: String
+            retrievedContext: String,
+            sessionStateText: String = boundedSessionState
         ): BudgetCalculation {
             val droppedTurns = historySize - keptHistory.size
             val systemText = effectiveSystemInstruction()
@@ -553,20 +866,29 @@ internal object LocalAiMessageInputPolicy {
             } else {
                 systemTokens + historyTokens
             }
-            val sessionTokens = if (boundedSessionState.isBlank()) 0 else count(boundedSessionState)
+            val sessionTokens = if (sessionStateText.isBlank()) 0 else count(sessionStateText)
             val contextTokens = if (retrievedContext.isBlank()) 0 else count(retrievedContext)
             val protocolTokens = if (reasoningContext.isBlank()) 0 else count(reasoningContext)
             val userTokens = count(userText)
             val modelInput = buildModelInput(
                 userText = userText,
-                sessionStateContext = boundedSessionState,
+                sessionStateContext = sessionStateText,
                 retrievedContext = retrievedContext,
                 reasoningContext = reasoningContext
             )
             val modelInputTokens = count(modelInput)
+            // The fixed reserve covers the single-turn framing. Every retained
+            // history turn adds one user + one model `<|turn>` wrapper pair that
+            // Native renders into the same prefill input vector; count it with
+            // the real tokenizer so multi-turn requests cannot slip past 4096.
+            val historyFramingTokens =
+                if (keptHistory.isEmpty()) 0
+                else keptHistory.size * count(gemmaHistoryTurnTemplateSample)
+            val templateReserveTokens =
+                templateOverheadReserveTokens + historyFramingTokens
             val inputTokens = persistentTokens +
                 modelInputTokens +
-                templateOverheadReserveTokens
+                templateReserveTokens
             val totalReserved = inputTokens + outputReserveTokens + additionalReservedTokens
             return BudgetCalculation(
                 modelInput = modelInput,
@@ -578,6 +900,7 @@ internal object LocalAiMessageInputPolicy {
                 userTextTokens = userTokens,
                 modelInputTokens = modelInputTokens,
                 persistentTokens = persistentTokens,
+                templateReserveTokens = templateReserveTokens,
                 inputTokenCount = inputTokens,
                 totalReservedTokenCount = totalReserved
             )
@@ -587,7 +910,8 @@ internal object LocalAiMessageInputPolicy {
             throw LocalAiInputBudgetException(
                 requiredEvidenceExceededCode,
                 "无法确认当前会话的 Native token 占用；本轮必需证据无法证明可完整进入" +
-                    "本地模型 4096 token 预算；未调用本地模型，不会基于缺失资料猜测。"
+                    "本地模型 4096 token 预算；未调用本地模型，不会基于缺失资料猜测。",
+                LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
             )
         }
         var keptHistory = historyTurns.toList()
@@ -675,14 +999,67 @@ internal object LocalAiMessageInputPolicy {
             return best ?: (empty to "")
         }
 
+        // Optional structured-memory snapshot: once history is gone and the
+        // fixed sections plus the required evidence still do not fit, the
+        // App-provided session memory is the next compressible section. Keep
+        // the largest whole-line prefix that fits and append an explicit
+        // omission marker; a line is never cut in the middle.
+        fun fitSessionState(
+            history: List<LocalAiCompletedTurn>,
+            context: String
+        ): Pair<BudgetCalculation, String>? {
+            if (boundedSessionState.isBlank()) return null
+            val marker = sessionStateOmissionMarker
+            val lines = boundedSessionState.split('\n')
+            if (lines.size > 1) {
+                var low = 1
+                var high = lines.size - 1
+                var best: Pair<BudgetCalculation, String>? = null
+                while (low <= high) {
+                    val middle = (low + high) / 2
+                    val candidate = lines.take(middle).joinToString("\n") +
+                        "\n" + marker
+                    val calculation = calculate(history, context, candidate)
+                    if (calculation.totalReservedTokenCount <= limit) {
+                        best = calculation to candidate
+                        low = middle + 1
+                    } else {
+                        high = middle - 1
+                    }
+                }
+                if (best != null) return best
+            }
+            val markerOnly = calculate(history, context, marker)
+            if (markerOnly.totalReservedTokenCount <= limit) return markerOnly to marker
+            // Even the notice does not fit: omit the optional snapshot entirely
+            // (the composed input then has no session-memory section at all).
+            val omitted = calculate(history, context, "")
+            return if (omitted.totalReservedTokenCount <= limit) omitted to "" else null
+        }
+
+        var sessionStateTruncated = false
+        fun compressSessionStateIfNeeded() {
+            if (calculation.totalReservedTokenCount <= limit) return
+            if (boundedSessionState.isBlank()) return
+            val fitted = fitSessionState(keptHistory, boundedContext) ?: return
+            val (fittedCalculation, fittedState) = fitted
+            if (fittedState != boundedSessionState) {
+                boundedSessionState = fittedState
+                calculation = fittedCalculation
+                sessionStateTruncated = true
+            }
+        }
+
         if (calculation.totalReservedTokenCount > limit && requiredContext) {
             // Required evidence is never silently trimmed: history is compressed
-            // first (all remaining turns), then the request fails closed before
-            // Native send if the complete evidence still cannot fit.
+            // first (all remaining turns), then optional session memory is
+            // compressed, then the request fails closed before Native send if
+            // the complete evidence still cannot fit.
             if (keptHistory.isNotEmpty()) {
                 keptHistory = emptyList()
                 calculation = calculate(keptHistory, boundedContext)
             }
+            compressSessionStateIfNeeded()
             if (calculation.totalReservedTokenCount > limit) {
                 throw LocalAiInputBudgetException(
                     requiredEvidenceExceededCode,
@@ -693,7 +1070,8 @@ internal object LocalAiMessageInputPolicy {
                         "必需证据=${calculation.retrievedContextTokens}，" +
                         "协议=${calculation.protocolMetadataTokens}，" +
                         "输出预留=$outputReserveTokens）；" +
-                        "未调用本地模型，不会基于被截断的证据猜测。请缩短当前条目/资料后重试。"
+                        "未调用本地模型，不会基于被截断的证据猜测。请缩短当前条目/资料后重试。",
+                    LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
                 )
             }
         } else if (calculation.totalReservedTokenCount > limit) {
@@ -727,6 +1105,9 @@ internal object LocalAiMessageInputPolicy {
         }
 
         if (calculation.totalReservedTokenCount > limit) {
+            compressSessionStateIfNeeded()
+        }
+        if (calculation.totalReservedTokenCount > limit) {
             throw LocalAiInputBudgetException(
                 "AI_INPUT_BUDGET_EXCEEDED",
                 "本轮输入超出本地模型 4096 token 预算（真实 tokenizer 计数 " +
@@ -734,17 +1115,28 @@ internal object LocalAiMessageInputPolicy {
                     "系统=${calculation.systemInstructionTokens}，" +
                     "历史=${calculation.historyTokens}，" +
                     "模型输入=${calculation.modelInputTokens}，" +
-                    "输出预留=$outputReserveTokens）；" +
-                    "请精简问题/历史或重新开始对话后重试。未调用本地模型。"
+                    "模板预留=${calculation.templateReserveTokens}，" +
+                    "输出预留=$outputReserveTokens，" +
+                    "附件预留=$additionalReservedTokens）；" +
+                    "请精简问题/历史或重新开始对话后重试。未调用本地模型。",
+                LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
             )
         }
-        if (calculation.inputTokenCount > enforcedContextTokens) {
+        if (calculation.inputTokenCount > maxNativeAcceptedInputTokenIds ||
+            calculation.inputTokenCount + additionalReservedTokens > maxNativeAcceptedInputTokenIds
+        ) {
             throw LocalAiInputBudgetException(
                 "AI_INPUT_BUDGET_EXCEEDED",
-                "本轮 input token ids ${calculation.inputTokenCount} 超过 4096；" +
-                    "未调用本地模型。"
+                "本轮 input token ids ${calculation.inputTokenCount}（含附件预留 " +
+                    "$additionalReservedTokens）达到 Native 4096 上限；" +
+                    "未调用本地模型。",
+                LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
             )
         }
+        val historyBudgetState = LocalAiHistoryBudgetPolicy.classify(
+            historyTurnCount = historySize,
+            keptHistoryTurnCount = keptHistory.size
+        )
         val breakdown = LocalAiInputBudgetBreakdown(
             systemInstructionTokens = calculation.systemInstructionTokens,
             historyTokens = calculation.historyTokens,
@@ -753,7 +1145,7 @@ internal object LocalAiMessageInputPolicy {
             protocolMetadataTokens = calculation.protocolMetadataTokens,
             userTextTokens = calculation.userTextTokens,
             modelInputTokens = calculation.modelInputTokens,
-            conversationTemplateReserveTokens = templateOverheadReserveTokens,
+            conversationTemplateReserveTokens = calculation.templateReserveTokens,
             outputReserveTokens = outputReserveTokens,
             additionalReservedTokens = additionalReservedTokens,
             observedConversationTokenFloor = observedFloor ?: 0,
@@ -767,9 +1159,12 @@ internal object LocalAiMessageInputPolicy {
             inputTokenCount = calculation.inputTokenCount,
             totalReservedTokenCount = calculation.totalReservedTokenCount,
             contextTruncated = contextTruncated,
-            budget = breakdown
+            sessionStateTruncated = sessionStateTruncated,
+            budget = breakdown,
+            historyBudgetState = historyBudgetState
         )
     }
+
 
     private fun buildModelInput(
         userText: String,
@@ -875,6 +1270,124 @@ internal object LocalAiMessageInputPolicy {
     }
 }
 
+/** Exact token accounting for a single-shot Native prompt before send. */
+internal data class LocalAiSingleShotBudget(
+    val label: String,
+    val promptTokens: Int,
+    val systemInstructionTokens: Int,
+    val templateReserveTokens: Int,
+    val outputReserveTokens: Int,
+    val inputTokenCount: Int,
+    val totalReservedTokenCount: Int
+)
+
+/**
+ * Pre-send token budget gate for the single-shot Native prompts (intent
+ * classification, bazi slot extraction, TCM interview slot understanding,
+ * symptom extraction). These prompts do not pass through
+ * [LocalAiMessageInputPolicy.prepare]; without this gate their only bound was a
+ * character limit, so a large prompt could reach LiteRT-LM and surface as
+ * `INVALID_ARGUMENT: Input token ids are too long ... >= 4096`.
+ *
+ * LiteRT-LM rejects prefill at `num_tokens >= max_num_tokens` (4096), so the
+ * estimated Native input (content plus the same template reserve as prepare())
+ * must stay below 4096; the output reserve keeps completion room under the
+ * same 4096-token contract as prepare(). Anything that does not fit fails
+ * closed with AI_INPUT_BUDGET_EXCEEDED before a Native Conversation is created
+ * or sendMessage is called.
+ */
+internal object LocalAiSingleShotPromptBudgetPolicy {
+    const val maxNativeAcceptedInputTokenIds =
+        LocalAiMessageInputPolicy.maxNativeAcceptedInputTokenIds
+
+    /**
+     * Single-shot prompts return small classification/slot/symptom JSON, not
+     * the structured ReasoningResponse v1 envelope whose 980-token maximum
+     * needs outputReserveTokens=1024 in prepare(). Keep the previously
+     * validated 512-token reserve so real long symptom-extraction inputs
+     * (r11: content 3071, input 3391 with the old 320 template) stay accepted
+     * after the template reserve moved to 64 (content limit 3520); the 4096
+     * ceiling still caps input at 4096 - 512 = 3584.
+     */
+    const val outputReserveTokens = 512
+
+    fun evaluate(
+        label: String,
+        prompt: String,
+        systemInstruction: String,
+        tokenCounter: LocalAiTokenCounter,
+        outputReserveTokens: Int = LocalAiSingleShotPromptBudgetPolicy.outputReserveTokens
+    ): LocalAiSingleShotBudget {
+        require(outputReserveTokens >= 0) { "outputReserveTokens cannot be negative" }
+        val promptTokens = tokenCounter.countTokens(prompt)
+        val systemTokens = tokenCounter.countTokens(systemInstruction)
+        val inputTokens = promptTokens + systemTokens +
+            LocalAiMessageInputPolicy.templateOverheadReserveTokens
+        return LocalAiSingleShotBudget(
+            label = label,
+            promptTokens = promptTokens,
+            systemInstructionTokens = systemTokens,
+            templateReserveTokens = LocalAiMessageInputPolicy.templateOverheadReserveTokens,
+            outputReserveTokens = outputReserveTokens,
+            inputTokenCount = inputTokens,
+            totalReservedTokenCount = inputTokens + outputReserveTokens
+        )
+    }
+
+    fun requireWithinBudget(budget: LocalAiSingleShotBudget) {
+        val limit = LocalAiMessageInputPolicy.enforcedContextTokens
+        if (budget.inputTokenCount > maxNativeAcceptedInputTokenIds ||
+            budget.inputTokenCount >= limit ||
+            budget.totalReservedTokenCount > limit
+        ) {
+            throw LocalAiInputBudgetException(
+                "AI_INPUT_BUDGET_EXCEEDED",
+                "${budget.label}输入超出本地模型 4096 token 预算" +
+                    "（真实 tokenizer 计数 input=${budget.inputTokenCount}，" +
+                    "prompt=${budget.promptTokens}，" +
+                    "system=${budget.systemInstructionTokens}，" +
+                    "模板预留=${budget.templateReserveTokens}，" +
+                    "输出预留=${budget.outputReserveTokens}，" +
+                    "totalReserved=${budget.totalReservedTokenCount} > $limit）；未调用本地模型。"
+            )
+        }
+    }
+
+    /**
+     * The production send shape for every single-shot prompt: evaluate the
+     * budget (and expose it for logging), enforce the ceiling, then create the
+     * Native Conversation and call sendMessage. A rejected budget never
+     * invokes [createConversation] or [send].
+     */
+    fun <T> sendChecked(
+        label: String,
+        prompt: String,
+        systemInstruction: String,
+        tokenCounter: LocalAiTokenCounter,
+        createConversation: () -> T,
+        send: (T) -> String,
+        close: (T) -> Unit,
+        outputReserveTokens: Int = LocalAiSingleShotPromptBudgetPolicy.outputReserveTokens,
+        onBudgetEvaluated: (LocalAiSingleShotBudget) -> Unit = {}
+    ): String {
+        val budget = evaluate(
+            label = label,
+            prompt = prompt,
+            systemInstruction = systemInstruction,
+            tokenCounter = tokenCounter,
+            outputReserveTokens = outputReserveTokens
+        )
+        onBudgetEvaluated(budget)
+        requireWithinBudget(budget)
+        val conversation = createConversation()
+        return try {
+            send(conversation)
+        } finally {
+            close(conversation)
+        }
+    }
+}
+
 internal object LocalAiConversationHistoryPolicy {
     /**
      * Engineering ceiling for Native recovery history. Character budget is in
@@ -925,6 +1438,121 @@ internal object LocalAiConversationEphemeralContextPolicy {
     fun shouldRebuildBeforeNextTurn(
         conversationContainsEphemeralContext: Boolean
     ): Boolean = conversationContainsEphemeralContext
+
+    /**
+     * A budget eviction that was deferred because the request clones the
+     * prefilled preface leaves the clean base conversation behind the evicted
+     * transcript until finalize rebuilds it (or the turn is rejected). The
+     * next request must refresh such a stale base before measuring budgets.
+     */
+    fun shouldRebuildBeforeNextTurn(
+        conversationContainsEphemeralContext: Boolean,
+        deferredHistoryEvictionRebuild: Boolean
+    ): Boolean = conversationContainsEphemeralContext || deferredHistoryEvictionRebuild
+}
+
+/** Source conversation used to branch one structured request. */
+internal enum class LocalAiRequestConversationSource {
+    /** Fixed system-instruction preface, prefilled once per Engine. */
+    PREFACE_CLONE,
+
+    /** Clean committed-history conversation of the current turn. */
+    CLEAN_CLONE
+}
+
+/**
+ * Selects how a structured request obtains its isolated Native Conversation.
+ *
+ * LiteRT-LM 0.20.x can prefill only the fixed preface once
+ * (`ConversationConfig.prefillPrefaceOnInit`) and branch a conversation with
+ * `Conversation.clone()`. The clone owns an isolated KV cache, so request
+ * payloads (RAG, session memory, raw structured JSON) never contaminate the
+ * clean base conversation. History turns can only be injected through
+ * `ConversationConfig.initialMessages` at creation time, therefore the
+ * prefilled preface clone is valid only for a first turn whose rendered system
+ * instruction is exactly the base instruction. Every later turn must clone the
+ * clean conversation built from the committed history. Any clone failure falls
+ * back to the pre-clone direct path (send on the clean conversation, then
+ * rebuild from history before exposing the pending reply).
+ */
+/**
+ * How a pre-send budget history eviction interacts with the clean base
+ * Conversation.
+ *
+ * The base conversation is only cloned for the CLEAN_CLONE source. When the
+ * whole history is evicted the request selects PREFACE_CLONE instead, so an
+ * eager base rebuild is never used by that request: on success
+ * `finalize_commit` rebuilds the base from the committed transcript anyway,
+ * and clone failure rebuilds it lazily before the direct fallback send.
+ */
+internal enum class LocalAiEvictionRebuildDecision {
+    NONE,
+    REBUILD_NOW,
+    DEFER_TO_PREFACE_CLONE
+}
+
+internal object LocalAiConversationRequestPolicy {
+    fun source(
+        snapshot: LocalAiConversationHistorySnapshot,
+        renderedSystemInstruction: String,
+        baseSystemInstruction: String
+    ): LocalAiRequestConversationSource =
+        if (snapshot.turns.isEmpty() &&
+            snapshot.omittedTurnCount == 0 &&
+            renderedSystemInstruction == baseSystemInstruction
+        ) {
+            LocalAiRequestConversationSource.PREFACE_CLONE
+        } else {
+            LocalAiRequestConversationSource.CLEAN_CLONE
+        }
+
+    fun evictionRebuildDecision(
+        historyEvicted: Boolean,
+        source: LocalAiRequestConversationSource
+    ): LocalAiEvictionRebuildDecision = when {
+        !historyEvicted -> LocalAiEvictionRebuildDecision.NONE
+        source == LocalAiRequestConversationSource.PREFACE_CLONE ->
+            LocalAiEvictionRebuildDecision.DEFER_TO_PREFACE_CLONE
+        else -> LocalAiEvictionRebuildDecision.REBUILD_NOW
+    }
+
+    /** A clone leaves the clean base untouched; only a direct send needs cleanup. */
+    fun requiresPostSendRebuild(sentOnClonedRequestConversation: Boolean): Boolean =
+        !sentOnClonedRequestConversation
+
+    /** A direct send pollutes the live base KV cache until it is rebuilt. */
+    fun marksBaseConversationEphemeral(sentOnClonedRequestConversation: Boolean): Boolean =
+        !sentOnClonedRequestConversation
+}
+
+/**
+ * Reuse/invalidation decision for the Engine-scoped prefilled preface
+ * conversation. The cache is bound to both the Engine instance (closing or
+ * recreating the Engine must drop it) and the exact rendered system
+ * instruction (history omissions change that text).
+ */
+internal object LocalAiPrefaceConversationPolicy {
+    fun canReuse(
+        hasCachedConversation: Boolean,
+        sameEngine: Boolean,
+        cachedSystemInstruction: String?,
+        renderedSystemInstruction: String
+    ): Boolean =
+        hasCachedConversation &&
+            sameEngine &&
+            cachedSystemInstruction == renderedSystemInstruction
+
+    fun invalidationReason(
+        hasCachedConversation: Boolean,
+        sameEngine: Boolean,
+        cachedSystemInstruction: String?,
+        renderedSystemInstruction: String
+    ): String? = when {
+        !hasCachedConversation -> null
+        !sameEngine -> "engine_changed"
+        cachedSystemInstruction != renderedSystemInstruction -> "system_changed"
+        else -> null
+    }
 }
 
 /**

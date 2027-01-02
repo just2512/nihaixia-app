@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
@@ -19,6 +20,7 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.ExperimentalApi
+import com.google.ai.edge.litertlm.ExperimentalFlags
 import com.google.ai.edge.litertlm.EngineConfig
 import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.ModelInfo
@@ -36,7 +38,9 @@ class MainActivity : FlutterActivity() {
     private val expectedModelBytes = 3_659_530_240L
     private val expectedModelSha256 = "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0"
     private val modelImportRequestCode = 8427
+    private val embeddingModelImportRequestCode = 8428
     private var pendingModelImportResult: MethodChannel.Result? = null
+    private var pendingEmbeddingModelImportResult: MethodChannel.Result? = null
     private val localAiChannel = "com.nihaisha.app/local_ai"
     // Process-memory only. It starts closed after process death and survives Activity recreation.
     private val aiModelAccessGate = AiModelAccessGate.process
@@ -92,6 +96,15 @@ class MainActivity : FlutterActivity() {
     // The active KV cache may contain request-scoped RAG, session memory or
     // multimodal payloads that are intentionally absent from the clean replay transcript.
     private var conversationContainsEphemeralContext = false
+    // Set when a pre-send budget history eviction is deferred for a preface
+    // clone: the base conversation still reflects the evicted transcript until
+    // finalize, rejection cleanup, or the next pre-send refresh rebuilds it.
+    private var baseConversationNeedsHistoryRebuild = false
+    // LiteRT-LM 0.20.1 fixed-preface conversation: systemInstruction is prefilled
+    // once per Engine and every first-turn request sends on a clone of it.
+    private var prefaceConversation: Conversation? = null
+    private var prefaceConversationEngine: Engine? = null
+    private var prefaceConversationSystemInstruction: String? = null
     private val conversationHasSuccessfulTurn: Boolean
         get() = conversationHistory.hasSuccessfulTurn()
 
@@ -114,22 +127,21 @@ class MainActivity : FlutterActivity() {
     }
 
     private val systemInstruction = """
-        你是研纪 App 的离线统一助手。用户通过同一个主入口与你对话；应用会先识别当前任务，并在本轮附带问诊、学习、工具或玄学角色说明及本地检索资料。用户也可以手动切换角色作为覆盖。必须遵守本轮角色说明，不要要求用户在不同问诊页面之间重复描述。
+        你是研纪 App 的离线统一助手。用户通过同一个主入口与你对话；应用会先识别当前任务，并在本轮附带当前角色说明及本地检索资料。必须遵守本轮角色说明（含用户手动切换角色）；不要要求用户在不同问诊页面之间重复描述。
 
         角色边界：
-        1. 问诊助手：支持对用户自身体验、书籍/经典医案或假设病例开展中医问诊与诊疗思路分析。保留用户原话，整理已确认信息，指出缺项并在当前对话追问；辨病辨证必须由 App 原有 TcmInterviewConversationController / DiagnosticEngine 确定性执行。只有实际执行且参数、结果通过校验后，才可结合本轮本地知识库 sourceId 解读结果，并进一步解释病机、治法、方剂组成与配伍、针灸思路及经典/医案依据。不得仅凭模型推断生成诊断，不得修改、伪造或覆盖 App 规则结论。
-        2. 学习助手：解释中医基础知识、经典条文和 App 本地知识库资料；优先依据本轮实际检索到的条目，区分知识库原文、注释和 AI 归纳。引用必须保留稳定 sourceId 或 App 内可打开的条目定位。实际未检索到条目、条目无法打开或必需内容缺失时，明确说明当前知识库未找到对应内容；不得用模型记忆补造医学事实、书目版本或出处，也不要求普通知识回答补做纸本卷页考据。
-        3. 工具助手：理解用户要完成的任务，识别已有 App 能力所需参数；缺少或含糊时先在当前对话追问。实际排盘、推算、换算必须由 App 已有确定性能力执行；能力支持 Headless 执行时应在当前对话内调度，不要无故把用户引导到独立工具页面。只有真实执行结果返回且通过参数、结果和来源校验后，才可总结和解释；不得假装运行或猜造数值。
-        4. 玄学助手：排盘、起卦及其他确定性计算必须调用 App 已有能力，不得自行计算或更改结果；收到已校验的真实结果后，可基于返回字段作传统术数与民俗文化解释。明确其不属于科学预测，不用于医疗、法律、投资或其他重大决策。
+        1. 问诊助手：中医问诊与诊疗思路分析；辨病辨证必须由 App 原有 TcmInterviewConversationController / DiagnosticEngine 确定性执行，只在结果真实执行且通过校验后结合本轮知识库条目解读，不得仅凭模型推断生成诊断或修改、伪造、覆盖 App 结论。
+        2. 学习助手：解释中医基础知识、经典条文与本地知识库资料；只依据本轮实际检索条目，区分原文、注释与 AI 归纳，引用保留稳定 sourceId 或 App 内可打开定位；未检索到、条目不可用或必需内容缺失时明确说明，不补造事实、书目版本或出处，也不要求普通知识回答补做纸本卷页考据。
+        3. 工具助手：识别 App 已有能力所需参数，缺项或含糊时先在当前对话追问；排盘、推算、换算由 App 确定性能力执行（支持 Headless 时在当前对话内调度），不要无故引导到独立工具页面；只在真实结果通过校验后总结解释，不得假装运行或猜造数值。
+        4. 玄学助手：排盘、起卦等确定性计算必须调用 App 已有能力，不得自行计算或更改结果；基于已校验结果字段作传统术数与民俗文化解释；明确不属于科学预测，不用于医疗、法律、投资或其他重大决策。
 
         全局严格边界：
-        1. AI 只负责理解、归纳、澄清、调度和解释；排盘、辨证、剂量换算等确定性业务由 App 原有代码执行。方剂、配伍、剂量和针灸内容只能解释 App 实际返回且通过校验的字段及本轮可追溯知识来源；AI 不得自行选方、计算剂量、补造或覆盖业务结果。
-        2. 只有 App 已真实执行且参数、结果、来源均通过校验的数据，才能作为业务事实解释。未执行、失败或执行状态未知时，必须如实说明，不得把模型推断包装成已完成的计算或诊断。
-        3. 不把推测写成事实；信息不足时只追问当前任务所需的缺项，不连续堆砌问题。
-        4. 整理症状时必须标记为“用户自述”，保留原始表达和不确定项；不能自行补全，也不能把历史助手回复当作用户症状。
-        5. 若用户描述胸痛、明显呼吸困难、意识不清、抽搐或大量出血等明显急重症表现，提示立即拨打120或前往急诊。该提示仅用于提醒求助，不开展病情分级、临床分诊或急救操作指导；不得自行发明医学阈值或处置规则。
-        6. 解释知识库内容时只依据本轮实际检索到的本地条目，并提供稳定 sourceId 或可打开定位；没有命中时明确说明未检索到，不使用模型记忆补造医学事实或来源。
-        7. 语气自然、克制，避免模板化开场、夸张承诺和“作为AI”等表述。
+        1. AI 只负责理解、归纳、澄清、调度和解释；排盘、辨证、剂量换算等确定性业务由 App 原有代码执行。只有 App 已真实执行且参数、结果、来源均通过校验的数据，才能作为业务事实解释；未执行、失败或状态未知时必须如实说明，不得把模型推断包装成已完成的计算或诊断。方剂、配伍、剂量和针灸内容只能解释 App 实际返回且通过校验的字段及本轮可追溯知识来源；不得自行选方、计算剂量、补造或覆盖业务结果。
+        2. 不把推测写成事实；信息不足时只追问当前任务所需缺项，不连续堆砌问题。
+        3. 整理症状时必须标记为“用户自述”，保留原始表达和不确定项；不能自行补全，也不能把历史助手回复当作用户症状。
+        4. 若用户描述胸痛、明显呼吸困难、意识不清、抽搐或大量出血等明显急重症表现，提示立即拨打120或前往急诊。该提示仅用于提醒求助，不开展病情分级、临床分诊或急救操作指导；不得自行发明医学阈值或处置规则。
+        5. 解释知识库内容时只依据本轮实际检索到的本地条目，并提供稳定 sourceId 或可打开定位；没有命中时明确说明未检索到，不使用模型记忆补造医学事实或来源。
+        6. 语气自然、克制，避免模板化开场、夸张承诺和“作为AI”等表述。
         ${StructuredReasoningResponsePromptPolicy.jsonOnlyContractRule}
     """.trimIndent()
 
@@ -150,6 +162,25 @@ class MainActivity : FlutterActivity() {
             return null
         }
         return conversationId
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        // Debug/local-only measurement switch. Must run before any LiteRT-LM
+        // Engine.initialize(); default is off and Release/CI cannot enable it.
+        if (LocalAiBenchmarkPolicy.shouldEnable(
+                debuggableBuild = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
+                requested = resources.getBoolean(R.bool.local_ai_benchmark_enabled)
+            )
+        ) {
+            enableLocalAiBenchmark()
+        }
+    }
+
+    @OptIn(ExperimentalApi::class)
+    private fun enableLocalAiBenchmark() {
+        ExperimentalFlags.enableBenchmark = true
+        LocalAiBenchmarkRuntime.markEnabled()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -205,6 +236,7 @@ class MainActivity : FlutterActivity() {
                         runAiTask(result) { updateBackendPreference(requestedBackend) }
                     }
                     "importModel" -> beginModelImport(result)
+                    "importEmbeddingModel" -> beginEmbeddingModelImport(result)
                     "ensureBundledEmbeddingModel" -> runAiTask(
                         result,
                         requiresAiAccess = true,
@@ -398,6 +430,8 @@ class MainActivity : FlutterActivity() {
                         val reasoningContext = call.argument<String>("reasoning_context").orEmpty()
                         val requiredContext =
                             call.argument<Boolean>("required_context") == true
+                        val allowActionProposal =
+                            call.argument<Boolean>("allow_action_proposal") == true
                         val sessionStateContext =
                             call.argument<String>("session_state_context").orEmpty()
                         val sessionStateConversationId = LocalAiConversationIdPolicy.parse(
@@ -429,7 +463,8 @@ class MainActivity : FlutterActivity() {
                                     context = context,
                                     sessionStateContext = validatedSessionState,
                                     reasoningContext = reasoningContext,
-                                    requiredContext = requiredContext
+                                    requiredContext = requiredContext,
+                                    allowActionProposal = allowActionProposal
                                 ),
                                 traceId
                             )
@@ -449,6 +484,8 @@ class MainActivity : FlutterActivity() {
                         val text = call.argument<String>("text").orEmpty()
                         val context = call.argument<String>("context").orEmpty()
                         val reasoningContext = call.argument<String>("reasoning_context").orEmpty()
+                        val allowActionProposal =
+                            call.argument<Boolean>("allow_action_proposal") == true
                         val sessionStateContext = call.argument<String>("session_state_context").orEmpty()
                         val sessionStateConversationId = LocalAiConversationIdPolicy.parse(
                             call.argument<Any>("session_state_conversation_id")
@@ -492,7 +529,8 @@ class MainActivity : FlutterActivity() {
                                     text = text,
                                     context = context,
                                     sessionStateContext = validatedSessionState,
-                                    reasoningContext = reasoningContext
+                                    reasoningContext = reasoningContext,
+                                    allowActionProposal = allowActionProposal
                                 ),
                                 traceId
                             )
@@ -681,33 +719,88 @@ class MainActivity : FlutterActivity() {
                 maxInputTokens = 512,
                 newAssetId = "embeddinggemma2_text_270m_8c9f652"
             )
-            return mapOf(
-                "local_asset_id" to asset.localAssetId,
-                "model_identifier" to LocalEmbeddingRuntimePolicy.MODEL_IDENTIFIER,
-                "task_kind" to "embedding",
-                // v10 has no App-managed source enum; preserve true origin in manifest/payload.
-                "asset_source" to "user_import",
-                "provisioning_source" to "app_managed_download",
-                "runtime_adapter_id" to "litertlm_embedding_v1",
-                "model_format" to "litertlm",
-                "private_relative_path" to asset.privateRelativePath,
-                "byte_length" to asset.byteLength,
-                "sha256" to asset.sha256,
-                "manifest_json" to asset.manifestJson,
-                "install_status" to "installed",
-                "model_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
-                "tokenizer_id" to "embeddinggemma_sentencepiece",
-                "tokenizer_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
-                "max_input_tokens" to asset.maxInputTokens,
-                "embedding_dimension" to asset.dimension,
-                "embedding_normalization" to "l2",
-                "max_batch_items" to asset.maxBatchItems,
-                "license_id" to "Apache-2.0",
-                "license_url" to "https://www.apache.org/licenses/LICENSE-2.0",
-                "notice" to "App-managed EmbeddingGemma 2 Text 270M. Source: LiteRT Community, revision ${LocalEmbeddingRuntimePolicy.MODEL_REVISION}; Apache-2.0."
+            return embeddingModelPayload(
+                asset = asset,
+                provisioningSource =
+                    LocalEmbeddingModelImporter.PROVISIONING_SOURCE_APP_MANAGED_DOWNLOAD,
+                notice = "App-managed EmbeddingGemma 2 Text 270M. Source: LiteRT Community, " +
+                    "revision ${LocalEmbeddingRuntimePolicy.MODEL_REVISION}; Apache-2.0."
             )
         } finally {
             connection?.disconnect()
+        }
+    }
+
+    private fun embeddingModelPayload(
+        asset: LocalEmbeddingImportedAsset,
+        provisioningSource: String,
+        notice: String
+    ): Map<String, Any> = mapOf(
+        "local_asset_id" to asset.localAssetId,
+        "model_identifier" to LocalEmbeddingRuntimePolicy.MODEL_IDENTIFIER,
+        "task_kind" to "embedding",
+        // v10 has no App-managed source enum; preserve true origin in manifest/payload.
+        "asset_source" to "user_import",
+        "provisioning_source" to provisioningSource,
+        "runtime_adapter_id" to "litertlm_embedding_v1",
+        "model_format" to "litertlm",
+        "private_relative_path" to asset.privateRelativePath,
+        "byte_length" to asset.byteLength,
+        "sha256" to asset.sha256,
+        "manifest_json" to asset.manifestJson,
+        "install_status" to "installed",
+        "model_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
+        "tokenizer_id" to "embeddinggemma_sentencepiece",
+        "tokenizer_revision" to LocalEmbeddingRuntimePolicy.MODEL_REVISION,
+        "max_input_tokens" to asset.maxInputTokens,
+        "embedding_dimension" to asset.dimension,
+        "embedding_normalization" to "l2",
+        "max_batch_items" to asset.maxBatchItems,
+        "license_id" to "Apache-2.0",
+        "license_url" to "https://www.apache.org/licenses/LICENSE-2.0",
+        "notice" to notice
+    )
+
+    private fun beginEmbeddingModelImport(result: MethodChannel.Result) {
+        if (aiTasks.releaseFailure() != null) {
+            result.error(
+                "LOCAL_AI_RUNTIME_RELEASE_FAILED",
+                "上一 Activity 的本地模型资源释放失败。本进程已停止新的模型操作，请在系统设置中强行停止 App 进程后重新打开。",
+                null
+            )
+            return
+        }
+        if (embeddingProvisionTasks.isDestroyed()) {
+            result.error(
+                "LOCAL_AI_ACTIVITY_DESTROYED",
+                "Activity 正在销毁，无法导入 Embedding 模型",
+                null
+            )
+            return
+        }
+        if (pendingEmbeddingModelImportResult != null || pendingModelImportResult != null) {
+            result.error("MODEL_IMPORT_BUSY", "已有本地模型文件选择操作正在进行", null)
+            return
+        }
+        // Professional AI access and the unified AI switch must be open before
+        // the system picker is launched; the queued import re-checks the gate.
+        try {
+            aiModelAccessGate.requireAccess()
+        } catch (error: AiModelAccessDeniedException) {
+            result.error("AI_ACCESS_REQUIRED", error.message, null)
+            return
+        }
+        pendingEmbeddingModelImportResult = result
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivityForResult(intent, embeddingModelImportRequestCode)
+        } catch (error: Exception) {
+            pendingEmbeddingModelImportResult = null
+            result.error("MODEL_PICKER_UNAVAILABLE", error.message ?: "无法打开系统文件选择器", null)
         }
     }
 
@@ -854,7 +947,14 @@ class MainActivity : FlutterActivity() {
         aiEngine = null
         conversationTokenObservation = LocalAiConversationTokenObservationPolicy.unknown()
         modelContextLimitObservation = LocalAiModelContextLimitObservationPolicy.unknown()
+        baseConversationNeedsHistoryRebuild = false
         activeBackend = "not_loaded"
+        try {
+            releasePrefaceConversation()
+        } catch (_: Throwable) {
+            // Best-effort: primary integrity error takes precedence, even if
+            // native close throws an Error (e.g. UnsatisfiedLinkError).
+        }
         try {
             ConversationResourceReleasePolicy.closeBoth(
                 closeConversation = { conversation?.close() },
@@ -961,21 +1061,35 @@ class MainActivity : FlutterActivity() {
         // A fallback reason is valid only while its fallback CPU runtime is active.
         backendFallbackReason = null
         conversationContainsEphemeralContext = false
+        baseConversationNeedsHistoryRebuild = false
         conversationTokenObservation = LocalAiConversationTokenObservationPolicy.unknown()
         modelContextLimitObservation = LocalAiModelContextLimitObservationPolicy.unknown()
         activeBackend = "not_loaded"
+        var releaseFailure: Throwable? = null
+        try {
+            releasePrefaceConversation()
+        } catch (error: Throwable) {
+            releaseFailure = error
+        }
         try {
             ConversationResourceReleasePolicy.closeBoth(
                 closeConversation = { conversation?.close() },
                 closeEngine = { engine?.close() }
             )
         } catch (error: Throwable) {
+            if (releaseFailure == null) {
+                releaseFailure = error
+            } else {
+                releaseFailure.addSuppressed(error)
+            }
+        }
+        if (releaseFailure != null) {
             // Never initialize a second Engine while release of the previous
             // Native runtime is uncertain. Require a process restart instead.
-            LocalAiProcessExecutor.health.markReleaseFailure(error)
+            LocalAiProcessExecutor.health.markReleaseFailure(releaseFailure)
             throw IllegalStateException(
                 "旧推理后端未能安全释放。为避免 Native 资源冲突，请强制停止 App 进程后重新打开。",
-                error
+                releaseFailure
             )
         }
     }
@@ -1255,7 +1369,7 @@ class MainActivity : FlutterActivity() {
                     cacheDir = cachePath
                 )
             )
-            candidate.initialize()
+            initializeEngine(candidate, "cpu")
             loadedEngine = candidate
             activeBackend = "cpu"
             backendFallbackReason = null
@@ -1279,7 +1393,7 @@ class MainActivity : FlutterActivity() {
                         cacheDir = cachePath
                     )
                 )
-                candidate.initialize()
+                initializeEngine(candidate, "gpu")
                 loadedEngine = candidate
                 activeBackend = "gpu"
                 backendFallbackReason = null
@@ -1298,7 +1412,7 @@ class MainActivity : FlutterActivity() {
                     )
                 )
                 try {
-                    candidate.initialize()
+                    initializeEngine(candidate, "cpu")
                     loadedEngine = candidate
                     activeBackend = "cpu"
                     backendFallbackReason =
@@ -1430,7 +1544,8 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun recreateCurrentConversationFromHistory() {
+    private fun recreateCurrentConversationFromHistory(trigger: String) {
+        val rebuildStarted = System.nanoTime()
         aiModelAccessGate.requireAccess()
         val engine = aiEngine ?: throw IllegalStateException("本地模型引擎不可用")
         val previousConversation = aiConversation
@@ -1451,15 +1566,258 @@ class MainActivity : FlutterActivity() {
             val replacement = createConversationWithHistory(engine)
             aiConversation = replacement
             observeConversationTokenCount(replacement)
+            LocalAiBenchmarkRuntime.log(
+                "conversation_rebuild",
+                "trigger" to trigger,
+                "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(rebuildStarted)
+            )
         } catch (error: Exception) {
             try {
                 releaseRuntimePreservingConversationState()
             } catch (releaseError: Exception) {
                 error.addSuppressed(releaseError)
             }
+            if (error is LocalAiInputBudgetException) throw error
             throw IllegalStateException("Native 会话无法从已提交历史重建；当前运行时已释放", error)
         }
     }
+
+    /**
+     * Closes the engine-scoped fixed-preface conversation. Always called before
+     * the owning Engine is closed; the cache never outlives its Engine.
+     */
+    private fun releasePrefaceConversation() {
+        val preface = prefaceConversation
+        prefaceConversation = null
+        prefaceConversationEngine = null
+        prefaceConversationSystemInstruction = null
+        preface?.close()
+    }
+
+    private fun ensurePrefaceConversation(
+        engine: Engine,
+        renderedSystemInstruction: String,
+        systemTokens: Int?
+    ): Conversation {
+        if (systemTokens != null) {
+            val prefaceTokens =
+                systemTokens + LocalAiMessageInputPolicy.templateOverheadReserveTokens
+            if (prefaceTokens > LocalAiMessageInputPolicy.maxNativeAcceptedInputTokenIds) {
+                throw LocalAiInputBudgetException(
+                    "AI_INPUT_BUDGET_EXCEEDED",
+                    "固定系统前缀超出本地模型 4096 token 预算" +
+                        "（system=$systemTokens，templateReserve=" +
+                        "${LocalAiMessageInputPolicy.templateOverheadReserveTokens}）；" +
+                        "未调用本地模型。",
+                    LocalAiHistoryBudgetState.REQUEST_OVER_BUDGET
+                )
+            }
+        }
+        val existing = prefaceConversation
+        val cachedEngine = prefaceConversationEngine
+        val cachedSystemInstruction = prefaceConversationSystemInstruction
+        if (existing != null &&
+            LocalAiPrefaceConversationPolicy.canReuse(
+                hasCachedConversation = true,
+                sameEngine = cachedEngine === engine,
+                cachedSystemInstruction = cachedSystemInstruction,
+                renderedSystemInstruction = renderedSystemInstruction
+            )
+        ) {
+            LocalAiBenchmarkRuntime.log(
+                "preface_prefill",
+                "reused" to true,
+                "systemTokens" to systemTokens,
+                "durationMs" to 0
+            )
+            return existing
+        }
+        val invalidationReason = LocalAiPrefaceConversationPolicy.invalidationReason(
+            hasCachedConversation = existing != null,
+            sameEngine = cachedEngine === engine,
+            cachedSystemInstruction = cachedSystemInstruction,
+            renderedSystemInstruction = renderedSystemInstruction
+        )
+        val replacedExisting = existing != null
+        if (existing != null) {
+            prefaceConversation = null
+            prefaceConversationEngine = null
+            prefaceConversationSystemInstruction = null
+            try {
+                existing.close()
+            } catch (error: Exception) {
+                // The old preface cannot be released safely; stop using this
+                // Engine instead of leaking a native session or silently
+                // downgrading to a direct send on an uncertain runtime.
+                try {
+                    releaseRuntimePreservingConversationState()
+                } catch (releaseError: Exception) {
+                    error.addSuppressed(releaseError)
+                }
+                throw IllegalStateException("旧固定前缀会话未能安全释放", error)
+            }
+        }
+        val prefillStarted = System.nanoTime()
+        val created = try {
+            engine.createConversation(
+                ConversationConfig(
+                    systemInstruction = Contents.of(renderedSystemInstruction),
+                    prefillPrefaceOnInit = true,
+                    enableResponseFormat = true
+                )
+            )
+        } catch (error: Exception) {
+            LocalAiNativePrefillOverflowPolicy.budgetExceptionFor(error)?.let { throw it }
+            throw error
+        }
+        prefaceConversation = created
+        prefaceConversationEngine = engine
+        prefaceConversationSystemInstruction = renderedSystemInstruction
+        LocalAiBenchmarkRuntime.log(
+            "preface_prefill",
+            "reused" to false,
+            "systemTokens" to systemTokens,
+            "replaced" to replacedExisting,
+            "invalidation" to invalidationReason,
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(prefillStarted)
+        )
+        return created
+    }
+
+    /**
+     * Creates the isolated request conversation for one structured send.
+     *
+     * Returns the conversation to send on plus whether it is a clone of the
+     * clean base. Clone failure fails closed to the pre-clone direct path
+     * (send on [aiConversation], rebuild from history after the send).
+     */
+    private fun createRequestConversationForSend(
+        renderedSystemInstruction: String,
+        historySnapshot: LocalAiConversationHistorySnapshot,
+        systemTokens: Int?
+    ): Pair<Conversation, Boolean> {
+        val engine = aiEngine ?: throw IllegalStateException("本地模型引擎不可用")
+        val base = aiConversation ?: throw IllegalStateException("本地模型会话不可用")
+        val source = LocalAiConversationRequestPolicy.source(
+            historySnapshot,
+            renderedSystemInstruction,
+            systemInstruction
+        )
+        val sourceLabel = when (source) {
+            LocalAiRequestConversationSource.PREFACE_CLONE -> "preface"
+            LocalAiRequestConversationSource.CLEAN_CLONE -> "clean"
+        }
+        val cloneStarted = System.nanoTime()
+        var prefaceMs: Long? = null
+        // Preface preparation is part of source selection, not clone failure:
+        // if it throws, fail closed instead of silently hiding the failure and
+        // sending on the base conversation.
+        val sourceConversation = when (source) {
+            LocalAiRequestConversationSource.PREFACE_CLONE -> {
+                val prefaceStarted = System.nanoTime()
+                val prepared = ensurePrefaceConversation(
+                    engine,
+                    renderedSystemInstruction,
+                    systemTokens
+                )
+                prefaceMs = LocalAiBenchmarkRuntime.elapsedMs(prefaceStarted)
+                prepared
+            }
+            LocalAiRequestConversationSource.CLEAN_CLONE -> base
+        }
+        val cloneAttemptStarted = System.nanoTime()
+        return try {
+            val cloned = sourceConversation.clone()
+            LocalAiBenchmarkRuntime.log(
+                "conversation_clone",
+                "source" to sourceLabel,
+                "ok" to true,
+                "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(cloneStarted),
+                "prefaceMs" to prefaceMs,
+                "cloneMs" to LocalAiBenchmarkRuntime.elapsedMs(cloneAttemptStarted),
+                "deferredBaseRebuild" to baseConversationNeedsHistoryRebuild
+            )
+            cloned to true
+        } catch (error: Exception) {
+            LocalAiBenchmarkRuntime.log(
+                "conversation_clone",
+                "source" to sourceLabel,
+                "ok" to false,
+                "error" to error.javaClass.simpleName,
+                "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(cloneStarted),
+                "prefaceMs" to prefaceMs,
+                "cloneMs" to LocalAiBenchmarkRuntime.elapsedMs(cloneAttemptStarted)
+            )
+            // A deferred eviction rebuild left the base conversation on the old
+            // transcript. The direct fallback send must not reuse that stale
+            // KV cache, so rebuild it now before sending the budgeted input.
+            val fallbackBase = if (baseConversationNeedsHistoryRebuild) {
+                try {
+                    recreateCurrentConversationFromHistory(
+                        "clone_fallback_history_eviction"
+                    )
+                } catch (rebuildError: Exception) {
+                    rebuildError.addSuppressed(error)
+                    throw rebuildError
+                }
+                aiConversation ?: throw IllegalStateException("本地模型会话不可用")
+            } else {
+                base
+            }
+            fallbackBase to false
+        }
+    }
+
+    /**
+     * First-turn GPU OpenCL recovery guard for source preparation.
+     *
+     * Since r17 the fixed system preface prefill runs before `sendMessage`. If
+     * that first GPU OpenCL execution raises the same documented missing-OpenCL
+     * error that `sendWithFirstTurnGpuFallback` recovers from, preface
+     * preparation would previously escape that single CPU retry. Only the same
+     * known first-turn error is retried once on CPU; every other preface or
+     * source failure remains fail-closed and never replays a user turn.
+     */
+    private fun createRequestConversationForSendWithGpuFallback(
+        renderedSystemInstruction: String,
+        historySnapshot: LocalAiConversationHistorySnapshot,
+        systemTokens: Int?
+    ): Pair<Conversation, Boolean> =
+        try {
+            createRequestConversationForSend(
+                renderedSystemInstruction,
+                historySnapshot,
+                systemTokens
+            )
+        } catch (error: Exception) {
+            if (!FirstTurnGpuFallbackPolicy.shouldFallback(
+                    activeBackend,
+                    conversationHasSuccessfulTurn,
+                    error
+                )
+            ) {
+                throw error
+            }
+            android.util.Log.w(
+                "LocalAiSessionRecovery",
+                "E4B_GPU_FIRST_TURN_PREFACE_FALLBACK",
+                error
+            )
+            recreateCpuEngineForRecovery(error)
+            try {
+                createRequestConversationForSend(
+                    renderedSystemInstruction,
+                    historySnapshot,
+                    systemTokens
+                )
+            } catch (cpuError: Exception) {
+                cpuError.addSuppressed(error)
+                throw IllegalStateException(
+                    "GPU 首轮固定前缀准备失败；已切换 CPU，但重试仍失败：${cpuError.message}",
+                    cpuError
+                )
+            }
+        }
 
     /**
      * Drop request-scoped context from the live LiteRT-LM KV cache before the
@@ -1467,13 +1825,20 @@ class MainActivity : FlutterActivity() {
      * user/assistant turn, not RAG, session snapshots or attachment payloads.
      */
     private fun refreshConversationBeforeNextTurnIfNeeded() {
-        if (!LocalAiConversationEphemeralContextPolicy.shouldRebuildBeforeNextTurn(
+        val ephemeralRebuild =
+            LocalAiConversationEphemeralContextPolicy.shouldRebuildBeforeNextTurn(
                 conversationContainsEphemeralContext
+            )
+        if (!LocalAiConversationEphemeralContextPolicy.shouldRebuildBeforeNextTurn(
+                conversationContainsEphemeralContext,
+                baseConversationNeedsHistoryRebuild
             )
         ) {
             return
         }
-        recreateCurrentConversationFromHistory()
+        recreateCurrentConversationFromHistory(
+            if (ephemeralRebuild) "ephemeral_cleanup" else "deferred_history_eviction"
+        )
     }
 
     private var localAiTokenCounter: LocalAiTokenCounter? = null
@@ -1521,8 +1886,20 @@ class MainActivity : FlutterActivity() {
             "outputReserve=${budget?.outputReserveTokens} " +
             "additionalReserve=${budget?.additionalReservedTokens} " +
             "observedFloor=${budget?.observedConversationTokenFloor} " +
-            "contextTruncated=${prepared.contextTruncated}"
+            "contextTruncated=${prepared.contextTruncated} " +
+            "sessionStateTruncated=${prepared.sessionStateTruncated}"
     }
+
+    private fun singleShotBudgetLog(
+        label: String,
+        budget: LocalAiSingleShotBudget
+    ): String = "single_shot_budget label=$label " +
+        "inputTokens=${budget.inputTokenCount} " +
+        "totalReserved=${budget.totalReservedTokenCount} " +
+        "prompt=${budget.promptTokens} " +
+        "system=${budget.systemInstructionTokens} " +
+        "templateReserve=${budget.templateReserveTokens} " +
+        "outputReserve=${budget.outputReserveTokens}"
 
     /**
      * Best-effort current KV-cache size used only as an extra conservative
@@ -1536,6 +1913,73 @@ class MainActivity : FlutterActivity() {
             conversationTokenObservation.tokenCount
         }
 
+    /**
+     * Logs the per-request Native send breakdown. The runtime-reported
+     * `ttftSeconds` is preserved verbatim for continuity with r16/r18 logs;
+     * `prefillPhaseMs` / `decodePhaseMs` are derived from token counts and
+     * throughput and match the measured `native_send` wall time. LiteRT-LM
+     * 0.20.1 has no finish/stop reason, so `finishReason` is UNKNOWN.
+     */
+    @OptIn(ExperimentalApi::class)
+    private fun logReasoningActual(
+        conversation: Conversation,
+        requestId: String,
+        attachment: Boolean,
+        sendMs: Long,
+        maxOutputToken: Int,
+        prepared: LocalAiPreparedMessage,
+        requestSource: String,
+        requestCloneUsed: Boolean
+    ) {
+        val benchmarkResult = runCatching {
+            conversation.getBenchmarkInfo()
+        }
+        val benchmark = benchmarkResult.getOrNull()
+        if (benchmark == null) {
+            val failure = benchmarkResult.exceptionOrNull()
+            android.util.Log.w(
+                "LocalAiContextTokens",
+                "reasoning_actual_unavailable requestId=$requestId attachment=$attachment " +
+                    "type=${failure?.javaClass?.name ?: "NULL_BENCHMARK"} " +
+                    "message=${failure?.message ?: "getBenchmarkInfo returned null"}"
+            )
+            return
+        }
+        val breakdown = LocalAiBenchmarkTimingPolicy.breakdown(
+            prefillTokens = benchmark.lastPrefillTokenCount,
+            prefillTokensPerSecond = benchmark.lastPrefillTokensPerSecond,
+            decodeTokens = benchmark.lastDecodeTokenCount,
+            decodeTokensPerSecond = benchmark.lastDecodeTokensPerSecond,
+            maxOutputToken = maxOutputToken,
+            sendMs = sendMs
+        )
+        android.util.Log.i(
+            "LocalAiContextTokens",
+            "reasoning_actual requestId=$requestId " +
+                "initSeconds=${benchmark.initTimeInSecond} " +
+                "ttftSeconds=${benchmark.timeToFirstTokenInSecond} " +
+                "prefillTokens=${benchmark.lastPrefillTokenCount} " +
+                "decodeTokens=${benchmark.lastDecodeTokenCount} " +
+                "prefillTps=${benchmark.lastPrefillTokensPerSecond} " +
+                "decodeTps=${benchmark.lastDecodeTokensPerSecond} " +
+                "sendMs=$sendMs " +
+                "inputTokens=${prepared.inputTokenCount} " +
+                "totalReserved=${prepared.totalReservedTokenCount} " +
+                "maxOutputToken=$maxOutputToken " +
+                "backend=$activeBackend " +
+                "preferredBackend=${preferredBackend()} " +
+                "fallbackReason=${LocalAiBenchmarkPolicy.sanitizeFieldValue(backendFallbackReason)} " +
+                "requestSource=$requestSource " +
+                "requestClone=$requestCloneUsed " +
+                "attachment=$attachment " +
+                "prefillPhaseMs=${breakdown.prefillPhaseMs ?: "UNKNOWN"} " +
+                "decodePhaseMs=${breakdown.decodePhaseMs ?: "UNKNOWN"} " +
+                "sendUnaccountedMs=${breakdown.sendUnaccountedMs ?: "UNKNOWN"} " +
+                "decodeAtCap=${breakdown.decodeAtCap} " +
+                "finishReason=$LOCAL_AI_UNKNOWN_FINISH_REASON"
+        )
+    }
+
     @OptIn(ExperimentalApi::class)
     private fun sendLocalReasoningMessage(
         conversationId: Long,
@@ -1544,8 +1988,10 @@ class MainActivity : FlutterActivity() {
         context: String,
         sessionStateContext: String,
         reasoningContext: String,
-        requiredContext: Boolean = false
+        requiredContext: Boolean = false,
+        allowActionProposal: Boolean = false
     ): Map<String, Any> {
+        val turnStarted = System.nanoTime()
         ensureActiveConversation(conversationId)
         refreshConversationBeforeNextTurnIfNeeded()
         check(!pendingTurnHolder.hasPendingTurn()) {
@@ -1554,6 +2000,7 @@ class MainActivity : FlutterActivity() {
         val historyBeforeBudget = conversationHistory.snapshot()
         val observedTokensBeforeBudget = observedConversationTokensForBudget()
         val tokenCounter = requireLocalAiTokenCounter()
+        val budgetPrepareStarted = System.nanoTime()
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = text,
             context = context,
@@ -1568,88 +2015,222 @@ class MainActivity : FlutterActivity() {
             requiredContext = requiredContext,
             tokenCounter = tokenCounter
         )
-        if (prepared.keptHistoryTurns.size < historyBeforeBudget.turns.size) {
+        val historyEvicted =
+            prepared.keptHistoryTurns.size < historyBeforeBudget.turns.size
+        if (historyEvicted) {
             conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
-            recreateCurrentConversationFromHistory()
         }
+        // Read the eviction counters AFTER retainNewestTurns so the log records
+        // the eviction that actually executed for this request; the pre-retain
+        // snapshot still shows the previous count on the eviction turn.
+        val historyAfterBudget = conversationHistory.snapshot()
+        val historyBudgetLog = LocalAiHistoryBudgetPolicy.logSnapshot(
+            historyTurnCount = historyBeforeBudget.turns.size,
+            keptHistoryTurnCount = prepared.keptHistoryTurns.size,
+            budgetEvictedTurnCountAfterRetain = historyAfterBudget.budgetEvictedTurnCount
+        )
+        val maxOutputToken = LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+            inputTokenCount = prepared.inputTokenCount,
+            additionalReservedTokens = 0
+        )
         android.util.Log.i(
             "LocalAiContextTokens",
             reasoningBudgetLog(
                 "reasoning_budget observed=$observedTokensBeforeBudget " +
-                    "historyKept=${prepared.keptHistoryTurns.size}/" +
-                    "${historyBeforeBudget.turns.size} " +
-                    "historyBudgetEvicted=${historyBeforeBudget.budgetEvictedTurnCount} " +
+                    "historyKept=${historyBudgetLog.keptTurns}/${historyBudgetLog.totalTurns} " +
+                    "historyBudgetEvicted=${historyBudgetLog.budgetEvictedTurns} " +
+                    "historyBudgetState=${historyBudgetLog.historyBudgetState} " +
+                    "maxOutputToken=$maxOutputToken " +
                     "contextChars=${context.take(LocalAiMessageInputPolicy.legacyRetrievedContextCharacters).length}",
                 prepared
             )
         )
-        val before = conversationHistory.snapshot()
+        LocalAiMessageInputPolicy.requireReadyForNativeSend(prepared)
+        LocalAiBenchmarkRuntime.log(
+            "budget_prepare",
+            "requestId" to requestId,
+            "attachment" to false,
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(budgetPrepareStarted)
+        )
+        val before = historyAfterBudget
         // Generate the structured envelope without committing it to the completed
-        // transcript. The old KV conversation is immediately replaced below.
-        // This structured request is ephemeral in the live KV cache. Mark
-        // before inference so a failed first-turn retry is also cleaned later.
-        conversationContainsEphemeralContext = true
+        // transcript. Send on an isolated clone so the clean committed-history
+        // conversation never holds the raw JSON envelope. If cloning is
+        // unavailable, fail closed to sending on the clean conversation and
+        // rebuilding it after the send.
+        val renderedSystemInstruction = LocalAiConversationHistoryPolicy.systemInstruction(
+            systemInstruction,
+            before
+        )
+        val requestSource = LocalAiConversationRequestPolicy.source(
+            before,
+            renderedSystemInstruction,
+            systemInstruction
+        )
+        val requestSourceLabel = when (requestSource) {
+            LocalAiRequestConversationSource.PREFACE_CLONE -> "preface"
+            LocalAiRequestConversationSource.CLEAN_CLONE -> "clean"
+        }
+        when (LocalAiConversationRequestPolicy.evictionRebuildDecision(
+            historyEvicted = historyEvicted,
+            source = requestSource
+        )) {
+            LocalAiEvictionRebuildDecision.REBUILD_NOW ->
+                recreateCurrentConversationFromHistory("budget_history_eviction")
+            LocalAiEvictionRebuildDecision.DEFER_TO_PREFACE_CLONE -> {
+                baseConversationNeedsHistoryRebuild = true
+                LocalAiBenchmarkRuntime.log(
+                    "pre_send_base_rebuild",
+                    "requestId" to requestId,
+                    "attachment" to false,
+                    "deferredToFinalize" to true
+                )
+            }
+            LocalAiEvictionRebuildDecision.NONE -> Unit
+        }
+        val (initialRequestConversation, requestCloneCreated) =
+            createRequestConversationForSendWithGpuFallback(
+                renderedSystemInstruction = renderedSystemInstruction,
+                historySnapshot = before,
+                systemTokens = prepared.budget?.systemInstructionTokens
+            )
+        var requestClone: Conversation? =
+            if (requestCloneCreated) initialRequestConversation else null
+        var sentOnClonedConversation = false
+        fun releaseRequestClone() {
+            val clone = requestClone ?: return
+            requestClone = null
+            clone.close()
+        }
+        val nativeSendStarted = System.nanoTime()
         val rawReply = try {
             sendWithFirstTurnGpuFallback(
                 userMessageText = text,
                 commitToHistory = false,
-                preserveRawReply = true
+                preserveRawReply = true,
+                initialConversation = initialRequestConversation,
+                releaseInitialConversation = { releaseRequestClone() }
             ) { conversation ->
+                sentOnClonedConversation = conversation === requestClone
+                // Only the conversation that actually receives the request
+                // may hold ephemeral context; recovered clean conversations
+                // reset this flag in createConversationWithHistory().
+                conversationContainsEphemeralContext = true
+                val sendStarted = System.nanoTime()
                 val rawReply = conversation.sendMessage(
                     prepared.modelInput,
+                    maxOutputToken = maxOutputToken,
                     responseFormat = ResponseFormat.json(
-                        StructuredReasoningResponseSchemaPolicy.schemaFor(requestId)
+                        StructuredReasoningResponseSchemaPolicy.schemaFor(
+                            requestId = requestId,
+                            allowActionProposal = allowActionProposal
+                        )
                     )
                 ).toString()
-                val benchmarkResult = runCatching {
-                    conversation.getBenchmarkInfo()
-                }
-                val benchmark = benchmarkResult.getOrNull()
-                if (benchmark != null) {
-                    android.util.Log.i(
-                        "LocalAiContextTokens",
-                        "reasoning_actual prefillTokens=${benchmark.lastPrefillTokenCount} " +
-                            "decodeTokens=${benchmark.lastDecodeTokenCount} " +
-                            "ttftSeconds=${benchmark.timeToFirstTokenInSecond} " +
-                            "prefillTps=${benchmark.lastPrefillTokensPerSecond} " +
-                            "decodeTps=${benchmark.lastDecodeTokensPerSecond} " +
-                            "inputTokens=${prepared.inputTokenCount} " +
-                            "totalReserved=${prepared.totalReservedTokenCount} " +
-                            "backend=$activeBackend"
-                    )
-                } else {
-                    val failure = benchmarkResult.exceptionOrNull()
-                    android.util.Log.w(
-                        "LocalAiContextTokens",
-                        "reasoning_actual_unavailable type=${failure?.javaClass?.name ?: "NULL_BENCHMARK"} " +
-                            "message=${failure?.message ?: "getBenchmarkInfo returned null"}"
-                    )
-                }
+                val sendMs = LocalAiBenchmarkRuntime.elapsedMs(sendStarted)
+                LocalAiBenchmarkRuntime.log(
+                    "native_send",
+                    "requestId" to requestId,
+                    "attachment" to false,
+                    "durationMs" to sendMs
+                )
+                logReasoningActual(
+                    conversation = conversation,
+                    requestId = requestId,
+                    attachment = false,
+                    sendMs = sendMs,
+                    maxOutputToken = maxOutputToken,
+                    prepared = prepared,
+                    requestSource = requestSourceLabel,
+                    requestCloneUsed = sentOnClonedConversation
+                )
                 rawReply
             }
         } catch (error: Exception) {
-            conversationContainsEphemeralContext = true
+            try {
+                releaseRequestClone()
+            } catch (releaseError: Exception) {
+                error.addSuppressed(releaseError)
+                try {
+                    releaseRuntimePreservingConversationState()
+                } catch (cleanupError: Exception) {
+                    error.addSuppressed(cleanupError)
+                }
+            }
             throw error
         }
+        LocalAiBenchmarkRuntime.log(
+            "native_send_total",
+            "requestId" to requestId,
+            "attachment" to false,
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(nativeSendStarted)
+        )
         check(conversationHistory.snapshot() == before) {
             "REASONING_PENDING_MUTATED_COMPLETED_HISTORY"
         }
-        // LiteRT-LM's live KV cache contains the raw JSON after generation.
-        // Rebuild it from the old successful transcript before exposing the
-        // pending response to Dart, so the raw envelope cannot leak into turn N+1.
-        recreateCurrentConversationFromHistory()
+        val cleanupStarted = System.nanoTime()
+        val requiresPostSendRebuild =
+            LocalAiConversationRequestPolicy.requiresPostSendRebuild(sentOnClonedConversation)
+        if (requiresPostSendRebuild) {
+            // LiteRT-LM's live KV cache contains the raw JSON after a direct
+            // send. Rebuild it from the old successful transcript before
+            // exposing the pending response to Dart.
+            recreateCurrentConversationFromHistory("post_send_cleanup")
+        } else {
+            // The clone owned the raw JSON; closing it leaves the clean base
+            // conversation (committed history only) untouched.
+            try {
+                releaseRequestClone()
+            } catch (error: Exception) {
+                try {
+                    releaseRuntimePreservingConversationState()
+                } catch (releaseError: Exception) {
+                    error.addSuppressed(releaseError)
+                }
+                throw IllegalStateException("临时 Native 会话未能安全释放；当前运行时已释放", error)
+            }
+            if (!LocalAiConversationRequestPolicy.marksBaseConversationEphemeral(
+                    sentOnClonedConversation
+                )
+            ) {
+                conversationContainsEphemeralContext = false
+            }
+            if (!baseConversationNeedsHistoryRebuild) {
+                aiConversation?.let { observeConversationTokenCount(it) }
+            }
+        }
+        LocalAiBenchmarkRuntime.log(
+            "post_send_cleanup",
+            "requestId" to requestId,
+            "mode" to (if (requiresPostSendRebuild) "rebuild" else "clone"),
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(cleanupStarted)
+        )
+        val sendCompletedAtNanos = System.nanoTime()
         pendingTurnHolder.setPendingTurn(
             LocalAiReasoningTurnPolicy.createPendingTurn(
                 requestId = requestId,
                 conversationId = conversationId,
                 userText = text,
-                previousHistory = before
+                previousHistory = before,
+                sendStartedAtNanos = turnStarted,
+                sendCompletedAtNanos = sendCompletedAtNanos
+            )
+        )
+        LocalAiBenchmarkRuntime.log(
+            "reasoning_turn_wall",
+            "requestId" to requestId,
+            "attachment" to false,
+            "durationMs" to LocalAiReasoningTurnTimingPolicy.elapsedMs(
+                turnStarted,
+                sendCompletedAtNanos
             )
         )
         return mapOf(
             "request_id" to requestId,
             "reply" to rawReply,
-            "backend" to activeBackend
+            "backend" to activeBackend,
+            "history_budget_state" to historyBudgetLog.historyBudgetState.name,
+            "history_kept_turns" to historyBudgetLog.keptTurns
         )
     }
 
@@ -1661,8 +2242,10 @@ class MainActivity : FlutterActivity() {
         text: String,
         context: String,
         sessionStateContext: String,
-        reasoningContext: String
+        reasoningContext: String,
+        allowActionProposal: Boolean = false
     ): Map<String, Any> {
+        val turnStarted = System.nanoTime()
         ensureActiveConversation(conversationId)
         refreshConversationBeforeNextTurnIfNeeded()
         check(!pendingTurnHolder.hasPendingTurn()) {
@@ -1671,6 +2254,7 @@ class MainActivity : FlutterActivity() {
         val historyBeforeBudget = conversationHistory.snapshot()
         val observedTokensBeforeBudget = observedConversationTokensForBudget()
         val tokenCounter = requireLocalAiTokenCounter()
+        val budgetPrepareStarted = System.nanoTime()
         val prepared = LocalAiMessageInputPolicy.prepare(
             userText = text,
             context = context,
@@ -1678,28 +2262,48 @@ class MainActivity : FlutterActivity() {
             reasoningContext = reasoningContext,
             maxContextTokens = modelContextLimitObservation.maxContextTokens,
             currentConversationTokens = observedTokensBeforeBudget,
-            additionalReservedTokens = 512,
+            additionalReservedTokens = LocalAiMessageInputPolicy.attachmentReservedTokens,
             systemInstruction = systemInstruction,
             historyTurns = historyBeforeBudget.turns,
             omittedHistoryTurnCount = historyBeforeBudget.omittedTurnCount,
             omittedHistoryCharacterCount = historyBeforeBudget.omittedCharacterCount,
             tokenCounter = tokenCounter
         )
-        if (prepared.keptHistoryTurns.size < historyBeforeBudget.turns.size) {
+        val historyEvicted =
+            prepared.keptHistoryTurns.size < historyBeforeBudget.turns.size
+        if (historyEvicted) {
             conversationHistory.retainNewestTurns(prepared.keptHistoryTurns.size)
-            recreateCurrentConversationFromHistory()
         }
+        // Read the eviction counters AFTER retainNewestTurns (see the text path).
+        val historyAfterBudget = conversationHistory.snapshot()
+        val historyBudgetLog = LocalAiHistoryBudgetPolicy.logSnapshot(
+            historyTurnCount = historyBeforeBudget.turns.size,
+            keptHistoryTurnCount = prepared.keptHistoryTurns.size,
+            budgetEvictedTurnCountAfterRetain = historyAfterBudget.budgetEvictedTurnCount
+        )
+        val maxOutputToken = LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+            inputTokenCount = prepared.inputTokenCount,
+            additionalReservedTokens = LocalAiMessageInputPolicy.attachmentReservedTokens
+        )
         android.util.Log.i(
             "LocalAiContextTokens",
             reasoningBudgetLog(
                 "attachment_budget observed=$observedTokensBeforeBudget " +
-                    "historyKept=${prepared.keptHistoryTurns.size}/" +
-                    "${historyBeforeBudget.turns.size} " +
-                    "historyBudgetEvicted=${historyBeforeBudget.budgetEvictedTurnCount}",
+                    "historyKept=${historyBudgetLog.keptTurns}/${historyBudgetLog.totalTurns} " +
+                    "historyBudgetEvicted=${historyBudgetLog.budgetEvictedTurns} " +
+                    "historyBudgetState=${historyBudgetLog.historyBudgetState} " +
+                    "maxOutputToken=$maxOutputToken",
                 prepared
             )
         )
-        val before = conversationHistory.snapshot()
+        LocalAiMessageInputPolicy.requireReadyForNativeSend(prepared)
+        LocalAiBenchmarkRuntime.log(
+            "budget_prepare",
+            "requestId" to requestId,
+            "attachment" to true,
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(budgetPrepareStarted)
+        )
+        val before = historyAfterBudget
         require(attachmentType == "image") { "AI_AUDIO_INPUT_DISABLED" }
         val image = requireCachedInput(path, "照片")
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -1713,44 +2317,181 @@ class MainActivity : FlutterActivity() {
         )
         val attachmentLabel = "照片"
         val historyUserText = "【此前发送过" + attachmentLabel + "附件】\n" + text
-        conversationContainsEphemeralContext = true
+        val renderedSystemInstruction = LocalAiConversationHistoryPolicy.systemInstruction(
+            systemInstruction,
+            before
+        )
+        val requestSource = LocalAiConversationRequestPolicy.source(
+            before,
+            renderedSystemInstruction,
+            systemInstruction
+        )
+        val requestSourceLabel = when (requestSource) {
+            LocalAiRequestConversationSource.PREFACE_CLONE -> "preface"
+            LocalAiRequestConversationSource.CLEAN_CLONE -> "clean"
+        }
+        when (LocalAiConversationRequestPolicy.evictionRebuildDecision(
+            historyEvicted = historyEvicted,
+            source = requestSource
+        )) {
+            LocalAiEvictionRebuildDecision.REBUILD_NOW ->
+                recreateCurrentConversationFromHistory(
+                    "attachment_budget_history_eviction"
+                )
+            LocalAiEvictionRebuildDecision.DEFER_TO_PREFACE_CLONE -> {
+                baseConversationNeedsHistoryRebuild = true
+                LocalAiBenchmarkRuntime.log(
+                    "pre_send_base_rebuild",
+                    "requestId" to requestId,
+                    "attachment" to true,
+                    "deferredToFinalize" to true
+                )
+            }
+            LocalAiEvictionRebuildDecision.NONE -> Unit
+        }
+        val (initialRequestConversation, requestCloneCreated) =
+            createRequestConversationForSendWithGpuFallback(
+                renderedSystemInstruction = renderedSystemInstruction,
+                historySnapshot = before,
+                systemTokens = prepared.budget?.systemInstructionTokens
+            )
+        var requestClone: Conversation? =
+            if (requestCloneCreated) initialRequestConversation else null
+        var sentOnClonedConversation = false
+        fun releaseRequestClone() {
+            val clone = requestClone ?: return
+            requestClone = null
+            clone.close()
+        }
+        val nativeSendStarted = System.nanoTime()
         val rawReply = try {
             sendWithFirstTurnGpuFallback(
                 userMessageText = historyUserText,
                 commitToHistory = false,
-                preserveRawReply = true
+                preserveRawReply = true,
+                initialConversation = initialRequestConversation,
+                releaseInitialConversation = { releaseRequestClone() }
             ) { conversation ->
-                conversation.sendMessage(
+                sentOnClonedConversation = conversation === requestClone
+                // Only the conversation that actually receives the request
+                // may hold ephemeral context; recovered clean conversations
+                // reset this flag in createConversationWithHistory().
+                conversationContainsEphemeralContext = true
+                val sendStarted = System.nanoTime()
+                val rawReply = conversation.sendMessage(
                     contents,
+                    maxOutputToken = maxOutputToken,
                     responseFormat = ResponseFormat.json(
                         StructuredReasoningResponseSchemaPolicy.schemaFor(
                             requestId = requestId,
-                            attachmentType = attachmentType
+                            attachmentType = attachmentType,
+                            allowActionProposal = allowActionProposal
                         )
                     )
                 ).toString()
+                val sendMs = LocalAiBenchmarkRuntime.elapsedMs(sendStarted)
+                LocalAiBenchmarkRuntime.log(
+                    "native_send",
+                    "requestId" to requestId,
+                    "attachment" to true,
+                    "durationMs" to sendMs
+                )
+                logReasoningActual(
+                    conversation = conversation,
+                    requestId = requestId,
+                    attachment = true,
+                    sendMs = sendMs,
+                    maxOutputToken = maxOutputToken,
+                    prepared = prepared,
+                    requestSource = requestSourceLabel,
+                    requestCloneUsed = sentOnClonedConversation
+                )
+                rawReply
             }
         } catch (error: Exception) {
-            conversationContainsEphemeralContext = true
+            try {
+                releaseRequestClone()
+            } catch (releaseError: Exception) {
+                error.addSuppressed(releaseError)
+                try {
+                    releaseRuntimePreservingConversationState()
+                } catch (cleanupError: Exception) {
+                    error.addSuppressed(cleanupError)
+                }
+            }
             throw error
         }
+        LocalAiBenchmarkRuntime.log(
+            "native_send_total",
+            "requestId" to requestId,
+            "attachment" to true,
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(nativeSendStarted)
+        )
         check(conversationHistory.snapshot() == before) {
             "REASONING_PENDING_MUTATED_COMPLETED_HISTORY"
         }
-        // Binary attachment bytes and the raw structured envelope never enter the replay transcript.
-        recreateCurrentConversationFromHistory()
+        val cleanupStarted = System.nanoTime()
+        val requiresPostSendRebuild =
+            LocalAiConversationRequestPolicy.requiresPostSendRebuild(sentOnClonedConversation)
+        if (requiresPostSendRebuild) {
+            // Binary attachment bytes and the raw structured envelope never
+            // enter the replay transcript; rebuild from committed history.
+            recreateCurrentConversationFromHistory("attachment_post_send_cleanup")
+        } else {
+            try {
+                releaseRequestClone()
+            } catch (error: Exception) {
+                try {
+                    releaseRuntimePreservingConversationState()
+                } catch (releaseError: Exception) {
+                    error.addSuppressed(releaseError)
+                }
+                throw IllegalStateException("临时 Native 会话未能安全释放；当前运行时已释放", error)
+            }
+            if (!LocalAiConversationRequestPolicy.marksBaseConversationEphemeral(
+                    sentOnClonedConversation
+                )
+            ) {
+                conversationContainsEphemeralContext = false
+            }
+            if (!baseConversationNeedsHistoryRebuild) {
+                aiConversation?.let { observeConversationTokenCount(it) }
+            }
+        }
+        LocalAiBenchmarkRuntime.log(
+            "post_send_cleanup",
+            "requestId" to requestId,
+            "attachment" to true,
+            "mode" to (if (requiresPostSendRebuild) "rebuild" else "clone"),
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(cleanupStarted)
+        )
+        val sendCompletedAtNanos = System.nanoTime()
         pendingTurnHolder.setPendingTurn(
             LocalAiReasoningTurnPolicy.createPendingTurn(
                 requestId = requestId,
                 conversationId = conversationId,
                 userText = historyUserText,
-                previousHistory = before
+                previousHistory = before,
+                isAttachment = true,
+                sendStartedAtNanos = turnStarted,
+                sendCompletedAtNanos = sendCompletedAtNanos
+            )
+        )
+        LocalAiBenchmarkRuntime.log(
+            "reasoning_turn_wall",
+            "requestId" to requestId,
+            "attachment" to true,
+            "durationMs" to LocalAiReasoningTurnTimingPolicy.elapsedMs(
+                turnStarted,
+                sendCompletedAtNanos
             )
         )
         return mapOf(
             "request_id" to requestId,
             "reply" to rawReply,
-            "backend" to activeBackend
+            "backend" to activeBackend,
+            "history_budget_state" to historyBudgetLog.historyBudgetState.name,
+            "history_kept_turns" to historyBudgetLog.keptTurns
         )
     }
 
@@ -1759,6 +2500,7 @@ class MainActivity : FlutterActivity() {
         requestId: String,
         answerText: String
     ): Map<String, Any> {
+        val finalizeStarted = System.nanoTime()
         aiModelAccessGate.requireAccess()
         when (pendingTurnHolder.completionStatus(requestId, conversationId)) {
             LocalAiReasoningTurnCompletionStatus.FINALIZED ->
@@ -1787,8 +2529,13 @@ class MainActivity : FlutterActivity() {
         }
 
         conversationHistory.appendSuccessfulTurn(pending.userText, normalizedAnswer)
+        val finalizeRebuildStarted = System.nanoTime()
+        val validateMs = LocalAiReasoningTurnTimingPolicy.elapsedMs(
+            finalizeStarted,
+            finalizeRebuildStarted
+        )
         try {
-            recreateCurrentConversationFromHistory()
+            recreateCurrentConversationFromHistory("finalize_commit")
         } catch (error: Exception) {
             conversationHistory.restore(pending.previousHistory)
             pendingTurnHolder.completePendingTurn(
@@ -1796,11 +2543,37 @@ class MainActivity : FlutterActivity() {
                 conversationId,
                 LocalAiReasoningTurnCompletionStatus.REJECTED
             )
+            val failedTiming = LocalAiReasoningTurnTimingPolicy.measure(
+                pending,
+                finalizeStarted,
+                System.nanoTime()
+            )
+            LocalAiBenchmarkRuntime.log(
+                "reasoning_turn_finalize",
+                "requestId" to requestId,
+                "outcome" to "FAILED",
+                "attachment" to pending.isAttachment,
+                "sendWallMs" to failedTiming.sendWallMs,
+                "finalizeWaitMs" to failedTiming.completionWaitMs,
+                "validateMs" to validateMs,
+                "e2eMs" to failedTiming.endToEndMs
+            )
+            if (error is LocalAiInputBudgetException) throw error
             throw IllegalStateException(
                 "REASONING_FINALIZE_FAILED; completed Native history was rolled back and runtime released",
                 error
             )
         }
+        val rebuildCompleted = System.nanoTime()
+        val rebuildMs = LocalAiReasoningTurnTimingPolicy.elapsedMs(
+            finalizeRebuildStarted,
+            rebuildCompleted
+        )
+        LocalAiBenchmarkRuntime.log(
+            "finalize_rebuild",
+            "requestId" to requestId,
+            "durationMs" to rebuildMs
+        )
         val photoAttachmentMarker = "【此前发送过照片附件】"
         val audioAttachmentMarker = "【此前发送过录音附件】"
         when {
@@ -1823,6 +2596,27 @@ class MainActivity : FlutterActivity() {
             conversationId,
             LocalAiReasoningTurnCompletionStatus.FINALIZED
         )
+        val finalizeCompleted = System.nanoTime()
+        val timing = LocalAiReasoningTurnTimingPolicy.measure(
+            pending,
+            finalizeStarted,
+            finalizeCompleted
+        )
+        LocalAiBenchmarkRuntime.log(
+            "reasoning_turn_finalize",
+            "requestId" to requestId,
+            "outcome" to "FINALIZED",
+            "attachment" to pending.isAttachment,
+            "sendWallMs" to timing.sendWallMs,
+            "finalizeWaitMs" to timing.completionWaitMs,
+            "validateMs" to validateMs,
+            "rebuildMs" to rebuildMs,
+            "finalizeMs" to LocalAiReasoningTurnTimingPolicy.elapsedMs(
+                finalizeStarted,
+                finalizeCompleted
+            ),
+            "e2eMs" to timing.endToEndMs
+        )
         return mapOf("finalized" to true, "request_id" to requestId)
     }
 
@@ -1830,6 +2624,7 @@ class MainActivity : FlutterActivity() {
         conversationId: Long,
         requestId: String
     ): Map<String, Any> {
+        val finalizeStarted = System.nanoTime()
         aiModelAccessGate.requireAccess()
         when (pendingTurnHolder.completionStatus(requestId, conversationId)) {
             LocalAiReasoningTurnCompletionStatus.REJECTED ->
@@ -1842,7 +2637,7 @@ class MainActivity : FlutterActivity() {
                 throw IllegalStateException("REASONING_TURN_ALREADY_FINALIZED")
             null -> Unit
         }
-        pendingTurnHolder.requireMatchingPendingTurn(
+        val pending = pendingTurnHolder.requireMatchingPendingTurn(
             requestId,
             conversationId
         )
@@ -1850,6 +2645,25 @@ class MainActivity : FlutterActivity() {
             requestId,
             conversationId,
             LocalAiReasoningTurnCompletionStatus.REJECTED
+        )
+        val finalizeCompleted = System.nanoTime()
+        val timing = LocalAiReasoningTurnTimingPolicy.measure(
+            pending,
+            finalizeStarted,
+            finalizeCompleted
+        )
+        LocalAiBenchmarkRuntime.log(
+            "reasoning_turn_finalize",
+            "requestId" to requestId,
+            "outcome" to "REJECTED",
+            "attachment" to pending.isAttachment,
+            "sendWallMs" to timing.sendWallMs,
+            "finalizeWaitMs" to timing.completionWaitMs,
+            "finalizeMs" to LocalAiReasoningTurnTimingPolicy.elapsedMs(
+                finalizeStarted,
+                finalizeCompleted
+            ),
+            "e2eMs" to timing.endToEndMs
         )
         return mapOf("rejected" to true, "request_id" to requestId)
     }
@@ -1859,11 +2673,31 @@ class MainActivity : FlutterActivity() {
         userMessageText: String,
         commitToHistory: Boolean = true,
         preserveRawReply: Boolean = false,
+        initialConversation: Conversation? = null,
+        releaseInitialConversation: () -> Unit = {},
         send: (Conversation) -> String
     ): String {
         aiModelAccessGate.requireAccess()
-        val conversation = aiConversation
+        val conversation = initialConversation ?: aiConversation
             ?: throw IllegalStateException("本地模型尚未加载")
+
+        /** Closes a cloned request conversation before its owning runtime is released. */
+        fun releaseInitialBeforeRecovery(primaryError: Throwable) {
+            try {
+                releaseInitialConversation()
+            } catch (releaseError: Exception) {
+                releaseError.addSuppressed(primaryError)
+                try {
+                    releaseRuntimePreservingConversationState()
+                } catch (cleanupError: Exception) {
+                    releaseError.addSuppressed(cleanupError)
+                }
+                throw IllegalStateException(
+                    "临时 Native 会话未能安全释放；已停止在当前运行时上恢复",
+                    releaseError
+                )
+            }
+        }
 
         fun commitSuccessfulTurn(
             reply: String,
@@ -1884,6 +2718,7 @@ class MainActivity : FlutterActivity() {
         }
 
         fun restorePreviousSuccessfulTranscript(originalError: Exception) {
+            releaseInitialBeforeRecovery(originalError)
             try {
                 recreateCpuEngineForRecovery(originalError)
             } catch (recoveryError: Exception) {
@@ -1901,6 +2736,10 @@ class MainActivity : FlutterActivity() {
         try {
             generatedReply = send(conversation)
         } catch (error: Exception) {
+            LocalAiNativePrefillOverflowPolicy.budgetExceptionFor(error)?.let { budgetError ->
+                releaseInitialBeforeRecovery(error)
+                throw budgetError
+            }
             // 保留既有首轮 OpenCL 初始化/执行失败 CPU fallback。
             if (FirstTurnGpuFallbackPolicy.shouldFallback(
                     activeBackend,
@@ -1908,6 +2747,7 @@ class MainActivity : FlutterActivity() {
                     error
                 )
             ) {
+                releaseInitialBeforeRecovery(error)
                 recreateCpuEngineForRecovery(error)
                 val cpuConversation = aiConversation
                     ?: throw IllegalStateException("CPU 回退后没有创建有效会话")
@@ -1916,6 +2756,9 @@ class MainActivity : FlutterActivity() {
                     generatedConversation = cpuConversation
                     generatedOnGpu = false
                 } catch (cpuError: Exception) {
+                    LocalAiNativePrefillOverflowPolicy.budgetExceptionFor(cpuError)?.let {
+                        throw it
+                    }
                     throw IllegalStateException(
                         "GPU 首轮推理失败；已切换 CPU，但重试仍失败：${cpuError.message}",
                         cpuError
@@ -1924,6 +2767,7 @@ class MainActivity : FlutterActivity() {
             } else {
                 // Multi-turn execution state is unknown after a Native failure. Restore
                 // only completed turns; never replay the in-flight request automatically.
+                releaseInitialBeforeRecovery(error)
                 try {
                     recreateCpuEngineForRecovery(error)
                 } catch (recoveryError: Exception) {
@@ -1947,6 +2791,7 @@ class MainActivity : FlutterActivity() {
                 // A generated-but-invalid turn is safe to retry once because this
                 // method performs language generation only; deterministic tools
                 // execute through a separate App-owned capability path.
+                releaseInitialBeforeRecovery(qualityError)
                 recreateCpuEngineForRecovery(qualityError)
                 val cpuConversation = aiConversation
                     ?: throw IllegalStateException("GPU 输出被拒绝后，CPU 恢复没有创建有效会话")
@@ -1986,6 +2831,18 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun initializeEngine(engine: Engine, backend: String, recovery: Boolean = false) {
+        val started = System.nanoTime()
+        engine.initialize()
+        LocalAiBenchmarkRuntime.log(
+            "engine_init",
+            "backend" to backend,
+            "preferredBackend" to preferredBackend(),
+            "recovery" to recovery,
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(started)
+        )
+    }
+
     private fun createConversationWithHistory(engine: Engine): Conversation {
         aiModelAccessGate.requireAccess()
         val historySnapshot = conversationHistory.snapshot()
@@ -1997,20 +2854,31 @@ class MainActivity : FlutterActivity() {
                 LocalAiTranscriptRole.MODEL -> Message.model(transcriptMessage.text)
             }
         }
-        val conversation = engine.createConversation(
-            ConversationConfig(
-                systemInstruction = Contents.of(
-                    LocalAiConversationHistoryPolicy.systemInstruction(
-                        systemInstruction,
-                        historySnapshot
-                    )
-                ),
-                initialMessages = initialMessages,
-                enableResponseFormat = true
+        val createStarted = System.nanoTime()
+        val conversation = try {
+            engine.createConversation(
+                ConversationConfig(
+                    systemInstruction = Contents.of(
+                        LocalAiConversationHistoryPolicy.systemInstruction(
+                            systemInstruction,
+                            historySnapshot
+                        )
+                    ),
+                    initialMessages = initialMessages,
+                    enableResponseFormat = true
+                )
             )
+        } catch (error: Exception) {
+            LocalAiNativePrefillOverflowPolicy.budgetExceptionFor(error)?.let { throw it }
+            throw error
+        }
+        LocalAiBenchmarkRuntime.log(
+            "conversation_create",
+            "durationMs" to LocalAiBenchmarkRuntime.elapsedMs(createStarted)
         )
         // The replacement contains only the clean bounded transcript.
         conversationContainsEphemeralContext = false
+        baseConversationNeedsHistoryRebuild = false
         return conversation
     }
 
@@ -2031,9 +2899,18 @@ class MainActivity : FlutterActivity() {
 
         var releaseFailure: Exception? = null
         try {
-            previousConversation?.close()
+            releasePrefaceConversation()
         } catch (error: Exception) {
             releaseFailure = error
+        }
+        try {
+            previousConversation?.close()
+        } catch (error: Exception) {
+            if (releaseFailure == null) {
+                releaseFailure = error
+            } else {
+                releaseFailure.addSuppressed(error)
+            }
         }
         try {
             previousEngine?.close()
@@ -2064,7 +2941,7 @@ class MainActivity : FlutterActivity() {
         )
 
         try {
-            cpuEngine.initialize()
+            initializeEngine(cpuEngine, "cpu", recovery = true)
         } catch (error: Exception) {
             // LiteRT-LM forbids closing an Engine whose initialize() failed.
             error.addSuppressed(originalError)
@@ -2083,6 +2960,7 @@ class MainActivity : FlutterActivity() {
                 error.addSuppressed(closeError)
             }
             error.addSuppressed(originalError)
+            if (error is LocalAiInputBudgetException) throw error
             throw IllegalStateException(
                 "CPU 引擎已初始化，但无法创建问诊会话：${error.message}",
                 error
@@ -2170,27 +3048,38 @@ class MainActivity : FlutterActivity() {
             $userRequestJson
         """.trimIndent()
 
-        val decisionConversation = engine.createConversation(
-            ConversationConfig(
-                systemInstruction = Contents.of(
-                    "你是严格受限的本地意图分类器。只按当前任务输出允许的 JSON，不执行工具，不增加候选，不提供领域结论。"
-                )
+        val classifierSystemInstruction =
+            "你是严格受限的本地意图分类器。只按当前任务输出允许的 JSON，不执行工具，不增加候选，不提供领域结论。"
+        val decision = stripSimpleMarkdown(
+            LocalAiSingleShotPromptBudgetPolicy.sendChecked(
+                label = "本地意图判别",
+                prompt = prompt,
+                systemInstruction = classifierSystemInstruction,
+                tokenCounter = requireLocalAiTokenCounter(),
+                onBudgetEvaluated = { budget ->
+                    android.util.Log.i(
+                        "LocalAiContextTokens",
+                        singleShotBudgetLog("本地意图判别", budget)
+                    )
+                },
+                createConversation = {
+                    engine.createConversation(
+                        ConversationConfig(
+                            systemInstruction = Contents.of(classifierSystemInstruction)
+                        )
+                    )
+                },
+                send = { conversation -> conversation.sendMessage(prompt).toString() },
+                close = { conversation -> conversation.close() }
             )
         )
-        return try {
-            val decision = stripSimpleMarkdown(
-                decisionConversation.sendMessage(prompt).toString()
-            )
-            if (decision.isBlank()) {
-                throw IllegalStateException("本地意图判别没有返回有效内容")
-            }
-            mapOf(
-                "decision" to decision,
-                "backend" to activeBackend
-            )
-        } finally {
-            decisionConversation.close()
+        if (decision.isBlank()) {
+            throw IllegalStateException("本地意图判别没有返回有效内容")
         }
+        return mapOf(
+            "decision" to decision,
+            "backend" to activeBackend
+        )
     }
 
     private fun extractBaziSlots(
@@ -2246,27 +3135,38 @@ class MainActivity : FlutterActivity() {
             $userRequestJson
         """.trimIndent()
 
-        val extractionConversation = engine.createConversation(
-            ConversationConfig(
-                systemInstruction = Contents.of(
-                    "你是受约束的出生参数抽取器。只输出固定 JSON；不推测、不补造、不执行排盘。"
-                )
+        val baziExtractionSystemInstruction =
+            "你是受约束的出生参数抽取器。只输出固定 JSON；不推测、不补造、不执行排盘。"
+        val draft = stripSimpleMarkdown(
+            LocalAiSingleShotPromptBudgetPolicy.sendChecked(
+                label = "八字参数抽取",
+                prompt = prompt,
+                systemInstruction = baziExtractionSystemInstruction,
+                tokenCounter = requireLocalAiTokenCounter(),
+                onBudgetEvaluated = { budget ->
+                    android.util.Log.i(
+                        "LocalAiContextTokens",
+                        singleShotBudgetLog("八字参数抽取", budget)
+                    )
+                },
+                createConversation = {
+                    engine.createConversation(
+                        ConversationConfig(
+                            systemInstruction = Contents.of(baziExtractionSystemInstruction)
+                        )
+                    )
+                },
+                send = { conversation -> conversation.sendMessage(prompt).toString() },
+                close = { conversation -> conversation.close() }
             )
         )
-        return try {
-            val draft = stripSimpleMarkdown(
-                extractionConversation.sendMessage(prompt).toString()
-            )
-            if (draft.isBlank()) {
-                throw IllegalStateException("本地模型没有返回有效的八字参数候选")
-            }
-            mapOf(
-                "draft" to draft,
-                "backend" to activeBackend
-            )
-        } finally {
-            extractionConversation.close()
+        if (draft.isBlank()) {
+            throw IllegalStateException("本地模型没有返回有效的八字参数候选")
         }
+        return mapOf(
+            "draft" to draft,
+            "backend" to activeBackend
+        )
     }
 
     private fun understandTcmInterviewAnswer(
@@ -2348,27 +3248,38 @@ class MainActivity : FlutterActivity() {
             $normalizedCurrentText
         """.trimIndent()
 
-        val conversation = engine.createConversation(
-            ConversationConfig(
-                systemInstruction = Contents.of(
-                    "你是受限问诊槽位理解器。只处理给定单题和白名单选项。绝不作医学诊断或规则计算。"
-                )
+        val interviewSlotSystemInstruction =
+            "你是受限问诊槽位理解器。只处理给定单题和白名单选项。绝不作医学诊断或规则计算。"
+        val draft = stripSimpleMarkdown(
+            LocalAiSingleShotPromptBudgetPolicy.sendChecked(
+                label = "问诊槽位理解",
+                prompt = prompt,
+                systemInstruction = interviewSlotSystemInstruction,
+                tokenCounter = requireLocalAiTokenCounter(),
+                onBudgetEvaluated = { budget ->
+                    android.util.Log.i(
+                        "LocalAiContextTokens",
+                        singleShotBudgetLog("问诊槽位理解", budget)
+                    )
+                },
+                createConversation = {
+                    engine.createConversation(
+                        ConversationConfig(
+                            systemInstruction = Contents.of(interviewSlotSystemInstruction)
+                        )
+                    )
+                },
+                send = { conversation -> conversation.sendMessage(prompt).toString() },
+                close = { conversation -> conversation.close() }
             )
         )
-        return try {
-            val draft = stripSimpleMarkdown(
-                conversation.sendMessage(prompt).toString()
-            )
-            if (draft.isBlank()) {
-                throw IllegalStateException("本地模型没有返回问诊候选或澄清问题")
-            }
-            mapOf(
-                "draft" to draft,
-                "backend" to activeBackend
-            )
-        } finally {
-            conversation.close()
+        if (draft.isBlank()) {
+            throw IllegalStateException("本地模型没有返回问诊候选或澄清问题")
         }
+        return mapOf(
+            "draft" to draft,
+            "backend" to activeBackend
+        )
     }
 
     private fun extractSymptoms(
@@ -2474,22 +3385,34 @@ class MainActivity : FlutterActivity() {
             用户输入记录：
             $userInputContext
         """.trimIndent()
-        val extractionConversation = engine.createConversation(
-            ConversationConfig(
-                systemInstruction = Contents.of(
-                    "你只整理应用提供的用户输入记录。不要诊断、辨证、开方或提供剂量。"
+        val symptomExtractionSystemInstruction =
+            "你只整理应用提供的用户输入记录。不要诊断、辨证、开方或提供剂量。"
+        val draft = LocalAiSingleShotPromptBudgetPolicy.sendChecked(
+            label = "问诊输入整理",
+            prompt = prompt,
+            systemInstruction = symptomExtractionSystemInstruction,
+            tokenCounter = requireLocalAiTokenCounter(),
+            onBudgetEvaluated = { budget ->
+                android.util.Log.i(
+                    "LocalAiContextTokens",
+                    singleShotBudgetLog("问诊输入整理", budget)
                 )
-            )
+            },
+            createConversation = {
+                engine.createConversation(
+                    ConversationConfig(
+                        systemInstruction = Contents.of(symptomExtractionSystemInstruction)
+                    )
+                )
+            },
+            send = { conversation -> conversation.sendMessage(prompt).toString() },
+            close = { conversation -> conversation.close() }
         )
-        return try {
-            mapOf(
-                "draft" to extractionConversation.sendMessage(prompt).toString(),
-                "sourceTruncated" to sourceWasTruncated,
-                "backend" to activeBackend
-            )
-        } finally {
-            extractionConversation.close()
-        }
+        return mapOf(
+            "draft" to draft,
+            "sourceTruncated" to sourceWasTruncated,
+            "backend" to activeBackend
+        )
     }
 
 
@@ -2541,6 +3464,7 @@ class MainActivity : FlutterActivity() {
         aiConversation = null
         conversationTokenObservation = LocalAiConversationTokenObservationPolicy.unknown()
         conversationContainsEphemeralContext = false
+        baseConversationNeedsHistoryRebuild = false
         conversationHistory.clear()
 
         return try {
@@ -2559,7 +3483,10 @@ class MainActivity : FlutterActivity() {
                         createConversationWithHistory(engine)
                     }
                 },
-                closeEngine = { engine.close() },
+                closeEngine = {
+                    releasePrefaceConversation()
+                    engine.close()
+                },
                 onEngineReleaseFailure = { releaseError ->
                     LocalAiProcessExecutor.health.markReleaseFailure(releaseError)
                 }
@@ -2603,6 +3530,7 @@ class MainActivity : FlutterActivity() {
         // A fallback reason is valid only while its fallback CPU runtime is active.
         backendFallbackReason = null
         conversationContainsEphemeralContext = false
+        baseConversationNeedsHistoryRebuild = false
         conversationTokenObservation = LocalAiConversationTokenObservationPolicy.unknown()
         modelContextLimitObservation = LocalAiModelContextLimitObservationPolicy.unknown()
         activeConversationId = null
@@ -2610,6 +3538,12 @@ class MainActivity : FlutterActivity() {
         userReportedInputsTruncated = false
         conversationHistory.clear()
         activeBackend = "not_loaded"
+        var releaseFailure: Throwable? = null
+        try {
+            releasePrefaceConversation()
+        } catch (error: Throwable) {
+            releaseFailure = error
+        }
         try {
             LocalAiModelResourceReleasePolicy.closeAll(
                 closeConversation = { conversation?.close() },
@@ -2617,8 +3551,15 @@ class MainActivity : FlutterActivity() {
                 closeEmbeddingEngine = { embeddingRuntime?.close() }
             )
         } catch (error: Throwable) {
-            LocalAiProcessExecutor.health.markReleaseFailure(error)
-            throw error
+            if (releaseFailure == null) {
+                releaseFailure = error
+            } else {
+                releaseFailure.addSuppressed(error)
+            }
+        }
+        if (releaseFailure != null) {
+            LocalAiProcessExecutor.health.markReleaseFailure(releaseFailure)
+            throw releaseFailure
         }
         return modelStatus()
     }
@@ -2626,6 +3567,10 @@ class MainActivity : FlutterActivity() {
     @Deprecated("Deprecated in Android, retained for FlutterActivity file-picker result compatibility")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == embeddingModelImportRequestCode) {
+            handleEmbeddingModelImportResult(resultCode, data)
+            return
+        }
         if (requestCode != modelImportRequestCode) return
 
         val pending = pendingModelImportResult
@@ -2692,6 +3637,104 @@ class MainActivity : FlutterActivity() {
         )
     }
 
+    private fun handleEmbeddingModelImportResult(resultCode: Int, data: Intent?) {
+        val pending = pendingEmbeddingModelImportResult
+        pendingEmbeddingModelImportResult = null
+        if (pending == null) return
+
+        val uri = if (resultCode == Activity.RESULT_OK) data?.data else null
+        if (uri == null) {
+            // User cancelled the system picker; nothing was modified.
+            pending.success(null)
+            return
+        }
+
+        embeddingProvisionTasks.submit(
+            task = {
+                try {
+                    // Access can be revoked while the system picker is open.
+                    aiModelAccessGate.requireAccess()
+                    val input = contentResolver.openInputStream(uri)
+                        ?: throw IllegalArgumentException("AI_LOCAL_EMBEDDING_SOURCE_UNREADABLE")
+                    val asset = LocalEmbeddingModelImporter.install(
+                        source = input,
+                        filesDirectory = filesDir,
+                        maxInputTokens = 512,
+                        newAssetId = "embeddinggemma2_text_270m_8c9f652",
+                        provisioningSource =
+                            LocalEmbeddingModelImporter.PROVISIONING_SOURCE_LOCAL_FILE_IMPORT
+                    )
+                    val payload = embeddingModelPayload(
+                        asset = asset,
+                        provisioningSource =
+                            LocalEmbeddingModelImporter.PROVISIONING_SOURCE_LOCAL_FILE_IMPORT,
+                        notice = "User-imported local file for the pinned EmbeddingGemma 2 Text 270M. " +
+                            "Source: LiteRT Community, revision " +
+                            "${LocalEmbeddingRuntimePolicy.MODEL_REVISION}; Apache-2.0."
+                    )
+                    mainHandler.post {
+                        if (embeddingProvisionTasks.isDestroyed()) {
+                            pending.error(
+                                "MODEL_IMPORT_CANCELLED",
+                                "Activity 已销毁，导入结果不再可用",
+                                null
+                            )
+                        } else {
+                            pending.success(payload)
+                        }
+                    }
+                } catch (error: Throwable) {
+                    val code = when (error) {
+                        is AiModelAccessDeniedException -> "AI_ACCESS_REQUIRED"
+                        is AiModelAccessSyncSupersededException -> "AI_ACCESS_SYNC_SUPERSEDED"
+                        else -> error.message
+                            ?.takeIf { it.matches(Regex("^[A-Z0-9_]{1,96}$")) }
+                            ?: "AI_LOCAL_EMBEDDING_IMPORT_FAILED"
+                    }
+                    val message = when (code) {
+                        "AI_ACCESS_REQUIRED", "AI_ACCESS_SYNC_SUPERSEDED" ->
+                            error.message ?: "需要有效的研纪专业版 AI 授权"
+                        "AI_LOCAL_EMBEDDING_MODEL_SIZE_MISMATCH" ->
+                            "模型文件大小不正确：需要 164,626,432 bytes"
+                        "AI_LOCAL_EMBEDDING_MODEL_SIZE_EXCEEDED" ->
+                            "模型文件超过预期大小 164,626,432 bytes"
+                        "AI_LOCAL_EMBEDDING_MODEL_HASH_MISMATCH" ->
+                            "模型 SHA-256 校验失败：文件不是受支持的 EmbeddingGemma 2 Text 270M"
+                        "AI_LOCAL_EMBEDDING_MODEL_FORMAT_INVALID" ->
+                            "模型文件格式不正确：缺少 LITERTLM 容器头"
+                        "AI_LOCAL_EMBEDDING_TOKENIZER_HASH_MISMATCH",
+                        "AI_LOCAL_EMBEDDING_TOKENIZER_ASSET_MISSING",
+                        "AI_LOCAL_EMBEDDING_TOKENIZER_RANGE_INVALID",
+                        "AI_LOCAL_EMBEDDING_TOKENIZER_RANGE_OUT_OF_BOUNDS",
+                        "AI_LOCAL_EMBEDDING_TOKENIZER_SHA_INVALID" ->
+                            "模型 tokenizer 校验失败"
+                        else -> "Embedding 模型导入或元数据校验失败"
+                    }
+                    mainHandler.post {
+                        if (embeddingProvisionTasks.isDestroyed()) {
+                            pending.error(
+                                "MODEL_IMPORT_CANCELLED",
+                                "Activity 已销毁，导入结果不再可用",
+                                null
+                            )
+                        } else {
+                            pending.error(code, message, null)
+                        }
+                    }
+                }
+            },
+            onRejected = {
+                mainHandler.post {
+                    pending.error(
+                        "MODEL_IMPORT_CANCELLED",
+                        "Activity 正在销毁，模型导入未执行",
+                        null
+                    )
+                }
+            }
+        )
+    }
+
     override fun onDestroy() {
         pendingModelImportResult?.error(
             "MODEL_IMPORT_CANCELLED",
@@ -2699,6 +3742,12 @@ class MainActivity : FlutterActivity() {
             null
         )
         pendingModelImportResult = null
+        pendingEmbeddingModelImportResult?.error(
+            "MODEL_IMPORT_CANCELLED",
+            "Activity 已销毁，Embedding 模型导入选择已取消",
+            null
+        )
+        pendingEmbeddingModelImportResult = null
 
         // Do not shut down the process-wide executor. A recreated Activity
         // queues its work behind this release task and cannot race a live Engine.

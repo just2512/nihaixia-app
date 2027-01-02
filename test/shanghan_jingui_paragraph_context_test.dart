@@ -117,12 +117,13 @@ void main() {
       await openBook(
         tester,
         bookName: '伤寒论',
-        entryName: '太阳·太阳病中风',
-        paragraphText: '有下面的症状',
+        // 上游切换宋本统一版后选择宋本4（clause_004）的讲解段落。
+        entryName: '宋本4·「伤寒」一日',
+        paragraphText: '若脉数急者，为传也',
         moduleId: 'shanghan',
-        sourceId: 'assets/shanghan/clause_001.md',
+        sourceId: 'assets/shanghan/clause_004.md',
         expectedAnchorId:
-            'shanghan:clause:002:paragraph:5-5',
+            'shanghan:passage:assets/shanghan/clause_004.md:paragraph:13-13',
       );
     },
   );

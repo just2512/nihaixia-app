@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart';
 import 'package:dart_sentencepiece_tokenizer/dart_sentencepiece_tokenizer.dart';
+import 'package:flutter/services.dart' show PlatformException;
 
 import '../models/ai_local_model_asset.dart';
 import '../models/ai_model_config.dart';
@@ -304,6 +305,22 @@ class AiLocalEmbeddingGatewayAdapter implements AiModelTaskAdapter {
 
   static const String adapterIdentity = 'litertlm_embedding_v1';
   static const String protocolIdentity = 'litertlm';
+
+  /// Stable Dart code for the Native guard that rejects Embedding work while a
+  /// structured reasoning turn is still pending finalization. It is a transient
+  /// interruption, not an index/model integrity failure.
+  static const String reasoningTurnPendingCode =
+      'AI_LOCAL_EMBEDDING_REASONING_TURN_PENDING';
+  static const String _nativeReasoningTurnPendingMessage =
+      'REASONING_PENDING_TURN_MUST_BE_FINALIZED_OR_REJECTED';
+
+  /// True when [error] is the transient Native pending-reasoning guard.
+  static bool isReasoningTurnPendingError(Object error) =>
+      (error is PlatformException &&
+          error.message == _nativeReasoningTurnPendingMessage) ||
+      (error is AiModelGatewayException &&
+          error.code == reasoningTurnPendingCode);
+
   late final LocalAiService _localAiService;
   late final AiLocalEmbeddingTokenCounter _tokenCounter;
 
@@ -408,12 +425,20 @@ class AiLocalEmbeddingGatewayAdapter implements AiModelTaskAdapter {
     // The index builder ends the session once after the complete generation
     // build; E4B loading releases Embedding before E4B becomes resident. Every
     // Native call is serialized by the shared process executor.
-    final response = await _localAiService.embedLocalBatch({
-      ...identity,
-      'purpose': request.nativePurpose,
-      'inputs': request.inputs.map((input) => input.toNativeMap()).toList(),
-      'token_counts': tokenCounts,
-    });
+    final Map<Object?, Object?>? response;
+    try {
+      response = await _localAiService.embedLocalBatch({
+        ...identity,
+        'purpose': request.nativePurpose,
+        'inputs': request.inputs.map((input) => input.toNativeMap()).toList(),
+        'token_counts': tokenCounts,
+      });
+    } on PlatformException catch (error) {
+      if (isReasoningTurnPendingError(error)) {
+        throw const AiModelGatewayException(reasoningTurnPendingCode);
+      }
+      rethrow;
+    }
     if (response == null) {
       throw const AiModelGatewayException(
         'AI_LOCAL_EMBEDDING_EMPTY_RESPONSE',

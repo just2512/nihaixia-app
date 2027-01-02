@@ -143,119 +143,132 @@ class _NeijingSearchScreenState extends State<NeijingSearchScreen> {
               ),
             ),
           ),
-          if (_error != null)
-            Center(
-              child: StateView.error(
-                title: '加载失败',
-                message: _error,
-                onRetry: _ensureLoaded,
-              ),
-            )
-          else if (_loading)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Center(
-                child: StateView.loading(),
-              ),
-            )
-          else if (_query.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  Icon(Icons.manage_search, size: 40, color: cs.outline),
-                  const SizedBox(height: 8),
-                  Text(
-                    '已收录《素问》72 篇 + 前言（倪师讲稿）\n输入关键词检索全文',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: cs.outline),
-                  ),
-                ],
-              ),
-            )
-          else if (results.isEmpty)
-            StateView.empty(title: '未找到「$_query」相关篇章')
-          else
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                itemCount: results.length,
-                itemBuilder: (context, i) {
-                  final r = results[i];
-                  return Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    elevation: 1,
-                    child: ListTile(
-                      title: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              r.doc.name,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: cs.primaryContainer,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              '${r.hits} 处',
-                              style: TextStyle(
-                                fontSize: 10,
-                                color: cs.onPrimaryContainer,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      subtitle: Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          r.snippet,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            height: 1.5,
-                          ),
-                        ),
-                      ),
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          FoldAwareMaterialPageRoute(sourceContext: context, 
-                            builder: (_) => MarkdownDocScreen(
-                              title: r.doc.name,
-                              asset: r.doc.asset,
-                              footer: '出处：《人纪·黄帝内经》倪师讲稿 · 传统文化参考',
-                              linkFormulas: true,
-                              contextualAskModuleId: 'neijing-reading',
-                              contextualAskAnchorId:
-                                  ClassicSearchService.contextualAnchorIdForReaderAsset(
-                                moduleId: 'neijing-reading',
-                                asset: r.doc.asset,
-                              ),
-                              contextualAskSourceId: r.doc.asset,
-                              contextualAskParagraphs: true,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-                  );
-                },
-              ),
-            ),
+          Expanded(child: _buildBodyContent(cs, results)),
         ],
       ),
+    );
+  }
+
+  /// 结果区始终位于 Expanded 内：短屏/横屏弹出键盘时，空态与加载态可滚动，
+  /// 不再把搜索框挤出可布局高度。
+  Widget _buildBodyContent(
+    ColorScheme cs,
+    List<({NeiJingLecture doc, int hits, String snippet})> results,
+  ) {
+    if (_error != null) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 12),
+        child: StateView.error(
+          title: '加载失败',
+          message: _error,
+          onRetry: _ensureLoaded,
+          fullScreen: false,
+        ),
+      );
+    }
+    if (_loading) {
+      return const Center(child: StateView.loading());
+    }
+    if (_query.isEmpty) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          children: [
+            Icon(Icons.manage_search, size: 40, color: cs.outline),
+            const SizedBox(height: 8),
+            Text(
+              '已收录《素问》72 篇 + 前言（倪师讲稿）\n输入关键词检索全文',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 12, color: cs.outline),
+            ),
+          ],
+        ),
+      );
+    }
+    if (results.isEmpty) {
+      return SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: StateView.empty(
+          title: '未找到「$_query」相关篇章',
+          fullScreen: false,
+        ),
+      );
+    }
+    return ListView.builder(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+      itemCount: results.length,
+      itemBuilder: (context, i) {
+        final r = results[i];
+        return Card(
+          margin: const EdgeInsets.only(bottom: 8),
+          elevation: 1,
+          child: ListTile(
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    r.doc.name,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: cs.primaryContainer,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '${r.hits} 处',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: cs.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                r.snippet,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  height: 1.5,
+                ),
+              ),
+            ),
+            onTap: () {
+              Navigator.push(
+                context,
+                FoldAwareMaterialPageRoute(sourceContext: context,
+                  builder: (_) => MarkdownDocScreen(
+                    title: r.doc.name,
+                    asset: r.doc.asset,
+                    footer: '出处：《人纪·黄帝内经》倪师讲稿 · 传统文化参考',
+                    linkFormulas: true,
+                    contextualAskModuleId: 'neijing-reading',
+                    contextualAskAnchorId:
+                        ClassicSearchService.contextualAnchorIdForReaderAsset(
+                      moduleId: 'neijing-reading',
+                      asset: r.doc.asset,
+                    ),
+                    contextualAskSourceId: r.doc.asset,
+                    contextualAskParagraphs: true,
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }

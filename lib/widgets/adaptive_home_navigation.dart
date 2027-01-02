@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../data/settings_repository.dart';
 import '../theme/app_tokens.dart';
+import '../theme/yanji_palette.dart';
 import 'adaptive_master_detail.dart';
 
 /// Top-level navigation that changes with the app window, not the device model.
@@ -53,22 +54,29 @@ class _AdaptiveHomeNavigationState extends State<AdaptiveHomeNavigation> {
   // 内屏展开态下，用户可点击顶部 logo 收起整个左侧菜单栏，让内容区全屏。
   bool _railCollapsed = false;
 
-  /// 顶部 app logo：与右侧页面标题同高，点击收起整个左侧菜单栏。
+  /// 顶部 app logo：使用与启动图标一致的官方品牌标记，点击收起整个左侧菜单栏。
   Widget _buildLogo() {
-    final scheme = Theme.of(context).colorScheme;
     return Tooltip(
       message: '收起菜单栏',
       child: InkWell(
         onTap: () => setState(() => _railCollapsed = true),
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: Container(
-          width: 40,
-          height: 40,
+          width: 44,
+          height: 44,
           decoration: BoxDecoration(
-            color: scheme.primary,
+            color: YanjiPalette.coldWhite,
             borderRadius: BorderRadius.circular(AppRadius.md),
           ),
-          child: Icon(Icons.spa_outlined, color: scheme.onPrimary, size: 22),
+          clipBehavior: Clip.antiAlias,
+          child: Image.asset(
+            'assets/images/brand_mark.png',
+            width: 44,
+            height: 44,
+            fit: BoxFit.contain,
+            filterQuality: FilterQuality.high,
+            semanticLabel: '研纪 Logo',
+          ),
         ),
       ),
     );
@@ -135,39 +143,42 @@ class _AdaptiveHomeNavigationState extends State<AdaptiveHomeNavigation> {
     final scheme = Theme.of(context).colorScheme;
     return Container(
       color: scheme.surface,
-      child: Column(
-        children: [
-          Expanded(
-            child: NavigationRail(
-              leading: Padding(
-                padding: const EdgeInsets.only(
-                  top: AppSpacing.md,
-                  bottom: AppSpacing.sm,
-                ),
-                child: _buildLogo(),
-              ),
-              selectedIndex: widget.currentIndex,
-              onDestinationSelected: widget.onDestinationSelected,
-              labelType: NavigationRailLabelType.none,
-              extended: extended,
-              destinations: [
-                for (final destination in widget.destinations)
-                  NavigationRailDestination(
-                    icon: destination.icon,
-                    selectedIcon: destination.selectedIcon,
-                    label: Text(destination.label),
+      // 侧栏直接挂在根部 Scaffold body 下（无 AppBar），必须自行避让状态栏/
+      // 挖孔安全区，否则宽屏/横屏/展开内屏时顶部 Logo 会压进系统通知栏。
+      child: SafeArea(
+        child: Column(
+          children: [
+            Expanded(
+              child: NavigationRail(
+                leading: Padding(
+                  padding: const EdgeInsets.only(
+                    top: AppSpacing.md,
+                    bottom: AppSpacing.sm,
                   ),
-              ],
+                  child: _buildLogo(),
+                ),
+                selectedIndex: widget.currentIndex,
+                onDestinationSelected: widget.onDestinationSelected,
+                labelType: NavigationRailLabelType.none,
+                extended: extended,
+                // 横屏/矮窗口下纵向空间不足时让目的地图标区可滚动，避免底部溢出。
+                scrollable: true,
+                destinations: [
+                  for (final destination in widget.destinations)
+                    NavigationRailDestination(
+                      icon: destination.icon,
+                      selectedIcon: destination.selectedIcon,
+                      label: Text(destination.label),
+                    ),
+                ],
+              ),
             ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
+            Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.md),
               child: _buildThemeToggle(),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

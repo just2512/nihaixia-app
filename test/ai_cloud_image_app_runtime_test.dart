@@ -726,4 +726,36 @@ void main() {
       client.close();
     },
   );
+
+  test(
+    'network loss after dispatch preserves unknown-capable transport failure',
+    () async {
+      await configureImageTask(allowImage: true, legacyImageSelection: false);
+      var networkCalls = 0;
+      final client = MockClient((request) async {
+        networkCalls++;
+        throw const SocketException('connection lost');
+      });
+      final transport = AiHttpTransport(client: client);
+      final runtime = await AiCloudImageAppRuntime.create(
+        accessCoordinator: accessCoordinator,
+        repository: repository,
+        consentRepository: consentRepository,
+        credentialVault: vault,
+        transport: transport,
+      );
+
+      await expectLater(
+        runtime.dispatchImage(imageRequest()),
+        throwsA(
+          isA<AiCloudImageDispatchAmbiguousException>()
+              .having((error) => error.code, 'code', 'AI_HTTP_NETWORK_FAILED'),
+        ),
+      );
+
+      expect(networkCalls, 1);
+      runtime.dispose();
+      client.close();
+    },
+  );
 }

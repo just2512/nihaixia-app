@@ -48,6 +48,37 @@ void main() {
       isFalse,
     );
     expect(isLocalAiInputBudgetRejection(StateError('boom')), isFalse);
+    // A Native prefill overflow wrapped by runAiTask as LOCAL_AI_ERROR is
+    // still a definitive pre-dispatch budget rejection, not an UNKNOWN turn.
+    final nativeOverflow = PlatformException(
+      code: 'LOCAL_AI_ERROR',
+      message:
+          'INVALID_ARGUMENT: Input token ids are too long. Exceeding the maximum number of tokens allowed: 4242 >= 4096',
+    );
+    expect(isLocalAiInputBudgetRejection(nativeOverflow), isTrue);
+    expect(
+      localAiInputBudgetFailureCode(nativeOverflow),
+      localAiInputBudgetExceededCode,
+    );
+    final userMessage = localAiInputBudgetUserMessage(nativeOverflow);
+    expect(userMessage, localAiInputBudgetExceededUserMessage);
+    expect(userMessage, isNot(contains('INVALID_ARGUMENT')));
+    expect(userMessage, isNot(contains('4242')));
+    expect(
+      localAiInputBudgetUserMessage(
+        PlatformException(
+          code: 'AI_INPUT_BUDGET_EXCEEDED',
+          message: '本轮输入超出本地模型 4096 token 预算（真实 tokenizer 计数 4081 > 4096，系统=879）；请精简问题/历史或重新开始对话后重试。',
+        ),
+      ),
+      localAiInputBudgetExceededUserMessage,
+    );
+    expect(
+      localAiInputBudgetUserMessage(
+        PlatformException(code: 'LOCAL_AI_ERROR', message: '推理失败'),
+      ),
+      isNull,
+    );
   });
 
   group('LocalAiService natural-language TCM answer contract', () {
@@ -274,6 +305,35 @@ void main() {
       expect(result.reply, '{"schemaVersion":1}');
       expect(result.backend, 'gpu');
       expect(result.traceId, traceId);
+    });
+
+    test('forwards the capability allowlist gate for action proposals', () async {
+      MethodCall? received;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        received = call;
+        return <String, Object?>{
+          'request_id': requestId,
+          'reply': '{"schemaVersion":1}',
+          'backend': 'cpu',
+          'trace_id': traceId,
+        };
+      });
+
+      await LocalAiService().sendReasoningMessageWithTrace(
+        '换算三两',
+        conversationId: 17,
+        requestId: requestId,
+        context: '',
+        reasoningContext: '独立请求协议元数据',
+        traceId: traceId,
+        allowActionProposal: true,
+      );
+
+      expect(received?.method, 'sendReasoningMessage');
+      expect(
+        (received?.arguments as Map)['allow_action_proposal'],
+        isTrue,
+      );
     });
 
     test('sends typed image attachment through the structured Native turn contract', () async {
@@ -1624,6 +1684,32 @@ void main() {
         );
         expect(payload['max_input_tokens'], 512);
         expect(payload['provisioning_source'], 'app_managed_download');
+      },
+    );
+
+    test(
+      'importEmbeddingModel opens the existing Native picker channel and maps cancellation to null',
+      () async {
+        final calls = <MethodCall>[];
+        Object? response;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          calls.add(call);
+          return response;
+        });
+
+        final service = LocalAiService(channel: channel);
+        expect(await service.importEmbeddingModel(), isNull);
+        response = <String, Object?>{
+          'local_asset_id': 'embeddinggemma2_text_270m_8c9f652',
+          'provisioning_source': 'local_file_import',
+        };
+        final payload = await service.importEmbeddingModel();
+
+        expect(calls.map((call) => call.method).toList(),
+            ['importEmbeddingModel', 'importEmbeddingModel']);
+        expect(calls.every((call) => call.arguments == null), isTrue);
+        expect(payload?['local_asset_id'], 'embeddinggemma2_text_270m_8c9f652');
+        expect(payload?['provisioning_source'], 'local_file_import');
       },
     );
 

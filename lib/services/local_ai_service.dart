@@ -5,6 +5,66 @@ import 'local_ai_transcript_restore_policy.dart';
 /// Android 本地 Gemma 4 E4B 通道。
 ///
 /// 模型文件存放在应用私有目录，不进入 APK；非 Android 平台明确返回不可用。
+/// Mirrors Native `LocalAiHistoryBudgetState` for one budgeted request.
+///
+/// The four states are mutually exclusive:
+/// - [fullHistoryKept]: every committed Native history turn entered the request.
+/// - [partialHistoryKept]: oldest whole turns were evicted; a newest suffix stayed.
+/// - [allHistoryEvicted]: every committed Native history turn was evicted.
+/// - [requestOverBudget]: the request itself cannot fit the 4096-token window
+///   even after history and optional sections are dropped; Native fails closed
+///   before sending and reports it through a pre-dispatch budget rejection.
+///
+/// Unknown or missing wire values map to null so the UI never invents a notice.
+enum LocalAiHistoryBudgetState {
+  fullHistoryKept('FULL_HISTORY_KEPT'),
+  partialHistoryKept('PARTIAL_HISTORY_KEPT'),
+  allHistoryEvicted('ALL_HISTORY_EVICTED'),
+  requestOverBudget('REQUEST_OVER_BUDGET');
+
+  const LocalAiHistoryBudgetState(this.wireName);
+
+  final String wireName;
+
+  static LocalAiHistoryBudgetState? fromWire(Object? value) {
+    if (value is! String) return null;
+    for (final state in values) {
+      if (state.wireName == value) return state;
+    }
+    return null;
+  }
+
+  bool get requiresBoundaryNotice =>
+      this == partialHistoryKept || this == allHistoryEvicted;
+}
+
+/// Concise, fixed user-facing context boundary notice for a budgeted turn.
+///
+/// It never includes user content or tokenizer/model numbers, never fabricates
+/// a history summary, and never triggers replay or further trimming. The
+/// complete transcript stays in the App dialogue history.
+String? localAiHistoryBudgetNotice({
+  LocalAiHistoryBudgetState? state,
+  int? keptTurns,
+}) {
+  switch (state) {
+    case LocalAiHistoryBudgetState.allHistoryEvicted:
+      return '本轮此前的完整对话历史因本地模型输入预算未能带入，本次回答未参考这些历史轮次；'
+          '历史记录仍完整保留在 App 中。';
+    case LocalAiHistoryBudgetState.partialHistoryKept:
+      if (keptTurns != null && keptTurns > 0) {
+        return '本轮因本地模型输入预算，仅带入最近 $keptTurns 轮完整对话历史，'
+            '更早的轮次未参与本次回答；历史记录仍完整保留在 App 中。';
+      }
+      return '本轮因本地模型输入预算，仅带入最近部分完整对话历史，'
+          '更早的轮次未参与本次回答；历史记录仍完整保留在 App 中。';
+    case LocalAiHistoryBudgetState.fullHistoryKept:
+    case LocalAiHistoryBudgetState.requestOverBudget:
+    case null:
+      return null;
+  }
+}
+
 /// Raw structured response held only by the Dart verifier between Native phases.
 class LocalAiReasoningPendingReply {
   const LocalAiReasoningPendingReply({
@@ -12,12 +72,19 @@ class LocalAiReasoningPendingReply {
     required this.reply,
     required this.backend,
     this.traceId,
+    this.historyBudgetState,
+    this.historyKeptTurns,
   });
 
   final String requestId;
   final String reply;
   final String backend;
   final String? traceId;
+
+  /// Native budget outcome for this request; null when the response predates
+  /// the field or the value is unrecognized.
+  final LocalAiHistoryBudgetState? historyBudgetState;
+  final int? historyKeptTurns;
 }
 
 /// Native authorization error codes surfaced by `AiModelAccessGate` through
@@ -53,10 +120,56 @@ const Set<String> localAiInputBudgetRejectionCodes = {
   'AI_INPUT_BUDGET_LIMIT_INVALID',
 };
 
+const String localAiInputBudgetExceededCode = 'AI_INPUT_BUDGET_EXCEEDED';
+
+const String localAiInputBudgetExceededUserMessage =
+    '本轮输入超出本地模型 4096 token 预算，未调用本地模型。'
+    '请精简问题/历史或重新开始对话后重试。';
+
+/// Native too-long prefill rejections can arrive through the generic
+/// `LOCAL_AI_ERROR` channel code (or wrapped in an outer exception message).
+/// Both forms are definitive pre-dispatch failures: no model turn exists.
+bool _matchesLocalAiInputBudgetFailureMessage(String? message) {
+  final normalized = (message ?? '').toLowerCase();
+  return normalized.contains('input token ids are too long') ||
+      normalized.contains('exceeding the maximum number of tokens allowed') ||
+      normalized.contains('超出本地模型 4096 token 预算') ||
+      normalized.contains('超出本地模型可接受上限');
+}
+
 /// Whether [error] is a definitive Native pre-dispatch input-budget rejection.
 bool isLocalAiInputBudgetRejection(Object error) =>
     error is PlatformException &&
-    localAiInputBudgetRejectionCodes.contains(error.code);
+    (localAiInputBudgetRejectionCodes.contains(error.code) ||
+        _matchesLocalAiInputBudgetFailureMessage(error.message));
+
+/// Stable failure code recorded in the durable turn ledger for a definitive
+/// budget rejection, normalizing wrapped Native prefill overflows.
+String localAiInputBudgetFailureCode(PlatformException error) =>
+    localAiInputBudgetRejectionCodes.contains(error.code)
+        ? error.code
+        : localAiInputBudgetExceededCode;
+
+/// Readable user-facing explanation for a definitive input-budget rejection.
+/// Raw Native tokenizer counts and exception text stay in TRACE only.
+String? localAiInputBudgetUserMessage(PlatformException error) {
+  if (!isLocalAiInputBudgetRejection(error)) return null;
+  switch (error.code) {
+    case 'AI_INPUT_BUDGET_REQUIRED_EVIDENCE_EXCEEDED':
+      return '本轮必需资料超出本地模型输入预算，未调用本地模型。'
+          '请缩短当前条目或资料后重试。';
+    case 'AI_INPUT_BUDGET_TOKENIZER_UNAVAILABLE':
+      return '本地模型输入预算检查未能完成，未调用本地模型。'
+          '请重新加载模型后再试。';
+    case 'AI_INPUT_BUDGET_USER_TEXT_EMPTY':
+      return '请输入内容后再发送。';
+    case 'AI_INPUT_BUDGET_LIMIT_INVALID':
+      return '本地模型输入预算配置异常，未调用本地模型。'
+          '请重新加载模型后再试。';
+    default:
+      return localAiInputBudgetExceededUserMessage;
+  }
+}
 
 /// Sole owner of the Android Local AI MethodChannel for E4B and task-specific
 /// runtimes such as Local Embedding. Typed wrappers keep platform calls out
@@ -81,6 +194,13 @@ class LocalAiService {
     }
     return data;
   }
+
+  /// Opens the Android system document picker for the fixed EmbeddingGemma
+  /// asset and verifies the selected local file on-device. Returns null only
+  /// when the user cancels the picker. The Native side requires ai_access both
+  /// before the picker and after it returns.
+  Future<Map<String, dynamic>?> importEmbeddingModel() =>
+      _channel.invokeMapMethod<String, dynamic>('importEmbeddingModel');
 
   /// Loads the App-managed Local Embedding asset through MainActivity.
   Future<Map<Object?, Object?>?> loadEmbeddingModel(
@@ -179,6 +299,7 @@ class LocalAiService {
     String? sessionStateContext,
     int? sessionStateConversationId,
     bool requiredContext = false,
+    bool allowActionProposal = false,
   }) =>
       _sendReasoningMessage(
         text,
@@ -189,6 +310,7 @@ class LocalAiService {
         sessionStateContext: sessionStateContext,
         sessionStateConversationId: sessionStateConversationId,
         requiredContext: requiredContext,
+        allowActionProposal: allowActionProposal,
       );
 
   Future<LocalAiReasoningPendingReply> sendReasoningMessageWithTrace(
@@ -201,6 +323,7 @@ class LocalAiService {
     String? sessionStateContext,
     int? sessionStateConversationId,
     bool requiredContext = false,
+    bool allowActionProposal = false,
   }) =>
       _sendReasoningMessage(
         text,
@@ -212,6 +335,7 @@ class LocalAiService {
         sessionStateContext: sessionStateContext,
         sessionStateConversationId: sessionStateConversationId,
         requiredContext: requiredContext,
+        allowActionProposal: allowActionProposal,
       );
 
   Future<LocalAiReasoningPendingReply> _sendReasoningMessage(
@@ -224,6 +348,7 @@ class LocalAiService {
     String? sessionStateContext,
     int? sessionStateConversationId,
     bool requiredContext = false,
+    bool allowActionProposal = false,
   }) async {
     final normalizedText = text.trim();
     if (normalizedText.isEmpty) {
@@ -249,6 +374,10 @@ class LocalAiService {
         'context': context,
         'reasoning_context': reasoningContext,
         if (requiredContext) 'required_context': true,
+        // Native omits actionProposal from the response schema unless the
+        // request's own allowlist can accept a proposal; otherwise the model
+        // fills the optional field with placeholders and the codec rejects it.
+        if (allowActionProposal) 'allow_action_proposal': true,
         if (sessionStateContext?.trim().isNotEmpty == true) ...{
           'session_state_context': sessionStateContext!.trim(),
           'session_state_conversation_id': _requireConversationId(
@@ -278,6 +407,9 @@ class LocalAiService {
       reply: reply,
       backend: backend,
       traceId: normalizedTraceId,
+      historyBudgetState:
+          LocalAiHistoryBudgetState.fromWire(data?['history_budget_state']),
+      historyKeptTurns: _historyKeptTurns(data),
     );
   }
 
@@ -304,6 +436,7 @@ class LocalAiService {
     required String reasoningContext,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool allowActionProposal = false,
   }) =>
       _sendReasoningAttachmentMessage(
         text,
@@ -315,6 +448,7 @@ class LocalAiService {
         reasoningContext: reasoningContext,
         sessionStateContext: sessionStateContext,
         sessionStateConversationId: sessionStateConversationId,
+        allowActionProposal: allowActionProposal,
       );
 
   Future<LocalAiReasoningPendingReply> sendReasoningAttachmentMessageWithTrace(
@@ -328,6 +462,7 @@ class LocalAiService {
     required String traceId,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool allowActionProposal = false,
   }) =>
       _sendReasoningAttachmentMessage(
         text,
@@ -340,6 +475,7 @@ class LocalAiService {
         traceId: traceId,
         sessionStateContext: sessionStateContext,
         sessionStateConversationId: sessionStateConversationId,
+        allowActionProposal: allowActionProposal,
       );
 
   Future<LocalAiReasoningPendingReply> _sendReasoningAttachmentMessage(
@@ -353,6 +489,7 @@ class LocalAiService {
     String? traceId,
     String? sessionStateContext,
     int? sessionStateConversationId,
+    bool allowActionProposal = false,
   }) async {
     if (attachmentType != 'image') {
       throw ArgumentError.value(
@@ -397,6 +534,7 @@ class LocalAiService {
         'text': normalizedText,
         'context': context,
         'reasoning_context': reasoningContext,
+        if (allowActionProposal) 'allow_action_proposal': true,
         if (sessionStateContext?.trim().isNotEmpty == true) ...{
           'session_state_context': sessionStateContext!.trim(),
           'session_state_conversation_id': _requireConversationId(
@@ -426,7 +564,15 @@ class LocalAiService {
       reply: reply,
       backend: backend,
       traceId: normalizedTraceId,
+      historyBudgetState:
+          LocalAiHistoryBudgetState.fromWire(data?['history_budget_state']),
+      historyKeptTurns: _historyKeptTurns(data),
     );
+  }
+
+  int? _historyKeptTurns(Map<String, dynamic>? data) {
+    final raw = data?['history_kept_turns'];
+    return raw is int && raw >= 0 ? raw : null;
   }
 
   Future<void> finalizeReasoningTurn({
