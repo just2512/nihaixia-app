@@ -9449,8 +9449,180 @@ testWidgets('点击助手历史中的伤寒论 sourceId 打开精确本地条文
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('截断 JSON（decodeAtCap=true）→ 独立截断分类与恢复提示', (tester) async {
+    final store = _MemoryConversationStore();
+    final service = _TruncatedAtCapReplyService();
+    await tester.pumpWidget(MaterialApp(
+      home: LocalAiInterviewScreen(
+        conversationStore: store,
+        service: service,
+        imagePicker: _EmptyLocalAiImagePicker(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '解读小柴胡汤');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+    for (var attempt = 0;
+        attempt < 100 && service.rejectedReasoningRequestIds.isEmpty;
+        attempt++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await tester.pumpAndSettle();
+
+    expect(service.sentTexts, ['解读小柴胡汤']);
+    expect(service.finalizedReasoningAnswers, isEmpty);
+    expect(service.rejectedReasoningRequestIds, hasLength(1));
+    final toolRows = store._messages.values
+        .expand((rows) => rows)
+        .where((row) => row['role'] == 'tool')
+        .toList(growable: false);
+    final rejected = toolRows
+        .singleWhere((row) => row['content'] == 'REASONING_TURN_REJECTED');
+    final metadata =
+        jsonDecode(rejected['metadata'] as String) as Map<String, dynamic>;
+    expect(metadata['status'], 'REJECTED');
+    expect(
+      metadata['failureCode'],
+      'REASONING_RESPONSE_TRUNCATED_AT_OUTPUT_CAP',
+    );
+    expect(
+      store._messages.values
+          .expand((rows) => rows)
+          .where((row) => row['role'] == 'assistant'),
+      isEmpty,
+      reason: '截断结果不得修补为成功回答或写入成功历史',
+    );
+    expect(find.textContaining('输出上限处被截断'), findsOneWidget);
+    expect(find.textContaining('缩短问题'), findsOneWidget);
+    expect(find.textContaining('不是合法完整的 JSON'), findsNothing);
+    expect(
+      tester.widget<TextField>(find.byType(TextField).first).controller?.text,
+      '解读小柴胡汤',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('模型空输出 → EMPTY_MODEL_RESPONSE 可恢复拒绝提示', (tester) async {
+    final store = _MemoryConversationStore();
+    final service = _EmptyModelReplyService();
+    await tester.pumpWidget(MaterialApp(
+      home: LocalAiInterviewScreen(
+        conversationStore: store,
+        service: service,
+        imagePicker: _EmptyLocalAiImagePicker(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).first, '解读桂枝汤');
+    await tester.pump();
+    await tester.tap(find.byTooltip('发送'));
+    await tester.pumpAndSettle();
+    for (var attempt = 0;
+        attempt < 100 && service.rejectedReasoningRequestIds.isEmpty;
+        attempt++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await tester.pumpAndSettle();
+
+    expect(service.finalizedReasoningAnswers, isEmpty);
+    final toolRows = store._messages.values
+        .expand((rows) => rows)
+        .where((row) => row['role'] == 'tool')
+        .toList(growable: false);
+    final rejected = toolRows
+        .singleWhere((row) => row['content'] == 'REASONING_TURN_REJECTED');
+    final metadata =
+        jsonDecode(rejected['metadata'] as String) as Map<String, dynamic>;
+    expect(metadata['failureCode'], 'EMPTY_MODEL_RESPONSE');
+    expect(find.textContaining('没有返回可解析的结构化内容'), findsOneWidget);
+    expect(find.textContaining('内部协议绑定'), findsNothing);
+    expect(find.textContaining('重启应用'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
 }
 
+
+/// Registers a real pending turn on the fake but returns an at-cap truncated
+/// JSON reply so the adapter classifies it as
+/// REASONING_RESPONSE_TRUNCATED_AT_OUTPUT_CAP.
+class _TruncatedAtCapReplyService extends _TextSendService {
+  @override
+  Future<LocalAiReasoningPendingReply> _sendReasoningReply(
+    String text, {
+    required int conversationId,
+    required String requestId,
+    required String context,
+    required String reasoningContext,
+    String? traceId,
+    String? attachmentType,
+  }) async {
+    final pending = await super._sendReasoningReply(
+      text,
+      conversationId: conversationId,
+      requestId: requestId,
+      context: context,
+      reasoningContext: reasoningContext,
+      traceId: traceId,
+      attachmentType: attachmentType,
+    );
+    return LocalAiReasoningPendingReply(
+      requestId: pending.requestId,
+      reply:
+          '{"schemaVersion":1,"requestId":"${pending.requestId}",'
+          '"segments":["未完成的方剂回答${' ' * 60}',
+      backend: pending.backend,
+      traceId: pending.traceId,
+      generationBoundary: const ReasoningGenerationBoundary(
+        decodeTokens: 1024,
+        maxOutputTokens: 1024,
+        decodeAtCap: true,
+        finishReason: 'UNKNOWN',
+      ),
+    );
+  }
+}
+
+/// Returns a whitespace-only reply while reporting decode at the cap, like an
+/// abnormal model termination that never produced JSON content.
+class _EmptyModelReplyService extends _TextSendService {
+  @override
+  Future<LocalAiReasoningPendingReply> _sendReasoningReply(
+    String text, {
+    required int conversationId,
+    required String requestId,
+    required String context,
+    required String reasoningContext,
+    String? traceId,
+    String? attachmentType,
+  }) async {
+    final pending = await super._sendReasoningReply(
+      text,
+      conversationId: conversationId,
+      requestId: requestId,
+      context: context,
+      reasoningContext: reasoningContext,
+      traceId: traceId,
+      attachmentType: attachmentType,
+    );
+    return LocalAiReasoningPendingReply(
+      requestId: pending.requestId,
+      reply: '  \n\t ',
+      backend: pending.backend,
+      traceId: pending.traceId,
+      generationBoundary: const ReasoningGenerationBoundary(
+        decodeTokens: 1024,
+        maxOutputTokens: 1024,
+        decodeAtCap: true,
+        finishReason: 'UNKNOWN',
+      ),
+    );
+  }
+}
 
 /// Registers a real pending turn on the fake but returns a truncated JSON
 /// reply, so the adapter rejects it as REASONING_RESPONSE_INVALID_JSON.

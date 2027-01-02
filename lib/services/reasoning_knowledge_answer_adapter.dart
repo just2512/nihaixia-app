@@ -94,6 +94,11 @@ class _FormulaInterpretationEvidenceWithSource
 class ReasoningKnowledgeAnswerAdapter {
   const ReasoningKnowledgeAnswerAdapter._();
 
+  static const String truncatedAtOutputCapCode =
+      ReasoningResponseCodec.truncatedAtOutputCapDiagnostic;
+  static const String emptyModelResponseCode =
+      ReasoningResponseCodec.emptyModelResponseDiagnostic;
+
   /// Classifies a structured-response rejection into exactly four categories:
   /// JSON parse error, schema error, evidence missing/unauthorized, or internal
   /// protocol binding failure. The validation decision itself is unchanged.
@@ -105,6 +110,10 @@ class ReasoningKnowledgeAnswerAdapter {
       'REASONING_RESPONSE_INVALID_JSON',
       'REASONING_RESPONSE_ROOT_NOT_OBJECT',
       'REASONING_RESPONSE_NON_STRING_KEY',
+      // Empty model output and truncation at the output cap are failures of
+      // the model's unparseable reply, not App-side protocol binding.
+      ReasoningResponseCodec.emptyModelResponseDiagnostic,
+      ReasoningResponseCodec.truncatedAtOutputCapDiagnostic,
     };
     if (jsonParse.contains(code)) return ReasoningFailureCategory.jsonParse;
 
@@ -264,10 +273,19 @@ class ReasoningKnowledgeAnswerAdapter {
   /// carry explicit provenance labels; related formulas may only come from the
   /// attached App entries. See `_formulaSourceAttributionFailure` and
   /// `_formulaDepthFailure`.
+  ///
+  /// r26 device evidence: on a long entry (小柴胡汤, 7 components plus 2
+  /// related formulas) the second segment hits the 200-character schema cap;
+  /// while the lecture label was listed after the related-formula summary the
+  /// model spent the whole allowance on related formulas and never emitted
+  /// 讲稿观点 (probe lectureMarker=false, segments 151,199 / 152,200). Mandatory
+  /// provenance labels now come before the optional related-formula summary,
+  /// and the ratio clause repeats the original-unit requirement at the point
+  /// of generation. No gate is relaxed by this checklist change.
   static const String _formulaCoverageChecklist =
-      '【本轮必达要点】两段各不超过200字且句末收尾，不得写到一半被截断：\n'
+      '【本轮必达要点】必须写两段，两段各不超过200字且句末收尾，不得写到一半被截断：\n'
       '第1段：方名/定位/证候/古籍原文（须标注）/煎服法/禁忌；无古籍原文标「古籍原文：MISSING」，出处不明标UNKNOWN。\n'
-      '第2段：逐味药名+原载剂量+角色→须写「剂量比例」意义与「配伍」关系/君臣佐使/方义（AI归纳）→相关方剂仅引已列条目，未列加减标UNKNOWN/MISSING→有讲稿标「讲稿观点（非古籍原文）」，无讲稿标「讲稿观点：MISSING」。\n'
+      '第2段：逐味药名+原载剂量+角色→「剂量比例」按原单位逐味说明→「配伍」/方义/君臣佐使须标（AI归纳）→必标「讲稿观点（非古籍原文）」引讲稿，无讲稿标「讲稿观点：MISSING」→余量内引已列方剂；加减标UNKNOWN/MISSING。\n'
       '古籍原文/App条目/讲稿观点/AI归纳分开，不混写不补造。';
 
   /// Shown when the resolver could not attach a classic clause; the model must
@@ -607,11 +625,13 @@ class ReasoningKnowledgeAnswerAdapter {
     return text;
   }
 
-  /// Non-content diagnostics for a failed JSON parse. Never records the raw
-  /// model reply or any segment text; only structural/parse metadata.
+  /// Non-content diagnostics for a failed JSON parse or empty model reply.
+  /// Never records the raw model reply or any segment text; only structural,
+  /// parse and generation-boundary metadata from Native.
   static Map<String, Object?> invalidJsonDiagnostics(
     String raw, {
     String? requestId,
+    ReasoningGenerationBoundary? generationBoundary,
   }) {
     final trimmed = raw.trim();
     final fenceStripped = _stripSurroundingFenceForDiagnostics(trimmed);
@@ -628,37 +648,63 @@ class ReasoningKnowledgeAnswerAdapter {
     final lastChar = trimmed.isEmpty ? '' : trimmed[trimmed.length - 1];
     final leadingWhitespace = raw.length - raw.trimLeft().length;
     final trailingWhitespace = raw.length - raw.trimRight().length;
-    return {
-      if (requestId != null && requestId.isNotEmpty) 'requestId': requestId,
-      'rawLength': raw.length,
-      'trimmedLength': trimmed.length,
-      // r18 9ec2e9c3 had rawLength 2170 vs trimmedLength 448: 1722 code units
-      // were whitespace. Recording where they sit separates a leading padding
-      // spam from a trailing whitespace loop without logging model text.
-      'leadingWhitespaceLength': leadingWhitespace,
-      'trailingWhitespaceLength': trailingWhitespace,
-      'whitespaceCharacterCount': raw.length - trimmed.length,
-      'hadCodeFence': fenceStripped != trimmed,
-      'endsWithClosingBrace': lastChar == '}',
-      'lastCharCategory': lastChar.isEmpty
-          ? 'EMPTY'
-          : lastChar == '}'
-          ? 'CLOSING_BRACE'
-          : lastChar == '"'
-          ? 'QUOTE'
-          : lastChar == ',' || lastChar == ':'
-          ? 'JSON_DELIMITER'
-          : 'OTHER',
-      'parseOffset': parseOffset,
-      'parseErrorKind': parseErrorKind,
-      // The final character is only a structural hint. This parser has no
-      // authoritative transport/native stop reason, so truncation stays UNKNOWN.
-      'truncationAssessment': 'UNKNOWN',
-      'truncationHint': lastChar == '}'
-          ? 'CLOSING_BRACE_PRESENT'
-          : 'NON_CLOSING_LAST_CHARACTER',
-      'likelyTruncated': lastChar != '}',
-    };
+    final decodeAtCap = generationBoundary?.decodeAtCap;
+    final emptyOutput = trimmed.isEmpty;
+    // Only Native's benchmark-derived decode token count can prove the cap
+    // was reached. LiteRT-LM 0.20.1 exposes no finish/stop reason, so that
+    // field stays UNKNOWN instead of being guessed.
+    final truncationAssessment = decodeAtCap == null
+        ? 'UNKNOWN'
+        : decodeAtCap
+        ? (emptyOutput ? 'EMPTY_AT_OUTPUT_CAP' : 'TRUNCATED_AT_OUTPUT_CAP')
+        : 'NOT_AT_OUTPUT_CAP';
+    final diagnostics =
+        <String, Object?>{
+          if (requestId != null && requestId.isNotEmpty)
+            'requestId': requestId,
+          'rawLength': raw.length,
+          'trimmedLength': trimmed.length,
+          // r18 9ec2e9c3 had rawLength 2170 vs trimmedLength 448: 1722 code units
+          // were whitespace. Recording where they sit separates a leading padding
+          // spam from a trailing whitespace loop without logging model text.
+          'leadingWhitespaceLength': leadingWhitespace,
+          'trailingWhitespaceLength': trailingWhitespace,
+          'whitespaceCharacterCount': raw.length - trimmed.length,
+          'hadCodeFence': fenceStripped != trimmed,
+          'endsWithClosingBrace': lastChar == '}',
+          'lastCharCategory': lastChar.isEmpty
+              ? 'EMPTY'
+              : lastChar == '}'
+              ? 'CLOSING_BRACE'
+              : lastChar == '"'
+              ? 'QUOTE'
+              : lastChar == ',' || lastChar == ':'
+              ? 'JSON_DELIMITER'
+              : 'OTHER',
+          'parseOffset': parseOffset,
+          'parseErrorKind': parseErrorKind,
+          // Preserve the unconditional parse-failure classification alongside
+          // any narrower truncation/empty classification.
+          'originalFailureCode': emptyOutput
+              ? ReasoningResponseCodec.emptyModelResponseDiagnostic
+              : ReasoningResponseCodec.invalidJsonDiagnostic,
+          'finishReason': generationBoundary?.finishReason ?? 'UNKNOWN',
+          'truncationAssessment': truncationAssessment,
+          'truncationHint': emptyOutput
+              ? 'EMPTY_OUTPUT'
+              : lastChar == '}'
+              ? 'CLOSING_BRACE_PRESENT'
+              : 'NON_CLOSING_LAST_CHARACTER',
+          'likelyTruncated': !emptyOutput && lastChar != '}',
+        };
+    final decodeTokens = generationBoundary?.decodeTokens;
+    if (decodeTokens != null) diagnostics['decodeTokens'] = decodeTokens;
+    final maxOutputTokens = generationBoundary?.maxOutputTokens;
+    if (maxOutputTokens != null) {
+      diagnostics['maxOutputTokens'] = maxOutputTokens;
+    }
+    if (decodeAtCap != null) diagnostics['decodeAtCap'] = decodeAtCap;
+    return diagnostics;
   }
 
   static String _stripSurroundingFenceForDiagnostics(String text) {
@@ -678,6 +724,7 @@ class ReasoningKnowledgeAnswerAdapter {
     required String raw,
     required ReasoningRequest request,
     required AssistantKnowledgeContextResult knowledge,
+    ReasoningGenerationBoundary? generationBoundary,
   }) {
     if (request.mode == 'tools' || request.allowedCapabilityIds.isNotEmpty) {
       return _failure('REASONING_CONVERSATION_PATH_EXECUTION_MODE_FORBIDDEN');
@@ -687,6 +734,7 @@ class ReasoningKnowledgeAnswerAdapter {
       request: request,
       knowledge: knowledge,
       requireEvidenceForAnswer: request.rankedEvidence.isNotEmpty,
+      generationBoundary: generationBoundary,
     );
   }
 
@@ -695,20 +743,33 @@ class ReasoningKnowledgeAnswerAdapter {
     required ReasoningRequest request,
     required AssistantKnowledgeContextResult knowledge,
     bool requireEvidenceForAnswer = true,
+    ReasoningGenerationBoundary? generationBoundary,
   }) {
-    final decoded = ReasoningResponseCodec.decode(
-      raw: raw,
-      expectedRequestId: request.requestId,
-      rankedEvidenceIds: request.rankedEvidenceIds.toSet(),
-      knownEvidenceIds: request.knownEvidenceIds.toSet(),
-      // Learning knowledge answers never receive action capabilities.
-      allowedCapabilityIds: const <String>{},
-      expectedAttachmentType: request.attachmentType?.name,
+    final decoded = ReasoningResponseCodec.classifyParseFailure(
+      decoded: ReasoningResponseCodec.decode(
+        raw: raw,
+        expectedRequestId: request.requestId,
+        rankedEvidenceIds: request.rankedEvidenceIds.toSet(),
+        knownEvidenceIds: request.knownEvidenceIds.toSet(),
+        // Learning knowledge answers never receive action capabilities.
+        allowedCapabilityIds: const <String>{},
+        expectedAttachmentType: request.attachmentType?.name,
+      ),
+      generationBoundary: generationBoundary,
     );
-    final rawDiagnostics =
-        !decoded.isUsable &&
-            decoded.diagnostics.contains('REASONING_RESPONSE_INVALID_JSON')
-        ? invalidJsonDiagnostics(raw, requestId: request.requestId)
+    final parseFailed = !decoded.isUsable &&
+        (decoded.diagnostics.contains(
+              ReasoningResponseCodec.invalidJsonDiagnostic,
+            ) ||
+            decoded.diagnostics.contains(
+              ReasoningResponseCodec.emptyModelResponseDiagnostic,
+            ));
+    final rawDiagnostics = parseFailed
+        ? invalidJsonDiagnostics(
+            raw,
+            requestId: request.requestId,
+            generationBoundary: generationBoundary,
+          )
         : const <String, Object?>{};
     if (rawDiagnostics.isNotEmpty) {
       debugPrint(
@@ -1034,9 +1095,13 @@ class ReasoningKnowledgeAnswerAdapter {
   );
 
   /// Compatibility / 君臣佐使 / 方义 terms that must carry AI-synthesis
-  /// attribution. Narrower than `_relationMarkers` (no single characters such
-  /// as 配/伍 or incidental 共同/同用) so lecture quotes such as "三药合力"
-  /// attributed to 讲稿观点 are not over-triggered.
+  /// attribution when the model introduces them. Narrower than
+  /// `_relationMarkers` (no single characters such as 配/伍 or incidental
+  /// 共同/同用) and evidence-aware: a marker that is already part of the
+  /// supplied lecture commentary (for example 麻黄附子细辛汤's "三药合力，
+  /// 表里双解") is evidence-grounded lecture wording, so quoting it under an
+  /// explicit 讲稿 attribution must not additionally demand an AI 归纳 label.
+  /// Analytic wording the lecture does not supply still fails closed.
   static const List<String> _aiSynthesisMarkers = [
     '配伍',
     '方义',
@@ -1075,6 +1140,39 @@ class ReasoningKnowledgeAnswerAdapter {
     '一收一散',
     '互为',
   ];
+
+  /// AI-synthesis markers the answer uses that the supplied lecture commentary
+  /// does NOT contain. Only these are analytic wording the model introduced on
+  /// its own, so only these require an AI 归纳 label.
+  static bool _hasNonLectureAiSynthesisMarker({
+    required FormulaInterpretationEvidence evidence,
+    required String answerClean,
+  }) {
+    final lectureClean = _stripForFormulaMatch(evidence.explanation);
+    return _aiSynthesisMarkers.any((marker) {
+      final clean = _stripForFormulaMatch(marker);
+      return clean.isNotEmpty &&
+          answerClean.contains(clean) &&
+          !lectureClean.contains(clean);
+    });
+  }
+
+  /// AI-synthesis markers the answer shares verbatim with the supplied lecture
+  /// commentary (for example 麻黄附子细辛汤's "三药合力，表里双解"). Reported
+  /// in the content-free probe so a device log can distinguish a lecture quote
+  /// from model-added analysis. Does not by itself trigger the AI gate.
+  static bool _hasLectureAiSynthesisMarker({
+    required FormulaInterpretationEvidence evidence,
+    required String answerClean,
+  }) {
+    final lectureClean = _stripForFormulaMatch(evidence.explanation);
+    return _aiSynthesisMarkers.any((marker) {
+      final clean = _stripForFormulaMatch(marker);
+      return clean.isNotEmpty &&
+          answerClean.contains(clean) &&
+          lectureClean.contains(clean);
+    });
+  }
 
   /// Classic works that must not be asserted as a source when the attached
   /// clause has no confirmable source book (unless the supplied entry text
@@ -1408,8 +1506,13 @@ class ReasoningKnowledgeAnswerAdapter {
       final hasLectureMarker = _explicitLectureAttributionMarkers.any(
         (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
       );
-      final hasSynthesis = _aiSynthesisMarkers.any(
-        (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
+      final hasLectureQuote = _hasLectureAiSynthesisMarker(
+        evidence: evidence,
+        answerClean: answerClean,
+      );
+      final hasSynthesis = _hasNonLectureAiSynthesisMarker(
+        evidence: evidence,
+        answerClean: answerClean,
       );
       final hasAiAttribution = _aiSynthesisAttributionPattern.hasMatch(
         answerText,
@@ -1425,7 +1528,8 @@ class ReasoningKnowledgeAnswerAdapter {
         '[FormulaGate] gate=probe code=OK sub=segments '
         'segCount=${segmentTexts.length} segLengths=$segLengths '
         'lecturePresent=$hasLecture lectureMarker=$hasLectureMarker '
-        'aiSynthesis=$hasSynthesis aiAttribution=$hasAiAttribution '
+        'aiSynthesis=$hasSynthesis aiLectureQuote=$hasLectureQuote '
+        'aiAttribution=$hasAiAttribution '
         'relation=$hasRelation ratio=$hasRatio '
         'classicPresent=${evidence.classicQuotes.isNotEmpty} '
         'relatedCount=${related.length}',
@@ -1548,8 +1652,10 @@ class ReasoningKnowledgeAnswerAdapter {
   ///  - lecture commentary present -> must be explicitly labelled as
   ///    讲稿观点/讲稿整理观点 (non-classic), and must not be declared missing;
   ///  - no lecture commentary -> must disclose "讲稿观点：MISSING";
-  ///  - any compatibility / 君臣佐使 / 方义 synthesis must be attributed as
-  ///    AI 归纳 (never a classical original).
+  ///  - any compatibility / 君臣佐使 / 方义 synthesis the model adds beyond the
+  ///    supplied lecture must be attributed as AI 归纳 (never a classical
+  ///    original). Wording the lecture itself supplies is covered by the
+  ///    explicit lecture label above and does not additionally require AI 归纳.
   static String? _formulaSourceAttributionFailure({
     required FormulaInterpretationEvidence evidence,
     required String answerText,
@@ -1581,8 +1687,9 @@ class ReasoningKnowledgeAnswerAdapter {
         'lecture_missing_disclosure',
       );
     }
-    final hasSynthesis = _aiSynthesisMarkers.any(
-      (marker) => answerClean.contains(_stripForFormulaMatch(marker)),
+    final hasSynthesis = _hasNonLectureAiSynthesisMarker(
+      evidence: evidence,
+      answerClean: answerClean,
     );
     if (hasSynthesis && !_aiSynthesisAttributionPattern.hasMatch(answerText)) {
       return _formulaGateFailure(

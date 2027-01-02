@@ -658,15 +658,19 @@ class LocalAiMessageInputPolicyTest {
     fun templateReserveKeepsNativePrefillPlusDecodeCapInsideThe4096Window() {
         // Find N2 r4/r13/r14 with LiteRT-LM 0.18.0 and ResponseFormat.json:
         // Native prefill = exact-tokenizer content + 13 tokens (r4 content
-        // 3258 -> prefill 3271). maxOutputTokenFor(input) = 4096 - input, so
-        // the invariant prefill + cap <= 4096 holds iff templateReserve >= 13.
+        // 3258 -> prefill 3271). The structured decode cap is the fixed
+        // schema-proven envelope (1024 for text), so prefill + cap <= 4096
+        // holds iff templateReserve >= 13 and input <= 3072.
         val observedNativeTemplateOverheadTokens = 13
         assertTrue(
             LocalAiMessageInputPolicy.templateOverheadReserveTokens >=
                 observedNativeTemplateOverheadTokens
         )
         for (inputTokens in listOf(1024, 2759, 2844, 2910, 3072)) {
-            val cap = StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(inputTokens)
+            val cap = LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+                inputTokenCount = inputTokens,
+                additionalReservedTokens = 0
+            )
             val contentTokens =
                 inputTokens - LocalAiMessageInputPolicy.templateOverheadReserveTokens
             val actualPrefill = contentTokens + observedNativeTemplateOverheadTokens
@@ -706,7 +710,10 @@ class LocalAiMessageInputPolicyTest {
                 input <= LocalAiMessageInputPolicy.enforcedContextTokens -
                     LocalAiMessageInputPolicy.outputReserveTokens
             )
-            val cap = StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(input)
+            val cap = LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+                inputTokenCount = input,
+                additionalReservedTokens = 0
+            )
             assertTrue(cap >= LocalAiMessageInputPolicy.outputReserveTokens)
         }
         // r14 device logs after r15 systemInstruction 879 (template 320):

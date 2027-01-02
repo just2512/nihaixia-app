@@ -2430,6 +2430,7 @@ License: NOASSERTION
 Comment: Knowledge-base/third-party excluded content; source-license review retained.
 
 Files:
+ test/ai_embedding_manifest_reuse_test.dart
  test/brand_logo_consistency_test.dart
  test/classic_library_fulltext_search_test.dart
  test/formula_diagnosis_mapping_test.dart

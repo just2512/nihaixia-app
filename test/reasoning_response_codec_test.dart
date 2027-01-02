@@ -143,6 +143,86 @@ void main() {
     );
   });
 
+  test('keeps a complete JSON envelope usable even when decode reports at cap', () {
+    final decoded = decode(answerPayload());
+    final classified = ReasoningResponseCodec.classifyParseFailure(
+      decoded: decoded,
+      generationBoundary: const ReasoningGenerationBoundary(
+        decodeTokens: 1024,
+        maxOutputTokens: 1024,
+        decodeAtCap: true,
+        finishReason: 'UNKNOWN',
+      ),
+    );
+
+    expect(classified.isUsable, isTrue);
+    expect(classified.diagnostics, ['REASONING_RESPONSE_V1_VALIDATED']);
+    expect(classified.response?.responseKind, ReasoningResponseKind.answer);
+  });
+
+  test('classifies an at-cap unterminated JSON parse as truncation and keeps the original code', () {
+    final decoded = decode('{"schemaVersion":1,"requestId":"request-1"');
+    final classified = ReasoningResponseCodec.classifyParseFailure(
+      decoded: decoded,
+      generationBoundary: const ReasoningGenerationBoundary(
+        decodeTokens: 1024,
+        maxOutputTokens: 1024,
+        decodeAtCap: true,
+        finishReason: 'UNKNOWN',
+      ),
+    );
+
+    expect(classified.status, ReasoningResponseStatus.parseFailed);
+    expect(classified.isUsable, isFalse);
+    expect(classified.response, isNull);
+    expect(
+      classified.diagnostics,
+      [
+        'REASONING_RESPONSE_TRUNCATED_AT_OUTPUT_CAP',
+        'REASONING_RESPONSE_INVALID_JSON',
+      ],
+    );
+  });
+
+  test('does not reclassify malformed JSON that stopped below the cap or has no boundary', () {
+    final decoded = decode('{"schemaVersion":1,"requestId":"request-1"');
+
+    expect(
+      ReasoningResponseCodec.classifyParseFailure(decoded: decoded).diagnostics,
+      ['REASONING_RESPONSE_INVALID_JSON'],
+    );
+    expect(
+      ReasoningResponseCodec.classifyParseFailure(
+        decoded: decoded,
+        generationBoundary: const ReasoningGenerationBoundary(
+          decodeTokens: 474,
+          maxOutputTokens: 1024,
+          decodeAtCap: false,
+          finishReason: 'UNKNOWN',
+        ),
+      ).diagnostics,
+      ['REASONING_RESPONSE_INVALID_JSON'],
+    );
+  });
+
+  test('never turns an empty model reply into a truncation classification', () {
+    final decoded = decode('   \n');
+    final classified = ReasoningResponseCodec.classifyParseFailure(
+      decoded: decoded,
+      generationBoundary: const ReasoningGenerationBoundary(
+        decodeTokens: 1024,
+        maxOutputTokens: 1024,
+        decodeAtCap: true,
+        finishReason: 'UNKNOWN',
+      ),
+    );
+
+    expect(decoded.status, ReasoningResponseStatus.empty);
+    expect(classified.status, ReasoningResponseStatus.empty);
+    expect(classified.diagnostics, ['EMPTY_MODEL_RESPONSE']);
+    expect(classified.response, isNull);
+  });
+
   test('rejects missing, unknown, and unsupported schema fields', () {
     final missing = answerPayload()..remove('segments');
     final unknown = answerPayload()..['authorized'] = true;

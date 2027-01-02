@@ -12,6 +12,18 @@ import '../models/reasoning_response.dart';
 class ReasoningResponseCodec {
   static const int schemaVersion = 1;
 
+  /// Model output was empty or whitespace only (abnormal termination).
+  static const String emptyModelResponseDiagnostic = 'EMPTY_MODEL_RESPONSE';
+
+  /// Model output was not a parseable JSON object.
+  static const String invalidJsonDiagnostic = 'REASONING_RESPONSE_INVALID_JSON';
+
+  /// JSON parse failed and Native reported generation stopped at the output
+  /// cap. The original [invalidJsonDiagnostic] stays in the diagnostics list
+  /// after this code so the underlying parse failure is never masked.
+  static const String truncatedAtOutputCapDiagnostic =
+      'REASONING_RESPONSE_TRUNCATED_AT_OUTPUT_CAP';
+
   static const Set<String> _requiredKeys = {
     'schemaVersion',
     'requestId',
@@ -30,6 +42,21 @@ class ReasoningResponseCodec {
     'attachmentResult',
   };
 
+  static ReasoningResponseDecodeResult classifyParseFailure({
+    required ReasoningResponseDecodeResult decoded,
+    ReasoningGenerationBoundary? generationBoundary,
+  }) {
+    if (decoded.isUsable ||
+        !decoded.diagnostics.contains(invalidJsonDiagnostic) ||
+        generationBoundary?.decodeAtCap != true) {
+      return decoded;
+    }
+    return ReasoningResponseDecodeResult(
+      status: decoded.status,
+      diagnostics: const [truncatedAtOutputCapDiagnostic, invalidJsonDiagnostic],
+    );
+  }
+
   static ReasoningResponseDecodeResult decode({
     required String raw,
     required String expectedRequestId,
@@ -39,7 +66,10 @@ class ReasoningResponseCodec {
     String? expectedAttachmentType,
   }) {
     if (raw.trim().isEmpty) {
-      return _failure(ReasoningResponseStatus.empty, 'EMPTY_MODEL_RESPONSE');
+      return _failure(
+        ReasoningResponseStatus.empty,
+        emptyModelResponseDiagnostic,
+      );
     }
     if (expectedRequestId.trim().isEmpty) {
       return _failure(
@@ -63,7 +93,7 @@ class ReasoningResponseCodec {
       );
       return _failure(
         ReasoningResponseStatus.parseFailed,
-        'REASONING_RESPONSE_INVALID_JSON',
+        invalidJsonDiagnostic,
       );
     }
     if (decoded is! Map) {

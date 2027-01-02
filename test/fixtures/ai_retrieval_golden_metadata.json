@@ -907,7 +907,7 @@
     "sourceSelection": {
       "strategyId": "LEGACY_SOURCE_ORDER_WITH_PER_SOURCE_LIMITS",
       "strategyVersion": "1",
-      "status": "budgetTruncated",
+      "status": "ranked",
       "orderedCandidateOrdinals": [
         0,
         1,
@@ -930,7 +930,8 @@
       1,
       2,
       3,
-      4
+      4,
+      5
     ],
     "contextSourceIds": [
       "formula:guizhi_tang",
@@ -947,15 +948,12 @@
       "used": 1949,
       "applied": true,
       "omittedCandidateOrdinals": [],
-      "truncatedCandidateOrdinals": [
-        5
-      ]
+      "truncatedCandidateOrdinals": []
     },
     "diagnostics": [
       "LEGACY_SOURCE_SPECIFIC_COUNT_LIMITS",
       "BUDGET_NOT_APPLIED",
       "CONTEXT_PRESENTATION_BUDGET_CHARACTERS_APPLIED",
-      "CONTEXT_PRESENTATION_EVIDENCE_TRUNCATED",
       "CONTEXT_BUDGET_USED_UTF16_CODE_UNITS"
     ]
   },
@@ -975,7 +973,8 @@
       "herb:桂枝",
       "shanghan:assets/shanghan/clause_012.md",
       "shanghan:assets/shanghan/clause_013.md",
-      "shanghan:assets/shanghan/clause_015.md"
+      "shanghan:assets/shanghan/clause_015.md",
+      "shanghan:assets/shanghan/clause_017.md"
     ],
     "rankingDecisionReasonCounts": {
       "LEGACY_FORMULA_ORDER_WITHIN_LIMIT": 1,
@@ -984,8 +983,8 @@
       "LEGACY_CLASSIC_INDEX_FOUR_HIT_LIMIT": 36
     },
     "presentationBudgetOmittedCount": 0,
-    "presentationBudgetTruncatedCount": 1,
-    "presentationStatus": "budgetTruncated",
+    "presentationBudgetTruncatedCount": 0,
+    "presentationStatus": "ranked",
     "textLength": 1949,
     "localBacklinkStatusCounts": {
       "AVAILABLE": 6

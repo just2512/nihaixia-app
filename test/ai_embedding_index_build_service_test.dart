@@ -10,6 +10,7 @@ import 'package:nihaisha_app/models/ai_model_config.dart';
 import 'package:nihaisha_app/models/ai_provider_config.dart';
 import 'package:nihaisha_app/models/ai_task_model_selection.dart';
 import 'package:nihaisha_app/services/ai_cloud_embedding_adapter.dart';
+import 'package:nihaisha_app/services/ai_embedding_candidate_evidence_mapper.dart';
 import 'package:nihaisha_app/services/ai_embedding_chunker.dart';
 import 'package:nihaisha_app/services/ai_embedding_index_build_service.dart';
 import 'package:nihaisha_app/services/ai_model_gateway.dart';
@@ -211,6 +212,7 @@ void main() {
   });
 
   setUp(() async {
+    AiEmbeddingChunkManifest.debugResetPublishedForQuery();
     directory = await Directory.systemTemp.createTemp('ai-index-build-');
     DatabaseHelper.configureTestDatabase(
       'index-build.db',
@@ -221,6 +223,7 @@ void main() {
   });
 
   tearDown(() async {
+    AiEmbeddingChunkManifest.debugResetPublishedForQuery();
     await DatabaseHelper.closeTestDatabase();
     if (await directory.exists()) {
       await directory.delete(recursive: true);
@@ -299,6 +302,67 @@ void main() {
     expect(
       activeSnapshot.vectors.map((record) => record.sourceId).toSet(),
       {'source-a', 'source-b'},
+    );
+  });
+
+  test('publishes the exact build-time chunk manifest for the first query',
+      () async {
+    final builder = service(
+      tokenCounter: _FixedTokenCounter(count: 3),
+    );
+    final result = await builder.build(
+      generationId: 'generation-publish',
+      sources: [
+        _source(sourceId: 'source-b'),
+        _source(sourceId: 'source-a'),
+      ],
+    );
+
+    final published = AiEmbeddingChunkManifest.debugPublishedForQuery;
+    expect(published, isNotNull);
+    expect(published!.key.generationId, result.generation.generationId);
+    expect(
+      published.key.sourceSnapshotHash,
+      result.generation.sourceSnapshotHash,
+    );
+    expect(published.key.modelConfigId, 'embedding-config-a');
+    expect(published.key.modelFingerprint, 'fingerprint-a');
+    expect(published.key.dimension, 2);
+    expect(published.key.normalization, AiEmbeddingNormalization.l2);
+    expect(published.key.tokenizerId, 'tokenizer-a');
+    expect(published.key.tokenizerRevision, 'revision-1');
+    expect(
+      published.key.chunkingVersion,
+      AiEmbeddingChunker.defaultChunkingVersion,
+    );
+    expect(published.key.maxInputTokens, 8);
+    expect(
+      published.key.indexSchemaVersion,
+      AiEmbeddingIndexBuildService.indexSchemaVersion,
+    );
+    expect(published.entries, hasLength(result.chunkCount));
+    expect(published.entries.every((entry) => entry.tokenCount == 3), isTrue);
+    expect(
+      AiEmbeddingChunkManifest.publishedForQuery(published.key),
+      same(published),
+    );
+    expect(
+      AiEmbeddingChunkManifest.publishedForQuery(
+        AiEmbeddingChunkManifestKey(
+          generationId: 'generation-other',
+          sourceSnapshotHash: published.key.sourceSnapshotHash,
+          modelConfigId: published.key.modelConfigId,
+          modelFingerprint: published.key.modelFingerprint,
+          dimension: published.key.dimension,
+          normalization: published.key.normalization,
+          tokenizerId: published.key.tokenizerId,
+          tokenizerRevision: published.key.tokenizerRevision,
+          chunkingVersion: published.key.chunkingVersion,
+          maxInputTokens: published.key.maxInputTokens,
+          indexSchemaVersion: published.key.indexSchemaVersion,
+        ),
+      ),
+      isNull,
     );
   });
 
