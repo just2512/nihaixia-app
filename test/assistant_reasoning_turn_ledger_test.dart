@@ -359,6 +359,24 @@ void main() {
     );
     expect(protocol, contains('结构化回复未通过协议校验'));
     expect(protocol, isNot(contains('REASONING_RESPONSE')));
+
+    final truncated = await recoveredRejectedText(
+      id: '33333333333333333333333333333333',
+      failureCode: 'REASONING_RESPONSE_TRUNCATED_AT_OUTPUT_CAP',
+    );
+    expect(truncated, contains('输出上限处被截断'));
+    expect(truncated, contains('不是完整回答'));
+    expect(truncated, contains('未写入模型成功历史'));
+    expect(truncated, isNot(contains('REASONING_RESPONSE')));
+    expect(truncated, isNot(contains('结构化回复未通过协议校验')));
+
+    final empty = await recoveredRejectedText(
+      id: '44444444444444444444444444444444',
+      failureCode: 'EMPTY_MODEL_RESPONSE',
+    );
+    expect(empty, contains('没有返回可解析的结构化内容'));
+    expect(empty, contains('未写入模型成功历史'));
+    expect(empty, isNot(contains('EMPTY_MODEL_RESPONSE')));
   });
 
   test('rejected turn never becomes assistant history and cannot be finalized on retry', () async {

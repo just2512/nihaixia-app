@@ -1938,11 +1938,13 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
                   raw: pending.reply,
                   request: request,
                   knowledge: knowledge,
+                  generationBoundary: pending.generationBoundary,
                 )
               : ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
                   raw: pending.reply,
                   request: request,
                   knowledge: knowledge,
+                  generationBoundary: pending.generationBoundary,
                 );
         }
         if (!decoded.isUsable) {
@@ -1969,21 +1971,29 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           }
           final failureCategory =
               ReasoningKnowledgeAnswerAdapter.failureCategory(failureCode);
-          final rejectionMessage = switch (failureCategory) {
-            ReasoningFailureCategory.jsonParse =>
-              '本轮$modeLabel回复不是合法完整的 JSON，已拒绝并丢弃；'
-                  '未写入成功历史。可以重新发送。',
-            ReasoningFailureCategory.schema =>
-              '本轮$modeLabel回复不符合结构化协议字段或内容要求，已拒绝并丢弃；'
-                  '未写入成功历史。可以补充信息后重新发送。',
-            ReasoningFailureCategory.evidence =>
-              '本轮$modeLabel回复的证据引用或证据支持不符合要求'
-                  '（引用缺失、超出本轮允许集合，或包含证据未支持的声明/归属），已拒绝并丢弃；'
-                  '未写入成功历史。可以补充信息或重新检索后发送。',
-            ReasoningFailureCategory.internalProtocolBinding =>
-              '本轮$modeLabel回复触发内部协议绑定校验失败，已拒绝并丢弃；'
-                  '未写入成功历史。请重新开始对话或重启应用后再试。',
-          };
+          final rejectionMessage =
+              failureCode ==
+                  ReasoningKnowledgeAnswerAdapter.truncatedAtOutputCapCode
+              ? '本轮$modeLabel回复在本地模型输出上限处被截断，不是完整回答，已拒绝并丢弃；'
+                    '未写入成功历史。可以缩短问题或减少本轮附带资料后重新发送。'
+              : failureCode == ReasoningKnowledgeAnswerAdapter.emptyModelResponseCode
+              ? '本轮$modeLabel模型没有返回可解析的结构化内容，已拒绝并丢弃；'
+                    '未写入成功历史。可以重新发送。'
+              : switch (failureCategory) {
+                  ReasoningFailureCategory.jsonParse =>
+                    '本轮$modeLabel回复不是合法完整的 JSON，已拒绝并丢弃；'
+                        '未写入成功历史。可以重新发送。',
+                  ReasoningFailureCategory.schema =>
+                    '本轮$modeLabel回复不符合结构化协议字段或内容要求，已拒绝并丢弃；'
+                        '未写入成功历史。可以补充信息后重新发送。',
+                  ReasoningFailureCategory.evidence =>
+                    '本轮$modeLabel回复的证据引用或证据支持不符合要求'
+                        '（引用缺失、超出本轮允许集合，或包含证据未支持的声明/归属），已拒绝并丢弃；'
+                        '未写入成功历史。可以补充信息或重新检索后发送。',
+                  ReasoningFailureCategory.internalProtocolBinding =>
+                    '本轮$modeLabel回复触发内部协议绑定校验失败，已拒绝并丢弃；'
+                        '未写入成功历史。请重新开始对话或重启应用后再试。',
+                };
           return _AssistantTurnResponse(
             text: rejectionMessage,
             knowledgeStatus: 'PROTOCOL_REJECTED',
@@ -2463,6 +2473,7 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
           raw: pending.reply,
           request: request,
           knowledge: knowledge,
+          generationBoundary: pending.generationBoundary,
         );
 
         if (prepared.isUsableAnswer && prepared.answerResult != null) {
@@ -2481,13 +2492,24 @@ class _LocalAiInterviewScreenState extends State<LocalAiInterviewScreen> {
         if (!prepared.requiresConfirmation ||
             prepared.gateResult?.preview == null) {
           await rejectCurrent();
+          final toolFailureCode = prepared.decodeResult.diagnostics.isEmpty
+              ? 'REASONING_TOOL_RESPONSE_REJECTED'
+              : prepared.decodeResult.diagnostics.first;
+          final toolRejectionMessage =
+              toolFailureCode ==
+                  ReasoningKnowledgeAnswerAdapter.truncatedAtOutputCapCode
+              ? '本轮工具助手回复在本地模型输出上限处被截断，不是完整回答，已拒绝；'
+                    '没有执行任何工具，也未写入模型成功历史。可以缩短问题或补充信息后重新发送。'
+              : toolFailureCode ==
+                    ReasoningKnowledgeAnswerAdapter.emptyModelResponseCode
+              ? '本轮工具助手模型没有返回可解析的结构化内容，已拒绝；'
+                    '没有执行任何工具，也未写入模型成功历史。可以重新发送。'
+              : '本轮工具助手结构化回复未通过协议、能力范围或参数校验，已拒绝；没有执行任何工具，也未写入模型成功历史。';
           return _AssistantTurnResponse(
-            text: '本轮工具助手结构化回复未通过协议、能力范围或参数校验，已拒绝；没有执行任何工具，也未写入模型成功历史。',
+            text: toolRejectionMessage,
             knowledgeStatus: 'PROTOCOL_REJECTED',
             protocolValidated: false,
-            protocolFailureCode: prepared.decodeResult.diagnostics.isEmpty
-                ? 'REASONING_TOOL_RESPONSE_REJECTED'
-                : prepared.decodeResult.diagnostics.first,
+            protocolFailureCode: toolFailureCode,
             reasoningRequestId: activeRequestId,
           );
         }

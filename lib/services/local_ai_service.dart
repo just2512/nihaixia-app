@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
+import '../models/reasoning_response.dart';
 import 'local_ai_transcript_restore_policy.dart';
 
 /// Android 本地 Gemma 4 E4B 通道。
@@ -74,6 +75,7 @@ class LocalAiReasoningPendingReply {
     this.traceId,
     this.historyBudgetState,
     this.historyKeptTurns,
+    this.generationBoundary,
   });
 
   final String requestId;
@@ -85,6 +87,12 @@ class LocalAiReasoningPendingReply {
   /// the field or the value is unrecognized.
   final LocalAiHistoryBudgetState? historyBudgetState;
   final int? historyKeptTurns;
+
+  /// Native-reported generation boundary (decode tokens, output cap and
+  /// `decodeAtCap`). Null when the transport did not report token counts.
+  /// `finishReason` remains UNKNOWN because LiteRT-LM 0.20.1 exposes no
+  /// finish/stop reason.
+  final ReasoningGenerationBoundary? generationBoundary;
 }
 
 /// Native authorization error codes surfaced by `AiModelAccessGate` through
@@ -396,7 +404,10 @@ class LocalAiService {
     }
     final reply = data?['reply'];
     final backend = data?['backend'];
-    if (reply is! String || reply.trim().isEmpty || backend is! String) {
+    // An empty/whitespace reply is a real model termination outcome, not a
+    // transport-shape failure: let the App-owned codec classify it as
+    // EMPTY_MODEL_RESPONSE with the Native generation boundary intact.
+    if (reply is! String || backend is! String) {
       throw PlatformException(
         code: 'EMPTY_REASONING_PENDING_REPLY',
         message: 'Native 没有返回完整的结构化待校验结果',
@@ -410,6 +421,7 @@ class LocalAiService {
       historyBudgetState:
           LocalAiHistoryBudgetState.fromWire(data?['history_budget_state']),
       historyKeptTurns: _historyKeptTurns(data),
+      generationBoundary: _generationBoundary(data),
     );
   }
 
@@ -553,7 +565,8 @@ class LocalAiService {
     }
     final reply = data?['reply'];
     final backend = data?['backend'];
-    if (reply is! String || reply.trim().isEmpty || backend is! String) {
+    // See _sendReasoningMessage: an empty reply is a model termination outcome.
+    if (reply is! String || backend is! String) {
       throw PlatformException(
         code: 'EMPTY_REASONING_PENDING_REPLY',
         message: 'Native 没有返回完整的结构化附件待校验结果',
@@ -567,12 +580,43 @@ class LocalAiService {
       historyBudgetState:
           LocalAiHistoryBudgetState.fromWire(data?['history_budget_state']),
       historyKeptTurns: _historyKeptTurns(data),
+      generationBoundary: _generationBoundary(data),
     );
   }
 
   int? _historyKeptTurns(Map<String, dynamic>? data) {
     final raw = data?['history_kept_turns'];
     return raw is int && raw >= 0 ? raw : null;
+  }
+
+  /// Parses Native generation-boundary metadata. Missing or malformed values
+  /// map to null so the App never invents token counts or a finish reason.
+  ReasoningGenerationBoundary? _generationBoundary(
+    Map<String, dynamic>? data,
+  ) {
+    if (data == null) return null;
+    final decodeTokens = data['decode_tokens'];
+    final maxOutputTokens = data['max_output_tokens'];
+    final decodeAtCap = data['decode_at_cap'];
+    final finishReason = data['finish_reason'];
+    final hasReportedField =
+        decodeTokens is int ||
+        maxOutputTokens is int ||
+        decodeAtCap is bool ||
+        finishReason is String;
+    if (!hasReportedField) return null;
+    return ReasoningGenerationBoundary(
+      decodeTokens: decodeTokens is int && decodeTokens >= 0
+          ? decodeTokens
+          : null,
+      maxOutputTokens: maxOutputTokens is int && maxOutputTokens > 0
+          ? maxOutputTokens
+          : null,
+      decodeAtCap: decodeAtCap is bool ? decodeAtCap : null,
+      finishReason: finishReason is String && finishReason.trim().isNotEmpty
+          ? finishReason.trim()
+          : null,
+    );
   }
 
   Future<void> finalizeReasoningTurn({

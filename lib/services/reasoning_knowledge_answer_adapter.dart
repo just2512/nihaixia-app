@@ -94,6 +94,11 @@ class _FormulaInterpretationEvidenceWithSource
 class ReasoningKnowledgeAnswerAdapter {
   const ReasoningKnowledgeAnswerAdapter._();
 
+  static const String truncatedAtOutputCapCode =
+      ReasoningResponseCodec.truncatedAtOutputCapDiagnostic;
+  static const String emptyModelResponseCode =
+      ReasoningResponseCodec.emptyModelResponseDiagnostic;
+
   /// Classifies a structured-response rejection into exactly four categories:
   /// JSON parse error, schema error, evidence missing/unauthorized, or internal
   /// protocol binding failure. The validation decision itself is unchanged.
@@ -105,6 +110,10 @@ class ReasoningKnowledgeAnswerAdapter {
       'REASONING_RESPONSE_INVALID_JSON',
       'REASONING_RESPONSE_ROOT_NOT_OBJECT',
       'REASONING_RESPONSE_NON_STRING_KEY',
+      // Empty model output and truncation at the output cap are failures of
+      // the model's unparseable reply, not App-side protocol binding.
+      ReasoningResponseCodec.emptyModelResponseDiagnostic,
+      ReasoningResponseCodec.truncatedAtOutputCapDiagnostic,
     };
     if (jsonParse.contains(code)) return ReasoningFailureCategory.jsonParse;
 
@@ -616,11 +625,13 @@ class ReasoningKnowledgeAnswerAdapter {
     return text;
   }
 
-  /// Non-content diagnostics for a failed JSON parse. Never records the raw
-  /// model reply or any segment text; only structural/parse metadata.
+  /// Non-content diagnostics for a failed JSON parse or empty model reply.
+  /// Never records the raw model reply or any segment text; only structural,
+  /// parse and generation-boundary metadata from Native.
   static Map<String, Object?> invalidJsonDiagnostics(
     String raw, {
     String? requestId,
+    ReasoningGenerationBoundary? generationBoundary,
   }) {
     final trimmed = raw.trim();
     final fenceStripped = _stripSurroundingFenceForDiagnostics(trimmed);
@@ -637,37 +648,63 @@ class ReasoningKnowledgeAnswerAdapter {
     final lastChar = trimmed.isEmpty ? '' : trimmed[trimmed.length - 1];
     final leadingWhitespace = raw.length - raw.trimLeft().length;
     final trailingWhitespace = raw.length - raw.trimRight().length;
-    return {
-      if (requestId != null && requestId.isNotEmpty) 'requestId': requestId,
-      'rawLength': raw.length,
-      'trimmedLength': trimmed.length,
-      // r18 9ec2e9c3 had rawLength 2170 vs trimmedLength 448: 1722 code units
-      // were whitespace. Recording where they sit separates a leading padding
-      // spam from a trailing whitespace loop without logging model text.
-      'leadingWhitespaceLength': leadingWhitespace,
-      'trailingWhitespaceLength': trailingWhitespace,
-      'whitespaceCharacterCount': raw.length - trimmed.length,
-      'hadCodeFence': fenceStripped != trimmed,
-      'endsWithClosingBrace': lastChar == '}',
-      'lastCharCategory': lastChar.isEmpty
-          ? 'EMPTY'
-          : lastChar == '}'
-          ? 'CLOSING_BRACE'
-          : lastChar == '"'
-          ? 'QUOTE'
-          : lastChar == ',' || lastChar == ':'
-          ? 'JSON_DELIMITER'
-          : 'OTHER',
-      'parseOffset': parseOffset,
-      'parseErrorKind': parseErrorKind,
-      // The final character is only a structural hint. This parser has no
-      // authoritative transport/native stop reason, so truncation stays UNKNOWN.
-      'truncationAssessment': 'UNKNOWN',
-      'truncationHint': lastChar == '}'
-          ? 'CLOSING_BRACE_PRESENT'
-          : 'NON_CLOSING_LAST_CHARACTER',
-      'likelyTruncated': lastChar != '}',
-    };
+    final decodeAtCap = generationBoundary?.decodeAtCap;
+    final emptyOutput = trimmed.isEmpty;
+    // Only Native's benchmark-derived decode token count can prove the cap
+    // was reached. LiteRT-LM 0.20.1 exposes no finish/stop reason, so that
+    // field stays UNKNOWN instead of being guessed.
+    final truncationAssessment = decodeAtCap == null
+        ? 'UNKNOWN'
+        : decodeAtCap
+        ? (emptyOutput ? 'EMPTY_AT_OUTPUT_CAP' : 'TRUNCATED_AT_OUTPUT_CAP')
+        : 'NOT_AT_OUTPUT_CAP';
+    final diagnostics =
+        <String, Object?>{
+          if (requestId != null && requestId.isNotEmpty)
+            'requestId': requestId,
+          'rawLength': raw.length,
+          'trimmedLength': trimmed.length,
+          // r18 9ec2e9c3 had rawLength 2170 vs trimmedLength 448: 1722 code units
+          // were whitespace. Recording where they sit separates a leading padding
+          // spam from a trailing whitespace loop without logging model text.
+          'leadingWhitespaceLength': leadingWhitespace,
+          'trailingWhitespaceLength': trailingWhitespace,
+          'whitespaceCharacterCount': raw.length - trimmed.length,
+          'hadCodeFence': fenceStripped != trimmed,
+          'endsWithClosingBrace': lastChar == '}',
+          'lastCharCategory': lastChar.isEmpty
+              ? 'EMPTY'
+              : lastChar == '}'
+              ? 'CLOSING_BRACE'
+              : lastChar == '"'
+              ? 'QUOTE'
+              : lastChar == ',' || lastChar == ':'
+              ? 'JSON_DELIMITER'
+              : 'OTHER',
+          'parseOffset': parseOffset,
+          'parseErrorKind': parseErrorKind,
+          // Preserve the unconditional parse-failure classification alongside
+          // any narrower truncation/empty classification.
+          'originalFailureCode': emptyOutput
+              ? ReasoningResponseCodec.emptyModelResponseDiagnostic
+              : ReasoningResponseCodec.invalidJsonDiagnostic,
+          'finishReason': generationBoundary?.finishReason ?? 'UNKNOWN',
+          'truncationAssessment': truncationAssessment,
+          'truncationHint': emptyOutput
+              ? 'EMPTY_OUTPUT'
+              : lastChar == '}'
+              ? 'CLOSING_BRACE_PRESENT'
+              : 'NON_CLOSING_LAST_CHARACTER',
+          'likelyTruncated': !emptyOutput && lastChar != '}',
+        };
+    final decodeTokens = generationBoundary?.decodeTokens;
+    if (decodeTokens != null) diagnostics['decodeTokens'] = decodeTokens;
+    final maxOutputTokens = generationBoundary?.maxOutputTokens;
+    if (maxOutputTokens != null) {
+      diagnostics['maxOutputTokens'] = maxOutputTokens;
+    }
+    if (decodeAtCap != null) diagnostics['decodeAtCap'] = decodeAtCap;
+    return diagnostics;
   }
 
   static String _stripSurroundingFenceForDiagnostics(String text) {
@@ -687,6 +724,7 @@ class ReasoningKnowledgeAnswerAdapter {
     required String raw,
     required ReasoningRequest request,
     required AssistantKnowledgeContextResult knowledge,
+    ReasoningGenerationBoundary? generationBoundary,
   }) {
     if (request.mode == 'tools' || request.allowedCapabilityIds.isNotEmpty) {
       return _failure('REASONING_CONVERSATION_PATH_EXECUTION_MODE_FORBIDDEN');
@@ -696,6 +734,7 @@ class ReasoningKnowledgeAnswerAdapter {
       request: request,
       knowledge: knowledge,
       requireEvidenceForAnswer: request.rankedEvidence.isNotEmpty,
+      generationBoundary: generationBoundary,
     );
   }
 
@@ -704,20 +743,33 @@ class ReasoningKnowledgeAnswerAdapter {
     required ReasoningRequest request,
     required AssistantKnowledgeContextResult knowledge,
     bool requireEvidenceForAnswer = true,
+    ReasoningGenerationBoundary? generationBoundary,
   }) {
-    final decoded = ReasoningResponseCodec.decode(
-      raw: raw,
-      expectedRequestId: request.requestId,
-      rankedEvidenceIds: request.rankedEvidenceIds.toSet(),
-      knownEvidenceIds: request.knownEvidenceIds.toSet(),
-      // Learning knowledge answers never receive action capabilities.
-      allowedCapabilityIds: const <String>{},
-      expectedAttachmentType: request.attachmentType?.name,
+    final decoded = ReasoningResponseCodec.classifyParseFailure(
+      decoded: ReasoningResponseCodec.decode(
+        raw: raw,
+        expectedRequestId: request.requestId,
+        rankedEvidenceIds: request.rankedEvidenceIds.toSet(),
+        knownEvidenceIds: request.knownEvidenceIds.toSet(),
+        // Learning knowledge answers never receive action capabilities.
+        allowedCapabilityIds: const <String>{},
+        expectedAttachmentType: request.attachmentType?.name,
+      ),
+      generationBoundary: generationBoundary,
     );
-    final rawDiagnostics =
-        !decoded.isUsable &&
-            decoded.diagnostics.contains('REASONING_RESPONSE_INVALID_JSON')
-        ? invalidJsonDiagnostics(raw, requestId: request.requestId)
+    final parseFailed = !decoded.isUsable &&
+        (decoded.diagnostics.contains(
+              ReasoningResponseCodec.invalidJsonDiagnostic,
+            ) ||
+            decoded.diagnostics.contains(
+              ReasoningResponseCodec.emptyModelResponseDiagnostic,
+            ));
+    final rawDiagnostics = parseFailed
+        ? invalidJsonDiagnostics(
+            raw,
+            requestId: request.requestId,
+            generationBoundary: generationBoundary,
+          )
         : const <String, Object?>{};
     if (rawDiagnostics.isNotEmpty) {
       debugPrint(

@@ -1930,7 +1930,7 @@ class MainActivity : FlutterActivity() {
         prepared: LocalAiPreparedMessage,
         requestSource: String,
         requestCloneUsed: Boolean
-    ) {
+    ): LocalAiGenerationBoundary? {
         val benchmarkResult = runCatching {
             conversation.getBenchmarkInfo()
         }
@@ -1943,7 +1943,7 @@ class MainActivity : FlutterActivity() {
                     "type=${failure?.javaClass?.name ?: "NULL_BENCHMARK"} " +
                     "message=${failure?.message ?: "getBenchmarkInfo returned null"}"
             )
-            return
+            return null
         }
         val breakdown = LocalAiBenchmarkTimingPolicy.breakdown(
             prefillTokens = benchmark.lastPrefillTokenCount,
@@ -1952,6 +1952,10 @@ class MainActivity : FlutterActivity() {
             decodeTokensPerSecond = benchmark.lastDecodeTokensPerSecond,
             maxOutputToken = maxOutputToken,
             sendMs = sendMs
+        )
+        val generationBoundary = LocalAiBenchmarkTimingPolicy.generationBoundary(
+            decodeTokens = benchmark.lastDecodeTokenCount,
+            maxOutputToken = maxOutputToken
         )
         android.util.Log.i(
             "LocalAiContextTokens",
@@ -1975,9 +1979,10 @@ class MainActivity : FlutterActivity() {
                 "prefillPhaseMs=${breakdown.prefillPhaseMs ?: "UNKNOWN"} " +
                 "decodePhaseMs=${breakdown.decodePhaseMs ?: "UNKNOWN"} " +
                 "sendUnaccountedMs=${breakdown.sendUnaccountedMs ?: "UNKNOWN"} " +
-                "decodeAtCap=${breakdown.decodeAtCap} " +
-                "finishReason=$LOCAL_AI_UNKNOWN_FINISH_REASON"
+                "decodeAtCap=${generationBoundary.decodeAtCap} " +
+                "finishReason=${generationBoundary.finishReason}"
         )
+        return generationBoundary
     }
 
     @OptIn(ExperimentalApi::class)
@@ -2103,6 +2108,7 @@ class MainActivity : FlutterActivity() {
             clone.close()
         }
         val nativeSendStarted = System.nanoTime()
+        var generationBoundary: LocalAiGenerationBoundary? = null
         val rawReply = try {
             sendWithFirstTurnGpuFallback(
                 userMessageText = text,
@@ -2134,7 +2140,7 @@ class MainActivity : FlutterActivity() {
                     "attachment" to false,
                     "durationMs" to sendMs
                 )
-                logReasoningActual(
+                generationBoundary = logReasoningActual(
                     conversation = conversation,
                     requestId = requestId,
                     attachment = false,
@@ -2225,13 +2231,13 @@ class MainActivity : FlutterActivity() {
                 sendCompletedAtNanos
             )
         )
-        return mapOf(
+        return mapOf<String, Any>(
             "request_id" to requestId,
             "reply" to rawReply,
             "backend" to activeBackend,
             "history_budget_state" to historyBudgetLog.historyBudgetState.name,
             "history_kept_turns" to historyBudgetLog.keptTurns
-        )
+        ) + generationBoundary?.toChannelFields().orEmpty()
     }
 
     private fun sendLocalReasoningAttachmentMessage(
@@ -2364,6 +2370,7 @@ class MainActivity : FlutterActivity() {
             clone.close()
         }
         val nativeSendStarted = System.nanoTime()
+        var generationBoundary: LocalAiGenerationBoundary? = null
         val rawReply = try {
             sendWithFirstTurnGpuFallback(
                 userMessageText = historyUserText,
@@ -2396,7 +2403,7 @@ class MainActivity : FlutterActivity() {
                     "attachment" to true,
                     "durationMs" to sendMs
                 )
-                logReasoningActual(
+                generationBoundary = logReasoningActual(
                     conversation = conversation,
                     requestId = requestId,
                     attachment = true,
@@ -2486,13 +2493,13 @@ class MainActivity : FlutterActivity() {
                 sendCompletedAtNanos
             )
         )
-        return mapOf(
+        return mapOf<String, Any>(
             "request_id" to requestId,
             "reply" to rawReply,
             "backend" to activeBackend,
             "history_budget_state" to historyBudgetLog.historyBudgetState.name,
             "history_kept_turns" to historyBudgetLog.keptTurns
-        )
+        ) + generationBoundary?.toChannelFields().orEmpty()
     }
 
     private fun finalizeReasoningTurn(

@@ -359,6 +359,14 @@ class AssistantReasoningTurnLedger {
       return '上一轮工具提案回复未通过校验，Native 已确认拒绝，未写入模型成功历史。'
           '请重新发送请求。';
     }
+    if (failureCode == 'REASONING_RESPONSE_TRUNCATED_AT_OUTPUT_CAP') {
+      return '上一轮回复在本地模型输出上限处被截断，不是完整回答，Native 已确认拒绝，'
+          '未写入模型成功历史。请缩短问题或补充信息后重新发送。';
+    }
+    if (failureCode == 'EMPTY_MODEL_RESPONSE') {
+      return '上一轮模型没有返回可解析的结构化内容，Native 已确认拒绝，'
+          '未写入模型成功历史。请重新发送。';
+    }
     return '上一轮结构化回复未通过协议校验，Native 已确认拒绝，未写入模型成功历史。'
         '可以调整问题后重新发送。';
   }

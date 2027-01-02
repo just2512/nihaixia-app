@@ -200,6 +200,45 @@ class LocalAiBenchmarkPolicyTest {
     }
 
     @Test
+    fun generationBoundaryReportsCapAndNeverInventsFinishReason() {
+        // r25 request 1efe5939 decoded exactly 1024 of 1024 output tokens.
+        val atCap = LocalAiBenchmarkTimingPolicy.generationBoundary(
+            decodeTokens = 1024,
+            maxOutputToken = 1024
+        )
+        assertTrue(atCap.decodeAtCap)
+        assertEquals(1024, atCap.decodeTokens)
+        assertEquals(1024, atCap.maxOutputTokens)
+        assertEquals(LOCAL_AI_UNKNOWN_FINISH_REASON, atCap.finishReason)
+        assertEquals(
+            mapOf<String, Any>(
+                "decode_tokens" to 1024,
+                "max_output_tokens" to 1024,
+                "decode_at_cap" to true,
+                "finish_reason" to "UNKNOWN"
+            ),
+            atCap.toChannelFields()
+        )
+
+        val belowCap = LocalAiBenchmarkTimingPolicy.generationBoundary(
+            decodeTokens = 474,
+            maxOutputToken = 1024
+        )
+        assertFalse(belowCap.decodeAtCap)
+        assertEquals(LOCAL_AI_UNKNOWN_FINISH_REASON, belowCap.finishReason)
+
+        // Missing/zero cap must never report decodeAtCap.
+        assertFalse(LocalAiBenchmarkTimingPolicy.decodeAtCap(decodeTokens = 0, maxOutputToken = 0))
+        assertFalse(LocalAiBenchmarkTimingPolicy.decodeAtCap(decodeTokens = 1024, maxOutputToken = 0))
+        assertTrue(
+            LocalAiBenchmarkTimingPolicy.decodeAtCap(
+                decodeTokens = 1536,
+                maxOutputToken = 1536
+            )
+        )
+    }
+
+    @Test
     fun sanitizesFreeTextFallbackReasonsIntoOneLogField() {
         assertEquals("none", LocalAiBenchmarkPolicy.sanitizeFieldValue(null))
         assertEquals("none", LocalAiBenchmarkPolicy.sanitizeFieldValue("   "))
