@@ -100,3 +100,24 @@ class ReasoningResponseDecodeResult {
       (status == ReasoningResponseStatus.completed ||
           status == ReasoningResponseStatus.insufficientEvidence);
 }
+
+/// Native-reported generation boundary for one structured reply.
+///
+/// LiteRT-LM 0.20.1 exposes no finish/stop reason, so [finishReason] stays
+/// `UNKNOWN` unless a transport reports a real value. [decodeAtCap] is derived
+/// from BenchmarkInfo token counts and is the only reliable signal that
+/// generation stopped at the configured output cap. Fields stay null when the
+/// transport did not report them; callers must never infer a missing value.
+class ReasoningGenerationBoundary {
+  const ReasoningGenerationBoundary({
+    this.decodeTokens,
+    this.maxOutputTokens,
+    this.decodeAtCap,
+    this.finishReason,
+  });
+
+  final int? decodeTokens;
+  final int? maxOutputTokens;
+  final bool? decodeAtCap;
+  final String? finishReason;
+}

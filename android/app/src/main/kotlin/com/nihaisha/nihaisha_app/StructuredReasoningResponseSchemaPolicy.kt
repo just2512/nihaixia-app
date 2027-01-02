@@ -26,10 +26,12 @@ internal object StructuredReasoningResponseSchemaPolicy {
      * The window is shared by prefill and decode, and outputReserveTokens=1024
      * is the headroom the pre-send gate guarantees after a maximal accepted
      * input (text: inputTokens <= 4096 - 1024 = 3072; attachment:
-     * inputTokens <= 4096 - 1024 - 512 = 2560). LiteRT-LM 0.18.0 supports a
-     * real decode cap (the Conversation `sendMessage` `maxOutputToken` parameter),
-     * so MainActivity passes `maxOutputTokenFor(prepared.inputTokenCount)`
-     * instead of letting generation run into the KV window.
+     * inputTokens <= 4096 - 1024 - 512 = 2560). MainActivity passes
+     * `LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(...)` as the
+     * `maxOutputToken` decode cap: a fixed 1024-token envelope for text and
+     * 1536 for image/audio attachments, never the remaining KV-window
+     * headroom (4096 - input), which would let malformed JSON decode for
+     * hundreds of extra tokens before failing.
      *
      * The schema bounds below cover every variable output field, not only
      * segments. With the pinned Gemma tokenizer (fixture
@@ -42,14 +44,13 @@ internal object StructuredReasoningResponseSchemaPolicy {
      *   1024-token output reserve with a 44-token margin;
      * - image primary (observations 4 x 120 + 2 x 200 segments + 1 id): 947;
      *   image full all-field maximum: 1459, inside the attachment path's
-     *   >= 1536-token cap (additionalReserve=512);
+     *   1536-token cap (additionalReserve=512);
      * - audio primary (transcriptDraft 400 + 2 x 200 segments + 1 id): 861;
-     *   audio full all-field maximum: 1373, also inside >= 1536.
+     *   audio full all-field maximum: 1373, also inside 1536.
      * Relaxing segments to 2 x 240 would push the text all-field maximum to
      * 1060 (> 1024), so the r15 bounds stay; 2 x 220 measures 1020 with only a
      * 4-token margin and is not worth the truncation risk. This is the reason
-     * the cap uses the actual per-request prepared headroom rather than a blind
-     * 1024 cut.
+     * the cap uses the schema-proven envelope instead of a blind window cut.
      */
     internal const val maxSegmentItems = 2
     internal const val maxSegmentItemLength = 200
@@ -67,21 +68,6 @@ internal object StructuredReasoningResponseSchemaPolicy {
     internal const val maxImageObservationItems = 4
     internal const val maxImageObservationItemLength = 120
     internal const val maxAudioTranscriptDraftLength = 400
-
-    /**
-     * Hard LiteRT-LM decode cap for one structured response. It equals the
-     * remaining KV window after the prepared input and is never below the
-     * 1024-token outputReserve floor because LocalAiMessageInputPolicy.prepare
-     * already rejected any input whose totalReserve exceeds 4096.
-     */
-    internal fun maxOutputTokenFor(preparedInputTokenCount: Int): Int {
-        val cap = LocalAiMessageInputPolicy.enforcedContextTokens -
-            preparedInputTokenCount
-        require(cap >= LocalAiMessageInputPolicy.outputReserveTokens) {
-            "STRUCTURED_RESPONSE_GENERATION_CAP_BELOW_RESERVE"
-        }
-        return cap
-    }
 
     private val responseKindsWithoutProposal = listOf(
         "ANSWER",

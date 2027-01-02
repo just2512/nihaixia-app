@@ -229,24 +229,50 @@ class StructuredReasoningResponseSchemaPolicyTest {
     }
 
     @Test
-    fun generationCapUsesPreparedHeadroomAndNeverDropsBelowTheOutputReserve() {
+    fun structuredGenerationCapIsTheSchemaProvenEnvelopeNotTheWindowHeadroom() {
         // The pre-send gate accepts inputTokenCount <= 4096 - 1024 = 3072.
-        assertEquals(1696, StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(2400))
-        assertEquals(1024, StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(3072))
-        assertEquals(1536, StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(2560))
+        // The decode cap is fixed at the schema-proven envelope (1024 text,
+        // 1536 attachment); it must never grow to the remaining KV window.
+        assertEquals(
+            1024,
+            LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+                inputTokenCount = 2400,
+                additionalReservedTokens = 0
+            )
+        )
+        assertEquals(
+            1024,
+            LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+                inputTokenCount = 3072,
+                additionalReservedTokens = 0
+            )
+        )
+        assertEquals(
+            1536,
+            LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+                inputTokenCount = 2560,
+                additionalReservedTokens = LocalAiMessageInputPolicy.attachmentReservedTokens
+            )
+        )
         for (inputTokens in listOf(1024, 2400, 2910, 3072)) {
-            val cap = StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(inputTokens)
-            assertEquals(
-                LocalAiMessageInputPolicy.enforcedContextTokens,
-                inputTokens + cap
+            val cap = LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+                inputTokenCount = inputTokens,
+                additionalReservedTokens = 0
+            )
+            assertEquals(LocalAiMessageInputPolicy.outputReserveTokens, cap)
+            assertTrue(
+                inputTokens + cap <= LocalAiMessageInputPolicy.enforcedContextTokens
             )
             assertTrue(cap >= LocalAiMessageInputPolicy.outputReserveTokens)
         }
         try {
-            StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(3073)
-            throw AssertionError("A cap below outputReserveTokens must be rejected.")
-        } catch (expected: IllegalArgumentException) {
-            assertTrue(expected.message!!.contains("GENERATION_CAP_BELOW_RESERVE"))
+            LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+                inputTokenCount = 3073,
+                additionalReservedTokens = 0
+            )
+            throw AssertionError("A window below the envelope must be rejected.")
+        } catch (expected: IllegalStateException) {
+            assertTrue(expected.message!!.contains("STRUCTURED_RESPONSE_DECODE_WINDOW_BELOW_ENVELOPE"))
         }
     }
 
@@ -423,7 +449,10 @@ class StructuredReasoningResponseSchemaPolicyTest {
         // Attachment path: inputTokens <= 4096 - 1024 - 512 = 2560, so the
         // decode cap floor is 1536.
         val attachmentCapFloor =
-            StructuredReasoningResponseSchemaPolicy.maxOutputTokenFor(2560)
+            LocalAiMessageInputPolicy.maxStructuredReplyOutputTokens(
+                inputTokenCount = 2560,
+                additionalReservedTokens = LocalAiMessageInputPolicy.attachmentReservedTokens
+            )
         assertEquals(1536, attachmentCapFloor)
         assertEquals(1459, imageFullTokens)
         assertTrue(

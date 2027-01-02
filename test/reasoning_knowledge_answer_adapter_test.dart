@@ -7,6 +7,7 @@ import 'package:nihaisha_app/data/acupoint_repository.dart';
 import 'package:nihaisha_app/data/acupuncture_repository.dart';
 import 'package:nihaisha_app/data/neijing_entries.dart';
 import 'package:nihaisha_app/models/reasoning_request.dart';
+import 'package:nihaisha_app/models/reasoning_response.dart';
 import 'package:nihaisha_app/models/session_state_snapshot.dart';
 import 'package:nihaisha_app/services/ai_context_prompt_builder.dart';
 import 'package:nihaisha_app/services/ai_context_resolver.dart';
@@ -663,6 +664,224 @@ void main() {
     });
 
     test(
+      'classifies r25-style at-cap truncated JSON as truncation and keeps raw parse diagnostics',
+      () {
+        final context = knowledge();
+        final requestValue = request(context);
+        // r25 1efe5939 / r24: model wrote unclosed JSON and kept emitting
+        // trailing whitespace until decodeTokens reached maxOutputToken 1024.
+        final raw =
+            '{"schemaVersion":1,"requestId":"${requestValue.requestId}",'
+            '"responseKind":"ANSWER","segments":["未完成的方剂回答"]'
+            '${' \n' * 60}';
+        final result = ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
+          raw: raw,
+          request: requestValue,
+          knowledge: context,
+          generationBoundary: const ReasoningGenerationBoundary(
+            decodeTokens: 1024,
+            maxOutputTokens: 1024,
+            decodeAtCap: true,
+            finishReason: 'UNKNOWN',
+          ),
+        );
+
+        expect(result.isUsable, isFalse);
+        expect(
+          result.failureCode,
+          'REASONING_RESPONSE_TRUNCATED_AT_OUTPUT_CAP',
+        );
+        // The original parse failure stays visible in the diagnostics list.
+        expect(
+          result.decodeResult.diagnostics,
+          [
+            'REASONING_RESPONSE_TRUNCATED_AT_OUTPUT_CAP',
+            'REASONING_RESPONSE_INVALID_JSON',
+          ],
+        );
+        expect(result.answerText, isEmpty);
+        expect(result.sourceIds, isEmpty);
+        expect(result.rawDiagnostics['requestId'], requestValue.requestId);
+        expect(result.rawDiagnostics['decodeTokens'], 1024);
+        expect(result.rawDiagnostics['maxOutputTokens'], 1024);
+        expect(result.rawDiagnostics['decodeAtCap'], isTrue);
+        expect(result.rawDiagnostics['finishReason'], 'UNKNOWN');
+        expect(
+          result.rawDiagnostics['originalFailureCode'],
+          'REASONING_RESPONSE_INVALID_JSON',
+        );
+        expect(
+          result.rawDiagnostics['truncationAssessment'],
+          'TRUNCATED_AT_OUTPUT_CAP',
+        );
+        expect(result.rawDiagnostics['endsWithClosingBrace'], isFalse);
+        expect(result.rawDiagnostics['trailingWhitespaceLength'], 120);
+        expect(
+          result.rawDiagnostics['parseOffset'],
+          result.rawDiagnostics['trimmedLength'],
+        );
+        expect(result.rawDiagnostics['parseErrorKind'], contains('end of input'));
+        expect(result.rawDiagnostics.toString(), isNot(contains('未完成的方剂回答')));
+        expect(
+          ReasoningKnowledgeAnswerAdapter.failureCategory(result.failureCode),
+          ReasoningFailureCategory.jsonParse,
+        );
+        expect(
+          ReasoningKnowledgeAnswerAdapter.isRecoverableFailureCode(
+            result.failureCode,
+          ),
+          isTrue,
+        );
+      },
+    );
+
+    test(
+      'keeps trailing-whitespace unclosed JSON below the cap as INVALID_JSON',
+      () {
+        final context = knowledge();
+        final requestValue = request(context);
+        final raw =
+            '{"schemaVersion":1,"requestId":"${requestValue.requestId}",'
+            '"segments":["未完成"]${' ' * 40}';
+        final result = ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
+          raw: raw,
+          request: requestValue,
+          knowledge: context,
+          generationBoundary: const ReasoningGenerationBoundary(
+            decodeTokens: 474,
+            maxOutputTokens: 1024,
+            decodeAtCap: false,
+            finishReason: 'UNKNOWN',
+          ),
+        );
+
+        expect(result.isUsable, isFalse);
+        expect(result.failureCode, 'REASONING_RESPONSE_INVALID_JSON');
+        expect(result.decodeResult.diagnostics, [
+          'REASONING_RESPONSE_INVALID_JSON',
+        ]);
+        expect(result.rawDiagnostics['decodeAtCap'], isFalse);
+        expect(result.rawDiagnostics['decodeTokens'], 474);
+        expect(result.rawDiagnostics['maxOutputTokens'], 1024);
+        expect(result.rawDiagnostics['finishReason'], 'UNKNOWN');
+        expect(
+          result.rawDiagnostics['originalFailureCode'],
+          'REASONING_RESPONSE_INVALID_JSON',
+        );
+        expect(
+          result.rawDiagnostics['truncationAssessment'],
+          'NOT_AT_OUTPUT_CAP',
+        );
+        expect(result.rawDiagnostics['likelyTruncated'], isTrue);
+        expect(result.rawDiagnostics['trailingWhitespaceLength'], 40);
+      },
+    );
+
+    test(
+      'keeps complete JSON usable even when Native reports decoding reached the cap',
+      () {
+        final context = knowledge();
+        final result = ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
+          raw: payload(),
+          request: request(context),
+          knowledge: context,
+          generationBoundary: const ReasoningGenerationBoundary(
+            decodeTokens: 1024,
+            maxOutputTokens: 1024,
+            decodeAtCap: true,
+            finishReason: 'UNKNOWN',
+          ),
+        );
+
+        expect(result.isUsable, isTrue);
+        expect(result.failureCode, isNull);
+        expect(result.rawDiagnostics, isEmpty);
+        expect(result.answerText, contains('基于本地证据的解释'));
+      },
+    );
+
+    test(
+      'classifies a missing required field as schema, not JSON parse or truncation',
+      () {
+        final context = knowledge();
+        final requestValue = request(context);
+        final missingSegments = jsonDecode(payload()) as Map<String, Object?>;
+        missingSegments.remove('segments');
+        final result = ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
+          raw: jsonEncode(missingSegments),
+          request: requestValue,
+          knowledge: context,
+          generationBoundary: const ReasoningGenerationBoundary(
+            decodeTokens: 1024,
+            maxOutputTokens: 1024,
+            decodeAtCap: true,
+            finishReason: 'UNKNOWN',
+          ),
+        );
+
+        expect(result.isUsable, isFalse);
+        expect(
+          result.failureCode,
+          'REASONING_RESPONSE_REQUIRED_FIELD_MISSING:segments',
+        );
+        expect(
+          ReasoningKnowledgeAnswerAdapter.failureCategory(result.failureCode),
+          ReasoningFailureCategory.schema,
+        );
+        expect(result.rawDiagnostics, isEmpty);
+      },
+    );
+
+    test(
+      'classifies an empty model reply as recoverable output failure with diagnostics',
+      () {
+        final context = knowledge();
+        final requestValue = request(context);
+        final result = ReasoningKnowledgeAnswerAdapter.decodeAndResolve(
+          raw: '  \n\t ',
+          request: requestValue,
+          knowledge: context,
+          generationBoundary: const ReasoningGenerationBoundary(
+            decodeTokens: 1024,
+            maxOutputTokens: 1024,
+            decodeAtCap: true,
+            finishReason: 'UNKNOWN',
+          ),
+        );
+
+        expect(result.isUsable, isFalse);
+        expect(result.failureCode, 'EMPTY_MODEL_RESPONSE');
+        expect(
+          ReasoningKnowledgeAnswerAdapter.failureCategory(result.failureCode),
+          ReasoningFailureCategory.jsonParse,
+        );
+        expect(
+          ReasoningKnowledgeAnswerAdapter.isRecoverableFailureCode(
+            result.failureCode,
+          ),
+          isTrue,
+        );
+        expect(result.rawDiagnostics['requestId'], requestValue.requestId);
+        expect(result.rawDiagnostics['rawLength'], 5);
+        expect(result.rawDiagnostics['trimmedLength'], 0);
+        expect(result.rawDiagnostics['whitespaceCharacterCount'], 5);
+        expect(result.rawDiagnostics['lastCharCategory'], 'EMPTY');
+        expect(
+          result.rawDiagnostics['truncationAssessment'],
+          'EMPTY_AT_OUTPUT_CAP',
+        );
+        expect(result.rawDiagnostics['truncationHint'], 'EMPTY_OUTPUT');
+        expect(result.rawDiagnostics['likelyTruncated'], isFalse);
+        expect(result.rawDiagnostics['decodeAtCap'], isTrue);
+        expect(result.rawDiagnostics['finishReason'], 'UNKNOWN');
+        expect(
+          result.rawDiagnostics['originalFailureCode'],
+          'EMPTY_MODEL_RESPONSE',
+        );
+      },
+    );
+
+    test(
       'invalid json diagnostics locate whitespace padding without logging text',
       () {
         final raw =
@@ -803,6 +1022,18 @@ void main() {
       );
       expect(
         ReasoningKnowledgeAnswerAdapter.isRecoverableFailureCode(
+          'REASONING_RESPONSE_TRUNCATED_AT_OUTPUT_CAP',
+        ),
+        isTrue,
+      );
+      expect(
+        ReasoningKnowledgeAnswerAdapter.isRecoverableFailureCode(
+          'EMPTY_MODEL_RESPONSE',
+        ),
+        isTrue,
+      );
+      expect(
+        ReasoningKnowledgeAnswerAdapter.isRecoverableFailureCode(
           'REASONING_RESPONSE_REQUEST_ID_MISMATCH',
         ),
         isFalse,
@@ -825,6 +1056,18 @@ void main() {
       expect(
         ReasoningKnowledgeAnswerAdapter.failureCategory(
           'REASONING_RESPONSE_ROOT_NOT_OBJECT',
+        ),
+        ReasoningFailureCategory.jsonParse,
+      );
+      expect(
+        ReasoningKnowledgeAnswerAdapter.failureCategory(
+          'REASONING_RESPONSE_TRUNCATED_AT_OUTPUT_CAP',
+        ),
+        ReasoningFailureCategory.jsonParse,
+      );
+      expect(
+        ReasoningKnowledgeAnswerAdapter.failureCategory(
+          'EMPTY_MODEL_RESPONSE',
         ),
         ReasoningFailureCategory.jsonParse,
       );

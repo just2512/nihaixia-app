@@ -307,6 +307,82 @@ void main() {
       expect(result.traceId, traceId);
     });
 
+    test('parses Native generation boundary metadata without inventing unknowns', () async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        return <String, Object?>{
+          'request_id': requestId,
+          'reply': '',
+          'backend': 'cpu',
+          'decode_tokens': 1024,
+          'max_output_tokens': 1024,
+          'decode_at_cap': true,
+          'finish_reason': 'UNKNOWN',
+        };
+      });
+
+      final result = await LocalAiService().sendReasoningMessage(
+        '解释小柴胡汤',
+        conversationId: 17,
+        requestId: requestId,
+        context: '',
+        reasoningContext: '独立请求协议元数据',
+      );
+
+      // An empty reply is a model termination outcome; the codec classifies it
+      // as EMPTY_MODEL_RESPONSE with the Native generation boundary intact.
+      expect(result.reply, isEmpty);
+      expect(result.generationBoundary?.decodeTokens, 1024);
+      expect(result.generationBoundary?.maxOutputTokens, 1024);
+      expect(result.generationBoundary?.decodeAtCap, isTrue);
+      expect(result.generationBoundary?.finishReason, 'UNKNOWN');
+    });
+
+    test('leaves generation boundary null when Native reports no token metadata', () async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        return <String, Object?>{
+          'request_id': requestId,
+          'reply': '{"schemaVersion":1}',
+          'backend': 'gpu',
+        };
+      });
+
+      final result = await LocalAiService().sendReasoningMessage(
+        '解释桂枝汤',
+        conversationId: 17,
+        requestId: requestId,
+        context: '',
+        reasoningContext: '独立请求协议元数据',
+      );
+
+      expect(result.generationBoundary, isNull);
+    });
+
+    test('still rejects a missing or non-string Native reply', () async {
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        return <String, Object?>{
+          'request_id': requestId,
+          'backend': 'cpu',
+        };
+      });
+
+      await expectLater(
+        LocalAiService().sendReasoningMessage(
+          '解释桂枝汤',
+          conversationId: 17,
+          requestId: requestId,
+          context: '',
+          reasoningContext: '独立请求协议元数据',
+        ),
+        throwsA(
+          isA<PlatformException>().having(
+            (error) => error.code,
+            'code',
+            'EMPTY_REASONING_PENDING_REPLY',
+          ),
+        ),
+      );
+    });
+
     test('forwards the capability allowlist gate for action proposals', () async {
       MethodCall? received;
       messenger.setMockMethodCallHandler(channel, (call) async {

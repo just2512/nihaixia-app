@@ -71,18 +71,22 @@ class ReasoningActionProposalAdapter {
     required String raw,
     required ReasoningRequest request,
     required AssistantKnowledgeContextResult knowledge,
+    ReasoningGenerationBoundary? generationBoundary,
   }) {
     if (request.mode != 'tools' || request.allowedCapabilityIds.isEmpty) {
       return _failure('REASONING_TOOL_REQUEST_CAPABILITY_SCOPE_MISSING');
     }
 
-    final decoded = ReasoningResponseCodec.decode(
-      raw: raw,
-      expectedRequestId: request.requestId,
-      rankedEvidenceIds: request.rankedEvidenceIds.toSet(),
-      knownEvidenceIds: request.knownEvidenceIds.toSet(),
-      allowedCapabilityIds: request.allowedCapabilityIds.toSet(),
-      expectedAttachmentType: request.attachmentType?.name,
+    final decoded = ReasoningResponseCodec.classifyParseFailure(
+      decoded: ReasoningResponseCodec.decode(
+        raw: raw,
+        expectedRequestId: request.requestId,
+        rankedEvidenceIds: request.rankedEvidenceIds.toSet(),
+        knownEvidenceIds: request.knownEvidenceIds.toSet(),
+        allowedCapabilityIds: request.allowedCapabilityIds.toSet(),
+        expectedAttachmentType: request.attachmentType?.name,
+      ),
+      generationBoundary: generationBoundary,
     );
     final response = decoded.response;
     if (!decoded.isUsable || response == null) {
@@ -125,6 +129,7 @@ class ReasoningActionProposalAdapter {
       request: request,
       knowledge: knowledge,
       requireEvidenceForAnswer: request.rankedEvidence.isNotEmpty,
+      generationBoundary: generationBoundary,
     );
     return ReasoningActionProposalTurnResult(
       decodeResult: answer.decodeResult,

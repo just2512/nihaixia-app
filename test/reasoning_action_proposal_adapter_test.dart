@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nihaisha_app/models/reasoning_request.dart';
+import 'package:nihaisha_app/models/reasoning_response.dart';
 import 'package:nihaisha_app/models/session_state_snapshot.dart';
 import 'package:nihaisha_app/models/tool_execution_plan.dart';
 import 'package:nihaisha_app/services/assistant_knowledge_context.dart';
@@ -336,6 +337,46 @@ void main() {
         ),
         throwsArgumentError,
       );
+    });
+
+    test('classifies at-cap truncated tool-mode JSON without repairing it', () {
+      final request = _request();
+      final truncated = ReasoningActionProposalAdapter.decodeAndPrepare(
+        raw:
+            '{"schemaVersion":1,"requestId":"${request.requestId}",'
+            '"responseKind":"ACTION_PROPOSAL"${' ' * 30}',
+        request: request,
+        knowledge: _knowledge(),
+        generationBoundary: const ReasoningGenerationBoundary(
+          decodeTokens: 1024,
+          maxOutputTokens: 1024,
+          decodeAtCap: true,
+          finishReason: 'UNKNOWN',
+        ),
+      );
+      expect(truncated.isRejected, isTrue);
+      expect(truncated.isUsableAnswer, isFalse);
+      expect(truncated.requiresConfirmation, isFalse);
+      expect(truncated.gateResult, isNull);
+      expect(truncated.decodeResult.response, isNull);
+      expect(truncated.decodeResult.diagnostics, [
+        'REASONING_RESPONSE_TRUNCATED_AT_OUTPUT_CAP',
+        'REASONING_RESPONSE_INVALID_JSON',
+      ]);
+
+      final empty = ReasoningActionProposalAdapter.decodeAndPrepare(
+        raw: '  \n',
+        request: request,
+        knowledge: _knowledge(),
+        generationBoundary: const ReasoningGenerationBoundary(
+          decodeTokens: 1024,
+          maxOutputTokens: 1024,
+          decodeAtCap: true,
+          finishReason: 'UNKNOWN',
+        ),
+      );
+      expect(empty.isRejected, isTrue);
+      expect(empty.decodeResult.diagnostics, ['EMPTY_MODEL_RESPONSE']);
     });
   });
 }
