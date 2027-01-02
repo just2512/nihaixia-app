@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../models/ai_embedding_chunk_identity.dart';
 import '../models/ai_embedding_index_generation.dart';
@@ -520,7 +521,7 @@ class AiEmbeddingChunkManifestEntry {
     required this.startCodeUnit,
     required this.endCodeUnit,
     required this.contentHash,
-    required this.tokenCount,
+    this.tokenCount,
   });
 
   final String chunkId;
@@ -529,7 +530,11 @@ class AiEmbeddingChunkManifestEntry {
   final int startCodeUnit;
   final int endCodeUnit;
   final String contentHash;
-  final int tokenCount;
+
+  /// Exact token count enforced while chunking. Null when the manifest was
+  /// reconstructed from a persisted generation: the count was enforced when
+  /// the generation was built and is not persisted per chunk.
+  final int? tokenCount;
 
   @override
   String toString() => 'AiEmbeddingChunkManifestEntry('
@@ -556,6 +561,39 @@ class AiEmbeddingChunkManifest {
         _entriesByChunkId = {
           for (final entry in entries) entry.chunkId: entry,
         };
+
+  /// Process-level single slot shared by the index builder (writer) and the
+  /// first query after that build (reader). A reader must match the complete
+  /// [AiEmbeddingChunkManifestKey]; a different identity never reuses it.
+  static AiEmbeddingChunkManifest? _publishedForQuery;
+
+  /// Publishes the exact manifest computed while building an index generation.
+  ///
+  /// This is an in-memory optimization only: the manifest was produced from
+  /// the same sources, tokenizer, chunker and budget identity as the
+  /// generation, so reusing it avoids recounting every document token on the
+  /// first query in this process.
+  static void publishForQuery(AiEmbeddingChunkManifest manifest) {
+    _publishedForQuery = manifest;
+  }
+
+  /// Returns the published manifest only for the exact [key].
+  static AiEmbeddingChunkManifest? publishedForQuery(
+    AiEmbeddingChunkManifestKey key,
+  ) {
+    final published = _publishedForQuery;
+    if (published == null || published.key != key) return null;
+    return published;
+  }
+
+  @visibleForTesting
+  static AiEmbeddingChunkManifest? get debugPublishedForQuery =>
+      _publishedForQuery;
+
+  @visibleForTesting
+  static void debugResetPublishedForQuery() {
+    _publishedForQuery = null;
+  }
 
   /// Builds and fully validates a manifest from token-bounded current chunks.
   ///
@@ -595,6 +633,56 @@ class AiEmbeddingChunkManifest {
           endCodeUnit: chunk.endCodeUnit,
           contentHash: chunk.contentHash,
           tokenCount: bounded.tokenCount,
+        ),
+      );
+    }
+    if (entries.isEmpty) {
+      throw StateError('AI_EMBEDDING_EVIDENCE_CURRENT_SOURCES_EMPTY');
+    }
+    if (currentSourceSnapshotHash != generation.sourceSnapshotHash) {
+      throw StateError('AI_EMBEDDING_EVIDENCE_SOURCE_SNAPSHOT_STALE');
+    }
+    if (!_manifestKeyMatchesGeneration(key, generation)) {
+      throw StateError('AI_EMBEDDING_EVIDENCE_CHUNK_MANIFEST_STALE');
+    }
+    return AiEmbeddingChunkManifest._(key: key, entries: entries);
+  }
+
+  /// Builds a manifest from chunks whose token-bounded segmentation was
+  /// reconstructed and verified against the persisted ACTIVE generation.
+  ///
+  /// Every chunk goes through the same identity, source-slice and content-hash
+  /// validation as [build]. The persisted generation does not store per-chunk
+  /// token counts, so [AiEmbeddingChunkManifestEntry.tokenCount] stays null.
+  factory AiEmbeddingChunkManifest.fromVerifiedChunks({
+    required AiEmbeddingChunkManifestKey key,
+    required AiEmbeddingIndexGeneration generation,
+    required String currentSourceSnapshotHash,
+    required List<AiEmbeddingTextChunk> chunks,
+  }) {
+    final entries = <AiEmbeddingChunkManifestEntry>[];
+    final sourcesById = <String, AiEmbeddingSourceDocument>{};
+    final seenChunkIds = <String>{};
+    for (final chunk in chunks) {
+      validateAiEmbeddingTextChunk(chunk, generation.chunkingVersion);
+      final source = chunk.source;
+      final previousSource = sourcesById[source.sourceId];
+      if (previousSource != null &&
+          previousSource.sourceSnapshotHash != source.sourceSnapshotHash) {
+        throw StateError('AI_EMBEDDING_EVIDENCE_DUPLICATE_SOURCE_SNAPSHOT');
+      }
+      sourcesById[source.sourceId] = source;
+      if (!seenChunkIds.add(chunk.chunkId)) {
+        throw StateError('AI_EMBEDDING_EVIDENCE_DUPLICATE_CURRENT_CHUNK_ID');
+      }
+      entries.add(
+        AiEmbeddingChunkManifestEntry(
+          chunkId: chunk.chunkId,
+          sourceId: source.sourceId,
+          ordinal: chunk.identity.ordinal,
+          startCodeUnit: chunk.startCodeUnit,
+          endCodeUnit: chunk.endCodeUnit,
+          contentHash: chunk.contentHash,
         ),
       );
     }

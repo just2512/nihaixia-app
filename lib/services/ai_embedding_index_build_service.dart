@@ -13,6 +13,7 @@ import 'ai_cloud_embedding_adapter.dart';
 import 'ai_local_embedding_gateway_adapter.dart';
 import 'ai_model_gateway.dart';
 import 'ai_embedding_chunker.dart';
+import 'ai_embedding_candidate_evidence_mapper.dart';
 import 'ai_vector_index_store.dart';
 
 /// Counts with the exact tokenizer identity pinned by the selected model.
@@ -539,6 +540,35 @@ class AiEmbeddingIndexBuildService {
       status: AiEmbeddingIndexGenerationStatus.building,
       createdAt: _clock(),
     );
+
+    // Publish the exact manifest for the first query in this same process.
+    // The key covers the complete generation/model/tokenizer/chunking/budget
+    // identity, so a different identity can never reuse it. Publishing is an
+    // optimization only: retrieval rebuilds fail-closed when nothing matches.
+    try {
+      AiEmbeddingChunkManifest.publishForQuery(
+        AiEmbeddingChunkManifest.build(
+          key: AiEmbeddingChunkManifestKey(
+            generationId: generation.generationId,
+            sourceSnapshotHash: generation.sourceSnapshotHash,
+            modelConfigId: generation.modelConfigId,
+            modelFingerprint: generation.modelFingerprint,
+            dimension: generation.dimension,
+            normalization: generation.normalization,
+            tokenizerId: tokenizerId,
+            tokenizerRevision: tokenizerRevision,
+            chunkingVersion: generation.chunkingVersion,
+            maxInputTokens: maxInputTokens,
+            indexSchemaVersion: generation.indexSchemaVersion,
+          ),
+          generation: generation,
+          currentSourceSnapshotHash: sourceSnapshotHash,
+          boundedChunks: bounded,
+        ),
+      );
+    } on Object {
+      // The build and its own seal validation continue unchanged.
+    }
 
     _ChunkManifestIndex? chunkManifest;
     _ChunkManifestIndex chunkManifestIndex() =>
