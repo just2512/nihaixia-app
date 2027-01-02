@@ -255,5 +255,142 @@ void main() {
         throwsA(isA<ArgumentError>()),
       );
     });
+
+    group('persisted chunk reconstruction', () {
+      final source = _source(
+        content: List<String>.generate(
+          12,
+          (index) => '第${index + 1}条：太阳之为病，脉浮，头项强痛而恶寒。',
+        ).join('\n'),
+      );
+      const chunker = AiEmbeddingChunker(maxCodeUnits: 40);
+      Future<int> tokenCounter(String text) async => text.runes.length;
+
+      Future<List<AiEmbeddingTokenBoundedChunk>> bounded() =>
+          chunker.chunkWithinTokenBudget(
+            source: source,
+            maxInputTokens: 12,
+            countTokens: tokenCounter,
+          );
+
+      test('reproduces the exact token-bounded leaves without a tokenizer',
+          () async {
+        final expected = await bounded();
+        expect(expected.length, greaterThan(1));
+        final persisted = <String, String>{
+          for (final item in expected)
+            item.chunk.chunkId: item.chunk.contentHash,
+        };
+
+        final reconstructed = chunker.reconstructPersistedChunks(
+          source: source,
+          persistedChunkHashes: persisted,
+        );
+
+        expect(reconstructed, isNotNull);
+        expect(reconstructed!.length, expected.length);
+        for (var index = 0; index < expected.length; index++) {
+          expect(reconstructed[index].chunkId, expected[index].chunk.chunkId);
+          expect(
+            reconstructed[index].contentHash,
+            expected[index].chunk.contentHash,
+          );
+          expect(reconstructed[index].content, expected[index].chunk.content);
+          expect(
+            reconstructed[index].startCodeUnit,
+            expected[index].chunk.startCodeUnit,
+          );
+          expect(
+            reconstructed[index].endCodeUnit,
+            expected[index].chunk.endCodeUnit,
+          );
+          expect(
+            reconstructed[index].identity.ordinal,
+            expected[index].chunk.identity.ordinal,
+          );
+        }
+      });
+
+      test('fails closed on a missing, extra, reordered or altered record',
+          () async {
+        final expected = await bounded();
+        final persisted = <String, String>{
+          for (final item in expected)
+            item.chunk.chunkId: item.chunk.contentHash,
+        };
+
+        final missing = Map<String, String>.of(persisted)
+          ..remove(expected.first.chunk.chunkId);
+        expect(
+          chunker.reconstructPersistedChunks(
+            source: source,
+            persistedChunkHashes: missing,
+          ),
+          isNull,
+        );
+
+        final extra = Map<String, String>.of(persisted)
+          ..['aichunk:v1:${'0' * 64}'] = '0' * 64;
+        expect(
+          chunker.reconstructPersistedChunks(
+            source: source,
+            persistedChunkHashes: extra,
+          ),
+          isNull,
+        );
+
+        final altered = Map<String, String>.of(persisted)
+          ..[expected[1].chunk.chunkId] = 'f' * 64;
+        expect(
+          chunker.reconstructPersistedChunks(
+            source: source,
+            persistedChunkHashes: altered,
+          ),
+          isNull,
+        );
+
+        final renamed = <String, String>{
+          for (final item in expected)
+            '${item.chunk.chunkId}-other': item.chunk.contentHash,
+        };
+        expect(
+          chunker.reconstructPersistedChunks(
+            source: source,
+            persistedChunkHashes: renamed,
+          ),
+          isNull,
+        );
+      });
+
+      test('rejects a persisted chunk set from another chunking version',
+          () async {
+        final expected = await bounded();
+        final persisted = <String, String>{
+          for (final item in expected)
+            item.chunk.chunkId: item.chunk.contentHash,
+        };
+
+        expect(
+          const AiEmbeddingChunker(
+            maxCodeUnits: 40,
+            chunkingVersion: 'token-budget-v3',
+          ).reconstructPersistedChunks(
+            source: source,
+            persistedChunkHashes: persisted,
+          ),
+          isNull,
+        );
+      });
+
+      test('rejects an empty persisted chunk set', () {
+        expect(
+          chunker.reconstructPersistedChunks(
+            source: source,
+            persistedChunkHashes: const {},
+          ),
+          isNull,
+        );
+      });
+    });
   });
 }

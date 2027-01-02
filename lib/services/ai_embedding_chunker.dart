@@ -323,6 +323,69 @@ class AiEmbeddingChunker {
     return List.unmodifiable(result);
   }
 
+  /// Reconstructs the exact token-bounded chunk segmentation that produced
+  /// [persistedChunkHashes] (persisted `chunkId` -> `contentHash`) for
+  /// [source] without calling a tokenizer again.
+  ///
+  /// The deterministic coarse chunker and its deterministic split boundary
+  /// form a binary split tree. A slice is accepted as a leaf only when its
+  /// recomputed stable identity matches the persisted record for the running
+  /// ordinal and its content hash. Any missing, extra, reordered or mismatched
+  /// persisted record makes this return null so callers fail closed and
+  /// rebuild the manifest by token counting.
+  List<AiEmbeddingTextChunk>? reconstructPersistedChunks({
+    required AiEmbeddingSourceDocument source,
+    required Map<String, String> persistedChunkHashes,
+  }) {
+    if (persistedChunkHashes.isEmpty) return null;
+    final result = <AiEmbeddingTextChunk>[];
+    final usedChunkIds = <String>{};
+    var ordinal = 0;
+
+    bool walk(String content, int start, int end) {
+      if (start < 0 || end <= start || end > content.length) return false;
+      final text = content.substring(start, end);
+      if (text.trim().isEmpty) return false;
+      final identity = AiEmbeddingChunkIdentity.create(
+        sourceId: source.sourceId,
+        sourceSnapshotHash: source.sourceSnapshotHash,
+        chunkingVersion: chunkingVersion,
+        ordinal: ordinal,
+        content: text,
+      );
+      final persistedContentHash = persistedChunkHashes[identity.chunkId];
+      if (persistedContentHash != null &&
+          persistedContentHash == identity.contentHash &&
+          usedChunkIds.add(identity.chunkId)) {
+        result.add(AiEmbeddingTextChunk(
+          identity: identity,
+          source: source,
+          content: text,
+          startCodeUnit: start,
+          endCodeUnit: end,
+        ));
+        ordinal++;
+        return true;
+      }
+      final boundary = _tokenSafeSplitBoundary(text);
+      if (boundary == null) return false;
+      return walk(content, start, start + boundary) &&
+          walk(content, start + boundary, end);
+    }
+
+    for (final coarseChunk in chunk(source)) {
+      if (!walk(
+        source.content,
+        coarseChunk.startCodeUnit,
+        coarseChunk.endCodeUnit,
+      )) {
+        return null;
+      }
+    }
+    if (ordinal == 0 || ordinal != persistedChunkHashes.length) return null;
+    return List.unmodifiable(result);
+  }
+
   static int? _tokenSafeSplitBoundary(String text) {
     if (text.length < 2) return null;
     final middle = text.length ~/ 2;
