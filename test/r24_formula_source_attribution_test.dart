@@ -259,11 +259,12 @@ void main() {
     final fixture = await _workflowFor('桂枝汤');
     final modelContext = fixture.modelContext;
     expect(modelContext, contains('讲稿整理观点（非古籍原文）：'));
-    expect(modelContext, contains('有讲稿标「讲稿观点（非古籍原文）」'));
+    expect(modelContext, contains('必标「讲稿观点（非古籍原文）」'));
     expect(modelContext, contains('讲稿观点：MISSING'));
     expect(modelContext, contains('古籍原文/App条目/讲稿观点/AI归纳分开'));
     expect(modelContext, contains('古籍原文（经典原文）'));
-    expect(modelContext, contains('须写「剂量比例」意义与「配伍」关系/君臣佐使/方义（AI归纳）'));
+    expect(modelContext, contains('「剂量比例」按原单位逐味说明'));
+    expect(modelContext, contains('「配伍」/方义/君臣佐使须标（AI归纳）'));
     expect(modelContext, isNot(contains('可选补充')));
     // Four provenance layers stay distinct in the supplied context.
     expect(modelContext, contains('【方剂资料｜App 本地条目】'));
@@ -1033,5 +1034,296 @@ void main() {
     expect(result.isUsable, isTrue, reason: result.failureCode);
     expect(result.answerText, contains('麻黄（二两'));
     expect(result.answerText, contains('炮附子（一枚'));
+  });
+
+  test('r26 麻黄附子细辛汤: lecture-verbatim 合力/表里双解 quoted under '
+      '讲稿观点 passes without an extra AI 归纳 label, while model-added '
+      'analysis still requires one', () async {
+    final fixture = await _workflowFor('麻黄附子细辛汤');
+    // r25 final device probes for this formula (3/3): segCount=2,
+    // lectureMarker=true, aiSynthesis=true, aiAttribution=false,
+    // relation=true, ratio=true -> gate=source_attribution
+    // sub=ai_synthesis_missing. The entry's own lecture ends with
+    // "三药合力，表里双解", both of which were in `_aiSynthesisMarkers`.
+    const first =
+        '麻黄附子细辛汤为少阴/解表剂，主治少阴病始得之、反发热、脉沉者。古籍原文（伤寒论·三〇一）：'
+        '「少阴病」始得之，反发热，脉沉者，麻黄细辛「附子汤」主之。煎服法：水一斗，先煮麻黄减二升，'
+        '去上沫，内诸药，煮取三升，去滓，温服一升，日三服。禁忌：少阴病久、阳气已衰者不可发汗。';
+    const lectureQuoteSecond =
+        '麻黄（二两；发汗解表）、炮附子（一枚；温经助阳）、细辛（二两；温经散寒，化饮）。'
+        '剂量比例：麻黄与细辛等量，炮附子一枚。'
+        '讲稿观点：少阴本不当发热，今反发热即为太少两感；三药合力，表里双解（非古籍原文）。';
+    _expectSegmentsWithinSchema(const [first, lectureQuoteSecond]);
+    final logs = <String>[];
+    final originalDebugPrint = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) {
+      if (message != null) logs.add(message);
+    };
+    try {
+      final accepted = fixture.decode(const [first, lectureQuoteSecond]);
+      expect(accepted.isUsable, isTrue, reason: accepted.failureCode);
+      expect(
+        logs.any(
+          (line) =>
+              line.startsWith('[FormulaGate] gate=probe') &&
+              line.contains('lectureMarker=true') &&
+              line.contains('aiSynthesis=false') &&
+              line.contains('aiLectureQuote=true') &&
+              line.contains('aiAttribution=false') &&
+              line.contains('relation=true') &&
+              line.contains('ratio=true'),
+        ),
+        isTrue,
+        reason: logs.join('\n'),
+      );
+
+      // Same lecture wording with no 讲稿 label still fails closed; the
+      // related-formula mention satisfies the reuse gate so the explicit
+      // lecture-attribution gate is the one that rejects.
+      final unattributedSecond = lectureQuoteSecond.replaceAll(
+        '讲稿观点：少阴本不当发热，今反发热即为太少两感；三药合力，表里双解（非古籍原文）。',
+        '少阴本不当发热，今反发热即为太少两感；三药合力，表里双解。相关方剂：麻黄附子甘草汤[加减]。',
+      );
+      final unattributed = fixture.decode([first, unattributedSecond]);
+      expect(unattributed.isUsable, isFalse);
+      expect(
+        unattributed.failureCode,
+        'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+      );
+      expect(
+        logs.any(
+          (line) =>
+              line.contains('gate=source_attribution') &&
+              line.contains('sub=lecture_attribution_missing'),
+        ),
+        isTrue,
+        reason: logs.join('\n'),
+      );
+
+      // Model-added compatibility wording that the lecture never supplies
+      // (配伍/相配/共奏) still requires AI 归纳 even with 讲稿 attribution.
+      final addedAnalysisSecond = lectureQuoteSecond.replaceAll(
+        '讲稿观点：少阴本不当发热，今反发热即为太少两感；三药合力，表里双解（非古籍原文）。',
+        '配伍：麻黄与细辛相配，共奏温经散寒之功。'
+        '讲稿观点：少阴本不当发热，今反发热即为太少两感（非古籍原文）。',
+      );
+      final addedAnalysis = fixture.decode([first, addedAnalysisSecond]);
+      expect(addedAnalysis.isUsable, isFalse);
+      expect(
+        addedAnalysis.failureCode,
+        'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+      );
+      expect(
+        logs.any(
+          (line) =>
+              line.contains('gate=source_attribution') &&
+              line.contains('sub=ai_synthesis_missing'),
+        ),
+        isTrue,
+        reason: logs.join('\n'),
+      );
+
+      // Labelling that model-added analysis as AI 归纳 passes.
+      final labeledSecond = addedAnalysisSecond.replaceAll(
+        '配伍：麻黄与细辛相配，共奏温经散寒之功。',
+        '配伍（AI归纳）：麻黄与细辛相配，共奏温经散寒之功。',
+      );
+      final labeled = fixture.decode([first, labeledSecond]);
+      expect(labeled.isUsable, isTrue, reason: labeled.failureCode);
+    } finally {
+      debugPrint = originalDebugPrint;
+    }
+  });
+
+  test('r26 小柴胡汤: mandatory provenance labels precede the optional related '
+      'formula summary, and r25 device failure patterns stay fail-closed', () async {
+    final fixture = await _workflowFor('小柴胡汤');
+    final modelContext = fixture.modelContext;
+    expect(modelContext.length, lessThanOrEqualTo(1000));
+    // r25 final device: segment 2 hit 199/200 while the lecture label was
+    // still unwritten because related formulas were listed before it.
+    final lectureLabelAt = modelContext.indexOf('必标「讲稿观点（非古籍原文）」');
+    final relatedAt = modelContext.indexOf('余量内引已列方剂');
+    expect(lectureLabelAt, greaterThan(0));
+    expect(relatedAt, greaterThan(lectureLabelAt));
+    expect(modelContext, contains('「剂量比例」按原单位逐味说明'));
+
+    // r25 segment 1 (151 chars) shape: positioning, indication, classic
+    // quote, preparation and contraindications.
+    const first =
+        '小柴胡汤定位为少阳和解剂，主治少阳病，证候包括口苦、咽干、目眩、往来寒热、胸胁苦满、'
+        '默默不欲饮食、心烦喜呕，但见一证便是，不必悉具。古籍原文（伤寒论·九六）记载：'
+        '「伤寒」五六日，「中风」，往来寒热，胸胁苦满，嘿嘿不欲饮食，心烦喜呕。'
+        '煎服法为水一斗二升，煮取六升，去滓，再煎取三升，温服一升，日三服。'
+        '禁忌包括阳明里实者不可单用，阴虚者慎用柴胡劫肝阴。';
+    // Reordered checklist allows the 200-char segment to carry per-unit ratio,
+    // labelled compatibility analysis and the mandatory 讲稿观点 label; the
+    // optional related-formula summary is omitted when it does not fit.
+    const compliantSecond =
+        '柴胡（半斤）和解少阳，黄芩（三两）清热，人参（三两）益气扶正，半夏（半升）降逆和胃，'
+        '生姜（三两）和胃止呕，大枣（十二枚）补脾和营，炙甘草（三两）调和诸药。'
+        '剂量比例：柴胡半斤为主，黄芩、人参、生姜、炙甘草各三两，半夏半升，大枣十二枚。'
+        '配伍：柴胡为主，黄芩相配（AI归纳）。'
+        '讲稿观点：柴胡和解少阳，黄芩清热，半夏生姜降逆止呕，人参甘草大枣补中扶正（非古籍原文）。';
+    _expectSegmentsWithinSchema(const [first, compliantSecond]);
+    final logs = <String>[];
+    final originalDebugPrint = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) {
+      if (message != null) logs.add(message);
+    };
+    try {
+      final accepted = fixture.decode(const [first, compliantSecond]);
+      expect(accepted.isUsable, isTrue, reason: accepted.failureCode);
+      expect(
+        logs.any(
+          (line) =>
+              line.startsWith('[FormulaGate] gate=probe') &&
+              line.contains('segCount=2') &&
+              line.contains('lectureMarker=true') &&
+              line.contains('aiSynthesis=true') &&
+              line.contains('aiAttribution=true') &&
+              line.contains('relation=true') &&
+              line.contains('ratio=true'),
+        ),
+        isTrue,
+        reason: logs.join('\n'),
+      );
+
+      // r25 final req f6decf8d pattern: two segments, related formulas
+      // mentioned (so the reuse gate passes), 配伍 without AI 归纳, no 讲稿
+      // label -> explicit lecture attribution still rejected.
+      const missingLectureSecond =
+          '柴胡（半斤）和解少阳，黄芩（三两）清热，人参（三两）益气扶正，半夏（半升）降逆和胃，'
+          '生姜（三两）和胃止呕，大枣（十二枚）补脾和营，炙甘草（三两）调和诸药。'
+          '剂量比例：柴胡半斤为主，黄芩、人参、生姜、炙甘草各三两，半夏半升，大枣十二枚。'
+          '配伍：柴胡为主，黄芩相配。相关方剂：柴胡加芒硝汤[加减]、大柴胡汤[鉴别]。';
+      _expectSegmentsWithinSchema(const [first, missingLectureSecond]);
+      final missingLecture = fixture.decode([
+        first,
+        missingLectureSecond,
+      ]);
+      expect(missingLecture.isUsable, isFalse);
+      expect(
+        missingLecture.failureCode,
+        'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+      );
+      expect(
+        logs.any(
+          (line) =>
+              line.contains('gate=source_attribution') &&
+              line.contains('sub=lecture_attribution_missing'),
+        ),
+        isTrue,
+        reason: logs.join('\n'),
+      );
+
+      // r25 final req 07ee2bb6 pattern: one 200-char segment that recycles
+      // lecture-only wording (降逆止呕/补中扶正/和合之性) with no attribution,
+      // no relation and no ratio wording -> rejected.
+      const singleSegment =
+          '小柴胡汤主治少阳病，证候为口苦、咽干、目眩、往来寒热、胸胁苦满、心烦喜呕。'
+          '柴胡半斤，黄芩三两，人参三两，半夏半升，生姜三两，大枣十二枚，炙甘草三两；'
+          '柴胡和解少阳，黄芩清热，半夏、生姜降逆止呕，人参、甘草、大枣补中扶正，'
+          '和解剂去滓再煎取其和合之性。'
+          '少阳病见口苦、咽干、目眩，往来寒热，胸胁苦满，默默不欲饮食，心烦喜呕者，'
+          '但见一证便是，不必悉具；本方为少阳和解代表方；煎服法为水一斗二升，煮取六升，去滓。';
+      expect(singleSegment.length, 200);
+      final single = fixture.decode(const [singleSegment]);
+      expect(single.isUsable, isFalse);
+      expect(
+        single.failureCode,
+        'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+      );
+      expect(
+        logs.any(
+          (line) =>
+              line.contains('gate=attribution') &&
+              line.contains('sub=lecture_reuse_unattributed'),
+        ),
+        isTrue,
+        reason: logs.join('\n'),
+      );
+      expect(
+        logs.any(
+          (line) =>
+              line.startsWith('[FormulaGate] gate=probe') &&
+              line.contains('segCount=1') &&
+              line.contains('lectureMarker=false') &&
+              line.contains('aiSynthesis=false') &&
+              line.contains('aiAttribution=false') &&
+              line.contains('relation=false') &&
+              line.contains('ratio=false'),
+        ),
+        isTrue,
+        reason: logs.join('\n'),
+      );
+
+      // r25 final req aee4c129 pattern: the model's real blanket "两" unit
+      // claim is still rejected by the quantity gate.
+      final wrongUnitSecond = compliantSecond.replaceAll(
+        '剂量比例：柴胡半斤为主，黄芩、人参、生姜、炙甘草各三两，半夏半升，大枣十二枚。',
+        '剂量比例上，柴胡、黄芩、人参、半夏、生姜、炙甘草的用量均以“两”为单位，剂量比例结构清晰。',
+      );
+      _expectSegmentsWithinSchema([first, wrongUnitSecond]);
+      final wrongUnit = fixture.decode([first, wrongUnitSecond]);
+      expect(wrongUnit.isUsable, isFalse);
+      expect(
+        wrongUnit.failureCode,
+        'REASONING_RESPONSE_UNSUPPORTED_EVIDENCE_CLAIM',
+      );
+      expect(
+        logs.any(
+          (line) =>
+              line.contains('gate=quantity') &&
+              line.contains('sub=unsupported_unit_claim'),
+        ),
+        isTrue,
+        reason: logs.join('\n'),
+      );
+    } finally {
+      debugPrint = originalDebugPrint;
+    }
+  });
+
+  test('r26 桂枝汤: r25 FINALIZED device answer still passes the unchanged '
+      'attribution, relation and ratio gates', () async {
+    final fixture = await _workflowFor('桂枝汤');
+    // r25 final device req 5a03b9f6 FINALIZED reply (DB msg 663): lecture
+    // attribution and 调和营卫 satisfy relation without any AI 归纳 label.
+    const first =
+        '桂枝汤定位为太阳解表剂，主治太阳中风，证候为发热、汗出、恶风、脉缓等。'
+        '古籍原文指出，此方主治“太阳中风”阳浮而阴弱，汗自出，啬啬恶寒，淅淅恶风，'
+        '翕翕发热，鼻鸣干呕者。煎服法为水七升微火煮取三升，去滓温服一升，'
+        '并可啜热稀粥一升余以助药力，禁忌包括脉浮紧、发热汗不出者、酒客及吐家。';
+    const second =
+        '桂枝（三两）壮心阳，芍药（三两）敛阴和营，生姜（三两）温胃散寒，大枣（十二枚）补脾生津，'
+        '炙甘草（二两）调和诸药。讲稿观点认为五味药调和营卫，桂枝壮心阳，白芍让静脉回流加速。'
+        '剂量比例上，桂枝、芍药、生姜的用量相等，大枣和炙甘草用量相对较少。'
+        '相关方剂包括栝蒌桂枝汤（加减）和麻黄汤（鉴别）。';
+    _expectSegmentsWithinSchema(const [first, second]);
+    final logs = <String>[];
+    final originalDebugPrint = debugPrint;
+    debugPrint = (String? message, {int? wrapWidth}) {
+      if (message != null) logs.add(message);
+    };
+    try {
+      final result = fixture.decode(const [first, second]);
+      expect(result.isUsable, isTrue, reason: result.failureCode);
+      expect(
+        logs.any(
+          (line) =>
+              line.startsWith('[FormulaGate] gate=probe') &&
+              line.contains('lectureMarker=true') &&
+              line.contains('aiSynthesis=false') &&
+              line.contains('aiAttribution=false') &&
+              line.contains('relation=true') &&
+              line.contains('ratio=true'),
+        ),
+        isTrue,
+        reason: logs.join('\n'),
+      );
+    } finally {
+      debugPrint = originalDebugPrint;
+    }
   });
 }

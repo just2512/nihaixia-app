@@ -1012,9 +1012,10 @@ void main() {
           expect(modelContext, contains('讲稿整理观点（非古籍原文）：'));
           expect(modelContext, contains('古籍原文（经典原文）'));
           expect(modelContext, contains('【本轮必达要点】'));
-          expect(modelContext, contains('有讲稿标「讲稿观点（非古籍原文）」'));
+          expect(modelContext, contains('必标「讲稿观点（非古籍原文）」'));
           expect(modelContext, contains('讲稿观点：MISSING'));
-          expect(modelContext, contains('须写「剂量比例」意义与「配伍」关系'));
+          expect(modelContext, contains('「剂量比例」按原单位逐味说明'));
+          expect(modelContext, contains('「配伍」/方义/君臣佐使须标（AI归纳）'));
           expect(modelContext, contains('AI归纳'));
           expect(modelContext, contains('古籍原文：MISSING'));
           expect(modelContext, contains('加减'));
