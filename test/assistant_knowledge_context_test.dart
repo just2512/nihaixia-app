@@ -62,6 +62,7 @@ CandidateEvidence _neijingAssetCandidate({
   required String sourceId,
   required String title,
   required String chunkId,
+  String excerpt = '向量索引保留的内经讲稿条目摘录。',
 }) =>
     CandidateEvidence(
       evidenceId: evidenceId,
@@ -69,7 +70,7 @@ CandidateEvidence _neijingAssetCandidate({
       origin: CandidateEvidenceOrigin.appData,
       materialKind: 'lecture',
       title: title,
-      excerpt: '向量索引保留的内经讲稿条目摘录。',
+      excerpt: excerpt,
       queryId: 'embedding-query',
       retrievalMethod: 'AI_EMBEDDING_VECTOR',
       matchBasis: 'EMBEDDING_SIMILARITY',
@@ -1140,6 +1141,154 @@ void main() {
     expect(
       result.rankedEvidence.any((item) => item.sourceId == missingSourceId),
       isFalse,
+    );
+  });
+
+  test('Q5 向量候选在字符预算内全部来源解析并进入可引用证据集合', () async {
+    const q5Question =
+        '请基于当前方剂条目深入解读：说明方剂定位与证候依据、整体组方结构、逐味药物在方中的具体角色、药物间配伍逻辑与关系、真实剂量及比例意义、条文/证候对应、适用边界与核心配伍总结；不要只复述页面字段或泛泛而谈。';
+    const sourceTitles = <String, String>{
+      'bencao:assets/bencao_lecture/333_增补灶心土.md': '三百三十三、增补灶心土',
+      'neijing:assets/neijing/75_着至教论篇.md': '第七十五篇 着至教论篇',
+      'shanghan:assets/shanghan/clause_040.md': '第四十条',
+      'jingui:assets/jingui/clause_084.md': '第八十四条',
+      'jingui:assets/jingui/clause_109.md': '第一百零九条',
+      'jingui:assets/jingui/clause_398.md': '第三百九十八条',
+    };
+    final sourceIds = sourceTitles.keys.toList(growable: false);
+    final batch = CandidateEvidenceBatch(
+      requestId: 'embedding-request-q5',
+      originalQuery: q5Question,
+      derivedQueries: [
+        DerivedEvidenceQuery(
+          queryId: 'embedding-query',
+          query: q5Question,
+          reasons: const ['CURRENT_USER_TEXT'],
+        ),
+      ],
+      status: CandidateEvidenceBatchStatus.retrieved,
+      candidates: [
+        for (var index = 0; index < sourceIds.length; index++)
+          _neijingAssetCandidate(
+            evidenceId: 'embedding:q5:$index',
+            sourceId: sourceIds[index],
+            title: sourceTitles[sourceIds[index]]!,
+            chunkId: 'aichunk:v1:q5:$index',
+            excerpt: '向量索引保留的讲稿条目摘录，用于核对方剂配伍、剂量比例与条文对应，供学习参考。',
+          ),
+      ],
+      diagnostics: const ['AI_EMBEDDING_CANDIDATE_ORDER_PRESERVED'],
+    );
+
+    final result = await AssistantKnowledgeContextBuilder.buildWithSourcesAsync(
+      q5Question,
+      embeddingBatch: batch,
+    );
+
+    final ranking = result.rankedEvidenceSet!;
+    expect(result.candidateSnapshot, hasLength(6));
+    expect(ranking.orderedEvidenceIds, hasLength(6));
+    expect(ranking.status, RankedEvidenceSetStatus.ranked);
+    expect(
+      result.text.length,
+      lessThanOrEqualTo(AssistantKnowledgeContextBuilder.maxContextCharacters),
+    );
+    expect(ranking.budget.used, result.text.length);
+    expect(ranking.budget.omittedEvidenceIds, isEmpty);
+    expect(ranking.budget.truncatedEvidenceIds, isEmpty);
+    expect(
+      ranking.diagnostics,
+      isNot(contains('CONTEXT_PRESENTATION_EVIDENCE_TRUNCATED')),
+    );
+    expect(result.sourceResolution, hasLength(6));
+    expect(result.sourceResolution.every((item) => item.resolved), isTrue);
+    expect(result.sources, hasLength(6));
+    expect(result.rankedEvidence, hasLength(6));
+    expect(result.budgetKeptEvidenceIds, hasLength(6));
+    expect(
+      result.rankedEvidenceIds.toSet(),
+      result.budgetKeptEvidenceIds.toSet(),
+    );
+    expect(
+      result.rankedEvidence.map((item) => item.sourceId).toSet(),
+      sourceIds.toSet(),
+    );
+    for (final sourceId in sourceIds) {
+      expect(result.text, contains('来源标识：$sourceId'));
+    }
+  });
+
+  test('超出 6500 字符预算时仍截断越界证据并保留完整证据', () async {
+    const query = '柴胡的本草资料';
+    final batch = _vectorEmbeddingBatch(
+      query,
+      candidates: [
+        for (var index = 0; index < 12; index++)
+          CandidateEvidence(
+            evidenceId: 'embedding:over-budget:$index',
+            sourceId: 'herb:柴胡',
+            origin: CandidateEvidenceOrigin.appData,
+            materialKind: 'herb',
+            title: '柴胡',
+            excerpt:
+                '向量索引保留的柴胡本草长条目摘录，用于验证字符预算截断不会放宽上下文长度上限，也不会把未越界的完整证据误判为截断。' * 5,
+            queryId: 'embedding-query',
+            retrievalMethod: 'AI_EMBEDDING_VECTOR',
+            matchBasis: 'EMBEDDING_SIMILARITY',
+            completeness: CandidateEvidenceCompleteness.complete,
+            sourceKey: 'herb',
+            sourceLabel: 'App本草库',
+            localBacklink: 'assets/data/herbs.json#name=柴胡',
+            hasLocalBacklink: true,
+            chunkId: 'aichunk:v1:over-budget:$index',
+            sourceVersion: 'source-version-1',
+            verificationStatus: 'UNKNOWN',
+          ),
+      ],
+    );
+
+    final result = await AssistantKnowledgeContextBuilder.buildWithSourcesAsync(
+      query,
+      embeddingBatch: batch,
+    );
+
+    final ranking = result.rankedEvidenceSet!;
+    expect(
+      result.text.length,
+      AssistantKnowledgeContextBuilder.maxContextCharacters,
+    );
+    expect(
+      ranking.budget.used,
+      AssistantKnowledgeContextBuilder.maxContextCharacters,
+    );
+    expect(ranking.status, RankedEvidenceSetStatus.budgetTruncated);
+    expect(ranking.budget.truncatedEvidenceIds, hasLength(1));
+    expect(ranking.budget.omittedEvidenceIds, isNotEmpty);
+    expect(
+      ranking.diagnostics,
+      contains('CONTEXT_PRESENTATION_EVIDENCE_TRUNCATED'),
+    );
+    expect(
+      result.rankedEvidenceIds.toSet(),
+      result.budgetKeptEvidenceIds.toSet(),
+    );
+    final accounted = <String>{
+      ...result.budgetKeptEvidenceIds,
+      ...ranking.budget.truncatedEvidenceIds,
+      ...ranking.budget.omittedEvidenceIds,
+    };
+    expect(accounted, ranking.orderedEvidenceIds.toSet());
+    expect(
+      result.budgetKeptEvidenceIds
+          .toSet()
+          .intersection(ranking.budget.truncatedEvidenceIds.toSet()),
+      isEmpty,
+    );
+    expect(
+      result.budgetKeptEvidenceIds
+          .toSet()
+          .intersection(ranking.budget.omittedEvidenceIds.toSet()),
+      isEmpty,
     );
   });
 

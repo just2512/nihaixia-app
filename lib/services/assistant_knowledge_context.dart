@@ -1130,7 +1130,7 @@ class AssistantKnowledgeContextBuilder {
       } else {
         buffer.writeln('资料类型说明：当前检索资料为 App 内古籍文本知识条目。');
       }
-      evidenceEndOffsets[evidenceId] = buffer.length;
+      evidenceEndOffsets[evidenceId] = _evidenceBlockContentEnd(buffer);
     }
 
     // Keep Guji book metadata blocks even when all candidates are dropped by
@@ -1160,7 +1160,7 @@ class AssistantKnowledgeContextBuilder {
           ..writeln('来源标识：${candidate.sourceId}')
           ..writeln('纸本版本/卷页核验状态：UNKNOWN；内部章节序号不等于纸本页码。')
           ..writeln('条目内容摘录：${candidate.excerpt}');
-        evidenceEndOffsets[evidenceId] = buffer.length;
+        evidenceEndOffsets[evidenceId] = _evidenceBlockContentEnd(buffer);
       }
     }
 
@@ -1212,7 +1212,7 @@ class AssistantKnowledgeContextBuilder {
             ..writeln(
               '使用边界：这是 App 知识库中的整理案例；可用于病例复盘和知识对照。如需提及该案例，应明确这是 App 整理记录，并且不得把条目未记载的信息补成病例事实。',
             );
-          evidenceEndOffsets[evidenceId] = buffer.length;
+          evidenceEndOffsets[evidenceId] = _evidenceBlockContentEnd(buffer);
         }
       }
     }
@@ -1236,7 +1236,7 @@ class AssistantKnowledgeContextBuilder {
         ..writeln('来源核验状态：${candidate.verificationStatus}')
         ..writeln('检索方式：ACTIVE 向量索引相似检索；相似度不是可信度或来源核验结论')
         ..writeln('条目内容摘录：${candidate.excerpt}');
-      evidenceEndOffsets[evidenceId] = buffer.length;
+      evidenceEndOffsets[evidenceId] = _evidenceBlockContentEnd(buffer);
     }
 
     final rawResult = buffer.toString();
@@ -1324,6 +1324,14 @@ class AssistantKnowledgeContextBuilder {
       candidateSnapshot: _snapshotCandidates(combinedBatch),
     );
   }
+
+  /// Exclusive end offset of an evidence block whose last line was written
+  /// with `writeln`. That line break separates blocks and is removed by
+  /// `trim()` at the end of the buffer, so it is not part of the block. The
+  /// previous `buffer.length` included it, pushing the final complete block
+  /// one character past the trimmed context and misreporting it as truncated.
+  static int _evidenceBlockContentEnd(StringBuffer buffer) =>
+      buffer.length - 1;
 
   static RankedEvidenceSet _applyCloudRerankerOrder({
     required RankedEvidenceSet rankedEvidenceSet,
