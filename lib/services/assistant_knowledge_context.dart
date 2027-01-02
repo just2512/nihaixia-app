@@ -651,14 +651,40 @@ class AssistantKnowledgeContextBuilder {
       if (sourceId.startsWith('neijing:')) {
         final id = sourceId.substring('neijing:'.length);
         final matches = kNeijingEntries.where((item) => item.id == id);
-        if (matches.isEmpty) return 'SOURCE_NOT_FOUND';
-        final entry = matches.first;
+        if (matches.isNotEmpty) {
+          final entry = matches.first;
+          sources.add(AssistantKnowledgeSourceReference(
+            sourceId: sourceId,
+            sourceLabel: 'App 内经结构化条目',
+            title: entry.title,
+            localBacklink: 'lib/data/neijing_entries.dart#id=$id',
+            sourceKind: 'neijing',
+          ));
+          return null;
+        }
+        // The Embedding source catalog emits a second, distinct neijing
+        // identity: `neijing:assets/neijing/<file>.md` for classic full-text
+        // index assets. Structured entry IDs never start with `assets/`, so
+        // only a canonical asset-shaped suffix may use the classic reverse
+        // lookup, and the indexed record must match source, asset and
+        // canonical sourceId exactly. Anything else stays fail-closed.
+        if (!id.startsWith('assets/')) return 'SOURCE_NOT_FOUND';
+        if (!_isCanonicalNeijingClassicAsset(id)) {
+          return 'SOURCE_ID_MALFORMED';
+        }
+        final hit = await ClassicSearchService.findBySourceId(sourceId);
+        if (hit == null ||
+            hit.source != 'neijing' ||
+            hit.asset != id ||
+            hit.sourceId != sourceId) {
+          return 'SOURCE_NOT_FOUND';
+        }
         sources.add(AssistantKnowledgeSourceReference(
-          sourceId: sourceId,
-          sourceLabel: 'App 内经结构化条目',
-          title: entry.title,
-          localBacklink: 'lib/data/neijing_entries.dart#id=$id',
-          sourceKind: 'neijing',
+          sourceId: hit.sourceId,
+          sourceLabel: hit.sourceLabel,
+          title: hit.title,
+          localBacklink: hit.localBacklink,
+          sourceKind: hit.asset != null ? 'lecture' : 'classic_text',
         ));
         return null;
       }
@@ -729,6 +755,19 @@ class AssistantKnowledgeContextBuilder {
       return 'SOURCE_LOOKUP_FAILED';
     }
   }
+
+  /// Canonical classic-index asset identity for neijing lecture articles:
+  /// a flat Markdown file directly under `assets/neijing/`. Nested paths,
+  /// traversal, backslashes, extra colon segments and other asset prefixes
+  /// are not classic neijing identities and must not reach the fallback.
+  static bool _isCanonicalNeijingClassicAsset(String id) =>
+      id.startsWith('assets/neijing/') &&
+      id.endsWith('.md') &&
+      id.length > 'assets/neijing/.md'.length &&
+      !id.contains('..') &&
+      !id.contains(r'\') &&
+      !id.contains(':') &&
+      !id.substring('assets/neijing/'.length).contains('/');
 
   /// Test seam: resolves one emitted sourceId exactly like
   /// [buildWithSourcesAsync] and returns null on success or the failure code.
