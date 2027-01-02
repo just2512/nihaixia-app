@@ -1141,3 +1141,13 @@ revert 语义：`066f0baa` 撤下《金匮要略》书面整理版讲稿 30 篇�
 - 同步分支 CI 以 GitHub 该 PR HEAD 实际运行为准；本台账不将本地结果外推为 CI/设备结果。
 - Find N2 真机不在 Worker A 范围（DEVICE MISSING/UNKNOWN），未使用 adb。
 - 未修改 `docs/ai-modernization-execution-ledger.md` 与两份并行协议；未修改 PR #922；未合并 master。
+
+### 31.6 集成对账（r25 Integration，2027-01-02）
+
+- 同步分支（PR #926，head `8c95707a`）经两次 merge 进入 r25 集成分支 `work/r25-integration-20270101`：`15d60245`（merge `d5c3cb99`）与 `05d4b65b`（merge `4f6c65b1`）；另 `8c95707a` 由集成方在同一同步分支追加（9 处上游旧品牌引用改「研纪」，修复 PR #926 品牌审计 CI；未改运行时代码）。
+- 集成冲突裁决与同步分支差异（fork PR 分支 r21–r25 代码与新依赖叠加所致）：
+  - `assets/shanghan/*.md` 30 个 + `assets/jingui/clause_*.md` 22 个：取上游宋本统一版最终态；fork r22 的 6 个 `clause_*_upstream.md` 作为历史资产保留在树中（未删除 r21/r22 成果）。
+  - `assets/data/formulas.json`：以上游 314 条最终态（合并 14 同方重复条目 + 新增桂苓甘草龙骨牡蛎汤）为底，重放 fork 独有 22 处字段（别名/关键词/1 处解释）；上游已删 14 条 fork 无改动。
+  - `classic_index.json.gz`（1735 条：讲稿 1314 + 古籍 421）与 `formula_index.json`（314 方 / 279 命中 / 708 条）由 `tool/build_classic_search_index.py`、`tool/build_formula_index.py` 按合并资产重建。
+  - 集成侧追加产品修复 `88175a77`：`FormulaClassicContextService._loadCorpus` 改用 `FormulaMentionIndex` 预索引候选 + `_classicFormulaAliases`（宋本词序「麻黄细辛附子汤」），恢复同步后麻黄附子细辛汤/抵当丸等经典条文证据；不改变上游数据。
+- PR #926 保持 OPEN（未合并 master）；其 CI on `8c95707a`：PR required gate / Flutter regression / Android arm64 / Branch validation ×2 / Fork license ×2 全 pass（push-run 的 heavy jobs 按规则 skipping）。
